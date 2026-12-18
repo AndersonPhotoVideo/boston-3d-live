@@ -20,6 +20,7 @@ import { KEYS, MAPS, convert, within } from './maps.js';
 
 import { statehouse } from './statehouse.js';
 import { garden } from './garden.js';
+import { hub } from './hub.js';
 import { fenway } from './fenway.js';
 import { southstation } from './southstation.js';
 import { mit } from './mit.js';
@@ -42,7 +43,7 @@ import { signs } from './signs.js';
 import { seaport } from './seaport.js';
 import { northend } from './northend.js';
 import { statuesWest } from './statues-west.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...statuesWest, ...statuesEast];
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -144,6 +145,12 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     }
     return changed;
   }
-  const settle = () => { if (world) for (const r of late.splice(0)) world.addObstacle(r); };
+  // A hero's `after(world, streets, to)` runs here too: the lamps and trees are planted, so it may take one out without moving the others.
+  // `to(x, z)` turns the hero's home-district metres into this district's.
+  const settle = streets => {
+    if (!world) return;
+    for (const r of late.splice(0)) world.addObstacle(r);
+    for (const e of list) e.h.after?.(world, streets, (x, z) => e.h.home === home ? [x, z] : convert(e.h.home, home, x, z));
+  };
   return { group, update, list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
 }

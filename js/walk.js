@@ -268,7 +268,7 @@ async function district(key){
   const streets=createStreetscape(T,BGU,world,data,opts);
   streets.setCarsVisible(cars);
   const props=createProps(T,BGU,world,{...opts,parked:streets.parked});
-  heroes.settle();   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed
+  heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   statueObstacles(world,key);   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
   group.add(buildings.group,streets.group,props.group);
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
