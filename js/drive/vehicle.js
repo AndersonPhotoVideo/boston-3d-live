@@ -1,4 +1,5 @@
-// Porsche 911 GT3 RS (991.2). Started as the drive.html vehicle; retuned for the city (see _tools/drive_handling.mjs):
+// Porsche 911 GT3 RS (991.2), tuned up 2026-12-18: torque x1.5 (~730 hp) and CdA 0.50 for ~300 km/h
+// (was 166 km/h, drag-limited). Started as the drive.html vehicle; retuned for the city (see _tools/drive_handling.mjs):
 // stable load transfer, brakes and drive wheels that do not chatter, a reverse gear, stability control, a wall
 // contact that slides instead of sticking.
 // Body frame: x forward, y left. World heading 0 faces -Z (north).
@@ -23,12 +24,12 @@ export function createVehicle(env, tuning) {
     FzNom: 4000.0, kLoad: 0.14, mu0f: 1.32, mu0r: 1.36,
     Cx: 1.65, Bx: 11.5, Ex: 0.15, Cy: 1.45, By: 10.2, Ey: -0.25,
     kappaRef: 0.11, alphaRef: 0.14, Rf: 0.3468, Rr: 0.3642, Crr: 0.013,
-    rho: 1.225, CdA: 2.08, ClA: 1.05, clF: 0.32, clR: 0.68,
+    rho: 1.225, CdA: 0.50, ClA: 1.05, clF: 0.32, clR: 0.68,
     redline: 9000, idle: 950, shiftUpRpm: 8700, Teb: -0.014,
     torqueTable: [
-      [950, 268], [1500, 312], [2000, 344], [2500, 372], [3000, 396],
-      [3500, 416], [4000, 434], [4500, 448], [5000, 458], [5500, 465],
-      [6250, 470], [7000, 466], [7500, 455], [8000, 436], [8500, 405],
+      [950, 402], [1500, 468], [2000, 516], [2500, 558], [3000, 594],
+      [3500, 624], [4000, 651], [4500, 672], [5000, 687], [5500, 698],
+      [6250, 705], [7000, 699], [7500, 682], [8000, 654], [8500, 608],
       [9000, 352],
     ],
     gears: [3.750, 2.280, 1.700, 1.344, 1.114, 0.957, 0.844],
@@ -37,6 +38,12 @@ export function createVehicle(env, tuning) {
     balMassMax: 200, balPosMin: -1.2, balPosMax: 1.2, balH: 0.60,
   };
   applyTuning(V, tuning);
+  // Drift window (the Porsche only, i.e. no tuning overlay): in 1st and 2nd, stability and traction control let
+  // the tail slide to about DRIFT_SLIP, then catch it firmly by DRIFT_CATCH so it never spins. 3rd and up unchanged.
+  const driftAssist = V.driftAssist ?? !tuning;
+  const DRIFT_SLIP = V.driftSlip ?? 0.52, DRIFT_CATCH = V.driftCatch ?? 0.26;
+  // ~730 hp: a progressive pedal keeps a light touch gentle (parking, phone throttle); full throttle is unchanged.
+  const thrExp = V.thrExp ?? (tuning ? 1.0 : 1.7);
   // Share of drive torque at the rear: 1 = rear-wheel drive (the GT), 0.5 = even all-wheel drive,
   // 0 = front-wheel drive. A vehicle sets driveRear, or drive: 'fwd' / 'rwd'.
   const rearShare = V.driveRear != null ? V.driveRear : V.drive === 'fwd' ? 0 : 1;
@@ -316,7 +323,11 @@ export function createVehicle(env, tuning) {
     // ...and never more lock than the tyres can turn into grip (about 1.2 g plus a little slip), so a held key
     // at speed carves a fast corner instead of throwing the tail out.
     const steerK = V.steerK ?? 0.52, steerFade = V.steerFade ?? 0.045, steerQuad = V.steerQuad ?? 0.0028, steerGrip = V.steerGrip ?? 11.5;
-    const steerMax = Math.min(steerK / (1 + steerFade * spd + steerQuad * spd * spd), V.L * steerGrip / Math.max(1, spd * spd) + 0.035);
+    let steerMax = Math.min(steerK / (1 + steerFade * spd + steerQuad * spd * spd), V.L * steerGrip / Math.max(1, spd * spd) + 0.035);
+    const beta = spd > 3 ? Math.atan2(car.vy, Math.abs(car.vx)) : 0;   // body slip: + = sliding to the left
+    const lowGear = driftAssist && car.gear >= 1 && car.gear <= 2;
+    // Sliding, the wheel can countersteer as far as the slide needs (a fixed-lock car, not the grip-limited road lock).
+    if (lowGear && Math.abs(beta) > 0.08) steerMax = Math.max(steerMax, Math.min(steerK, Math.abs(beta) + 0.12));
     const settle = spd > 6 && !input.handbrake ? (1 - Math.min(1, Math.abs(input.steerCmd) * 3)) * clamp(car.yawRate * 0.12, -0.06, 0.06) : 0;
     const steerTarget = input.steerCmd * steerMax - settle;
     const rate = Math.abs(steerTarget) > Math.abs(car.steer) ? (V.steerIn ?? 3.6) : (V.steerOut ?? 5.2);
@@ -371,7 +382,15 @@ export function createVehicle(env, tuning) {
     // Stability control (Porsche's PSM): if the car rotates faster than the steering asks for, it trims
     // the yaw (as braking one front wheel would) and eases the throttle. Off while the handbrake is held.
     let escMz = 0, escCut = 1;
-    if (cfg.esc && !input.handbrake && spd > 5) {
+    if (cfg.esc && !input.handbrake && spd > 5 && lowGear) {
+      // Drift window: no help until the slide passes DRIFT_SLIP, then yaw damping and a throttle cut grow
+      // until DRIFT_CATCH further, only while the car rotates deeper into the slide.
+      const over = (Math.abs(beta) - DRIFT_SLIP) / DRIFT_CATCH;
+      if (over > 0 && Math.sign(car.yawRate) === -Math.sign(beta)) {
+        escMz = -Math.sign(car.yawRate) * Math.min(9000, 3000 + over * 9000);
+        escCut = Math.max(0.15, 1 - over * 0.9);
+      }
+    } else if (cfg.esc && !input.handbrake && spd > 5) {
       const rMax = 13 / spd, rRef = clamp(car.vx * car.steer / V.L, -rMax, rMax);
       const err = car.yawRate - rRef, over = Math.abs(err) - 0.07;
       if (over > 0 && Math.sign(err) === Math.sign(car.yawRate)) {
@@ -383,7 +402,7 @@ export function createVehicle(env, tuning) {
       escMz *= V.escGain;
       escCut = 1 - (1 - escCut) * V.escGain;
     }
-    const thr = Math.pow(clamp(input.throttle, 0, 1), 1.0) * escCut;
+    const thr = Math.pow(clamp(input.throttle, 0, 1), thrExp) * escCut;
     let Ten;
     if (thr > 0.03 && car.gear !== 0 && car.shiftT <= 0) Ten = interpTable(V.torqueTable, car.rpm) * thr * (car.gear < 0 ? clamp((V.reverseMax + car.vx) / 1.5, 0, 0.6) : 1);
     else if (thr > 0.03 && car.shiftT > 0) Ten = interpTable(V.torqueTable, car.rpm) * thr * 0.4;
@@ -431,7 +450,8 @@ export function createVehicle(env, tuning) {
     if (car.shiftT <= 0 && cfg.transmission === 'auto') {
       if (car.gear < 0) { /* R: one ratio */ }
       else if (car.gear === 0) { if (input.throttle > 0.05) { car.gear = 1; car.shiftT = 0; } }
-      else if (car.rpm > V.shiftUpRpm && car.gear < V.gears.length) startShift(+1);
+      // Sideways in the drift window with the throttle in, hold the gear (as a PDK does) and ride the limiter.
+      else if (car.rpm > V.shiftUpRpm && car.gear < V.gears.length && !(lowGear && Math.abs(beta) > 0.08 && input.throttle > 0.3)) startShift(+1);
       else if (car.rpm < (V.shiftDownRpm ?? 2750) && car.gear > 1 && car.speedMs < gearMaxSpeed(car.gear - 1) * 0.92) startShift(-1);
     }
     if (keys['KeyE'] || keys['Period']) { keys['KeyE'] = false; keys['Period'] = false; requestShift(+1); }
@@ -440,7 +460,7 @@ export function createVehicle(env, tuning) {
     let Tw = Tdrive * ratio * 0.92;
     if (car.shiftT > 0) Tw = 0;
     const wDiff = w[axle[1]] - w[axle[0]];
-    const lsdCap = ballast.preload + V.lsdMaxNm * ballast.lsdLock;
+    const lsdCap = ballast.preload + (lowGear ? Math.max(V.lsdMaxNm, 900) : V.lsdMaxNm) * ballast.lsdLock;   // drift window: a tighter diff spins both rear tyres
     // Rear wheels carry the engine's inertia through the gears when the clutch is locked.
     const engI = locked ? V.Ieng * 0.5 * ratio * ratio * 0.46 : 0;
     const Irear = V.Iwr + engI * rearShare;
@@ -469,7 +489,8 @@ export function createVehicle(env, tuning) {
     let tcScale = 1;
     if (cfg.tc && thr > 0.1) {
       const tcIx = rearShare >= 0.999 ? [2, 3] : rearShare <= 0.001 ? [0, 1] : [0, 1, 2, 3];
-      for (const i of tcIx) if (forces[i].kappa > 0.15) tcScale = Math.min(tcScale, Math.max(0.25, 1 - (forces[i].kappa - 0.15) * 6));
+      const kTc = lowGear ? 0.8 : 0.15;   // low gears: enough wheelspin to step the tail out, never a free-spinning tyre
+      for (const i of tcIx) if (forces[i].kappa > kTc) tcScale = Math.min(tcScale, Math.max(0.25, 1 - (forces[i].kappa - kTc) * 6));
     }
     for (let i = 0; i < 4; i++) {
       const f = forces[i];
