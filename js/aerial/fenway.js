@@ -1,4 +1,6 @@
 import { circle, rect, SURF } from './kit.js';
+import { skins, lightTower, monster, signFrame, fieldGlow } from './fenway-faces.js';
+import { citgoSign } from '../citgo.js';
 
 // Fenway district metres. Home, the foul lines and the notch at the Triangle
 // come from the pitch ring. The grandstand follows the streets, not a circle.
@@ -24,11 +26,12 @@ export const fenway=[{
     const home=[-21.7,-249];
     for(const p of [[-22,-341],[84,-250]])line(home,p,.25,.23,.04,cream);
     for(const p of [home,[5.7,-249.3],[5.4,-276.7],[-22,-276.4]])k.box(...p,.55,.55,.23,.32,cream);
+    const sk=skins(k,shell), back2=sk.jersey;
     for(let i=0;i<front.length-1;i++){
       const j=i+1, h=i>=9?11:16;
       const strip=(a,b,y,Y,c)=>k.poly([point(mix(front[i],back[i],a),y),point(mix(front[j],back[j],a),y),
         point(mix(front[j],back[j],b),Y),point(mix(front[i],back[i],b),Y)],c,0,[0,1,0]);
-      const r=[back[i],back[j],shell[j],shell[i]];
+      const r=[back[i],back[j],back2[j],back2[i]];
       k.prism(r,0,h,{wall:'#945440',finish:SURF.BRICK,glass:'#243636',bay:3,floor:4,win:[.55,.6]},green);
       line(front[i],front[j],.55,0,2.1,green);
       strip(0,.42,2,2+h*.35,red);
@@ -50,24 +53,27 @@ export const fenway=[{
         k.cyl(...mix(front[i],back[i],.7),.26,.26,h*.65,h+3.25,green,{seg:6});
       }
     }
-    k.prism([[-95,-321],[-82,-341],[-24,-344],[-38,-318]],0,10,
+    k.prism([sk.nw[2],sk.nw[1],sk.nw[0],[-38,-318]],0,10,
       {wall:'#994f3e',finish:SURF.BRICK,bay:3.5,floor:3.5},green);
     line([-38,-318],[-24,-342],1,0,11,green);
     line([45,-333],[49,-342],1,0,11,green);
     // Green Monster, hand-operated scoreboard and the centre-field video board.
-    k.box(13,-342,73,4,0,11.4,green,{rot:-.01});
-    k.box(13,-342,74,5,11.4,12.2,rim,{rot:-.01});
-    k.box(-3,-339.7,30,.4,1,5,'#1f4740');
+    monster(k);
+    signFrame(k,-66,-322);
+    fieldGlow(k);
     for(const u of [59,80])k.box(u,-328,1,1,0,27,green);
     k.box(69.5,-328,28,1.9,16,29,green,{rot:.45});
     k.box(69.5,-328,26,2,17,28,'#25343a',{rot:.45});
     for(const p of [[-22,-340],[106,-250]])k.cyl(...p,.23,.18,0,24,'#f8c948');
-    for(const [x,z] of [[-74,-305],[-65,-244],[-38,-207],[33,-212],[105,-239],[101,-322],[-4,-343]]){
-      const rot=Math.atan2(-x,z+276), u=Math.cos(rot),v=Math.sin(rot);
-      for(const s of [-1,1])k.cyl(x+s*u*2.1,z+s*v*2.1,.39,.27,0,39,cream,{seg:7});
-      k.box(x,z,13,1.2,37,42,'#b6bfc0',{rot});
-      if(k.lod<2)for(let a=-5;a<=5;a++)for(let b=0;b<3;b++)
-        k.box(x+a*u*1.1,z+a*v*1.1,.86,1.35,37.6+b*1.4,38.6+b*1.4,'#f0eee1',{rot});
-    }
+    for(const [x,z] of [[-74,-305],[-65,-244],[-38,-207],[33,-212],[105,-239],[101,-322],[-4,-343]])
+      lightTower(k,x,z,Math.atan2(-x,z+276));
+  }
+},{
+  // The Citgo sign over Kenmore Square, on the roof of 660 Beacon St (21.3 m). It lives here, not in landmarks.js, so it is
+  // drawn whenever this district is, including at street level. The outline is a 1 m stub: the building under it stays as mapped.
+  name:'Citgo sign',home:'fenway',height:54,outline:[rect(138.4,-583.8,1,1)],error:[.1,.5,2],
+  build(k){
+    const lattice={poly:(P,c,_s,n)=>k.poly(P.map(p=>[p[0],p[1]-.15,p[2]]),c,0,n,true)};
+    for(const m of citgoSign(k.T,{x:138.4,z:-583.8,size:18.3,y1:52.1,bearing:65},{SY:.15,g:lattice,mobile:k.lod>0}))k.extras.push(m);
   }
 }];

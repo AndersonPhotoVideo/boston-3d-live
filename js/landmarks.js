@@ -10,6 +10,7 @@ import { detailTrinity } from './trinity.js';
 import { applySurface, SURF } from './surfaces.js';
 import { onTod } from './night.js';
 import { LANDMARKS } from './landmarks-data.js';
+import { citgoSign } from './citgo.js';
 
 const SY = 0.15; // sidewalk level (world.js)
 const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
@@ -278,19 +279,6 @@ export function createLandmarks(THREE, world, opts = {}) {
       }
     }
   }
-  // Citgo sign: double-sided square panel with the trimark and wordmark, on a truss
-  let signTex = null;
-  function signMat() {
-    if (signTex) return signTex;
-    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d');
-    g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, 512, 512);
-    g.fillStyle = '#e2231a'; g.beginPath(); g.moveTo(256, 40); g.lineTo(440, 330); g.lineTo(72, 330); g.closePath(); g.fill();
-    g.fillStyle = '#1d3f94'; g.font = 'bold 132px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('CITGO', 256, 425);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    signTex = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.5, side: THREE.DoubleSide });
-    onTod('citgo-sign', cur => { signTex.emissiveIntensity = 0.35 + 3.2 * cur.night; });   // the real sign is lit all night
-    return signTex;
-  }
   const extra = [];
   function features(lm) {
     for (const f of lm.features) {
@@ -334,15 +322,7 @@ export function createLandmarks(THREE, world, opts = {}) {
           y = y1;
         }
       }
-      else if (f.type === 'sign') {
-        const s = f.size, a = (90 - f.bearing) * Math.PI / 180;   // panel normal points along the compass bearing (frame is rotated 15.9 deg)
-        const rot = -(15.945 * Math.PI / 180);
-        const nx = Math.cos(a + rot), nz = -Math.sin(a + rot);
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(s, s), signMat());
-        panel.position.set(f.x, SY + f.y1 - s / 2, f.z); panel.lookAt(f.x + nx, SY + f.y1 - s / 2, f.z + nz); panel.name = 'lm-citgo-sign'; extra.push(panel);
-        const g = gbFor(metal), tc = lin('#4a4a4a'), ty = SY + f.y1 - s;
-        for (const du of [-s * 0.4, 0, s * 0.4]) cyl(g, f.x + nz * du, f.z - nx * du, 0.35, 0.35, SY + 21, ty, tc, 6);
-      }
+      else if (f.type === 'sign') for (const m of citgoSign(THREE, f, { SY, g: gbFor(metal), lin, rot: 15.945 })) extra.push(m);
     }
   }
   // One local frame for every part of Trinity's crossing. The mapped
