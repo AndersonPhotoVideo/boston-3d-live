@@ -17,6 +17,7 @@ import {installControls} from './navigation.js';
 import {claim,replaced,createHeroes,createMaterials,horizonCleared} from './aerial/index.js';
 import {createStitch,crossing,mapData} from './aerial/stitch.js';
 import {createSmall} from './aerial/small.js';
+import {statueObstacles} from './aerial/statues-west.js';
 import {MAPS,within,margin} from './aerial/maps.js';
 import {createChinatown} from './chinatown.js';
 
@@ -268,6 +269,7 @@ async function district(key){
   streets.setCarsVisible(cars);
   const props=createProps(T,BGU,world,{...opts,parked:streets.parked});
   heroes.settle();   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed
+  statueObstacles(world,key);   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
   group.add(buildings.group,streets.group,props.group);
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   await tick();
