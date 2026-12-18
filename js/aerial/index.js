@@ -7,6 +7,10 @@
 //   outline  footprints that replace the map's plain buildings (any whose middle falls inside)
 //   build    draws with a Kit (kit.js) in home-district metres; k.lod is 0, 1 or 2
 //   open     true when people can walk through it (arches, pergolas): no collision walls
+//   ghost    true: streets, lamps and parked cars are planned as if this hero were not there and the buildings it replaces still stood;
+//            its collision walls arrive afterwards (heroes.settle()), so no neighbouring tree, lamp or car changes
+//   trees    [[x, z], ...] park trees, grown by streetscape.js like the street trees
+//   walls    open or closed polylines that stop the walker even when `open` (a fence with a gate left out of it)
 //   replaces slug in landmarks-data.js whose older model this one takes over, e.g. 'prudential-tower'
 import { Kit, createMaterials, inside, tidy } from './kit.js';
 import { harbour } from './harbour.js';
@@ -35,7 +39,8 @@ import { downtown } from './downtown.js';
 import { chinatown } from './chinatown.js';
 import { signs } from './signs.js';
 import { seaport } from './seaport.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport];
+import { northend } from './northend.js';
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -68,10 +73,13 @@ export function claim(data, home) {
   // A map file also holds buildings just past its own edge, so a hero marked `wide` is cleared from every map.
   // Those records stay in the list with height 0 and the old height in minH (world.js skips them but still spends their share of the
   // random numbers), so every other building keeps the id, style and colour it had before the hero was added.
+  // Park trees a hero asks for (`trees`, points in its home map) go to the street planter, which grows them like any other.
+  data.heroTrees = here(home).flatMap(h => (h.trees || []).flatMap(p => h.home === home ? p : convert(h.home, home, ...p)));
   const mine = here(home).filter(h => !h.wide && !h.bare), wide = HEROES.filter(h => h.wide);
-  const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home));
+  const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home)), ghosts = wide.filter(h => h.ghost).flatMap(h => moved(h, home));
   const hit = (c, set) => set.some(r => inside(c, r));
-  if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; return b[0] !== 0 && hit(c, gone) ? [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]] : [b]; });
+  data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
+  if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
 }
 
 export function createHeroes(T, world, home, { mobile = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
@@ -79,13 +87,16 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
   group.name = 'Aerial heroes';
   // Without a world this is a neighbour drawn from afar: the first district that covers a building shows it.
   const mine = world ? here(home) : here(home).filter(h => !KEYS.slice(0, KEYS.indexOf(home)).some(k => here(k).includes(h)));
+  const late = [];   // collision walls of `ghost` heroes, added by settle() once the streets are planned
   const list = mine.map(h => {
     const rings = moved(h, home), pts = rings.flat(), [x, z] = spot({ outline: rings });
     const holder = new T.Group();
     holder.name = h.name;
     if (h.home !== home) { const [a, b] = convert(h.home, home, 0, 0); holder.position.set(a, 0, b); holder.rotation.y = MAPS[h.home].angle - MAPS[home].angle; }
     group.add(holder);
-    if (world && !h.open) for (const r of rings) world.addObstacle(tidy(r));
+    const solid = r => h.ghost ? late.push(r) : world.addObstacle(r);
+    if (world && !h.open) for (const r of rings) solid(tidy(r));
+    if (world && h.walls) for (const l of h.walls) solid(h.home === home ? l : l.map(q => convert(h.home, home, ...q)));
     return { h, rings, holder, x, z, half: Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - z))), error: h.error || [.15, .8, 3], made: [], lod: -1 };
   });
   function show(e, lod) {
@@ -131,5 +142,6 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     }
     return changed;
   }
-  return { group, update, list, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
+  const settle = () => { if (world) for (const r of late.splice(0)) world.addObstacle(r); };
+  return { group, update, list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
 }

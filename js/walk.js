@@ -56,6 +56,7 @@ const places={
   fenway:['Fenway Park','Jersey Street','fenway',60,-260,320,.12],
   science:['East Cambridge','Museum of Science','eastcambridge',625,290,312,.1],
   navyyard:['Charlestown','USS Constitution','charlestown',158,318,235,.08],
+  northend:['North End','Salem Street','northend',60,330,0,.12],
 };
 const state={x:0,z:0,yaw:0,pitch:0,overview:false,orbit:0,tilt:.8,zoom:285,fly:false,drive:false,alt:0,takeoff:null};
 // Deep links from the Copley comparison. Reset and the regular destination
@@ -266,6 +267,7 @@ async function district(key){
   const streets=createStreetscape(T,BGU,world,data,opts);
   streets.setCarsVisible(cars);
   const props=createProps(T,BGU,world,{...opts,parked:streets.parked});
+  heroes.settle();   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed
   group.add(buildings.group,streets.group,props.group);
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   await tick();

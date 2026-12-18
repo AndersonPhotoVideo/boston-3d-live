@@ -285,16 +285,18 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
   const keep = opts.keepClear || [], elevation = opts.elevation || (() => 0);
   const clear = (x, z, pad) => !keep.some(k => Math.hypot(k.x - x, k.z - z) < pad + k.r);
   const trees = [], lamps = [];
-  function plant(x, z, rd, generated = false) {
+  function plant(x, z, rd, generated = false, own = null) {
+    const q = own || r;
     if (!clear(x, z, 0.38) || world.submerged?.(x, z)) return;
     if (rd && rd.dist < rd.width * 0.5 + 0.24) return;
     const mall = rd && rd.name === 'Commonwealth Avenue' && rd.dist < 26;
     const tight = rd && (rd.width < 7 || opts.district === 'beacon');
-    const v = tight ? (r() < 0.7 ? 2 : 1) : mall ? (r() < 0.85 ? 0 : 1) : (r() < 0.25 ? 0 : r() < 0.6 ? 1 : 2);
-    const s = (tight ? 0.8 : 0.85) + r() * (tight ? 0.23 : 0.38);
+    // A park tree a hero asks for (`own`): an elm or a maple, from its own dice so no street tree's look changes.
+    const v = own ? (q() < 0.55 ? 0 : 1) : tight ? (r() < 0.7 ? 2 : 1) : mall ? (r() < 0.85 ? 0 : 1) : (r() < 0.25 ? 0 : r() < 0.6 ? 1 : 2);
+    const s = own ? 0.95 + q() * 0.3 : (tight ? 0.8 : 0.85) + r() * (tight ? 0.23 : 0.38);
     const grate=rd&&rd.dist-rd.width*.5>.81&&rd.dist-rd.width*.5<2.18&&!mall;
-    const tree = { x, z, y: SY + elevation(x, z), generated, v, grate, rot: r() * Math.PI * 2, s,
-      tint: [0.75 + r() * 0.55, 0.85 + r() * 0.32, 0.75 + r() * 0.26] };
+    const tree = { x, z, y: SY + elevation(x, z), generated, v, grate, rot: q() * Math.PI * 2, s,
+      tint: [0.75 + q() * 0.55, 0.85 + q() * 0.32, 0.75 + q() * 0.26] };
     // A mapped tree whose point falls inside a building (a mis-placed OSM node) is dropped; the dice above are already rolled, so every other tree keeps its look.
     if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return;
     trees.push(tree);
@@ -311,6 +313,8 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     lamps.push(post);
     if (world.addObstacle) world.addObstacle([[x - 0.15, z - 0.15], [x + 0.15, z - 0.15], [x + 0.15, z + 0.15], [x - 0.15, z + 0.15]]);
   }
+  // A hero marked `ghost` takes over some buildings: until everything is planted they still stand here as solids, so the dice fall as they always did.
+  const ghosts = (B.ghosts || []).map(f => { const ring = []; for (let i = 0; i < f.length; i += 2) ring.push([f[i], f[i + 1]]); return world.addObstacle(ring); });
   for (let i = 0; i < (B.trees?.length || 0); i += 2) {
     const x = B.trees[i], z = B.trees[i + 1];
     plant(x, z, world.nearestRoadPoint(x, z));
@@ -414,6 +418,10 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
       }
     }
   }
+
+  for (const o of ghosts) o.minH = 99;
+  // Trees that heroes ask for (the Prado, Copp's Hill): the same elms and maples, planted last with their own dice.
+  { const own = rng(9001); for (let i = 0; i < (B.heroTrees?.length || 0); i += 2) plant(B.heroTrees[i], B.heroTrees[i + 1], null, false, own); }
 
   // ---------- instanced meshes ----------
   const WHITE = new THREE.Color(1, 1, 1);

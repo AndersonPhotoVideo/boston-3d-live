@@ -16,6 +16,7 @@ export const MAPS = {
   fenway: { origin: [42.3440, -71.0975], box: [-750, -750, 750, 750] },
   eastcambridge: { origin: [42.3690, -71.0770], box: [-700, -700, 700, 700] },
   charlestown: { origin: [42.3755, -71.0580], box: [-650, -650, 650, 650] },
+  northend: { origin: [42.3680, -71.0553], box: [-380, -380, 380, 380] },   // last: where it overlaps civic, civic supplies the buildings
 };
 export const KEYS = Object.keys(MAPS), LAT = 42.3554, LON = -71.0654;
 for (const k of KEYS) {

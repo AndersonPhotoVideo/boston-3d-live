@@ -29,7 +29,8 @@ export const mapData = async key => {
 // A building OpenStreetMap gives no height got its map's usual one (_tools/districts.py), so the same house
 // stood 13.8 m high in one map and 18 m in the next and jumped when you crossed. Each map now gives it the
 // usual height of the nearest map centre that covers it (Back Bay's core, nearest its own centre, is unchanged).
-const USUAL = { backbay: 15, civic: 22, zakim: 17, beacon: 13.8, common: 18, southend: 14.8, dorchester: 10.8, seaport: 16, chinatown: 16, kendall: 12, fenway: 13, eastcambridge: 10, charlestown: 10 };
+// The North End map is an add-on strip: its centre never claims another map's buildings, so none of them changed height.
+const USUAL = { backbay: 15, civic: 22, zakim: 17, beacon: 13.8, common: 18, southend: 14.8, dorchester: 10.8, seaport: 16, chinatown: 16, kendall: 12, fenway: 13, eastcambridge: 10, charlestown: 10, northend: 22 };
 function usual(data, key) {
   for (const b of data.buildings) {
     const f = b[8], n = f.length / 2 - 1;
@@ -39,7 +40,7 @@ function usual(data, key) {
     if (Math.abs(a) < 120 || Math.abs(a) / l < 3.2) { b[0] = 3.6; b[4] = 1; b[2] = b[3] = 0; continue; }   // kiosks and sheds, as claim() in index.js
     const [e, s] = out(MAPS[key], x, z);
     let best = key, far = Math.hypot(e - MAPS[key].e, s - MAPS[key].s);
-    for (const k of KEYS) { const m = MAPS[k], d = Math.hypot(e - m.e, s - m.s); if (d < far && within(m, ...convert(key, k, x, z))) { far = d; best = k; } }
+    for (const k of KEYS) { if (k === 'northend' && key !== 'northend') continue; const m = MAPS[k], d = Math.hypot(e - m.e, s - m.s); if (d < far && within(m, ...convert(key, k, x, z))) { far = d; best = k; } }
     b[0] = USUAL[best];
   }
   return data;

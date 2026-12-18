@@ -461,7 +461,7 @@ export function createBuildings(THREE, world, opts = {}) {
       e.fac = { road: fc.road, garden: ct ? 0 : Math.max(0, Math.min(8, setback - 2.25)), shop: ct || SHOP_STREETS.has(fc.road), setback, nb: fc.road === 'Newbury Street' };
     }
     // Pedestrian-market and wharf frontages often have no vehicular road.
-    if (opts.district==='civic' && P.kind==='row') for(const e of edges){
+    if ((opts.district==='civic' || opts.district==='northend') && P.kind==='row') for(const e of edges){
       if(!e.fac && e.l>5.6)e.fac={road:'',garden:0,shop:true,setback:0};
     }
     const hasFac = edges.some(e => e.fac);
@@ -612,7 +612,7 @@ export function createBuildings(THREE, world, opts = {}) {
     }
     if (P.kind === 'tower' && !lod) for (const e of edges) if (e.l > 2) sweep(T.body, e.f, [[0, 0], [e.l, 0]], H - 0.25, P_TOWER_CORNICE, P.trim);
     if (P.kind === 'row' && (!lod || !mobile)) emitChimneys(P, T, r, lod);
-    if (!lod && P.kind === 'row' && (P.wood || opts.district === 'civic') && P.seed % 5 === 0) roofWalk(P, T);
+    if (!lod && P.kind === 'row' && (P.wood || opts.district === 'civic' || opts.district === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
   }
 
   function emitRowFacade(P, e, lod, T, r) {
