@@ -137,8 +137,12 @@ export function waterfront(world,data,group){
     for(const [kind,name,r] of data.parks)if(name==='Charles River Esplanade'&&r.length>30)seawall(r,false);
     // Granite piers and continuous pedestrian railings follow mapped bridge
     // centre lines. Keep the crossing deck at the existing network elevation.
-    for(const [type,w,ni,flags,line] of data.roads){
-      if(!(flags&2)||flags&12||line[1]>-425)continue;
+    // Stretches that overpasses.js lifted onto a deck over Storrow Drive are not at the water: only the parts left
+    // at street level get piers and rails here.
+    for(const [index,[type,w,ni,flags,whole]] of data.roads.entries()){
+      if(!(flags&2)||flags&12||whole[1]>-425)continue;
+      const parts=world.overpass?.groundParts(index);
+      for(const line of parts?parts.map(p=>p.flatMap(q=>q)):[whole])
       for(let i=2;i<line.length;i+=2){
         const x=(line[i]+line[i-2])/2,z=(line[i+1]+line[i-1])/2;
         const dx=line[i]-line[i-2],dz=line[i+1]-line[i-1],L=Math.hypot(dx,dz);

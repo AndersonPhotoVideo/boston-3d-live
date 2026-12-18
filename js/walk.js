@@ -1,5 +1,6 @@
-import {parkland,preparePark,zakim} from './river-parks.js';
+import {parkland,preparePark,prepareRamp,zakim} from './river-parks.js';
 import {waterfront, reflection} from './waterfront.js';
+import {buildOverpasses} from './overpasses.js';
 import * as T from 'three';
 import * as BGU from '../vendor/BufferGeometryUtils.js';
 import {createWorld} from './world.js';
@@ -226,11 +227,14 @@ async function district(key){
   }
   if(key==='civic')prepareCivic(data);
   if(key==='common'||key==='beacon')preparePark(data);
+  if(key==='zakim')prepareRamp(data);
   claim(data,key);
   const world=createWorld(T,BGU,data,{...opts,materials:{river:light.water(),water:light.water()}});
   if(height===hill)drape(world.group,height);
   group.add(world.group);
   world.submerged=waterfront(world,data,group);
+  const over=buildOverpasses(T,world,group,{mobile});
+  if(over&&height===hill)drape(over.group,height);
   const mirror=data.river.length?reflection(renderer,world,camera,light,mobile):null;
   if(key==='zakim')zakim(group,world);
   if(key==='common'||key==='beacon')parkland(group,world,data,height);
@@ -341,7 +345,7 @@ function update(dt,force=false){
   }else moved=control.step(dt,world);
   const {x,z,yaw,pitch,overview,orbit,tilt,zoom}=state;
   travel+=moved;
-  const y=height(x,z)+world.pavementY(x,z);
+  const y=height(x,z)+world.pavementY(x,z,eye-height(x,z));   // the height you stand at lets you tell a deck from the road under it
   if(state.fly)state.alt=T.MathUtils.clamp(state.alt,y+1.2,300);
   eye+=(y-eye)*(1-Math.exp(-dt*16));
   blend=T.MathUtils.clamp(blend+(overview?1:-1)*(reduced?1:dt*1.12),0,1);

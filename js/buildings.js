@@ -6,6 +6,7 @@
 import { applySurface, SURF } from './surfaces.js';
 import { dress, roofTop, Kit, createMaterials } from './aerial/index.js';
 import { createBlocks } from './aerial/blocks.js';
+import { createNewbury } from './newbury.js';
 
 export function createBuildings(THREE, world, opts = {}) {
   const mobile = !!opts.mobile;
@@ -279,7 +280,7 @@ export function createBuildings(THREE, world, opts = {}) {
     ops = ops.filter(o => o.u0 >= u0 - 1e-6 && o.u1 <= u1 + 1e-6 && o.v0 >= y0 - 1e-6 && o.v1 <= y1 + 1e-6);
     if (lod > 0 || decalOnly || !ops.length) {
       rect(T.body, f, u0, u1, y0, y1, 0, col);
-      for (const o of ops) rect(o.kind === 'door' ? T.body : T.glass, f, o.u0, o.u1, o.v0, o.v1, 0.03, o.col);
+      for (const o of ops) { if (o.kind === 'sf') nb.flat(T, f, o); else rect(o.kind === 'door' ? T.body : T.glass, f, o.u0, o.u1, o.v0, o.v1, 0.03, o.col); }
       return;
     }
     const us = [...new Set([u0, u1, ...ops.flatMap(o => [o.u0, o.u1])])].sort((a, b) => a - b);
@@ -300,6 +301,7 @@ export function createBuildings(THREE, world, opts = {}) {
     }
     const N = vN(f), U = vU(f);
     for (const o of ops) {
+      if (o.kind === 'sf') { nb.storefront(T, f, o, col); continue; }
       const dp = -o.depth, rc = o.kind === 'shop' ? T.trim : o.kind === 'base' && T.baseHeight ? T.base : col;
       poly(T.body, [W(f, o.u0, 0, o.v1), W(f, o.u1, 0, o.v1), W(f, o.u1, dp, o.v1), W(f, o.u0, dp, o.v1)], DOWN, rc);
       poly(T.body, [W(f, o.u0, 0, o.v0), W(f, o.u1, 0, o.v0), W(f, o.u1, dp, o.v0), W(f, o.u0, dp, o.v0)], UP, rc);
@@ -377,6 +379,9 @@ export function createBuildings(THREE, world, opts = {}) {
   const winCol = r => K([0.2 + r() * 0.3, 0.2 + r() * 0.3, 0.2 + r() * 0.3], SURF.WINDOW);
   const shopCol = r => K([0.2 + r() * 0.3, 0.2 + r() * 0.3, 0.2 + r() * 0.3], SURF.SHOP);
 
+  // Newbury Street street level (paved forecourts, shopfronts, stoops): js/newbury.js. Other streets never touch it.
+  const nb = createNewbury(THREE, { poly, rect, box, ironPoly, turned, W, vN, vU, neg, UP, K, mobile, rng, SY, GB, applySurface });
+
   // ---------- planning (deterministic per building, independent of LOD) ----------
   function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const facadesOf = new Map();
@@ -421,7 +426,7 @@ export function createBuildings(THREE, world, opts = {}) {
       const width = fc.width ?? world.nearestRoadPoint((e.p0[0] + e.p1[0]) / 2, (e.p0[1] + e.p1[1]) / 2, fc.road)?.width ?? 8;
       // World probes roads from two metres in front of the wall.
       const setback = Math.max(0, fc.roadDist + 2 - width / 2);
-      e.fac = { road: fc.road, garden: Math.max(0, Math.min(8, setback - 2.25)), shop: SHOP_STREETS.has(fc.road), setback };
+      e.fac = { road: fc.road, garden: Math.max(0, Math.min(8, setback - 2.25)), shop: SHOP_STREETS.has(fc.road), setback, nb: fc.road === 'Newbury Street' };
     }
     // Pedestrian-market and wharf frontages often have no vehicular road.
     if (opts.district==='civic' && P.kind==='row') for(const e of edges){
@@ -471,6 +476,7 @@ export function createBuildings(THREE, world, opts = {}) {
         }
         F.mods.push(M);
       }
+      if (F.nb) F.mods.forEach((M, mi) => nb.planModule(P, e, F, M, mi));
     }
     // obstacles: bays, stoops, garden fences
     for (const e of edges) if (e.fac && e.fac.mods) for (const M of e.fac.mods) {
@@ -480,8 +486,9 @@ export function createBuildings(THREE, world, opts = {}) {
         const { u, end } = M.door;
         P.obstacles.push([[u - .95, 0], [u + .95, 0], [u + .95, end], [u - .95, end]].map(point));
       }
+      if (M.nb?.pit) { const { u0, u1, D } = M.nb.pit; P.obstacles.push([[u0 - .2, 0], [u1 + .2, 0], [u1 + .2, D + .2], [u0 - .2, D + .2]].map(point)); }
     }
-    for (const e of edges) if (e.fac && e.fac.garden >= 1.2 && P.kind === 'row') {
+    for (const e of edges) if (e.fac && e.fac.garden >= 1.2 && P.kind === 'row' && !e.fac.nb) {
       const g = e.fac.garden;
       walkFence(e.fac.mods, e.l, (a, b) => {
         P.obstacles.push([[a, g - .1], [b, g - .1], [b, g + .1], [a, g + .1]].map(([uu, dd]) => { const p = W(e.f, uu, dd, 0); return [p[0], p[2]]; }));
@@ -562,12 +569,12 @@ export function createBuildings(THREE, world, opts = {}) {
   function emitRowFacade(P, e, lod, T, r) {
     const F = e.fac, f = e.f, { y0, Hw } = P, col = P.wallCol;
     const ornate = victorian && !F.shop && !P.wood;
-    T.baseHeight = ornate ? Math.min(P.fl1, y0 + 1.5) : 0;
+    T.baseHeight = ornate ? Math.min(P.fl1, y0 + 1.5) : F.nb ? y0 + (F.mods.some(M => M.nb?.kind === 'stoop') ? 1.0 : .45) : 0;
     const ops = [], outline = [[0, 0]];
     for (const M of F.mods) {
       // flat-part openings
       for (const u of M.cols) {
-        const isDoor = M.door && Math.abs(M.door.u - u) < 1e-6;
+        const isDoor = !F.nb && M.door && Math.abs(M.door.u - u) < 1e-6;      // Newbury stoop doors come from nb.shopOps
         P.floors.forEach((fy, k) => {
           const sill = fy + (k === 0 ? 0.45 : 0.75), topY = fy + P.fh - (k === 0 ? 0.3 : 0.55), w = k === 0 ? 0.6 : 0.55;
           if (isDoor && (k === 0 || M.door.porch)) {
@@ -580,7 +587,11 @@ export function createBuildings(THREE, world, opts = {}) {
         if (F.shop) continue;
         if (!isDoor && P.fl1 - y0 > 1.2) ops.push({ u0: u - 0.45, u1: u + 0.45, v0: y0 + 0.35, v1: Math.min(P.fl1 - .3, y0 + 1.18), depth: 0.18, kind: 'base', col: winCol(r) });
       }
-      if (F.shop) {
+      if (F.nb) {
+        // Newbury: own shopfronts. Same number of draws from r as the generic shop path, so roofs and dormers stay as they were.
+        if (M.m1 - M.m0 >= 2) nb.burnShop(r, M.m1 - M.m0 > 9 ? 2 : 1);
+        nb.shopOps(P, M, ops, winCol, rng(P.seed * 3571 + Math.round(M.m0 * 10)));
+      } else if (F.shop) {
         const spans = M.bay ? [[M.m0, M.m1]] : [[M.m0, M.m1]];
         for (const [a, c] of spans) {
           const w = c - a; if (w < 2) continue;
@@ -623,7 +634,8 @@ export function createBuildings(THREE, world, opts = {}) {
       rainGoods(P,e,T,outline);
       ornament(P, e, T);
     }
-    if (F.shop) box(T.body, f, 0, e.l, y0 + 3.15, y0 + 3.75, 0, 0.12, jit([0.12, 0.12, 0.13], r, 0.5), true);
+    if (F.nb) { jit([0.12, 0.12, 0.13], r, 0.5); nb.fasciaAndAwnings(P, e, T, lod); }
+    else if (F.shop) box(T.body, f, 0, e.l, y0 + 3.15, y0 + 3.75, 0, 0.12, jit([0.12, 0.12, 0.13], r, 0.5), true);
     if (lod === 0) emitStreetEdge(P, e, T, r);
   }
   function baySpine(B) {
@@ -849,6 +861,7 @@ export function createBuildings(THREE, world, opts = {}) {
         rail(land,end,top,y0+rise);
       }
     }
+    if (F.nb) { nb.burnGarden(r, F, e, g); nb.forecourt(P, e, T, g); return; }
     if (g < 1.2) return;
     // garden bed and low iron fence on the property line
     poly(T.body, [W(f, 0, 0, SY + 0.03), W(f, e.l, 0, SY + 0.03), W(f, e.l, g, SY + 0.03), W(f, 0, g, SY + 0.03)], UP, jit(GARDEN, r, 0.2));
@@ -1002,7 +1015,7 @@ export function createBuildings(THREE, world, opts = {}) {
   function buildTile(t, lod, T) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + lod;
     const add = (gb, mat, shadow) => { if (gb.empty) return; const m = new THREE.Mesh(gb.geo(), mat); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.i.length / 3; };
-    add(T.body, M.body, true); add(T.glass, M.glass, true); add(T.iron, M.iron, !mobile);
+    add(T.body, M.body, true); add(T.glass, M.glass, true); add(T.iron, M.iron, !mobile); add(T.shop, nb.materials.shop, true); add(T.sign, nb.materials.sign, true);
     if (T.kit?.triangles) { T.kit.build(air, g); stats.tris += T.kit.triangles; }
     opts.onTile?.(g);
     return g;
@@ -1063,7 +1076,7 @@ export function createBuildings(THREE, world, opts = {}) {
     }
     for (const t of queue) {
       if (t.want === 2) { apply(t, 2); continue; }
-      if (!pending) pending = { tile: t, lod: t.want, next: 0, body: new GB(true), glass: new GB(), iron: new GB(), kit: new Kit(THREE, t.want, mobile) };
+      if (!pending) pending = { tile: t, lod: t.want, next: 0, body: new GB(true), glass: new GB(), iron: new GB(), shop: new GB(), sign: new GB(), kit: new Kit(THREE, t.want, mobile) };
       while (pending.next < t.list.length) {
         emit(t.list[pending.next++], t.want, pending);
         if (!force && performance.now() - t0 > BUDGET) break;
@@ -1081,7 +1094,7 @@ export function createBuildings(THREE, world, opts = {}) {
     pending = null;
     blocks?.dispose();
     for (const t of all) if (t.obj) apply(t,2);
-    railTex.dispose();
+    railTex.dispose(); nb.dispose();
     for (const k of Object.keys(M)) if (!opts.materials?.[k]) M[k].dispose();
   }
   // Between builds, join one block of distant tiles per call to save draw calls.

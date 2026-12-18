@@ -256,6 +256,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { createWorld } from './js/world.js';
+import { buildOverpasses } from './js/overpasses.js';
 import { createBuildings } from './js/buildings.js';
 import { createStreetscape } from './js/streetscape.js';
 import { createCar } from './js/car.js';
@@ -1244,6 +1245,7 @@ async function initRenderer() {
   const lmStrip = stripLandmarks(window.BACKBAY);   // landmarks pass : generic OSM records inside landmark outlines are built by js/landmarks.js instead
   world = createWorld(THREE, BufferGeometryUtils, window.BACKBAY);
   scene.add(world.group);
+  buildOverpasses(THREE, world, scene);   // bridges over Storrow Drive (the ground network leaves them out)
   const landmarks = createLandmarks(THREE, world);
   scene.add(landmarks.group);
   window.__landmarks = { strip: { before: lmStrip.before, removed: lmStrip.removed }, stats: landmarks.stats };

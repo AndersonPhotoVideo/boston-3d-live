@@ -144,8 +144,9 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   let heard = '';
 
   function ground(x, z) {
-    const c = getCity();
-    return c.height(x, z) + c.world.pavementY(x, z);
+    const c = getCity(), h = c.height(x, z);
+    // the height the car is at tells a bridge deck from the road beneath it
+    return h + c.world.pavementY(x, z, visualY - h);
   }
   function spawnAt(x, z, yaw) {
     const world = getCity().world;

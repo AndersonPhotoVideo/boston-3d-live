@@ -65,6 +65,10 @@ const FACADE = `
     diffuseColor.rgb = wallC * (1. - opening) + wallC * .46 * reveal + glass * pane;
     float wallShare = 1. - pane;
     fGlass = pane * (1. - frame);
+    #ifdef BOSTON_GLEAM
+      // Mirror and curtain-wall glass (high refl) catches the sky; clear office glazing less so.
+      sGleam = fGlass * (.45 + .55 * smoothstep(.1, .6, vGlaze.a));
+    #endif
     sMetal = mix(vDeep.w, vGlaze.a * .92, fGlass);
     sRough = mix(mix(sRough, .34, vDeep.w), .07 + .05 * calm, fGlass);
     sGloss *= mix(1., 1.15, fGlass);

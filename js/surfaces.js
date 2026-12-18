@@ -5,12 +5,34 @@ import { bakeDistrict, mineralTexture } from './materials.js';
 export const SURF = {
   NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
   WINDOW: 11, SHOP: 12, FLEMISH: 13, CLAPBOARD: 14, RUSTIC: 15, CONCRETE: 16, SHUTTER: 17, OFFICE: 18,
-  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24,
+  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25,
+};
+
+// Look tuning, read once from the URL so one build can render A/B with no code change.
+// Every default reproduces the shipped look exactly (x1 relief, x1 scale, no gleam).
+//   ?relief=<x>       relief depth of brick AND stone/concrete (1 = today)
+//   ?reliefBrick=<x>  brick only              ?reliefStone=<x>  ashlar, brownstone, rustic, concrete only
+//   ?texScale=<x>     size of bricks and stone/concrete panels (1.15 = 15% larger units)
+//   ?gleam=<0..3>     Fresnel sky reflection on glass (0 = today). Desktop only: phones ignore it.
+const QUERY = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const knob = (name, fallback, lo, hi) => {
+  const v = parseFloat(QUERY.get(name));
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+};
+// Same phone test as walk.js, so the lighter path stays in step.
+const PHONE = typeof matchMedia === 'undefined' ? false : QUERY.get('q') === 'low' ||
+  (QUERY.get('q') !== 'high' && (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1 && innerWidth < 1024));
+const RELIEF = knob('relief', 1, 0, 4);
+export const TUNING = {
+  reliefBrick: knob('reliefBrick', RELIEF, 0, 4), reliefStone: knob('reliefStone', RELIEF, 0, 4),
+  texScale: knob('texScale', 1, 0.5, 2), gleam: PHONE ? 0 : knob('gleam', 0, 0, 3),
 };
 
 export const SURF_U = {
   uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null },
   uMineral: { value: null }, uNight: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
+  uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
+  uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
 };
 
 const VARYINGS = /* glsl */`
@@ -24,7 +46,7 @@ uniform sampler2D uAO, uIrradiance, uMineral;
 uniform highp sampler3D uProbes;
 #endif
 uniform vec4 uAOBox;
-uniform float uNight, uBump, uWetness;
+uniform float uNight, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
 
 float sHash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.11369));
@@ -55,12 +77,38 @@ vec4 sBond(vec2 p, vec2 fw, vec2 unit, float joint, float stagger, bool flemish)
 }
 `;
 
+// Fresnel reflection of the shared analytic sky (js/light.js) on glass. Schlick term with a glass-like
+// F0, weighted by the same skyline test the glass already uses: where a building blocks the reflected
+// ray the glass shows sunlit masonry across the street instead of sky. Added to indirect specular only.
+const GLEAM_FN = /* glsl */`
+#ifdef BOSTON_GLEAM
+uniform float uGleam;
+vec3 sGleamLight(vec3 viewDir, vec3 n, vec3 world, vec2 mapUV, float inside, float strength) {
+  float c = clamp(dot(n, viewDir), 0.0, 1.0);
+  float fres = 0.14 + 0.86 * pow(1.0 - c, 4.0);
+  vec3 ray = inverseTransformDirection(reflect(-viewDir, n), viewMatrix);
+  vec2 stepA = ray.xz * 9.0 / uAOBox.zw, stepB = ray.xz * 21.0 / uAOBox.zw;
+  #if __VERSION__ >= 300
+    float hA = textureLod(uIrradiance, mapUV + stepA, 0.0).a, hB = textureLod(uIrradiance, mapUV + stepB, 0.0).a;
+  #else
+    float hA = texture2D(uIrradiance, mapUV + stepA).a, hB = texture2D(uIrradiance, mapUV + stepB).a;
+  #endif
+  float wall = max(hA * 63.75 - ray.y * 9.0, hB * 63.75 - ray.y * 21.0);
+  float open = 1.0 - inside * smoothstep(-0.7, 1.4, wall - world.y);
+  vec3 env = mix(vec3(0.30, 0.275, 0.25), atmosphere(ray, 0.12), open);
+  return env * fres * strength * (1.0 - 0.85 * uNight);
+}
+#endif
+`;
+
 const COMMON = /* glsl */`
   float sRough = roughness, sMetal = metalness, sHeight = 0.0;
   vec2 sSlope = vec2(0.0);
   vec3 sEmit = vec3(0.0);
   float sContact = 1.0;
   float sGloss = 1.0;
+  float sRelief = 1.0;
+  float sGleam = 0.0;
   vec2 sMapUV = (vSWorld.xz - uAOBox.xy) / uAOBox.zw;
   vec2 sMargin = min(sMapUV, 1.0 - sMapUV) * uAOBox.zw;
   float sInside = smoothstep(0.0, 5.0, min(sMargin.x, sMargin.y));
@@ -102,25 +150,29 @@ const WALL = /* glsl */`
       c=mix(c,vec3(grey),.22+age*.27)*mix(vec3(.73,.79,.87),vec3(1.17,1.23,1.31),age);
       // Fired clay, chipped edges, pale lime mortar with dark recessed beds.
       vec2 warp = 0.003 * (mineral.rg - 0.5) + 0.002 * (vein - 0.5);
-      vec4 b = sBond(p + warp, fw, vec2(0.2032, 0.0677), 0.0095, 0.5, k == 13);
+      // texScale grows the whole brick pattern (units, joints, repair campaigns) about the origin.
+      vec2 bp = p / uTexScale, bfw = fw / uTexScale;
+      vec4 b = sBond(bp + warp, bfw, vec2(0.2032, 0.0677), 0.0095, 0.5, k == 13);
       vec3 clay = c * mix(vec3(0.64, 0.54, 0.55), vec3(1.27, 1.4, 1.53), b.y);
       clay *= 1.0 - 0.28 * step(0.925, b.y);
       clay *= 0.92 + 0.16 * mineral.r + 0.42 * grain;
       vec3 mortar = vec3(0.275, 0.232, 0.192) * (0.82 + 0.30 * vein.y);
       // Repairs stop on actual courses. Adjacent bricks share a campaign
       // of replacement but retain their own fired colour.
-      float row=floor(p.y/.0677);
-      vec2 block=vec2(floor(p.x/.2032+.5*mod(row,2.)),row);
+      float row=floor(bp.y/.0677);
+      vec2 block=vec2(floor(bp.x/.2032+.5*mod(row,2.)),row);
       float repairZone=sHash(floor((block+vec2(1.,3.))/vec2(5.,7.)));
       float repoint=smoothstep(.77,.97,repairZone+.1*(b.y-.5));
       clay*=mix(vec3(1.),vec3(1.17,1.33,1.28),repoint);
       mortar=mix(mortar,vec3(.39,.349,.302),repoint);
       vec3 units = mix(clay, mortar, b.x) * (1.0 - 0.16 * b.x);
       c = mix(mix(c*.96,vec3(.268,.25,.238),.17),units,b.w);
-      sHeight = b.w * (0.0009 * b.y - (0.0042-.0021*repoint)*b.x);
+      sHeight = uTexScale * b.w * (0.0009 * b.y - (0.0042-.0021*repoint)*b.x);
       sSlope = slope * .15;
       sRough = .74 + (.15*b.x + .12*(b.y-.5))*b.w + .2*grain;
-      sContact *= 1.-.21*b.x*b.w;
+      // Deeper relief also deepens the shadowed bed joints, in proportion.
+      sRelief = uReliefBrick;
+      sContact *= 1.-min(.6,.21*uReliefBrick)*b.x*b.w;
     }
     if (k == 24) {
       // Heat-welded 1.5 m rolls. Use building height to offset the seams,
@@ -138,20 +190,22 @@ const WALL = /* glsl */`
       bool quarry = k == 15;
       bool concrete = k == 16;
       vec2 size = concrete ? vec2(2.44, 1.22) : k == 3 ? vec2(1.05, 0.48) : vec2(.94, .38);
-      vec4 b = sBond(p, fw, size, quarry ? 0.032 : 0.01, concrete ? 0.0 : 0.5, false);
+      vec2 sp = p / uTexScale, sfw = fw / uTexScale;
+      vec4 b = sBond(sp, sfw, size, quarry ? 0.032 : 0.01, concrete ? 0.0 : 0.5, false);
       float layer = texture2D(uMineral, p * vec2(0.065, 1.1)).r - 0.5;
       float stone = (mineral.r + vein.y - 1.0) * (quarry ? 0.46 : 0.17);
       float strata=texture2D(uMineral,p*vec2(.15,2.4)+.018*mineral.r).r-.5;
       c *= (1.0 + stone + .38 * grain + (k == 2 ? 0.25 : 0.09) * layer + .17*strata);
       c *= mix(vec3(.9,.82,.78),vec3(1.1,1.18,1.19),b.y*b.w+.5*(1.-b.w));
       c *= 1.0 + ((b.y - 0.5) * 0.21 - (quarry ? 0.54 : 0.32) * b.x) * b.w;
-      sHeight = b.w * ((quarry ? -0.009 : -0.004) * b.x + (quarry ? 0.004 : 0.002) * stone);
+      sHeight = uTexScale * b.w * ((quarry ? -0.009 : -0.004) * b.x + (quarry ? 0.004 : 0.002) * stone);
       sSlope = slope * (quarry ? 0.45 : 0.15);
       sRough = .74 + .21*grain + .14*(b.y-.5)*b.w;
-      sContact *= 1.-.32*b.x*b.w;
+      sRelief = uReliefStone;
+      sContact *= 1.-min(.8,.32*uReliefStone)*b.x*b.w;
       if (concrete) {
         // Form ties and board grain on exposed cast surfaces.
-        vec2 hole = mod(p, vec2(1.22, 0.61)) - vec2(0.61, 0.305);
+        vec2 hole = mod(sp, vec2(1.22, 0.61)) - vec2(0.61, 0.305);
         float tie = (1.0 - smoothstep(0.012, 0.019 + footprint, length(hole))) * (1.0 - smoothstep(0.01, 0.055, footprint));
         c *= 1.0 - 0.58 * tie;
         sHeight -= 0.009 * tie;
@@ -360,7 +414,145 @@ const GLASS = /* glsl */`
       sMetal = 0.08;
       sRough = 0.075 + 0.048 * id + 0.059 * mottle;
       sHeight = 0.00085 * mottle;
+      #ifdef BOSTON_GLEAM
+        // Old sash glass is wavy and half hidden behind curtains: about half a plate-glass shopfront.
+        sGleam = k == 12 ? 0.9 : 0.5 * (0.6 + 0.8 * vein.x);
+      #endif
     }
+    if (k == 25) {
+      // Shop window (Newbury Street): a lit room behind the pane. Vertex uv is the metres from the lower-left of the
+      // glazed run, colour is [theme, width / 16, height / 8]. The eye ray is traced into a box of that width and height.
+      float theme = c.r, runW = max(c.g * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);
+      vec3 eye = normalize(vSWorld - cameraPosition);
+      vec3 nW = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));
+      if (dot(nW, eye) > 0.0) nW = -nW;
+      vec3 tW = normalize(vec3(-nW.z, 0.0, nW.x));
+      vec3 dir = vec3(dot(eye, tW), eye.y, max(-dot(eye, nW), 0.02));
+      float depth = 3.4 + 2.6 * fract(theme * 13.7);
+      vec3 org = vec3(p.x, p.y, 0.0);
+      float tx = dir.x > 1e-4 ? (runW - org.x) / dir.x : dir.x < -1e-4 ? -org.x / dir.x : 1e9;
+      float ty = dir.y > 1e-4 ? (runH - org.y) / dir.y : dir.y < -1e-4 ? -org.y / dir.y : 1e9;
+      float tz = depth / dir.z;
+      float tHit = min(tz, min(tx, ty));
+      vec3 hit = org + dir * tHit;
+      vec3 accent = mix(vec3(0.5), 0.5 + 0.5 * cos(6.2831 * (theme * 3.7 + vec3(0.0, 0.33, 0.67))), 0.6) * vec3(0.8, 0.72, 0.66);
+      vec3 wallTone = mix(vec3(0.62, 0.52, 0.4), vec3(0.5, 0.54, 0.6), fract(theme * 5.1));
+      vec3 room;
+      float lamp = 0.0;
+      // display tables stand on a plane part-way into the room
+      float zf = depth * (0.3 + 0.12 * fract(theme * 3.3));
+      float tf = zf / dir.z;
+      bool fixture = false;
+      if (tf < tHit) {
+        vec3 hf = org + dir * tf;
+        float fs = sHash(vec2(floor(hf.x / 1.3), theme * 11.0));
+        float fx = fract(hf.x / 1.3) - 0.5;
+        float tab = step(abs(fx), 0.3 + 0.1 * fs) * step(0.0, hf.y) * step(hf.y, 0.74) * step(0.4, fs);
+        float top = step(abs(fx), 0.3 + 0.1 * fs) * step(abs(hf.y - 0.74), 0.035) * step(0.4, fs);
+        if (tab > 0.5) { fixture = true; room = mix(vec3(0.22, 0.15, 0.1), accent * 0.9, step(0.62, hf.y)) ; room = mix(room, vec3(0.75, 0.7, 0.62), top); }
+      }
+      if (fixture) { }
+      else if (tHit == tz || tHit == tx) {
+        // back and side walls: shelving and merchandise in the theme colours
+        float along = tHit == tz ? hit.x : hit.z;
+        vec2 cell = vec2(floor(along / 0.46), floor(hit.y / 0.4));
+        float seed = sHash(cell + theme * 17.0 + (tHit == tz ? 0.0 : 5.0));
+        float item = step(0.45, seed) * step(0.28, fract(hit.y / 0.4)) * step(0.14, fract(along / 0.46)) * step(hit.y, runH - 0.25) * step(0.5, hit.y);
+        room = mix(wallTone * 0.82, mix(accent, vec3(0.9, 0.86, 0.8), step(0.7, seed)) * 0.9, item);
+        room *= 0.9 + 0.2 * sHash(cell * 1.7);
+        if (hit.y < 0.5) room = mix(room, wallTone * 0.3, 0.8);
+        if (tHit == tx) room *= 0.85;
+      } else if (tHit == ty && dir.y > 0.0) {
+        room = vec3(0.4, 0.38, 0.34);
+        float strip = 1.0 - smoothstep(0.02, 0.07, abs(fract(hit.z / 1.35 + theme) - 0.5) - 0.38);
+        lamp = strip;
+        room = mix(room, vec3(1.6, 1.35, 0.95), strip);
+      } else {
+        float board = 0.8 + 0.2 * step(0.5, fract(hit.x * 5.0 + floor(hit.z * 2.0) * 0.37));
+        room = vec3(0.38, 0.25, 0.15) * board;
+        room += vec3(0.6, 0.45, 0.3) * 0.4 * smoothstep(0.55, 0.0, abs(fract(hit.z / 1.35 + theme) - 0.5));
+      }
+      room *= mix(1.0, 0.45, smoothstep(0.0, depth, fixture ? zf : hit.z));
+      float fres = 0.05 + 0.55 * pow(1.0 - clamp(-dot(eye, nW), 0.0, 1.0), 4.0);
+      c = room * 0.05;
+      sEmit = room * (0.4 + 2.4 * uNight) * (1.0 - fres) + vec3(0.46, 0.55, 0.66) * fres * (0.55 - 0.45 * uNight);
+      sMetal = 0.02;
+      sRough = 0.07 + 0.05 * mottle;
+      sHeight = 0.0006 * mottle;
+    }
+    if (k == 26) {
+      // Areaway (Newbury Street): a stone well below the pavement with steps down to a garden-level door and window.
+      // The quad lies at pavement level; uv is [metres along the facade from the lower end, metres out from the wall],
+      // colour is [facade normal angle, width / 8, theme]. The eye ray is marched through the well.
+      float ang = c.r * 6.2831853 - 3.1415927;
+      vec3 nF = vec3(cos(ang), 0.0, sin(ang));
+      vec3 tF = vec3(-nF.z, 0.0, nF.x);
+      float wellW = max(c.g * 8.0, 1.0), theme = c.b;
+      const float wellD = 1.5, wellH = 1.35;
+      vec3 eye = normalize(vSWorld - cameraPosition);
+      vec3 dir = vec3(dot(eye, tF), eye.y, dot(eye, nF));
+      vec3 org = vec3(p.x, 0.0, p.y);
+      bool flipSteps = fract(theme * 3.1) > 0.5;
+      float t0 = 0.0, t1 = 0.0;
+      int what = 0;
+      for (int i = 0; i < 64; i++) {
+        t1 = t0 + 0.05;
+        vec3 q = org + dir * t1;
+        float xs = flipSteps ? wellW - q.x : q.x;
+        float fy = -min(wellH, 0.225 * (floor(max(xs, 0.0) / 0.21) + 1.0));
+        if (q.z < 0.0) { what = 1; break; }
+        if (q.x < 0.0 || q.x > wellW || q.z > wellD) { what = 2; break; }
+        if (q.y < fy) { what = 3; break; }
+        t0 = t1;
+      }
+      for (int j = 0; j < 4; j++) {
+        float tm = 0.5 * (t0 + t1);
+        vec3 q = org + dir * tm;
+        float xs = flipSteps ? wellW - q.x : q.x;
+        float fy = -min(wellH, 0.225 * (floor(max(xs, 0.0) / 0.21) + 1.0));
+        if (q.z < 0.0 || q.x < 0.0 || q.x > wellW || q.z > wellD || q.y < fy) t1 = tm; else t0 = tm;
+      }
+      vec3 hp = org + dir * t1;
+      float depthShade = mix(1.0, 0.3, clamp(-hp.y / wellH, 0.0, 1.0));
+      vec3 stone = mix(vec3(0.34, 0.28, 0.23), vec3(0.3, 0.3, 0.3), step(0.5, fract(theme * 7.7)));
+      vec3 col = stone;
+      vec3 glow = vec3(0.0);
+      if (what == 1) {
+        // facade below grade: one window per 2.2 m of well, and a door at the foot of the steps
+        float n = max(1.0, floor(wellW / 2.2 + 0.5)), cw = wellW / n;
+        float cx = mod(hp.x, cw) - cw * 0.5;
+        float win = step(abs(cx), 0.42) * step(-wellH + 0.34, hp.y) * step(hp.y, 0.02);
+        float xs = flipSteps ? wellW - hp.x : hp.x;
+        float door = step(1.5, xs) * step(xs, 2.55) * step(-wellH, hp.y) * step(hp.y, 0.05);
+        if (n * cw > 3.2 && xs < 2.7) win = 0.0;
+        vec2 mc = vec2(floor(hp.x / 0.7), floor(hp.y / 0.22));
+        col = stone * (0.82 + 0.3 * sHash(mc + 4.0)) * mix(0.7, 1.0, step(0.04, fract(hp.y / 0.22)) * step(0.04, fract(hp.x / 0.7 + 0.5 * mod(mc.y, 2.0))));
+        col = mix(col, vec3(0.03, 0.035, 0.04), win * 0.9);
+        glow = vec3(1.0, 0.72, 0.4) * (0.42 + 0.3 * sHash(mc * 0.37 + theme)) * win;
+        col = mix(col, mix(vec3(0.05, 0.09, 0.07), vec3(0.05), step(0.5, fract(theme * 5.3))), door);
+        glow += vec3(0.75, 0.55, 0.32) * 0.18 * door * step(0.35, fract(hp.y * 2.3 + 0.3));
+      } else if (what == 2) {
+        vec2 mc = vec2(floor((hp.x + hp.z) / 0.7), floor(hp.y / 0.22));
+        col = stone * (0.82 + 0.3 * sHash(mc)) * 0.9;
+      } else {
+        vec2 sc = floor(vec2(hp.x, hp.z) / 0.35);
+        col = vec3(0.3, 0.29, 0.28) * (0.85 + 0.25 * sHash(sc));
+        depthShade *= 0.8;
+      }
+      float shade = depthShade * (0.55 - 0.35 * uNight);
+      c = col * shade;
+      sEmit = glow * depthShade * (0.45 + 1.8 * uNight);
+      sMetal = 0.0;
+      sRough = 0.85;
+      sHeight = 0.0;
+    }
+`;
+
+// Curtain-wall glass (no wall finish on the vertex): modern, already tinted and metallic, so a lighter top-up.
+const GLASS_WALL = /* glsl */`
+    #ifdef BOSTON_GLEAM
+      if (k != 11 && k != 12) sGleam = 0.7;
+    #endif
 `;
 
 // Approximate the skyline occluding the sky probe. Sample the real footprint
@@ -387,7 +579,7 @@ const NORMAL = /* glsl */`
     float hy = dFdy(sHeight) + dot(sSlope, dFdy(sUV));
     float resolve=1.-smoothstep(.06,.64,max(length(dx),length(dy)));
     vec3 gradient = (hx * r1 + hy * r2) * (resolve*sign(det) / max(1e-10, abs(det)));
-    normal = normalize(normal - gradient * uBump);
+    normal = normalize(normal - gradient * uBump * sRelief);
   }
 `;
 
@@ -396,6 +588,9 @@ const INDIRECT = /* glsl */`
   reflectedLight.indirectDiffuse *= sBounce * sContact;
   reflectedLight.indirectSpecular *= sGloss * mix(0.4, 1.0, sContact);
   reflectedLight.directDiffuse *= mix(0.37, 1.0, sContact);
+  #ifdef BOSTON_GLEAM
+    if (sGleam > 0.0) reflectedLight.indirectSpecular += sGleamLight(geometryViewDir, geometryNormal, vSWorld, sMapUV, sInside, sGleam * uGleam);
+  #endif
 `;
 
 // Compile only the relevant family per material. In particular the large
@@ -407,7 +602,7 @@ function pattern(kind) {
     else if (k == 11 || k == 12) { ${GLASS} }
     else { ${WALL} }
   `;
-  if (kind === 'glass' || kind === SURF.WINDOW || kind === SURF.SHOP) return GLASS;
+  if (kind === 'glass' || kind === SURF.WINDOW || kind === SURF.SHOP) return GLASS + GLASS_WALL;
   if (kind === SURF.BARK) return BARK;
   if (kind >= SURF.PAVING && kind <= SURF.GRAVEL) return GROUND;
   return WALL;
@@ -428,7 +623,10 @@ export function applySurface(THREE, mat, kind) {
     +(masonry?'#define BOSTON_TRIM\nvarying vec4 vWeather;\n':'');
   const shading = pattern(kind);
   const k = attr ? 'int(vSurf + 0.5)' : kind;
+  // Gleam needs the sky probe from light.js. Compile it out entirely when off (the default) or on phones.
+  const gleamOn = () => TUNING.gleam > 0 && THREE.ShaderChunk.envmap_physical_pars_fragment.includes('uniform vec3 sunset');
   mat.onBeforeCompile = sh => {
+    const gleam = gleamOn() ? '#define BOSTON_GLEAM\n' : '';
     Object.assign(sh.uniforms, SURF_U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + varyings + (attr ? 'attribute float surf;\n' : '')+(masonry?'attribute vec4 weather;\n':''))
@@ -442,7 +640,8 @@ export function applySurface(THREE, mat, kind) {
         #endif
         vSWorld = (modelMatrix * surfacePos).xyz;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + varyings + GLSL)
+      .replace('#include <common>', '#include <common>\n' + gleam + varyings + GLSL)
+      .replace('#include <envmap_physical_pars_fragment>', '#include <envmap_physical_pars_fragment>\n' + GLEAM_FN)
       .replace('#include <color_fragment>', `#include <color_fragment>
         int k = ${k};
         ${COMMON}
@@ -451,11 +650,11 @@ export function applySurface(THREE, mat, kind) {
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + sRough - roughness, 0.045, 1.0);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = clamp(metalnessFactor + sMetal - metalness, 0.0, 1.0);')
-      .replace('#include <normal_fragment_maps>', NORMAL + (shading === GLASS ? GLASS_VISIBILITY : ''))
+      .replace('#include <normal_fragment_maps>', NORMAL + (shading === GLASS + GLASS_WALL ? GLASS_VISIBILITY : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += sEmit;')
       .replace('#include <aomap_fragment>', INDIRECT);
   };
-  mat.customProgramCacheKey = () => 'boston-surface-3-' + kind;
+  mat.customProgramCacheKey = () => 'boston-surface-3-' + kind + (gleamOn() ? '-g' : '');
   mat.needsUpdate = true;
   return mat;
 }

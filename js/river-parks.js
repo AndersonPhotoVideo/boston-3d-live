@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {zakimRamp,prepareRamp} from './zakim-ramp.js';
+export {prepareRamp};
 
 // Group by primitive for a handful of instanced draws with per-instance colour.
 function primitives(group){
@@ -86,6 +88,7 @@ export function zakim(group,world){
     }
   }
   finish();
+  zakimRamp(group,world);
 }
 export function preparePark(data){
   if(!data.monuments['Massachusetts State House'])return;

@@ -24,7 +24,9 @@ import { bunkerhill } from './bunkerhill.js';
 import { science } from './science.js';
 import { plaza } from './plaza.js';
 import { postoffice } from './postoffice.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...postoffice, ...fenway, ...garden, ...statehouse, ...harbour, ...prudential];
+import { newbury } from './newbury.js';
+import { theatres } from './theatres.js';
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...postoffice, ...newbury, ...theatres, ...fenway, ...garden, ...statehouse, ...harbour, ...prudential];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -52,8 +54,13 @@ export function claim(data, home) {
   for (const b of data.buildings) if (!b[4] && !b[7]) heights.set(b[0], (heights.get(b[0]) || 0) + 1);
   const guess = [...heights].sort((a, b) => b[1] - a[1])[0]?.[0];
   for (const b of data.buildings) if (b[0] === guess && !b[4] && !b[7] && (size(b[8]) < 60 || slim(b[8]) < 3.2)) { b[0] = 3.6; b[4] = 1; b[2] = b[3] = 0; }
-  const rings = here(home).flatMap(h => moved(h, home));
-  if (rings.length) data.buildings = data.buildings.filter(b => { const c = middle(b[8]); return !rings.some(r => inside(c, r)); });
+  // A map file also holds buildings just past its own edge, so a hero marked `wide` is cleared from every map.
+  // Those records stay in the list with height 0 and the old height in minH (world.js skips them but still spends their share of the
+  // random numbers), so every other building keeps the id, style and colour it had before the hero was added.
+  const mine = here(home).filter(h => !h.wide), wide = HEROES.filter(h => h.wide);
+  const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home));
+  const hit = (c, set) => set.some(r => inside(c, r));
+  if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; return b[0] !== 0 && hit(c, gone) ? [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]] : [b]; });
 }
 
 export function createHeroes(T, world, home, { mobile = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {

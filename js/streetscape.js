@@ -285,8 +285,11 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     const v = tight ? (r() < 0.7 ? 2 : 1) : mall ? (r() < 0.85 ? 0 : 1) : (r() < 0.25 ? 0 : r() < 0.6 ? 1 : 2);
     const s = (tight ? 0.8 : 0.85) + r() * (tight ? 0.23 : 0.38);
     const grate=rd&&rd.dist-rd.width*.5>.81&&rd.dist-rd.width*.5<2.18&&!mall;
-    trees.push({ x, z, y: SY + elevation(x, z), generated, v, grate, rot: r() * Math.PI * 2, s,
-      tint: [0.75 + r() * 0.55, 0.85 + r() * 0.32, 0.75 + r() * 0.26] });
+    const tree = { x, z, y: SY + elevation(x, z), generated, v, grate, rot: r() * Math.PI * 2, s,
+      tint: [0.75 + r() * 0.55, 0.85 + r() * 0.32, 0.75 + r() * 0.26] };
+    // A mapped tree whose point falls inside a building (a mis-placed OSM node) is dropped; the dice above are already rolled, so every other tree keeps its look.
+    if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return;
+    trees.push(tree);
     if (world.addObstacle) {
       const o = [], radius = [0.36, 0.27, 0.2][v] * s;
       for (let k = 0; k < 6; k++) o.push([x + Math.cos(k * Math.PI / 3) * radius, z + Math.sin(k * Math.PI / 3) * radius]);
@@ -295,7 +298,9 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
   }
   function lamp(x, z, rd, generated = false) {
     if (!clear(x, z, 0.2) || (rd && rd.dist < rd.width * 0.5 + 0.1)) return;
-    lamps.push({ x, z, y: SY + elevation(x, z), generated, rot: rd ? Math.atan2(-rd.dir[1], rd.dir[0]) : r() * Math.PI });
+    const post = { x, z, y: SY + elevation(x, z), generated, rot: rd ? Math.atan2(-rd.dir[1], rd.dir[0]) : r() * Math.PI };
+    if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return; // a lamp node inside a building
+    lamps.push(post);
     if (world.addObstacle) world.addObstacle([[x - 0.15, z - 0.15], [x + 0.15, z - 0.15], [x + 0.15, z + 0.15], [x - 0.15, z + 0.15]]);
   }
   for (let i = 0; i < (B.trees?.length || 0); i += 2) {
@@ -337,6 +342,8 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
       }
     }
   }
+  // Lamp posts standing on bridge decks (overpasses.js): no obstacle, they are far above any street below
+  for (const d of world.overpass?.lamps?.() ?? []) lamps.push({ x: d.x, z: d.z, y: elevation(d.x, d.z) + d.h, generated: false, rot: d.rot });
   // parked cars: both kerbs where the carriageway leaves room for the travel lanes
   const NO_PARK_TYPES = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
   const NO_PARK_NAMES = /Storrow|Turnpike|Charlesgate|Mugar|Leverett|Fiedler/;
@@ -344,6 +351,24 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
   const PALETTE = [[0.6, 0.6, 0.59], [0.6, 0.6, 0.59], [0.03, 0.03, 0.035], [0.03, 0.03, 0.035], [0.3, 0.31, 0.33], [0.3, 0.31, 0.33], [0.12, 0.13, 0.14],
     [0.04, 0.07, 0.16], [0.3, 0.025, 0.025], [0.42, 0.41, 0.37], [0.07, 0.1, 0.07], [0.36, 0.26, 0.16]];
   const parked = [], carObstacles = [];   // obstacles kept so setCarsVisible(false) can lift them
+  // A parking slot belongs to its own street's kerb lane. Where it falls inside a different street's carriageway
+  // (a cross street's lanes, an alley mouth, a junction) the car would sit across traffic, so the slot stays empty.
+  const CC = 25, laneIndex = new Map();
+  if (opts.district === 'backbay') for (const pc of world.pieces) {
+    const line = pc.drawn || pc.line, h = pc.w / 2 + 0.9;
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i], b = line[i + 1];
+      for (let cx = Math.floor((Math.min(a[0], b[0]) - h) / CC); cx <= Math.floor((Math.max(a[0], b[0]) + h) / CC); cx++)
+        for (let cz = Math.floor((Math.min(a[1], b[1]) - h) / CC); cz <= Math.floor((Math.max(a[1], b[1]) + h) / CC); cz++) {
+          const k = cx * 65536 + cz; (laneIndex.get(k) || laneIndex.set(k, []).get(k)).push([pc, a, b, h]);
+        }
+    }
+  }
+  const acrossOtherStreet = (x, z, pc) => (laneIndex.get(Math.floor(x / CC) * 65536 + Math.floor(z / CC)) || []).some(([o, a, b, h]) => {
+    if (o === pc || (o.name && o.name === pc.name)) return false;
+    const abx = b[0] - a[0], abz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * abx + (z - a[1]) * abz) / (abx * abx + abz * abz || 1)));
+    return Math.hypot(x - a[0] - abx * t, z - a[1] - abz * t) < h;
+  });
   for (const pc of world.pieces) {
     if (pc.service || pc.bridge || !pc.name || NO_PARK_TYPES.has(pc.type) || NO_PARK_NAMES.test(pc.name)) continue;
     const lanes = pc.oneway ? 3.4 : 6.4, sides = Math.min(2, Math.floor((pc.w - lanes) / 2.2));
@@ -352,6 +377,7 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     let total = 0; const segL = []; for (let i = 0; i < line.length - 1; i++) { const l = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]); segL.push(l); total += l; }
     if (total < 19) continue;
     const sideList = sides === 2 ? [1, -1] : [1];
+    const lifted = pc.ri !== undefined ? world.overpass?.lift(pc.ri) : null;   // stretch of this street now on a bridge deck
     for (const side of sideList) {
       let s = 8 + r() * 3;
       while (s < total - 8) {
@@ -366,6 +392,7 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
           const faceFwd = pc.oneway || side === 1;
           const hd = Math.atan2(dx, -dz) + (faceFwd ? 0 : Math.PI);
           const col = PALETTE[Math.floor(r() * PALETTE.length)];
+          if ((lifted && lifted(x, z) > world.overpass.ground) || (laneIndex.size && acrossOtherStreet(x, z, pc))) { s += K.len + 1.0 + r() * 1.8; continue; }   // no parking on the deck or across another street (same random draws as before)
           const slope = opts.elevation && new V3(
             elevation(x - 0.5, z) - elevation(x + 0.5, z), 1,
             elevation(x, z - 0.5) - elevation(x, z + 0.5)).normalize();

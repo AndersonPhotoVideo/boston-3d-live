@@ -3,6 +3,7 @@
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
 import { owner, corners, within, margin, storeys, MAPS } from './aerial/maps.js';
 import { applySurface, SURF } from './surfaces.js';
+import { planOverpasses } from './overpasses.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) {
   const SIDEWALK_Y = 0.15;
@@ -156,15 +157,60 @@ export function createWorld(THREE, BGU, B, opts = {}) {
 
   // ---------- road network ----------
   const ways = [];
-  for (const [t, w, ni, fl, flat] of B.roads) {
-    if (fl & 12) continue;
+  // Bridges over Storrow Drive stand on their own decks (overpasses.js). Every way stays in this network, so
+  // junctions, parking and trees come out exactly as before; only the road surface under a deck is left out.
+  const overpass = planOverpasses(B);
+  B.roads.forEach(([t, w, ni, fl, flat], ri) => {
+    if (fl & 12) return;
     const type = TYPES[t];
     const line = pts(flat);
-    if (line.length < 2) continue;
-    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), line, service: type === 'service' });
-    else if (PATHS.has(type)) ways.push({ type, w, name: B.names[ni], path: true, line });
-  }
+    if (line.length < 2) return;
+    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), bridge: opts.district === 'backbay' && !!(fl & 2), line, service: type === 'service', ri });
+    else if (PATHS.has(type)) ways.push({ type, w, name: B.names[ni], path: true, line, ri });
+  });
   const drive = ways.filter(w => !w.path);
+  // OSM often ends a side street on the middle of another street's segment, or lets two streets cross, with no shared node.
+  // Without a node there is no junction: no trim, no fan, no kerb returns, so the side street's kerbs run on across the
+  // carriageway. Give such touches and crossings a node on both ways so the junction code below builds a real junction.
+  // Services (alley mouths) and bridges (they pass over) are left alone.
+  if (opts.district === 'backbay') {
+    const eligible = drive.filter(w => !w.service && !w.bridge), adds = new Map();
+    const note = (w, i, t, p) => (adds.get(w) || adds.set(w, []).get(w)).push({ i, t, p });
+    const near = (a, b, r) => Math.hypot(a[0] - b[0], a[1] - b[1]) < r;
+    const box = w => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of w.line) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } return [x0 - 2, z0 - 2, x1 + 2, z1 + 2]; };
+    const boxes = new Map(eligible.map(w => [w, box(w)]));
+    for (let ai = 0; ai < eligible.length; ai++) for (let bi = 0; bi < eligible.length; bi++) {
+      if (ai === bi) continue;
+      const A = eligible[ai], Bw = eligible[bi], ba = boxes.get(A), bb = boxes.get(Bw);
+      if (ba[0] > bb[2] || bb[0] > ba[2] || ba[1] > bb[3] || bb[1] > ba[3]) continue;
+      // A's end resting on the inside of B's segment
+      for (const [e, d] of [[A.line[0], norm(sub(A.line[1], A.line[0]))], [A.line.at(-1), norm(sub(A.line.at(-2), A.line.at(-1)))]]) {
+        if (Bw.line.some(q => near(q, e, 0.6))) continue; // already at one of B's nodes
+        for (let i = 0; i < Bw.line.length - 1; i++) {
+          const p = Bw.line[i], q = Bw.line[i + 1], pq = sub(q, p), L2 = dot(pq, pq) || 1;
+          const t = Math.max(0, Math.min(1, dot(sub(e, p), pq) / L2));
+          if (len(sub(e, add(p, mul(pq, t)))) < 0.5 && Math.abs(d[0] * pq[1] - d[1] * pq[0]) / Math.sqrt(L2) > 0.34) { note(Bw, i, t, e); break; }
+        }
+      }
+      // proper crossings (counted once, from the lower index)
+      if (ai < bi) for (let i = 0; i < A.line.length - 1; i++) for (let j = 0; j < Bw.line.length - 1; j++) {
+        const a0 = A.line[i], a1 = A.line[i + 1], b0 = Bw.line[j], b1 = Bw.line[j + 1], r = sub(a1, a0), s = sub(b1, b0);
+        const den = r[0] * s[1] - r[1] * s[0];
+        if (Math.abs(den) < 1e-9) continue;
+        const q = sub(b0, a0), t = (q[0] * s[1] - q[1] * s[0]) / den, u = (q[0] * r[1] - q[1] * r[0]) / den;
+        if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
+        const X = add(a0, mul(r, t));
+        if ([a0, a1, b0, b1].some(v => near(v, X, 0.6))) continue; // a touch near a node, not a crossing
+        note(A, i, t, X); note(Bw, j, u, X);
+      }
+    }
+    for (const [w, list] of adds) {
+      list.sort((a, b) => a.i - b.i || a.t - b.t);
+      const out = [];
+      w.line.forEach((p, i) => { out.push(p); for (const a of list) if (a.i === i && !near(out.at(-1), a.p, 0.3)) out.push(a.p); });
+      w.line = out;
+    }
+  }
   const arms = new Map(); // node key -> arm count
   for (const w of drive) w.line.forEach((p, i) => arms.set(key(p), (arms.get(key(p)) || 0) + (i > 0) + (i < w.line.length - 1)));
   const isJunction = k => (arms.get(k) || 0) >= 3;
@@ -222,11 +268,51 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   }
 
   const gRoad = new GB(), gKerb = new GB(), gWhite = new GB(), gYellow = new GB(), gPath = new GB();
-  for (const pc of pieces) {
+  const trimmed = pc => {
     const tr = trimAt.get(pc) || { t0: 0, t1: 0 };
     let { t0, t1 } = tr;
     if (t0 + t1 > pc.L - 0.5) { const s = (pc.L - 0.5) / (t0 + t1 || 1); t0 *= s; t1 *= s; }
-    const line = t0 || t1 ? cut(pc.line, t0, pc.L - t1) : pc.line;
+    return { t0, t1, line: t0 || t1 ? cut(pc.line, t0, pc.L - t1) : pc.line };
+  };
+  // Kerbs must not run across another street's carriageway (streets that overlap or cross: overlapping arms of a
+  // junction, a bridge drawn flat over the street it spans). Index every street's drawn centreline to test kerb points.
+  const KC = 24, laneGrid = new Map();
+  if (opts.district === 'backbay') for (const pc of pieces) {
+    if (pc.service) continue;
+    const line = trimmed(pc).line, h = pc.w / 2;
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i], b = line[i + 1], seg = [pc, a, b, h];
+      for (let x = Math.floor((Math.min(a[0], b[0]) - h) / KC); x <= Math.floor((Math.max(a[0], b[0]) + h) / KC); x++)
+        for (let z = Math.floor((Math.min(a[1], b[1]) - h) / KC); z <= Math.floor((Math.max(a[1], b[1]) + h) / KC); z++) {
+          const k = x * 65536 + z; (laneGrid.get(k) || laneGrid.set(k, []).get(k)).push(seg);
+        }
+    }
+  }
+  const joined = new Map(); // street pieces that meet end to end (no junction): their edges are one kerb
+  for (const [k, list] of ends) if (!isJunction(k)) for (const e of list) for (const f of list) if (e !== f) (joined.get(e.pc) || joined.set(e.pc, new Set()).get(e.pc)).add(f.pc);
+  const inOtherRoad = (p, pc) => (laneGrid.get(Math.floor(p[0] / KC) * 65536 + Math.floor(p[1] / KC)) || []).some(([o, a, b, h]) => {
+    if (o === pc || joined.get(pc)?.has(o)) return false;
+    const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / (dot(ab, ab) || 1)));
+    return len(sub(p, add(a, mul(ab, t)))) < h - 0.3;
+  });
+  // kerb runs of `line` (a street's kerb line, sign = outward side) that lie outside every other carriageway
+  function streetKerb(pc, line, sign, ro) {
+    if (!laneGrid.size) return kerb(gKerb, line, sign, ro);
+    const fine = [];
+    for (let i = 0; i < line.length - 1; i++) {
+      const n = Math.max(1, Math.ceil(len(sub(line[i + 1], line[i])) / 1));
+      for (let j = 0; j < n; j++) fine.push(add(line[i], mul(sub(line[i + 1], line[i]), j / n)));
+    }
+    fine.push(line.at(-1));
+    if (!fine.some(p => inOtherRoad(p, pc))) return kerb(gKerb, line, sign, ro);
+    let run = [];
+    for (const p of fine) {
+      if (inOtherRoad(p, pc)) { if (run.length > 1) kerb(gKerb, run, sign); run = []; } else run.push(p);
+    }
+    if (run.length > 1) kerb(gKerb, run, sign);
+  }
+  for (const pc of pieces) {
+    const { t0, t1, line } = trimmed(pc);
     // joint continuation directions (two ways meeting end to end)
     const jointDir = (atStart) => {
       const k = key(atStart ? pc.line[0] : pc.line.at(-1));
@@ -237,24 +323,51 @@ export function createWorld(THREE, BGU, B, opts = {}) {
     };
     const ro = { prevDir: t0 ? null : jointDir(true), nextDir: t1 ? null : jointDir(false) };
     pc.drawn = line;
-    ribbon(gRoad, line, -pc.w / 2, pc.w / 2, 0, ro);
-    if (!pc.service) {
-      const left = [], right = [];
-      const off = offsets(line, ro.prevDir, ro.nextDir);
-      line.forEach((p, i) => { left.push(add(p, mul(off[i].m, pc.w / 2 * off[i].k))); right.push(add(p, mul(off[i].m, -pc.w / 2 * off[i].k))); });
-      kerb(gKerb, left, 1, ro);
-      kerb(gKerb, right, -1, ro);
-      // markings stop short of crosswalks
-      const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
-      if (Lm - ms - me > 2 && pc.w >= 7) {
-        const ml = cut(line, ms, Lm - me);
-        if (!pc.oneway) {
-          ribbon(gYellow, ml, 0.06, 0.18, 0.005, ro);
-          ribbon(gYellow, ml, -0.18, -0.06, 0.005, ro);
-          if (pc.w >= 14) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
-        } else if (pc.w >= 10) dashes(gWhite, ml, 0);
+    const lay = (line, ro, t0, t1) => {
+      ribbon(gRoad, line, -pc.w / 2, pc.w / 2, 0, ro);
+      if (!pc.service) {
+        const left = [], right = [];
+        const off = offsets(line, ro.prevDir, ro.nextDir);
+        line.forEach((p, i) => { left.push(add(p, mul(off[i].m, pc.w / 2 * off[i].k))); right.push(add(p, mul(off[i].m, -pc.w / 2 * off[i].k))); });
+        streetKerb(pc, left, 1, ro);
+        streetKerb(pc, right, -1, ro);
+        // markings stop short of crosswalks
+        const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
+        if (Lm - ms - me > 2 && pc.w >= 7) {
+          const ml = cut(line, ms, Lm - me);
+          if (!pc.oneway) {
+            ribbon(gYellow, ml, 0.06, 0.18, 0.005, ro);
+            ribbon(gYellow, ml, -0.18, -0.06, 0.005, ro);
+            if (pc.w >= 14) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
+          } else if (pc.w >= 10) dashes(gWhite, ml, 0);
+        }
+      }
+    };
+    const lifted = overpass && pc.ri !== undefined ? overpass.lift(pc.ri) : null;
+    const spans = lifted && groundSpans(line, lifted);
+    if (!spans) lay(line, ro, t0, t1);
+    else {
+      const total = lengths(line).at(-1);
+      for (const [a, b] of spans) {
+        const first = a <= 1e-6, last = b >= total - 1e-6;
+        lay(cut(line, a, b), { prevDir: first ? ro.prevDir : null, nextDir: last ? ro.nextDir : null }, first ? t0 : 0, last ? t1 : 0);
       }
     }
+  }
+  // The stretches [from, to] (metres along the line) not under a bridge deck; null when none of it is.
+  function groundSpans(line, lifted) {
+    const L = lengths(line), total = L.at(-1), spans = [];
+    let from = null, any = false;
+    for (let s = 0; ; s = Math.min(total, s + 1)) {
+      let i = 1; while (i < L.length - 1 && L[i] < s) i++;
+      const t = (s - L[i - 1]) / ((L[i] - L[i - 1]) || 1), p = add(line[i - 1], mul(sub(line[i], line[i - 1]), Math.min(1, Math.max(0, t))));
+      const up = lifted(p[0], p[1]) > overpass.ground;
+      if (up) { any = true; if (from !== null && s - 1 - from > 1.5) spans.push([from, s - 1]); from = null; }
+      else if (from === null) from = s === 0 ? 0 : Math.max(0, s - 1);
+      if (s >= total) break;
+    }
+    if (from !== null && total - from > 1.5) spans.push([from, total]);
+    return any ? spans : null;
   }
   function dashes(gb, line, o) {
     const L = lengths(line).at(-1);
@@ -276,7 +389,10 @@ export function createWorld(THREE, BGU, B, opts = {}) {
       const p0 = ca.A, p2 = cb.C, u = mul(a.d, -1), v = mul(b.d, -1);
       const den = u[0] * v[1] - u[1] * v[0];
       let curve = [p0, p2];
-      if (gap < Math.PI * 0.9 && Math.abs(den) > 1e-3) {
+      // Two arms at a small angle overlap near the junction: the corner of `a` lies past the corner of `b`, so the chord
+      // runs across both carriageways. There is no pavement corner there, so no fillet and no kerb (the road edges beyond carry their own).
+      const overlap = opts.district === 'backbay' && dot(sub(p2, p0), perp(a.d)) < 0.3 && gap < Math.PI * 0.5;
+      if (gap < Math.PI * 0.9 && Math.abs(den) > 1e-3 && !overlap) {
         const w = sub(p2, p0), s = (w[0] * v[1] - w[1] * v[0]) / den;
         const X = add(p0, mul(u, s));
         if (s > 0 && len(sub(X, J)) < 40) {
@@ -285,7 +401,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
         }
       }
       ring.push(...curve.slice(1, -1));
-      if (!(a.pc.service && b.pc.service)) {
+      if (!(a.pc.service && b.pc.service) && !overlap) {
         if (len(sub(curve[0],curve.at(-1))) < 0.01) continue;
         const normals = curve.map((p, j) => {
           const tg = norm(sub(curve[Math.min(j + 1, curve.length - 1)], curve[Math.max(j - 1, 0)]));
@@ -295,7 +411,10 @@ export function createWorld(THREE, BGU, B, opts = {}) {
         });
         kerb(gKerb, curve, 1, { normals });
       }
-      if (a.cross) crosswalk(a, ca);
+      // where two arms overlap, the narrower one's crossing would sit on top of the wider one's: draw only the wider
+      const shadowed = laneGrid.size && (laneGrid.get(Math.floor(ca.P[0] / KC) * 65536 + Math.floor(ca.P[1] / KC)) || [])
+        .some(([o, p0_, p1_, h]) => { if (o === a.pc || o.w < a.pc.w) return false; const ab = sub(p1_, p0_), t = Math.max(0, Math.min(1, dot(sub(ca.P, p0_), ab) / (dot(ab, ab) || 1))); return len(sub(ca.P, add(p0_, mul(ab, t)))) < h - 0.3; });
+      if (a.cross && !shadowed) crosswalk(a, ca);
     }
     const c = gRoad.v(J[0], 0, J[1], 0, 1, 0, J[0], J[1]);
     const idx = ring.map(p => gRoad.v(p[0], 0, p[1], 0, 1, 0, p[0], p[1]));
@@ -330,9 +449,9 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   const lawns = B.parks.map(p => pts(p[2]));
   for (const w of ways) if (w.path) {
     if (opts.district && !lawns.some(r => inside(w.line[Math.floor(w.line.length / 2)], r))) continue;
-    const total = lengths(w.line).at(-1); let s0 = null;
+    const total = lengths(w.line).at(-1), lift = overpass && w.ri !== undefined ? overpass.lift(w.ri) : null; let s0 = null;
     for (let s = 0; ; s = Math.min(total, s + 0.75)) {
-      const p = cut(w.line, s, Math.min(total, s + 0.01))[0], road = onRoad(p);
+      const p = cut(w.line, s, Math.min(total, s + 0.01))[0], road = onRoad(p) || !!(lift && lift(p[0], p[1]) > overpass.ground);
       if (!road && s0 === null) s0 = s;
       if ((road || s >= total) && s0 !== null) { if (s - s0 > 0.5) ribbon(gPath, cut(w.line, s0, s), -w.w / 2, w.w / 2, SIDEWALK_Y + 0.005, { worldUV: true }); s0 = null; }
       if (s >= total) break;
@@ -379,6 +498,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   const centroid = r => { let x = 0, z = 0; const n = r.length - 1 || 1; for (let i = 0; i < n; i++) { x += r[i][0]; z += r[i][1]; } return [x / n, z / n]; };
   const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat], id) => {
     const ring = pts(flat);
+    if (h === 0 && minH === 15 && !levels) rand();   // hero placeholder: the draw its building would have made
     let lv = levels, H = h;
     if (!levels && h === 15) { lv = rand() < 0.55 ? 4 : 5; if (MAPS[opts.district]) lv = storeys(opts.district, flat); H = lv * 3.6 + 1.2; }   // the same in every map that holds it
     return { id, ring, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, c: centroid(ring) };
@@ -393,6 +513,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   const PALETTE = { brick: [0.42, 0.2, 0.15], brownstone: [0.33, 0.22, 0.17], limestone: [0.62, 0.58, 0.5], glass: [0.33, 0.4, 0.48], stone: [0.55, 0.53, 0.5] };
   const tiles = new Map(), kept = [];
   for (const b of blds) {
+    if (b.h === 0) { if (!b.skip) { rand(); rand(); } continue; }   // a hero stands here (aerial/index.js claim): keep the random sequence
     if (b.skip || b.ring.length < 4 || b.h <= 0.5) continue;
     const pick = rand();
     b.style = b.h > 60 ? 'glass' : b.h > 25 ? 'stone' : pick < 0.5 ? 'brick' : pick < 0.85 ? 'brownstone' : 'limestone';
@@ -611,7 +732,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   return {
     group, buildingGroup, bounds, materials: M,
     pieces, junctions, buildings: kept, facades,
-    nearestRoadPoint, collide, moveWalker, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop,
+    nearestRoadPoint, collide, moveWalker, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass,
     stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
   };
 }

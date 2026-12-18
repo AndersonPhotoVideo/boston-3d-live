@@ -3,6 +3,7 @@
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { MAPS, convert } from './maps.js';
 import { rng } from './kit.js';
+import { RAMP, toST } from '../zakim-ramp.js';
 
 const DECK = .28;
 const ASPHALT = '#4a4b4c', EDGE = '#3a3a3c', MARK = '#d8d4c8', PIER = '#8a8782';
@@ -60,6 +61,53 @@ function GB(T) {
   };
 }
 
+// The Zakim's south approach and the O'Neill Tunnel portal are built as one grade in js/zakim-ramp.js. The mapped decks there
+// (flat 4.8 m and -3.2 m steps) would float through it, so nothing is drawn inside that box: an above-ground deck that touches
+// it is left out whole (its remainder would end in mid-air), a tunnel is cut at the box and runs on underground.
+const BOX = RAMP.clip;
+const st = (x, z) => toST(...convert('civic', 'zakim', x, z));
+const inBox = (s, t) => s > BOX.s0 && s < BOX.s1 && t > BOX.t0 && t < BOX.t1;
+function overBox(line) {
+  const q = line.map(p => st(p[0], p[1]));
+  if (q.some(([s, t]) => inBox(s, t))) return true;
+  for (let i = 0; i < q.length - 1; i++) {   // a segment that crosses the box with both ends outside
+    let a = 0, b = 1;
+    const [s1, t1] = q[i], [s2, t2] = q[i + 1];
+    for (const [p, d, lo, hi] of [[s1, s2 - s1, BOX.s0, BOX.s1], [t1, t2 - t1, BOX.t0, BOX.t1]]) {
+      if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) { a = 1; b = 0; } continue; }
+      let u = (lo - p) / d, v = (hi - p) / d;
+      if (u > v) [u, v] = [v, u];
+      a = Math.max(a, u); b = Math.min(b, v);
+    }
+    if (a < b) return true;
+  }
+  return false;
+}
+// The pieces of a polyline outside the box.
+function outside(line) {
+  const out = [];
+  let run = [];
+  const flush = () => { if (run.length > 1) out.push(run); run = []; };
+  const lerp = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
+  for (let i = 0; i < line.length - 1; i++) {
+    const p = line[i], q = line[i + 1], [s1, t1] = st(...p), [s2, t2] = st(...q);
+    let a = 0, b = 1;
+    for (const [o, d, lo, hi] of [[s1, s2 - s1, BOX.s0, BOX.s1], [t1, t2 - t1, BOX.t0, BOX.t1]]) {
+      if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) { a = 1; b = 0; } continue; }
+      let u = (lo - o) / d, v = (hi - o) / d;
+      if (u > v) [u, v] = [v, u];
+      a = Math.max(a, u); b = Math.min(b, v);
+    }
+    const inside = a < b;   // the stretch [a, b] of this segment lies in the box
+    if (!inside) { if (!run.length) run.push(p); run.push(q); continue; }
+    if (a > 0) { if (!run.length) run.push(p); run.push(lerp(p, q, a)); }
+    flush();
+    if (b < 1) run = [lerp(p, q, b), q];
+  }
+  flush();
+  return out;
+}
+
 function offsets(line) {
   const o = [];
   for (let i = 0; i < line.length; i++) {
@@ -89,18 +137,35 @@ export async function createHighways(T, scene, { mobile, wire }) {
   const deckG = GB(T), markG = GB(T), pierG = GB(T);
   const asphalt = rgb(T, ASPHALT), edge = rgb(T, EDGE), pier = rgb(T, PIER);
   const rand = rng(5291);
+  const dropped = [];   // above-ground decks left out around the Zakim approach, with their half widths
   for (const [yDeck, w, , fl, flat] of data.segs) {
-    const line = [];
-    for (let i = 0; i < flat.length; i += 2) line.push([flat[i], flat[i + 1]]);
-    if (line.length < 2) continue;
-    const top = yDeck + DECK;
-    deckG.ribbon(line, yDeck, top, w / 2, asphalt);
-    deckG.barrier(line, top, w / 2, 1, edge);
-    deckG.barrier(line, top, w / 2, -1, edge);
-    if (!mobile && w > 9) lanes(T, markG, line, top, w, !!(fl & 1));
+    const whole = [];
+    for (let i = 0; i < flat.length; i += 2) whole.push([flat[i], flat[i + 1]]);
+    if (whole.length < 2) continue;
+    let pieces = [whole];
+    if (overBox(whole)) {
+      if (!(fl & 4)) { dropped.push([whole, w / 2 + 3]); continue; }
+      pieces = outside(whole);
+    }
+    for (const line of pieces) {
+      const top = yDeck + DECK;
+      deckG.ribbon(line, yDeck, top, w / 2, asphalt);
+      deckG.barrier(line, top, w / 2, 1, edge);
+      deckG.barrier(line, top, w / 2, -1, edge);
+      if (!mobile && w > 9) lanes(T, markG, line, top, w, !!(fl & 1));
+    }
   }
+  const nearDropped = (x, z) => dropped.some(([line, r]) => line.some((p, i) => {
+    const q = line[i + 1];
+    if (!q) return false;
+    const dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz || 1;
+    const u = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / L2));
+    return Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u) < r;
+  }));
   for (const [x, z, yTop] of data.cols) {
     if (mobile && rand() < .5) continue;
+    const [s, t] = st(x, z);
+    if (inBox(s, t) || nearDropped(x, z)) continue;
     pierG.column(x, z, yTop - .1, pier);
   }
   const parts = [deckG.finish(), markG.finish(), pierG.finish()].filter(Boolean);
