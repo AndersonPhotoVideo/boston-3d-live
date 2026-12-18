@@ -36,12 +36,13 @@ import { newbury } from './newbury.js';
 import { theatres } from './theatres.js';
 import { parkstreet } from './parkstreet.js';
 import { downtown } from './downtown.js';
+import { statuesEast } from './statues-east.js';
 import { chinatown } from './chinatown.js';
 import { signs } from './signs.js';
 import { seaport } from './seaport.js';
 import { northend } from './northend.js';
 import { statuesWest } from './statues-west.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...statuesWest];
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...statuesWest, ...statuesEast];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -103,7 +104,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
   function show(e, lod) {
     if (!e.made[lod]) {
       const k = new Kit(T, lod, mobile);
-      e.h.build(k, world ? home : null);
+      e.h.build(k, world ? home : null, world);
       e.made[lod] = k.build(materials);
       e.made[lod].userData.triangles = k.triangles;
       // Beacon's tile callback drapes raw vertices, before district transforms.

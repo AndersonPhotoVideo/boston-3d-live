@@ -1,4 +1,7 @@
 import * as T from 'three';
+// Patches of paving laid over the lawn (statues-east.js pad()): no blades stand inside them. The blades are dropped as they are drawn,
+// after patch() has rolled them, so the random sequence, and every tree, lamp and car, stays exactly as it was.
+export const lawnCuts=new Map();   // key -> {world, inside(x,z)}
 
 // Keep the walker's patch small. Index the triangles we actually render, so
 // the blade roots follow Beacon Hill and the exact sides of paths and ponds.
@@ -59,7 +62,7 @@ function tuft(mobile) {
 
 export function plantLawns(world,mobile) {
   if(!world.group.getObjectByName('parks'))return;
-  const sample=lawnSampler(world),cache=new Map();
+  const sample=lawnSampler(world),cache=new Map(),cut=(px,pz)=>{for(const c of lawnCuts.values())if(c.world===world&&c.inside(px,pz))return true;return false;};
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide});
   const far=mobile?6.5:10;
   material.onBeforeCompile=shader=>{
@@ -95,12 +98,12 @@ export function plantLawns(world,mobile) {
     }
     return clumps;
   }
-  let lastX=Infinity,lastZ=Infinity;
+  let lastX=Infinity,lastZ=Infinity,cutSeen=0;
   return (x,z,high)=>{
     if(high){mesh.visible=false;lastX=Infinity;return;}
     const cx=Math.floor(x/2),cz=Math.floor(z/2);
-    if(cx===lastX&&cz===lastZ)return;
-    lastX=cx;lastZ=cz;
+    if(cx===lastX&&cz===lastZ&&cutSeen===lawnCuts.size)return;
+    lastX=cx;lastZ=cz;cutSeen=lawnCuts.size;
     const r=Math.ceil((far+2)/2);
     mesh.count=0;
     for(const [id,tile] of cache)if(Math.abs(tile.i-cx)>r||Math.abs(tile.j-cz)>r)cache.delete(id);
@@ -108,7 +111,7 @@ export function plantLawns(world,mobile) {
       const id=i*65536+j;
       if(!cache.has(id))cache.set(id,{i,j,data:patch(i,j)});
       for(const b of cache.get(id).data){
-        if((b.x-x)**2+(b.z-z)**2>(far+1.5)**2)continue;
+        if((b.x-x)**2+(b.z-z)**2>(far+1.5)**2)continue;if(lawnCuts.size&&cut(b.x,b.z))continue;
         if(mesh.count>=mesh.instanceMatrix.count)break;
         const c=Math.cos(b.a),s=Math.sin(b.a);
         matrix.set(c,0,s,b.x,0,b.h,0,b.y,-s,0,c,b.z,0,0,0,1);
