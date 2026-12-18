@@ -75,7 +75,19 @@ const FACADE = `
     sHeight *= wallShare; sSlope *= wallShare;
     fShade = wallShare * mix(1., .42, reveal / max(.001, wallShare)) + pane * mix(.16, 1., sunOnGlass);
     fBend = (U * (h1 - .5) + vec3(0., 1., 0.) * (h2 - .5)) * .016 * near * fGlass;
-    sEmit += vec3(1., .72, .42) * uNight * .9 * pane * mix(.35, step(.6, h2), near);
+    if (uNight > 0.) {
+      // Lit windows by night. Each building lights its own share (a third to two thirds), leaning by storey;
+      // shopfronts at street level are the brightest. Glass towers and tall blocks read as offices: cool white.
+      float bs = sHash(vec2(seed, .37));
+      float occ = (mix(.32, .66, bs) + .16 * (sHash(vec2(id.y, seed * 1.7)) - .5)) * (1. - .45 * smoothstep(.45, .9, vGlaze.a));
+      float shopRow = 1. - smoothstep(3.2, 6., vSWorld.y);
+      occ = mix(occ, .9, shopRow);
+      float office = clamp(smoothstep(.12, .5, vGlaze.a) * .7 + smoothstep(22., 60., vSWorld.y) * .6 + (bs - .5) * .4, 0., 1.);
+      vec3 lampC = mix(mix(vec3(1., .58, .27), vec3(1., .77, .5), sHash(vec2(seed, 5.1))), vec3(.86, .94, 1.), office);
+      lampC = mix(lampC, vec3(1., .82, .58), shopRow);
+      float on = mix(occ * .85, step(1. - occ, h2), near);
+      sEmit += lampC * uNight * (.5 - .22 * office) * (.75 + .5 * h1) * (1. + .9 * shopRow) * pane * on;
+    }
   }
 `;
 

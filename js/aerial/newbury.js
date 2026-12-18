@@ -1,5 +1,5 @@
 import { SURF, PROFILE, tidy, rect } from './kit.js';
-import { Frame, wall, shape, lancet, rose, gable, roof, lean, buttress, pinnacle, spire, pointed, round } from './stonework.js';
+import { Frame, wall, shape, lancet, rose, gable, roof, lean, buttress, pinnacle, spire, pointed, round, mottle, cross, tracery } from './stonework.js';
 
 // Landmarks on Newbury Street, Back Bay. The map had each as a plain brick block.
 // Sources: Wikimedia Commons photographs kept in refs/church-of-the-covenant, refs/emmanuel-church and
@@ -18,7 +18,7 @@ const COVENANT = [[346.9, -133.6], [357.4, -134.3], [357.7, -129.2], [392.6, -13
 const cv = { stone: '#80705b', quoin: '#7b6050', buff: '#a9957a', slate: '#4a5056', copper: '#6e9582', dark: '#24272c', blue: '#27385a', column: '#9a6c5c' };
 
 export const covenant = {
-  name: 'Church of the Covenant', home: 'backbay', wide: true, anchor: [388.9, -111.6], height: 72.5, outline: [COVENANT], error: [.2, 1, 3.5],
+  name: 'Church of the Covenant', home: 'backbay', wide: true, anchor: [388.9, -111.6], height: 74, outline: [COVENANT], error: [.2, 1, 3.5],
   build(k) {
     const F = new Frame([348.7, -106.4], -2.9), near = k.lod === 0, mid = k.lod < 2;
     const S = rough(cv.stone), QN = dressed(cv.quoin);
@@ -95,54 +95,63 @@ export const covenant = {
 };
 
 function tower(F, k, near, mid) {
-  const cu = 40.7, cn = 4.5, half = [4.5, 4.1, 3.85], ys = [0, 15, 30, 41];
+  // Measured from the Commons corner photograph: the belfry ends about 60 % of the way up, four corner
+  // pinnacles stand round the foot of a slender needle that is little more than half the belfry's width.
+  const cu = 40.7, cn = 4.5, half = [4.6, 4.2, 3.9], ys = [0, 16, 28, 40], TIP = 72.5, SW = 5.4;
   const sq = (h) => F.ring([[cu - h, cn - h], [cu + h, cn - h], [cu + h, cn + h], [cu - h, cn + h]]);
-  const S = rough(cv.stone);
+  const S = rough(cv.stone), top = ys[3];
   k.prism(sq(half[0]), ys[0], ys[1], S, false);
   k.prism(sq(half[1]), ys[1], ys[2], S, false);
   k.prism(sq(half[2]), ys[2], ys[3], { wall: cv.stone, blank: true, finish: SURF.ASHLAR }, false);
   // Weathered set-offs where the tower narrows
-  for (const [y, a, b] of [[15, half[0], half[1]], [30, half[1], half[2]]]) {
-    const A = sq(a), B = sq(b);
-    k.loft(tidy(A), y - .9, tidy(B), y, cv.buff, SURF.ASHLAR);
-  }
-  // Belfry parapet and the lead-covered sill of the spire
-  k.cap(sq(half[2] + .05), 41, cv.slate, SURF.SLATE);
-  if (!mid) { spire(F, k, cu, cn, 6.9, 41, 70.5, [cv.stone]); return; }
-  for (const y of [8, 22, 28.5, 33]) k.sweep(sq(y < 15 ? half[0] : y < 30 ? half[1] : half[2]), y, PROFILE.band, cv.buff, { finish: SURF.ASHLAR });
-  k.sweep(sq(half[2]), 41, PROFILE.cornice, cv.buff, { finish: SURF.ASHLAR });
+  for (const [y, a, b] of [[ys[1], half[0], half[1]], [ys[2], half[1], half[2]]]) k.loft(tidy(sq(a)), y - .9, tidy(sq(b)), y, cv.buff, SURF.ASHLAR);
+  // Belfry parapet and the ledge round the foot of the spire
+  k.cap(sq(half[2] + .05), top, cv.slate, SURF.SLATE);
+  const sp = (colours) => spire(F, k, cu, cn, SW, top, TIP, colours);
+  if (!mid) { sp([cv.stone]); return; }
+  for (const y of [8, 22, 26.5, 30.5]) k.sweep(sq(y < ys[1] ? half[0] : y < ys[2] ? half[1] : half[2]), y, PROFILE.band, cv.buff, { finish: SURF.ASHLAR });
+  k.sweep(sq(half[2]), top, PROFILE.cornice, cv.buff, { finish: SURF.ASHLAR });
   // Corner buttresses, stepped, on the three exposed corners
   for (const [su, sn] of [[1, -1], [-1, -1], [1, 1]]) {
     const u = cu + su * (half[0] - .1), n = cn + sn * (half[0] - .1);
-    for (const [w, y0, y1] of [[1.7, 0, 7], [1.4, 7, 13], [1.1, 13, 20]]) F.box(k, u - w / 2, u + w / 2, n - w / 2, n + w / 2, y0, y1, cv.quoin, { finish: SURF.ASHLAR });
+    for (const [w, y0, y1] of [[1.7, 0, 8], [1.4, 8, 15], [1.1, 15, 22]]) F.box(k, u - w / 2, u + w / 2, n - w / 2, n + w / 2, y0, y1, cv.quoin, { finish: SURF.ASHLAR });
   }
-  // Corner pinnacles on the belfry
-  for (const [su, sn] of [[1, -1], [-1, -1], [1, 1], [-1, 1]]) pinnacle(F, k, cu + su * (half[2] - .35), cn + sn * (half[2] - .35), 1.15, 41, 47, 52.5, cv.stone, { tipColour: cv.copper });
-  // Belfry: a pair of tall louvred lancets on each face under steep gabled hoods; a blind arcade below
-  const side = (s, c, at, ax) => {
-    for (const d of [-1.05, 1.05]) lancet(F, k, s, c + d, at, 31.6, 1.35, 7.6, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .22 });
-    gable(F, k, s, c - 2.2, c + 2.2, at + 0, 38.9, 38.9, 42.4, cv.buff, SURF.ASHLAR);
-    if (near) for (let i = -3; i <= 3; i++) shape(F, k, s, c + i * .95, at, pointed(.62, 1.15, 3).map(([t, y]) => [t, y + 29.1]), cv.dark, { off: .08 });
+  // Four tall corner pinnacles standing on the belfry corners
+  for (const [su, sn] of [[1, -1], [-1, -1], [1, 1], [-1, 1]]) pinnacle(F, k, cu + su * (half[2] - .55), cn + sn * (half[2] - .55), 1.2, top, top + 6.5, top + 13.5, cv.stone, { tipColour: cv.copper });
+  // Belfry: a pair of very tall open lancets on each face under steep gabled hoods; a blind arcade below
+  const side = (s, c, at) => {
+    for (const d of [-1.05, 1.05]) lancet(F, k, s, c + d, at, top - 11.2, 1.3, 8.9, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .22 });
+    gable(F, k, s, c - 2.2, c + 2.2, at, top - 1.6, top - 1.6, top + 2.2, cv.buff, SURF.ASHLAR);
+    if (near) for (let i = -3; i <= 3; i++) shape(F, k, s, c + i * .95, at, pointed(.62, 1.15, 3).map(([t, y]) => [t, y + top - 13.8]), cv.dark, { off: .08 });
   };
   const bh = half[2];
-  side('S', cu, cn - bh, 'u'); side('N', cu, cn + bh, 'u'); side('E', cn, cu + bh, 'n'); side('W', cn, cu - bh, 'n');
+  side('S', cu, cn - bh); side('N', cu, cn + bh); side('E', cn, cu + bh); side('W', cn, cu - bh);
   // Slits and the south doorway
   for (const [s, c, at] of [['S', cu - 2, cn - half[0]], ['S', cu + 2, cn - half[0]], ['E', cn - 2, cu + half[0]], ['E', cn + 2, cu + half[0]]]) lancet(F, k, s, c, at, 9, .6, 3.2, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .18 });
-  lancet(F, k, 'S', cu, cn - half[0], 17, .6, 3, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .18 });
-  lancet(F, k, 'E', cn, cu + half[1], 17, .6, 3, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .18 });
+  lancet(F, k, 'S', cu, cn - half[0], 18, .6, 3, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .18 });
+  lancet(F, k, 'E', cn, cu + half[1], 18, .6, 3, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .18 });
   // Doorway: pointed arch with a gabled hood in buff stone
   lancet(F, k, 'S', cu - 1.1, cn - half[0], 0, 2.5, 5.2, { stone: cv.buff, glass: '#1b1917', lights: 1, jamb: .45 });
   gable(F, k, 'S', cu - 3.2, cu + 1.0, cn - half[0] - .3, 6.6, 6.6, 9.4, cv.buff, SURF.ASHLAR);
-  // The spire: four faces in bands of stone, a little gabled lucarne low on each face, an iron cross
-  spire(F, k, cu, cn, 6.9, 41, 70.5, [cv.stone, '#76664f']);
-  if (near) for (const [s, c, sg] of [['S', cu, -1], ['N', cu, 1], ['E', cn, 1], ['W', cn, -1]]) {
-    const at = (s === 'S' || s === 'N' ? cn : cu) + sg * 3.3 * (1 - (46.5 - 41) / 29.5) * 1.02;   // the face of the spire at the sill
-    lancet(F, k, s, c, at, 46.5, .6, 2.9, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .24 });
-    gable(F, k, s, c - .6, c + .6, at + sg * -.3, 49.1, 49.1, 50.4, cv.buff, SURF.ASHLAR);
+  // The spire: four faces in bands of stone, a gabled lucarne low on each face, collar bands, an iron cross
+  sp([cv.stone, '#76664f']);
+  const face = y => SW / 2 * (1 - (y - top) / (TIP - top));
+  if (near) {
+    for (const [s, sg, ax] of [['S', -1, 'n'], ['N', 1, 'n'], ['E', 1, 'u'], ['W', -1, 'u']]) {
+      const out = face(top + 3.4) + .4, inn = face(top + 8) - .3, c = ax === 'n' ? cu : cn, o0 = (ax === 'n' ? cn : cu);
+      const a = o0 + sg * out, b = o0 + sg * inn;
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      if (ax === 'n') F.box(k, c - .6, c + .6, lo, hi, top + 2.6, top + 8, cv.buff, { finish: SURF.ASHLAR });
+      else F.box(k, lo, hi, c - .6, c + .6, top + 2.6, top + 8, cv.buff, { finish: SURF.ASHLAR });
+      lancet(F, k, s, c, a, top + 3.2, .5, 3.0, { stone: cv.stone, glass: cv.dark, lights: 1, jamb: .14 });
+      gable(F, k, s, c - .75, c + .75, a, top + 8, top + 8, top + 10.6, cv.buff, SURF.ASHLAR);
+    }
+    for (const y of [top + 14, top + 21]) k.sweep(rect2(F, cu, cn, face(y) * 2 + .2), y, [[0, -.15], [.18, -.15], [.18, .12], [0, .12]], cv.buff, { finish: SURF.ASHLAR });
   }
-  k.cyl(...F.xz(cu, cn), .22, .05, 70.5, 73, '#2e2d2b', { seg: 6, metal: true });
-  k.box(...F.xz(cu, cn), 1.3, .12, 71.6, 71.8, '#2e2d2b', { rot: F.rot, metal: true });
+  k.cyl(...F.xz(cu, cn), .2, .05, TIP - 1.5, TIP + 1.5, '#2e2d2b', { seg: 6, metal: true });
+  k.box(...F.xz(cu, cn), 1.1, .1, TIP - .6, TIP - .45, '#2e2d2b', { rot: F.rot, metal: true });
 }
+const rect2 = (F, u, n, w) => F.ring([[u - w / 2, n - w / 2], [u + w / 2, n - w / 2], [u + w / 2, n + w / 2], [u - w / 2, n + w / 2]]);
 
 function porch(F, k, near, mid) {
   const u0 = 42.5, u1 = 45.2, n0 = 9.6, n1 = 22.3, hy = 5.8;
@@ -227,16 +236,29 @@ export const emmanuel = {
       roof(F, k, { u0: c - 1.9, u1: c + 1.9, n0: .2, n1: AY + .2, ridge: 'n', yEave: 4.4, yRidge: 7.2, colour: em.slate });
       if (mid) shape(F, k, 'S', c, .2, pointed(2.1, 3.3).map(([t, y]) => [t, y + .1]), em.door, { off: .06 });
     }
+    // ---- Puddingstone: courses of blocks in tan, grey and brown over the flat stone
+    const pud = ['#a39679', '#8e836f', '#b4a487', '#85796a', '#9d8c6c', '#a8a08f'];
+    for (const [u0, u1] of [[8.5, 19], [33, 51]]) { mottle(F, k, 'S', u0, u1, AY, 0, eaveA, pud, { seed: u0 + 3 }); mottle(F, k, 'S', u0, u1, NW, 10.9, eaveN, pud, { seed: u0 + 9 }); }
+    mottle(F, k, 'S', 19, 33, AY, 0, eaveT, pud, { seed: 41 });
+    mottle(F, k, 'N', 6.5, 51, 28, 0, eaveN, pud, { seed: 77 });
+    mottle(F, k, 'E', NW, 28, 51, 0, eaveN, pud, { seed: 55 });
     // ---- Windows
     // Chapel: one tall traceried window, a niche statue above, a doorway at the foot, pinnacled corner buttresses
     lancet(F, k, 'S', 4.25, 0, 3.4, 4.4, 11.4, win({ stone: em.chapel, lights: 4, jamb: .35 }));
+    tracery(F, k, 'S', 4.25, 0, 3.4, 4.4, 11.4, { stone: em.chapel, glass: em.glass, lights: 4 });
+    if (mid) {                                                                           // the carved band at the foot of the gable, and the chapel's string courses
+      F.box(k, -.15, 8.65, -.3, .05, 14.3, 14.8, em.trim, { finish: SURF.ASHLAR });
+      F.box(k, -.15, 8.65, -.3, .05, 3.0, 3.4, em.trim, { finish: SURF.ASHLAR });
+      if (near) for (let c = .6; c < 8; c += .9) shape(F, k, 'S', c, 0, Array.from({ length: 12 }, (_, i) => [Math.cos(i / 12 * 6.2832) * .28, 13.4 + Math.sin(i / 12 * 6.2832) * .28]), em.dark, { off: .08 });
+    }
     lancet(F, k, 'S', 4.25, 0, 0, 2.0, 3.2, win({ glass: em.door, stone: em.chapel, lights: 1 }));
     if (mid) {
       shape(F, k, 'S', 4.25, 0, [[-.35, 16.2], [.35, 16.2], [.35, 18.8], [0, 19.2], [-.35, 18.8]], em.trim, { finish: SURF.ASHLAR, off: .1 });
-      for (const [u, n] of [[.35, -.4], [8.15, -.4]]) pinnacle(F, k, u, n, 1.0, 8, 17.5, 22.5, em.chapel, { tipColour: em.chapel });
+      for (const [u, n] of [[.35, -.4], [8.15, -.4]]) pinnacle(F, k, u, n, .8, 8, 18.5, 24.5, em.chapel, { tipColour: em.chapel });
     }
     // Transept front: tall window and a quatrefoil
     lancet(F, k, 'S', 26, AY, 6.2, 4.2, 12.6, win({ lights: 4, jamb: .35 }));
+    tracery(F, k, 'S', 26, AY, 6.2, 4.2, 12.6, { stone: em.trim, glass: em.glass, lights: 4 });
     rose(F, k, 'S', 26, AY, 21.3, .85, { stone: em.trim, glass: em.glass, spokes: 4 });
     for (const c of [20.3, 31.7]) lancet(F, k, 'S', c, AY, 6.8, .9, 3.2, win({}));
     // Aisle windows and nave clerestory
@@ -254,7 +276,7 @@ export const emmanuel = {
       k.sweep(F.ring([[8.5, AY - .1], [19, AY - .1]]), eaveA, PROFILE.band, em.trim, { finish: SURF.ASHLAR, closed: false });
       k.sweep(F.ring([[33, AY - .1], [51, AY - .1]]), eaveA, PROFILE.band, em.trim, { finish: SURF.ASHLAR, closed: false });
     }
-    for (const [u, n, y] of [[4.25, -.1, 21.5], [26, AY - .1, 25], [26, 28.1, 25], [51.1, 17.5, 22]]) k.cyl(...F.xz(u, n), .16, .06, y, y + 1.4, em.trim, { seg: 6 });
+    for (const [u, n, y, ax] of [[4.25, -.1, 21.5, 'u'], [26, AY - .1, 25, 'u'], [26, 27.9, 25, 'u'], [51.1, 17.5, 22, 'n'], [4.25, 13.9, 21.5, 'u']]) cross(F, k, u, n, y, em.trim, ax);
   },
 };
 
@@ -264,7 +286,7 @@ export const emmanuel = {
 // turrets, gabled dormers and a hipped slate roof with a louvred cupola. The long face is on Newbury, the
 // narrow front, with the great round entrance arch, is on Exeter.
 const EXETER = [[-112.4, -75.3], [-145.6, -73.2], [-147.4, -99.1], [-114.8, -101.1], [-113.3, -89.6]];
-const ex = { red: '#7c4a3c', dark: '#63402f', buff: '#bda48d', slate: '#474e55', glass: '#27303a', pane: '#2f3b47', trim: '#a8604b' };
+const ex = { red: '#6a5042', dark: '#4d392f', buff: '#a89478', slate: '#474e55', glass: '#27303a', pane: '#2f3b47', trim: '#7c6050' };
 
 export const exeter = {
   name: 'Exeter Street Theatre', home: 'backbay', wide: true, anchor: [-130, -87], height: 36, outline: [EXETER], error: [.2, 1, 3.5],
@@ -296,7 +318,7 @@ export const exeter = {
     if (mid) for (const [u, n] of [[.2, .2], [W - .2, .2], [.2, D - .2], [W - .2, D - .2]]) {
       k.cyl(...F.xz(u, n), 1.25, 1.05, 6, E + 1.2, ex.red, { seg: 14, finish: SURF.RUSTIC });
       k.cyl(...F.xz(u, n), 1.45, 1.45, E + 1.2, E + 1.8, ex.buff, { seg: 14, finish: SURF.ASHLAR });
-      k.cyl(...F.xz(u, n), 1.35, .06, E + 1.8, E + 5.2, ex.slate, { seg: 14, finish: SURF.SLATE });
+      k.cyl(...F.xz(u, n), 1.35, .06, E + 1.8, E + 5.2, '#3b4249', { seg: 14, finish: SURF.SLATE });
     }
     // ---- Newbury face: glazed ground storey, the arched piano nobile, paired windows above
     const sq = (side, c, at, y0, w, h, o = {}) => {                                  // a square-headed opening with a stone surround
@@ -327,7 +349,21 @@ export const exeter = {
       roof(F, k, { u0: -.3, u1: 1.4, n0: 4, n1: 22, ridge: 'u', yEave: E, yRidge: E + 6.4, colour: ex.slate });
       for (const c of [7.5, 10.2, 13, 15.8, 18.5]) lancet(F, k, 'W', c, 0, E + .8, .5, 2.6, { stone: ex.buff, glass: ex.glass, lights: 1, jamb: .14, round: true });
       // the canopy over the doors
-      F.box(k, -3.2, 0, 7, 19, 4.7, 5.05, '#2b2d30', { finish: SURF.NONE, metal: true });
+      F.box(k, -3.6, 0, 3, 23, 4.5, 4.9, '#2b2d30', { finish: SURF.NONE, metal: true });
+      F.box(k, -3.6, -3.4, 3, 23, 4.0, 4.5, '#1f2124', { finish: SURF.NONE, metal: true });
+      // rusticated drums either side of the arch, and the checkerboard of the spandrels
+      for (const n of [13 - 5.35, 13 + 5.35]) k.cyl(...F.xz(-.55, n), .85, .8, 0, 9.4, ex.dark, { seg: 12, finish: SURF.RUSTIC });
+      for (const n of [13 - 5.35, 13 + 5.35]) k.cyl(...F.xz(-.55, n), 1.0, 1.0, 9.4, 9.9, ex.buff, { seg: 12, finish: SURF.ASHLAR });
+    }
+    // ---- Checkerboard bands: small raised squares alternating along the string course of the Newbury and Exeter fronts
+    if (near) {
+      for (const [side, c0, c1, y0] of [['W', .6, D - .6, G - 2.0], ['W', 3.2, 22.8, M + 0.9]]) {
+        const sz = .6, rows = side === 'W' && y0 > M ? 1 : 2;
+        for (let r = 0; r < rows; r++) for (let c = c0, i = 0; c < c1 - sz; c += sz, i++) {
+          if ((i + r) % 2 || (y0 < G && Math.abs(c + sz / 2 - 13) < 5.3)) continue;
+          shape(F, k, side, c + sz / 2, 0, [[-sz / 2, y0 + r * sz], [sz / 2, y0 + r * sz], [sz / 2, y0 + (r + 1) * sz], [-sz / 2, y0 + (r + 1) * sz]], ex.dark, { finish: SURF.RUSTIC, off: .1 });
+        }
+      }
     }
     // ---- North and east faces: the plain brick-and-stone side, regular windows
     if (mid) for (const [side, at, n] of [['N', D, 7], ['E', W, 4]]) for (const [y0, h, w] of [[1.1, 2.8, 1.3], [G + 1.6, 3.4, 1.5], [M + 1.4, 2.6, 1.3], [U + 1, 2.8, 1.3]]) {

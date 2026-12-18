@@ -275,6 +275,17 @@ export class Kit {
     }
   }
   // Lettering or a clock face. draw(ctx, W, H) paints a clear canvas; facing = outward [nx, nz]; x,y,z = middle.
+  // Lit bulbs for marquees and signs: pts = [[x, y, z, colour], ...], r metres. One instanced mesh of small unlit octahedra, so
+  // they keep their glow when the scene darkens. Far lods thin them out and swell the rest; lod 2 drops them.
+  bulbs(pts, r = .07, glow = 2.4) {
+    if (this.lod > 1 || !pts.length) return;
+    const list = this.lod ? pts.filter((_, i) => i % 2 === 0) : pts, rr = this.lod ? r * 1.5 : r;
+    const m = new T3.InstancedMesh(new T3.OctahedronGeometry(rr, 0), new T3.MeshBasicMaterial({ color: 0xffffff }), list.length);
+    const o = new T3.Object3D(), c = new T3.Color();
+    list.forEach((p, i) => { o.position.set(p[0], p[1] + GROUND, p[2]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(p[3]).multiplyScalar(glow)); });
+    m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.computeBoundingSphere();
+    this.extras.push(m);
+  }
   sign(x, y, z, w, h, facing, draw, { glow = .35, px = 512 } = {}) {
     const cv = document.createElement('canvas');
     cv.width = px; cv.height = Math.max(16, Math.round(px * h / w));

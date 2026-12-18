@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {zakimRamp,prepareRamp} from './zakim-ramp.js';
 export {prepareRamp};
+import {onTod} from './night.js';
 
 // Group by primitive for a handful of instanced draws with per-instance colour.
 function primitives(group){
@@ -35,6 +36,7 @@ function primitives(group){
 // Dimensions from MassDOT's Big Dig bridge summary and FHWA-HRT-21-058.
 // The OSM I-93 axis runs northwest, transverse values positive to the east.
 export function zakim(group,world){
+  const before=new Set(group.children);
   const {add,beam,finish}=primitives(group);
   const P=(s,t,y)=>new T.Vector3(-.647*s+.7625*t,y,-.7625*s-.647*t);
   const span=745*.3048, half=span/2, south=-half-267*.3048,north=half+420*.3048;
@@ -88,6 +90,12 @@ export function zakim(group,world){
     }
   }
   finish();
+  // The cables are lit blue at night (js/night.js): the instanced round parts of this bridge are the stays.
+  let uid=(zakim.uid=(zakim.uid||0)+1);
+  for(const m of group.children)if(!before.has(m)&&m.isInstancedMesh&&m.geometry.type==='CylinderGeometry'){
+    m.material.emissive.setRGB(.01,.22,1);
+    onTod('zakim-cables-'+uid,cur=>{m.material.emissiveIntensity=5*cur.night;});
+  }
   zakimRamp(group,world);
 }
 export function preparePark(data){

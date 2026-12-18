@@ -91,10 +91,10 @@ export function doors(k, f, s, w, h, { d = .12, frame: fr = '#5d4a2c' } = {}) {
   }, { px: 128, glow: .3 });
 }
 // Box-office window or shopfront glass with a lit interior.
-export function glazing(k, f, s0, s1, y0, y1, { d = .1, frame: fr = '#5d4a2c', label = null, light = '#e8d3a0' } = {}) {
+export function glazing(k, f, s0, s1, y0, y1, { d = .1, frame: fr = '#5d4a2c', label = null, light = '#e8d3a0', dark = '#8f7a52' } = {}) {
   pane(k, f, s0 - .1, s1 + .1, y0 - .1, y1 + .1, fr, { d: d - .02, metal: true });
   face(k, f, (s0 + s1) / 2, (y0 + y1) / 2, d, s1 - s0, y1 - y0, (ctx, W, H) => {
-    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, light); g.addColorStop(1, '#8f7a52'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, light); g.addColorStop(1, dark); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(30,40,50,.35)'; ctx.fillRect(0, 0, W, H * .12);
     if (label) { ctx.fillStyle = '#3a2d18'; ctx.font = `bold ${H * .2}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, W / 2, H * .22); }
     ctx.strokeStyle = '#4a3a22'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, W - 4, H - 4);
@@ -138,3 +138,21 @@ const isWall = (p, q, f) => [[f.a, f.b], [f.b, f.a]].some(([m, o]) => Math.hypot
 export const shell = (f, onStreet, side) => (i, p, q) => isWall(p, q, f) ? onStreet : side;
 // Roof volumes behind the street fronts: BPDA plateaus, plain brick or a given facade.
 export const volumes = (k, name, pick) => { for (const [h, ring] of MASS[name]) k.prism(ring, 0, h, pick(h, ring), flat(h > 30 ? '#a09a90' : brick)); };
+
+// ---------- bulbs ----------
+// Collect lit bulbs along a line in frontage coordinates: a, b = [s, d, y]. Pass the list to k.bulbs() once the building is drawn.
+export function bulbLine(out, f, a, b, gap, cols) {
+  const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / gap));
+  for (let i = 0; i <= n; i++) { const t = i / n, [x, y, z] = xyz(f, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); out.push([x, y, z, cols[i % cols.length]]); }
+}
+// The four edges of a rectangle on a vertical plane d out from the wall.
+export function bulbBox(out, f, s0, s1, y0, y1, d, gap, cols) {
+  bulbLine(out, f, [s0, d, y0], [s1, d, y0], gap, cols); bulbLine(out, f, [s0, d, y1], [s1, d, y1], gap, cols);
+  bulbLine(out, f, [s0, d, y0 + gap], [s0, d, y1 - gap], gap, cols); bulbLine(out, f, [s1, d, y0 + gap], [s1, d, y1 - gap], gap, cols);
+}
+// A window set back into the wall: the wall stays solid, so the reveal is made by standing the surround out from it.
+// The glass sits at the wall face and the four reveal walls run `depth` out from it, so the opening reads as that deep.
+export function reveal(k, f, s0, s1, y0, y1, { depth = .4, thick = .3, colour = '#b9bbb7', finish = SURF.ASHLAR } = {}) {
+  slab(k, f, s0 - thick, s0, 0, depth, y0 - thick, y1 + thick, colour, { finish }); slab(k, f, s1, s1 + thick, 0, depth, y0 - thick, y1 + thick, colour, { finish });
+  slab(k, f, s0, s1, 0, depth, y1, y1 + thick, colour, { finish }); slab(k, f, s0, s1, 0, depth, y0 - thick, y0, colour, { finish });
+}

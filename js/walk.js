@@ -10,9 +10,11 @@ import {createProps} from './props.js';
 import {stripLandmarks,createLandmarks} from './landmarks.js';
 import {createGroundAO,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite} from './light.js';
+import {createTimeOfDay} from './tod.js';
+import {clearFloods,addFlood} from './night.js';
 import {prepareCivic} from './civic.js';
 import {installControls} from './navigation.js';
-import {claim,replaced,createHeroes,createMaterials} from './aerial/index.js';
+import {claim,replaced,createHeroes,createMaterials,horizonCleared} from './aerial/index.js';
 import {createStitch,crossing,mapData} from './aerial/stitch.js';
 import {createSmall} from './aerial/small.js';
 import {MAPS,within,margin} from './aerial/maps.js';
@@ -66,6 +68,7 @@ const renderer=new T.WebGLRenderer({powerPreference:mobile?'low-power':'high-per
 renderer.info.autoReset=false;
 $('viewport').append(renderer.domElement);
 const light=lightCity(scene,renderer,mobile), post=composite(renderer,scene,camera,mobile);
+const tod=createTimeOfDay({light,post,renderer,mobile});   // Day / Sunset / Night (?tod=), golden hour by default
 const stitch=createStitch(T,scene,{mobile,wire:g=>light.wire(g)});
 let small;   // docks, boats and canopies for the whole city
 post.resize();
@@ -170,15 +173,7 @@ function setDrive(on){
   if(on)enterDrive();
   else if(state.drive){exitDrive();modes();}
 }
-function tune(){
-  light.setAngle(+$('angle').value);
-  renderer.toneMappingExposure=+$('exposure').value/100;
-  SURF_U.uWetness.value=+$('wet').value/100;
-  for(const key of ['angle','exposure','wet']) $(key+'Val').value=$(key).value+(key==='angle'?'°':'%');
-}
-for(const key of ['angle','exposure','wet']) $(key).oninput=tune;
-$('golden').onclick=()=>{for(const key of ['angle','exposure','wet']) $(key).value=$(key).defaultValue;tune();};
-tune();
+SURF_U.uWetness.value=+$('wet').value/100;   // the sliders and the Day / Sunset / Night buttons are wired in js/tod.js
 
 function release(c){
   if(!c)return;
@@ -212,9 +207,23 @@ function drape(obj,height){
     o.geometry.computeBoundingSphere();
   });
 }
+// Real floodlit landmarks, as cheap radial lights (js/light.js floodLight). Positions are the district's local metres.
+function floodlit(key,data){
+  const lights={
+    backbay:[{x:184,y:20,z:76,r:62,rgb:[1,.8,.5],i:20},      // Trinity Church
+      {x:183,y:205,z:171,r:105,rgb:[.5,.68,1],i:10},          // John Hancock Tower crown
+      {x:-462,y:196,z:213,r:105,rgb:[1,.84,.58],i:10},        // Prudential Tower crown
+      {x:331,y:130,z:156,r:80,rgb:[.5,.65,1],i:7}],          // Berkeley Building
+    zakim:[{x:-73,y:70,z:-86,r:130,rgb:[.12,.4,1],i:16},{x:73,y:64,z:86,r:130,rgb:[.12,.4,1],i:16}],   // blue cable lighting on both pylons
+  }[key]||[];
+  const dome=data.stateDome;
+  if(dome&&(key==='common'||key==='beacon'))lights.push({x:dome[8][0],y:26,z:dome[8][1],r:95,rgb:[1,.78,.42],i:24});   // State House and its gilded dome
+  for(const f of lights)addFlood(f);
+}
 async function district(key){
   const data=await mapData(key);
   release(city); city=null;
+  clearFloods();
   const group=new T.Group();
   const height=key==='beacon'?hill:flat;
   const opts={mobile,district:key,elevation:height===hill?hill:null,sunDir:light.dir,
@@ -229,7 +238,7 @@ async function district(key){
   if(key==='common'||key==='beacon')preparePark(data);
   if(key==='zakim')prepareRamp(data);
   claim(data,key);
-  const world=createWorld(T,BGU,data,{...opts,materials:{river:light.water(),water:light.water()}});
+  const world=createWorld(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(),water:light.water()}});
   if(height===hill)drape(world.group,height);
   group.add(world.group);
   world.submerged=waterfront(world,data,group);
@@ -237,6 +246,7 @@ async function district(key){
   if(over&&height===hill)drape(over.group,height);
   const mirror=data.river.length?reflection(renderer,world,camera,light,mobile):null;
   if(key==='zakim')zakim(group,world);
+  floodlit(key,data);
   if(key==='common'||key==='beacon')parkland(group,world,data,height);
   const walls=[...world.buildings];
   if(key==='backbay'||key==='civic'){
@@ -247,6 +257,8 @@ async function district(key){
   opts.aerial=createMaterials(T,mobile);
   const heroes=createHeroes(T,world,key,{mobile,wire:opts.onTile,materials:opts.aerial});
   group.add(heroes.group);
+  world.heroes=heroes;
+  { const e=heroes.list.find(e=>e.h.name==='Christian Science Reflecting Pool'); if(e)world.poolCentre={x:e.x,z:e.z}; }
   for(const {h,rings} of heroes.list)for(const ring of rings)walls.push({ring,h:h.height,style:'stone'});
   await tick();
   const buildings=createBuildings(T,world,opts);
@@ -405,6 +417,7 @@ function frame(now){
   last=now;
   if(!ready||document.hidden)return;
   clock+=dt;
+  tod.update(dt);
   update(dt);
   if(state.fly||!state.drive&&!state.overview){
     const to=!within(MAPS[city.key],state.x,state.z,40)?crossing(city.key,state.x,state.z):null;
@@ -416,7 +429,7 @@ function frame(now){
   }
   draw();
 }
-window.boston={state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,
+window.boston={state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,get ready(){return ready;},get city(){return city;},get active(){return active;},
   get drive(){return state.drive?session:null;},
   neighbor:(x,z)=>city?crossing(city.key,x,z):null,

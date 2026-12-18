@@ -156,3 +156,44 @@ export function spire(F, k, u, n, w, yBase, yTip, colours, { finish = SURF.ASHLA
     k.loft(A, yBase + (yTip - yBase) * a, B, yBase + (yTip - yBase) * b, colour, finish);
   }
 }
+
+// Rubble masonry in mixed tones (puddingstone, field stone): courses of blocks, each in one of the palette's
+// colours, laid over a wall. Hash-driven, so the same wall is the same every time. Near detail only.
+export function mottle(F, k, side, c0, c1, at, y0, y1, palette, { seed = 1, course = .5, finish = SURF.RUSTIC, off = .035 } = {}) {
+  if (k.lod > 0) return;
+  let a = (seed * 2654435761) >>> 0;
+  const rnd = () => { a = (Math.imul(a ^ (a >>> 15), 2246822519) + 0x9E3779B9) >>> 0; return ((a ^ (a >>> 13)) >>> 0) / 4294967296; };
+  for (let y = y0; y < y1 - .05; ) {
+    const h = Math.min(y1 - y, course * (.75 + rnd() * .6));
+    for (let c = c0; c < c1 - .05; ) {
+      const w = Math.min(c1 - c, .55 + rnd() * .9);
+      const col = palette[Math.floor(rnd() * palette.length)];
+      shape(F, k, side, c + w / 2, at, [[-w / 2 + .02, y + .02], [w / 2 - .02, y + .02], [w / 2 - .02, y + h - .02], [-w / 2 + .02, y + h - .02]], col, { finish, off });
+      c += w;
+    }
+    y += h;
+  }
+}
+
+// A small iron-and-stone cross on a gable apex.
+export function cross(F, k, u, n, y, colour, axis = 'u') {
+  F.box(k, u - .07, u + .07, n - .07, n + .07, y, y + 1.3, colour, {});
+  if (axis === 'u') F.box(k, u - .4, u + .4, n - .07, n + .07, y + .75, y + .9, colour, {});
+  else F.box(k, u - .07, u + .07, n - .4, n + .4, y + .75, y + .9, colour, {});
+}
+
+// Perpendicular window head: the pointed opening's top filled with small pointed lights under a circle,
+// drawn over a `lancet` of the same width and height.
+export function tracery(F, k, side, c, at, y0, w, h, { stone, glass = '#233049', lights = 4 } = {}) {
+  if (k.lod > 0) return;
+  const spring = Math.max(0, h - w * .866), lw = (w - .12) / lights;
+  for (let i = 0; i < lights; i++) {
+    const t = -w / 2 + .06 + lw * (i + .5), lh = Math.min(w * .52, h - spring + .6);
+    shape(F, k, side, c + t, at, pointed(lw, lh, 3).map(([x, y]) => [x, y + y0 + spring - .5]), stone, { finish: SURF.ASHLAR, off: .13 });
+    shape(F, k, side, c + t, at, pointed(lw - .16, lh - .12, 3).map(([x, y]) => [x, y + y0 + spring - .46]), glass, { off: .16 });
+  }
+  const r = Math.min(w * .17, (h - spring) * .2), cy = y0 + h - r * 1.7;
+  const ring = (rad) => Array.from({ length: 16 }, (_, i) => { const t = i / 16 * Math.PI * 2; return [Math.cos(t) * rad, cy + Math.sin(t) * rad]; });
+  shape(F, k, side, c, at, ring(r + .1), stone, { finish: SURF.ASHLAR, off: .13 });
+  shape(F, k, side, c, at, ring(r - .02), glass, { off: .16 });
+}

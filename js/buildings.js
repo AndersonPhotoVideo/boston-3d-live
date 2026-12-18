@@ -376,7 +376,10 @@ export function createBuildings(THREE, world, opts = {}) {
   const BRASS = K([.75,.43,.135],SURF.BRASS), COPPER = K([.178,.247,.19],SURF.COPPER);
   const SIDING = [[.35, .43, .49], [.59, .56, .42], [.33, .41, .38], [.56, .58, .62], [.52, .35, .28]];
   const SLATE = K([0.17, 0.18, 0.2], SURF.SLATE), TAR = [0.2, 0.2, 0.2], BRICK = K([0.36, 0.15, 0.1], SURF.BRICK), GARDEN = K([0.16, 0.2, 0.1],SURF.GRASS), SHRUB = [0.12, 0.22, 0.08];
-  const winCol = r => K([0.2 + r() * 0.3, 0.2 + r() * 0.3, 0.2 + r() * 0.3], SURF.WINDOW);
+  // The blue channel of a window colour is never read by day (js/surfaces.js overwrites the pane colour). At night it is a
+  // per-building number that decides how many of the building's windows are lit and in what colour. Same r() calls as before.
+  let bldNight = 0.5;
+  const winCol = r => K([0.2 + r() * 0.3, 0.2 + r() * 0.3, (r(), 0.2 + bldNight * 0.3)], SURF.WINDOW);
   const shopCol = r => K([0.2 + r() * 0.3, 0.2 + r() * 0.3, 0.2 + r() * 0.3], SURF.SHOP);
 
   // Newbury Street street level (paved forecourts, shopfronts, stoops): js/newbury.js. Other streets never touch it.
@@ -522,6 +525,7 @@ export function createBuildings(THREE, world, opts = {}) {
   // ---------- emit one building ----------
   function emit(b, lod, T) {
     const P = plan(b), r = rng(P.seed * 7919 + 13);
+    bldNight = rng(P.seed * 40503 + 29)();
     T.trim = P.trim; T.frame = P.frame; T.transom = [.052, .081, .101];
     T.base = P.base; T.baseHeight = 0;
     const { y0, H, Hw, edges } = P, col = P.wallCol;

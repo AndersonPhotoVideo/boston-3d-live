@@ -8,6 +8,7 @@ import { detailTrinity } from './trinity.js';
 //                            so world.js / buildings.js do not also build them (no rowhouse stoops on Trinity, etc).
 // createLandmarks(THREE, world) -> { group, stats } : call after createWorld. Builds the landmark meshes and their collision walls.
 import { applySurface, SURF } from './surfaces.js';
+import { onTod } from './night.js';
 import { LANDMARKS } from './landmarks-data.js';
 
 const SY = 0.15; // sidewalk level (world.js)
@@ -287,6 +288,7 @@ export function createLandmarks(THREE, world, opts = {}) {
     g.fillStyle = '#1d3f94'; g.font = 'bold 132px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('CITGO', 256, 425);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     signTex = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.5, side: THREE.DoubleSide });
+    onTod('citgo-sign', cur => { signTex.emissiveIntensity = 0.35 + 3.2 * cur.night; });   // the real sign is lit all night
     return signTex;
   }
   const extra = [];
@@ -297,7 +299,9 @@ export function createLandmarks(THREE, world, opts = {}) {
       else if (f.type === 'turrets') { const g = gbFor(body); for (const [x, z] of f.pts) { cyl(g, x, z, f.r, f.r, SY + f.y0, SY + f.y1, lin(f.wall), 10, SURF.ASHLAR, false); cyl(g, x, z, f.r * 1.15, 0.02, SY + f.y1, SY + f.y1 + f.coneH, lin(f.roofColour), 10, SURF.SLATE); } }
       else if (f.type === 'mast') cyl(gbFor(metal), f.x, f.z, f.r0, f.r1, SY + f.y0, SY + f.y1, lin(f.colour), 8);
       else if (f.type === 'beacon') {
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(f.r, f.r, f.y1 - f.y0, 12), new THREE.MeshStandardMaterial({ color: 0x0b1a40, emissive: new THREE.Color(f.colour), emissiveIntensity: 2.2, roughness: 0.4 }));
+        const lamp = new THREE.MeshStandardMaterial({ color: 0x0b1a40, emissive: new THREE.Color(f.colour), emissiveIntensity: 2.2, roughness: 0.4 });
+        onTod('beacon-' + f.x + ',' + f.z, cur => { lamp.emissiveIntensity = 2.2 + 3 * cur.night; });
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(f.r, f.r, f.y1 - f.y0, 12), lamp);
         m.position.set(f.x, SY + (f.y0 + f.y1) / 2, f.z); m.name = 'lm-beacon'; extra.push(m);
       }
       else if (f.type === 'ribdome') {

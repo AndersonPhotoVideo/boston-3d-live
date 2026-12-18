@@ -7,6 +7,7 @@ import { findVehicle } from '../vehicles/index.js';
 import { createRace } from './race.js';
 import { createRadio } from '../radio.js';
 import { crossing } from '../aerial/maps.js';
+import { onTod } from '../night.js';
 
 
 const $ = id => document.getElementById(id);
@@ -61,6 +62,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     aCG: dyn.aCG, bCG: dyn.bCG, trackF: V.trackF, trackR: V.trackR, Rf: V.Rf, Rr: V.Rr, lite: !!globalThis.boston?.mobile,
   });
   const carGroup = built.group;
+  globalThis.boston?.light?.wire(carGroup);   // the city's sky, moon and floodlights reach the car's materials too
   // Outside size in metres: the car's own numbers if it has them, else measured off the built body.
   let size = null;
   if (spec) {
@@ -197,8 +199,8 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     }
     if (carGroup.userData.tick) carGroup.userData.tick(dt, car);
     const braking = input.brake > 0.08 || input.handbrake;
-    mats.tail.emissiveIntensity = braking ? 4.2 : 1.5;
-    mats.head.emissiveIntensity = 2.4 + Math.min(1.2, car.speedMs * 0.04);
+    mats.tail.emissiveIntensity = (braking ? 4.2 : 1.5) * (1 + 2.2 * night);
+    mats.head.emissiveIntensity = (2.4 + Math.min(1.2, car.speedMs * 0.04)) * (1 + 1.6 * night);
   }
   function applyFov(fov, near) {
     const f = clamp(fov, 28, 90);
@@ -320,8 +322,13 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (parked?.obstacle) parked.obstacle.minH = 99;   // lifted over car and walker: no longer solid
     parked = null;
   }
+  // Headlights reach farther and brighter at night (the time of day lives in js/tod.js; 0 by day).
+  let night = 0, lit = false;
+  function beams() { for (const sp of spots) { sp.intensity = lit ? 46 + 120 * night : 0; sp.distance = 34 + 34 * night; } }
+  onTod('player-car', cur => { night = cur.night; if (lit) beams(); });
   function lights(on) {
-    for (const sp of spots) sp.intensity = on ? 46 : 0;   // dimmed, not removed: the light count stays the same
+    lit = on;
+    beams();
     mats.head.emissiveIntensity = on ? 3.2 : 0.25;
     mats.tail.emissiveIntensity = on ? 1.5 : 0.35;
   }

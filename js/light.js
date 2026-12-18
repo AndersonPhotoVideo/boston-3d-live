@@ -4,13 +4,37 @@ import * as T from 'three';
 // blurred horizon directly avoids allocating a separate packed CubeUV texture.
 const atmosphere = `
 uniform vec3 sunset;
+// Time of day (js/tod.js). The defaults are the golden-hour constants this probe always had.
+uniform vec3 skyZenith, skyHorizon, skyHaze, skyGround, skyTint, skyBand;
 vec3 atmosphere(vec3 d, float rough) {
   float h = clamp(d.y,0.,1.);
   float s = max(0.,dot(d, sunset));
-  vec3 haze = mix(vec3(.53,.77,1.16), vec3(1.52,1.13,.86), pow(s,6.0));
-  vec3 sky = mix(haze, vec3(.075,.235,.61), 1.0-exp(-h*4.6));
-  sky += vec3(1.6,.94,.35)*pow(s,16.) + vec3(5.,3.4,1.9)*pow(s,175.) + vec3(16.,11.,6.)*pow(s,1400.)*(1.-rough);
-  return mix(vec3(.115,.145,.184),sky,smoothstep(-.12-rough*.45, .035+rough*.65,d.y));
+  vec3 haze = mix(skyHorizon, skyHaze, pow(s,6.0));
+  vec3 sky = mix(haze, skyZenith, 1.0-exp(-h*4.6));
+  sky += skyTint*(vec3(1.6,.94,.35)*pow(s,16.) + vec3(5.,3.4,1.9)*pow(s,175.) + vec3(16.,11.,6.)*pow(s,1400.)*(1.-rough));
+  sky += skyBand*(exp(-h*9.)*(.3+.7*pow(s,3.)));
+  return mix(skyGround,sky,smoothstep(-.12-rough*.45, .035+rough*.65,d.y));
+}
+// Cheap floodlighting for landmarks: a few soft radial lights, no shadows, nothing per light in the scene.
+#ifndef FLOOD_N
+#define FLOOD_N 6
+#endif
+uniform vec4 floodA[FLOOD_N];   // xyz centre, w radius (0 = unused)
+uniform vec4 floodB[FLOOD_N];   // rgb colour x intensity
+uniform float floodOn;
+vec3 floodLight(vec3 w, vec3 n) {
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < FLOOD_N; i++) {
+    float r = floodA[i].w;
+    if (r <= 0.) continue;
+    vec3 d = w - floodA[i].xyz;
+    float dist = length(d);
+    if (dist >= r) continue;
+    float fall = 1. - smoothstep(0., r, dist);
+    float face = .3 + .7 * clamp(dot(n, d / max(dist, .01)), 0., 1.);
+    sum += floodB[i].rgb * (fall * fall * face);
+  }
+  return sum;
 }
 `;
 const noise = `
@@ -35,14 +59,26 @@ export function lightCity(scene, renderer, mobile) {
   const fill = new T.HemisphereLight(0xc4ddff,0xa8a6ad,2.1);
   scene.add(sun,sun.target,fill);
   const dir = new T.Vector3(), time = {value:0};
-  const uniforms = { sunset:{value:dir}, time };
+  const FLOOD = mobile ? 3 : 6;
+  const flood = {a:Array.from({length:FLOOD},()=>new T.Vector4()), b:Array.from({length:FLOOD},()=>new T.Vector4())};
+  // Every default below is the golden-hour value the shaders used to hard-code, so nothing moves until js/tod.js changes it.
+  const uniforms = { sunset:{value:dir}, time,
+    skyZenith:{value:new T.Vector3(.075,.235,.61)}, skyHorizon:{value:new T.Vector3(.53,.77,1.16)},
+    skyHaze:{value:new T.Vector3(1.52,1.13,.86)}, skyGround:{value:new T.Vector3(.115,.145,.184)},
+    skyTint:{value:new T.Vector3(1,1,1)}, skyBand:{value:new T.Vector3(0,0,0)},
+    cloudTint:{value:new T.Vector3(1.65,1.47,1.32)}, cloudAmt:{value:.38}, discTint:{value:new T.Vector3(26,19,10)},
+    starAmt:{value:0}, glintTint:{value:new T.Vector3(1,1,1)}, waterDark:{value:1}, mirrorGain:{value:.54},
+    floodA:{value:flood.a}, floodB:{value:flood.b}, floodOn:{value:0} };
   // Three r160 includes this chunk after direct lights, before the BRDF.
   T.ShaderChunk.lights_fragment_maps += `
     #if defined(STANDARD) && defined(RE_IndirectSpecular) && !defined(USE_ENVMAP)
       vec3 probe = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
       radiance += atmosphere(probe,material.roughness) * (1.0-.65*material.roughness);
+    #endif
+    #if defined(STANDARD) && defined(RE_IndirectDiffuse)
+      if (floodOn > 0.) irradiance += floodLight(cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, inverseTransformDirection(geometryNormal, viewMatrix));
     #endif`;
-  T.ShaderChunk.envmap_physical_pars_fragment += atmosphere;
+  T.ShaderChunk.envmap_physical_pars_fragment += '\n#define FLOOD_N '+FLOOD+'\n'+atmosphere;
   const installed = new WeakSet();
   function wire(object) {
     object.traverse(o=>{
@@ -55,7 +91,7 @@ export function lightCity(scene, renderer, mobile) {
       const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.onBeforeCompile = function(shader,r) {
         compile.call(this,shader,r);
-        shader.uniforms.sunset = uniforms.sunset;
+        Object.assign(shader.uniforms, uniforms);
       };
       m.customProgramCacheKey = () => key + '-sky';
     });
@@ -67,13 +103,24 @@ export function lightCity(scene, renderer, mobile) {
     void main(){ direction=position; gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww; }`,
     fragmentShader:atmosphere+noise+`
     varying vec3 direction;
+    uniform vec3 cloudTint, discTint;
+    uniform float cloudAmt, starAmt;
     void main(){
       vec3 d=normalize(direction);
       vec3 c=atmosphere(d,0.);
       vec2 p=d.xz*vec2(2.9,4.)/(max(d.y,0.)+.08);
       float cloud=field(p)*.55+field(p*2.2)*.26+field(p*5.)*.13+field(p*11.)*.06;
-      c=mix(c,vec3(1.65,1.47,1.32),smoothstep(.46,.86,cloud)*.38*smoothstep(.02,.24,d.y));
-      c+=vec3(26.,19.,10.)*smoothstep(.99992,.99998,dot(d,sunset));
+      c=mix(c,cloudTint,smoothstep(.46,.86,cloud)*cloudAmt*smoothstep(.02,.24,d.y));
+      c+=discTint*smoothstep(.99992,.99998,dot(d,sunset));
+      if(starAmt>0.){
+        // Stars: one per ~.45 degree cell of the sphere, round and a little wider than a pixel so they hold still.
+        vec3 sp=d*130.,ip=floor(sp),fp=fract(sp)-.5;
+        float h1=hash21(ip.xy+ip.z*17.3),h2=hash21(ip.yz*1.7+ip.x*3.1),h3=hash21(ip.zx*2.3+ip.y*5.9);
+        vec3 off=(vec3(h1,h2,h3)-.5)*.5;
+        float px=max(fwidth(sp.x),fwidth(sp.y))+.001;
+        float star=(1.-smoothstep(.11,.11+px*.8,length(fp-off)))*step(.93,h1*.5+h3*.5+.06)*(.3+.9*h2);
+        c+=vec3(.78,.86,1.)*star*starAmt*smoothstep(.05,.3,d.y)*(1.-smoothstep(.2,.9,cloud));
+      }
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -112,6 +159,8 @@ export function lightCity(scene, renderer, mobile) {
       }`,
       fragmentShader:atmosphere+noise+waves+`
       varying vec3 p;
+      uniform float waterDark, mirrorGain;
+      uniform vec3 glintTint;
       uniform sampler2D contact;
       uniform vec4 contactBox;
       uniform sampler2D mirrorMap;
@@ -139,6 +188,7 @@ export function lightCity(scene, renderer, mobile) {
         float f=.028+.93*pow(1.-clamp(dot(n,v),0.,1.),4.6);
         vec3 depths=mix(vec3(.012,.022,.031),vec3(.012,.019,.039),strength);
         depths*=.84+.25*gust+3.4*longWaves.x-.86*dot(slope,sunset.xz);
+        depths*=waterDark;
         // The broad river reflects a dark bank below the grazing sky band.
         vec3 sky=atmosphere(r,.09)*mix(.135,.42,smoothstep(.58,.94,r.y));
         // Toward the sun the warm haze turned the far river into a flat brown sheet. Keep its brightness, cool its colour.
@@ -149,11 +199,11 @@ export function lightCity(scene, renderer, mobile) {
           vec2 q=clip.xy/max(.00001,clip.w)*.5+.5+vec2(ripple.x*.082,ripple.z*.31);
           vec4 city=texture2D(mirrorMap,clamp(q,0.,1.));
           float edge=1.-smoothstep(.488,.5,max(abs(q.x-.5),abs(q.y-.5)));
-          if(clip.w>0.)sky=mix(sky,city.rgb*.54,edge*city.a*.91);
+          if(clip.w>0.)sky=mix(sky,city.rgb*mirrorGain,edge*city.a*.91);
         }
         vec3 c=mix(depths,sky,f);
         float glint=clamp(dot(r,sunset),0.,1.);
-        c+=vec3(1.,.73,.47)*(5.8*pow(glint,650.)+.44*pow(glint,97.));
+        c+=vec3(1.,.73,.47)*glintTint*(5.8*pow(glint,650.)+.44*pow(glint,97.));
         vec2 st=(p.xz-contactBox.xy)*contactBox.zw;
         float shore=texture2D(contact,st).r;
         float froth=field(uv*4.1-wind)+.46*field(uv*15.+wind);
@@ -192,7 +242,29 @@ export function lightCity(scene, renderer, mobile) {
     fill.intensity=1.92+angle*.012;
     lastX=Infinity;
   }
-  return {wire,position,water,setAngle,dir,time,reflection};
+  // Everything a time of day changes, in one call (js/tod.js owns the numbers and the easing). `p.angle` is the
+  // sun or moon elevation in degrees; the colour and intensity ramps follow it exactly as setAngle always did.
+  const hi = new T.Color(), v3 = (u, a) => uniforms[u].value.fromArray(a);
+  function look(p) {
+    dir.set(p.hx, Math.tan(p.angle*Math.PI/180), p.hz).normalize();
+    sun.color.setRGB(...p.sunLo).lerp(hi.setRGB(...p.sunHi), p.angle/65);
+    sun.intensity = p.sunI0 + p.angle*p.sunIk;
+    fill.color.setRGB(...p.fillSky); fill.groundColor.setRGB(...p.fillGround);
+    fill.intensity = p.fillI0 + p.angle*p.fillIk;
+    for (const k of ['skyZenith','skyHorizon','skyHaze','skyGround','skyTint','skyBand','cloudTint','discTint','glintTint']) v3(k, p[k]);
+    for (const k of ['cloudAmt','starAmt','waterDark','mirrorGain']) uniforms[k].value = p[k];
+    uniforms.floodOn.value = p.flood > 0 ? 1 : 0;
+    lastX=Infinity;
+  }
+  // Up to FLOOD landmark floodlights: [{x,y,z,r,rgb:[r,g,b],i}]. Strength is scaled by the mode's flood amount.
+  function setFloods(list, amount) {
+    for (let i = 0; i < FLOOD; i++) {
+      const f = list[i];
+      flood.a[i].set(f ? f.x : 0, f ? f.y : 0, f ? f.z : 0, f ? f.r : 0);
+      flood.b[i].set(f ? f.rgb[0]*f.i*amount : 0, f ? f.rgb[1]*f.i*amount : 0, f ? f.rgb[2]*f.i*amount : 0, 0);
+    }
+  }
+  return {wire,position,water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD};
 }
 
 // One depth-aware composite. Color and depth are POT. The viewport occupies
@@ -201,15 +273,21 @@ export function composite(renderer,scene,camera,mobile) {
   const hdr=renderer.extensions.has('EXT_color_buffer_float');
   renderer.toneMapping=T.ACESFilmicToneMapping;
   const u={ tColor:{value:null}, tDepth:{value:null}, scale:{value:new T.Vector2()}, texel:{value:new T.Vector2()},
-            clip:{value:new T.Vector2(camera.near,camera.far)} };   // kept in step with the camera in render()
+            clip:{value:new T.Vector2(camera.near,camera.far)},
+            // Time of day (js/tod.js). Defaults reproduce the golden-hour grade exactly.
+            uHaze:{value:0}, uHazeCol:{value:new T.Vector3(.6,.7,.85)}, uSat:{value:.935},
+            uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1} };   // kept in step with the camera in render()
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,
     vertexShader:`varying vec2 p; uniform vec2 scale;
     void main(){p=uv*scale; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
+    #define WIDE_N ${mobile?4:8}
     uniform sampler2D tColor, tDepth;
     uniform vec2 scale, texel, clip;
+    uniform float uHaze, uSat, uGlowAt, uGlowGain, uWide, uWideAt;
+    uniform vec3 uHazeCol;
     varying vec2 p;
     vec2 bound(vec2 q){return clamp(q,.5*texel,scale-.5*texel);}
     float z(vec2 q) {
@@ -244,14 +322,25 @@ export function composite(renderer,scene,camera,mobile) {
         float diagonal=abs(tangent.x*tangent.y)*2.;
         c=mix(c,aa,edge*diagonal*.41);
       }
-      c+=max(vec3(0.),(a+b+d+e)*.25-vec3(2.35))*.023;
+      c+=max(vec3(0.),(a+b+d+e)*.25-vec3(uGlowAt))*uGlowGain;
+      if(uWide>0.){
+        // Night: light from lamps and lit windows spills past the pixel. Two rings of taps, no extra pass.
+        vec3 g=vec3(0.);
+        for(int i=0;i<WIDE_N;i++){
+          float an=float(i)*(6.2831853/float(WIDE_N));
+          vec2 dv=vec2(cos(an),sin(an))*texel;
+          g+=max(vec3(0.),rgb(p+dv*6.)-vec3(uWideAt))+.7*max(vec3(0.),rgb(p+dv*17.)-vec3(uWideAt));
+        }
+        c+=g*(uWide/float(WIDE_N));
+      }
       c*=1.-ao*.112;
+      if(uHaze>0.&&depth<clip.y*.99)c=mix(c,uHazeCol,1.-exp(-depth*uHaze));
       vec2 v=p/scale-.5;
       // Print-like shoulder above diffuse white. Preserve sky hue at the horizon.
       c*=1.09-.27*dot(v,v);
       float peak=max(c.r,max(c.g,c.b));
       c*=1./(1.+.085*max(0.,peak-1.));
-      c=mix(vec3(l(c)),c,.935);
+      c=mix(vec3(l(c)),c,uSat);
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -290,5 +379,5 @@ export function composite(renderer,scene,camera,mobile) {
       renderer.render(screen,ortho);
     }
   }
-  return {resize,render,hdr,dispose(){target?.dispose();quad.geometry.dispose();quad.material.dispose();}};
+  return {resize,render,hdr,uniforms:u,dispose(){target?.dispose();quad.geometry.dispose();quad.material.dispose();}};
 }

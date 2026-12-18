@@ -2,7 +2,7 @@
 // createWorld(THREE, BufferGeometryUtils, BACKBAY, { materials, seed }) -> world (see the return block at the end).
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
 import { owner, corners, within, margin, storeys, MAPS } from './aerial/maps.js';
-import { applySurface, SURF } from './surfaces.js';
+import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { planOverpasses } from './overpasses.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) {
@@ -29,9 +29,10 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   // Low-detail tiles retain a floor rhythm, weathered roof seams and glazed
   // openings. Use the metre UVs already stored for extrusion walls.
   if (opts.district) M.building.onBeforeCompile = shader => {
+    shader.uniforms.uNight = SURF_U.uNight;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vMass;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvMass=vec3(uv,normal.y);');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vMass;')
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vMass;\nuniform float uNight;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec2 cell=vMass.xy/vec2(2.42,3.51);
       vec2 cellWidth=max(fwidth(cell),vec2(.001));
@@ -45,7 +46,16 @@ export function createWorld(THREE, BGU, B, opts = {}) {
       vec3 facade=mix(base*.66,glass,opening);
       float roof=step(.5,vMass.z);
       float seam=smoothstep(.4,.5,margin.x)*filterWeight;
-      diffuseColor.rgb=mix(facade,vec3(.099,.095,.09)+base*.134-seam*.032,roof);`);
+      diffuseColor.rgb=mix(facade,vec3(.099,.095,.09)+base*.134-seam*.032,roof);
+      if(uNight>0.){
+        // Lit windows by night: each building lights its own third to two thirds (by its colour), leaning by storey.
+        float bs=fract(sin(dot(base,vec3(127.1,311.7,74.7)))*43758.5);
+        float occ=mix(.3,.64,bs)+.16*(fract(sin(dot(vec2(floor(cell.y),bs*37.),vec2(12.99,78.23)))*43758.5)-.5);
+        float on=mix(occ*.85,step(1.-occ,variation),filterWeight);
+        float tall=smoothstep(22.,60.,vMass.y)*step(.4,fract(bs*9.7));
+        vec3 lampC=mix(mix(vec3(1.,.58,.27),vec3(1.,.77,.5),fract(bs*5.3)),vec3(.86,.94,1.),tall);
+        totalEmissiveRadiance+=lampC*uNight*.45*opening*on*(1.-roof)*step(.3,1.-roof);
+      }`);
   };
   const cloneMat = m => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; };
   const layerMat = (m, order) => { const c = cloneMat(m); c.depthWrite = !!opts.district; if (opts.district) c.depthFunc = THREE.AlwaysDepth; c.userData.order = order; return c; };
@@ -373,6 +383,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
     const L = lengths(line).at(-1);
     for (let s = 1.5; s + 3 < L; s += 12) ribbon(gb, cut(line, s, s + 3), o - 0.06, o + 0.06, 0.005);
   }
+  const placed = []; // crossing mouths already drawn (Back Bay: nearby junctions on a short block must not stack theirs)
   for (const { J, list } of junctions) {
     const ring = [];
     const corner = e => { // C (clockwise side) and A (counter-clockwise side) of the arm mouth
@@ -414,7 +425,9 @@ export function createWorld(THREE, BGU, B, opts = {}) {
       // where two arms overlap, the narrower one's crossing would sit on top of the wider one's: draw only the wider
       const shadowed = laneGrid.size && (laneGrid.get(Math.floor(ca.P[0] / KC) * 65536 + Math.floor(ca.P[1] / KC)) || [])
         .some(([o, p0_, p1_, h]) => { if (o === a.pc || o.w < a.pc.w) return false; const ab = sub(p1_, p0_), t = Math.max(0, Math.min(1, dot(sub(ca.P, p0_), ab) / (dot(ab, ab) || 1))); return len(sub(ca.P, add(p0_, mul(ab, t)))) < h - 0.3; });
-      if (a.cross && !shadowed) crosswalk(a, ca);
+      // mouths that nearly coincide (arms at a narrow gap, or two junctions on a very short block) would stack their crossings: keep the first
+      const stacked = opts.district === 'backbay' && placed.some(q => Math.hypot(q[0] - ca.P[0], q[1] - ca.P[1]) < 4.5);
+      if (a.cross && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); }
     }
     const c = gRoad.v(J[0], 0, J[1], 0, 1, 0, J[0], J[1]);
     const idx = ring.map(p => gRoad.v(p[0], 0, p[1], 0, 1, 0, p[0], p[1]));
@@ -843,6 +856,7 @@ function flightContext(T, B, opts, group, ground) {
       const e=view.getInt16(k,true)-dx, south=view.getInt16(k+2,true)-dz;
       const x=c*e-s*south,z=s*e+c*south;
       if (within(MAPS[opts.district],x,z,-6)) continue;
+      if (opts.cleared?.(x,z)) continue;
       const r2=x*x+z*z;
       if (r2>extent*extent) continue;
       const w=view.getUint8(k+4),d=view.getUint8(k+5),h=view.getUint8(k+6);

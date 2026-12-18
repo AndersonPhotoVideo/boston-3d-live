@@ -22,11 +22,14 @@ import { mit } from './mit.js';
 import { constitution } from './constitution.js';
 import { bunkerhill } from './bunkerhill.js';
 import { science } from './science.js';
-import { plaza } from './plaza.js';
+import { plaza, adminBuilding, reflectingPool, pavers } from './plaza.js';
+import { sundaySchool } from './sunday-school.js';
+import { motherChurch } from './mother-church.js';
 import { postoffice } from './postoffice.js';
 import { newbury } from './newbury.js';
 import { theatres } from './theatres.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...postoffice, ...newbury, ...theatres, ...fenway, ...garden, ...statehouse, ...harbour, ...prudential];
+import { parkstreet } from './parkstreet.js';
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...parkstreet, ...fenway, ...garden, ...statehouse, ...harbour, ...prudential];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -38,6 +41,8 @@ export const roofTop = (b, P, k, district, ring, y) => !!fabric.roofTop?.(b, P, 
 const spot = h => { const pts = h.outline.flat(), xs = pts.map(p => p[0]), zs = pts.map(p => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]; };
 const here = key => HEROES.filter(h => h.home === key || within(MAPS[key], ...convert(h.home, key, ...spot(h)), -4));
 const moved = (h, key) => h.home === key ? h.outline : h.outline.map(r => r.map(p => convert(h.home, key, ...p)));
+// The distant boxes standing where a hero marked `clear` is built: world.js leaves them out of the horizon layer.
+export const horizonCleared = (home, x, z) => here(home).some(h => h.clear && moved(h, home).some(r => inside([x, z], r)));
 
 const middle = f => { let x = 0, z = 0; const n = f.length / 2 - 1; for (let i = 0; i < n; i++) { x += f[2 * i]; z += f[2 * i + 1]; } return [x / n, z / n]; };
 
@@ -57,7 +62,7 @@ export function claim(data, home) {
   // A map file also holds buildings just past its own edge, so a hero marked `wide` is cleared from every map.
   // Those records stay in the list with height 0 and the old height in minH (world.js skips them but still spends their share of the
   // random numbers), so every other building keeps the id, style and colour it had before the hero was added.
-  const mine = here(home).filter(h => !h.wide), wide = HEROES.filter(h => h.wide);
+  const mine = here(home).filter(h => !h.wide && !h.bare), wide = HEROES.filter(h => h.wide);
   const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home));
   const hit = (c, set) => set.some(r => inside(c, r));
   if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; return b[0] !== 0 && hit(c, gone) ? [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]] : [b]; });

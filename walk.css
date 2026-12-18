@@ -38,6 +38,10 @@ label{display:block;margin-top:18px}
 output{float:right;font-variant-numeric:tabular-nums;color:#d9e1e4}
 input{display:block;width:100%;margin:0;height:34px;accent-color:var(--gold)}
 #golden,#cars{margin:15px auto 0}
+.tod{display:flex;gap:4px;padding:4px;margin:-2px 0 4px;border-radius:30px;background:#ffffff14}
+.tod button{flex:1;height:36px;border-radius:30px;font-size:13px;font-weight:550;gap:6px;padding:0 4px}
+.tod svg{width:16px;height:16px}
+.tod [aria-pressed=true]{background:var(--cream);color:#182325}
 #golden svg{width:15px}
 footer{bottom:var(--base);text-shadow:0 1px 3px #0008}
 footer:before{content:"";position:absolute;z-index:-1;inset:-64px calc(0px - var(--right)) calc(0px - var(--base)) calc(0px - var(--left));background:linear-gradient(transparent,#06151bb0)}
@@ -131,7 +135,7 @@ body.drive .radioHud{transform:translateX(-50%) scale(.75)!important}
 @media(min-width:801px) and (max-width:900px),(min-width:801px) and (max-height:520px){.place{max-width:calc(50vw - 186px - var(--left))}}
 .touchOnly,#clean{display:none}
 #clean{margin:15px auto 0;color:var(--gold)}
-@media(any-pointer:coarse){.touchOnly{display:block}#clean{display:flex}header .modes button{height:44px}body.fly #flyTouch{display:flex}#golden,#cars,#clean{min-height:44px}}
+@media(any-pointer:coarse){.touchOnly{display:block}#clean{display:flex}header .modes button{height:44px}body.fly #flyTouch{display:flex}#golden,#cars,#clean,.tod button{min-height:44px}}
 @media not all and (any-pointer:fine){.keys{display:none}}
 #stick.run{border-color:var(--gold)}#stick.run div{background:var(--gold)}
 #flyTouch{display:none;position:fixed;right:var(--right);bottom:calc(var(--base) + 78px);flex-direction:column;gap:12px;z-index:2}

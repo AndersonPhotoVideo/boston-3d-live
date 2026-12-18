@@ -30,7 +30,7 @@ export const TUNING = {
 
 export const SURF_U = {
   uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null },
-  uMineral: { value: null }, uNight: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
+  uMineral: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
   uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
 };
@@ -46,7 +46,7 @@ uniform sampler2D uAO, uIrradiance, uMineral;
 uniform highp sampler3D uProbes;
 #endif
 uniform vec4 uAOBox;
-uniform float uNight, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
+uniform float uNight, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
 
 float sHash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.11369));
@@ -292,14 +292,18 @@ const WALL = /* glsl */`
       c *= (0.98 + 0.23 * mottle - 0.13 * streaks) * (1.0 - damp * (0.19 + 0.24 * uWetness));
       sContact *= 0.98 - 0.27 * damp;
       sRough -= 0.22 * uWetness * damp;
-      sEmit += c * vec3(1.0, 0.67, 0.32) * lamp * (1.0 - smoothstep(0.0, 5.0, vSWorld.y));
+      sEmit += c * vec3(1.0, 0.67, 0.32) * lamp * lamp * (0.05 + 0.1 * uLampGain) * (1.0 - smoothstep(0.0, 5.0, vSWorld.y));
     }
 `;
 
 const GROUND = /* glsl */`
     vec2 drift=texture2D(uMineral,mat2(.0043,.0031,-.0031,.0043)*p).rg-.5;
-    vec2 wide = texture2D(uMineral, p*.036+.34+drift*.15).rg;
-    float rain = smoothstep(0.52, 0.75, wide.r + mottle * 0.45 + grain * 0.05);
+    vec2 wide = texture2D(uMineral, p*.036+.34+(k == 6 ? drift.xx * vec2(1.0, 0.6) : drift)*.15).rg;
+    // ROOT CAUSE of the grainy white glare on wet roads: drift is built from the mineral texture's R and G channels, and
+    // G is white noise. Warping the wetness lookup by drift.g threw it by up to 2 m between neighbouring texels, so the
+    // wet/dry mask (and with it roughness) flipped texel to texel and the sun lit the glossy texels as salt-and-pepper.
+    // Asphalt warps by the smooth R channel only, and leaves the grain term out of the mask.
+    float rain = smoothstep(0.52, 0.75, wide.r + mottle * 0.45 + (k == 6 ? 0.0 : grain * 0.05));
     float wet = clamp(uWetness * (0.23 + 1.61 * rain), 0.0, 1.0);
     if (k == 5) {
       // Irregular paver lips and recessed joints with moss in darker crevices.
@@ -319,16 +323,22 @@ const GROUND = /* glsl */`
     if (k == 6) {
       // Use continuous world coordinates on ribbons and intersection fans.
       // A narrow level set forms branching tar repairs without tile seams.
-      float ridge = wide.g - 0.5 + mottle * 0.09 + (mineral.r - 0.5) * 0.03;
+      float ridge = texture2D(uMineral, p * 0.051 + vec2(0.17, 0.61)).r - 0.5 + mottle * 0.09; // smooth R field; the G channel is white noise and made the tar a scatter of dots
       float width = max(0.002, fwidth(ridge));
       float tar = (1.0 - smoothstep(0.003, 0.012 + width, abs(ridge)))
         * smoothstep(0.47, 0.58, wide.r) * (1.0 - smoothstep(0.008, 0.055, footprint));
       float repair = smoothstep(0.56, 0.60, wide.r + 0.09 * mottle);
       float chip = smoothstep(0.15, 0.37, grain);
-      c *= vec3(.91,.99,1.08)*(1.+.46*drift.x)*(0.97 + 0.62 * grain + 0.76 * chip + 0.23 * mottle) * (1.0 - 0.24 * repair) * (1.0 - 0.53 * tar);
-      sRough = 0.84 + 0.24 * grain - 0.11 * repair - 0.31 * tar;
+      // Wet patches read as smooth glossy puddles with soft edges: the per-texel aggregate (grain, chips, slopes) only
+      // shows where the road is dry. Roughness carries smooth terms only (0.84 +- 0.12 of texel grain changed the GGX
+      // peak about 3x from texel to texel in a glare).
+      float puddle = smoothstep(0.10, 0.58, wet);
+      wet = puddle * 0.92;
+      chip *= 1.0 - puddle;
+      c *= vec3(.91,.99,1.08)*(1.+.46*drift.x)*(0.97 + 0.62 * grain * (1.0 - 0.8 * puddle) + 0.76 * chip + 0.23 * mottle) * (1.0 - 0.24 * repair) * (1.0 - 0.53 * tar);
+      sRough = 0.84 + 0.16 * mottle - 0.11 * repair - 0.31 * tar;
       sHeight = 0.0024 * tar + 0.0014 * mottle;
-      sSlope = slope * 0.28;
+      sSlope = slope * 0.28 * (1.0 - smoothstep(0.0, 0.5, puddle));
     }
     if (k == 7) {
       vec4 b = sBond(p + vec2(0.0, 1.0), fw, vec2(1.8, 10.0), 0.008, 0.0, false);
@@ -362,7 +372,8 @@ const GROUND = /* glsl */`
     sRough = mix(sRough, k==7?.17:.225, wet);
     sSlope *= 1.0 - 0.89 * wet;
     sContact = mix(0.36, 1.0, occlusion.r);
-    sEmit += c * vec3(1.0, 0.68, 0.34) * lamp * 1.55;
+    sEmit += c * vec3(1.0, 0.68, 0.34) * lamp * 1.55 * uLampGain + vec3(1.0, 0.66, 0.32) * lamp * uLampFlat
+      + c * vec3(0.55, 0.62, 0.9) * uSkyGlow;   // night: the glow of the city sky keeps streets and lawns readable
 `;
 
 const BARK = /* glsl */`
@@ -382,6 +393,15 @@ const GLASS = /* glsl */`
       // A constant per-opening colour seed avoids flicker as the camera moves.
       float id = sHash(floor(c.rg * 128.0 + 0.5) + 0.33);
       float id2 = fract(id * 91.7 + 0.13);
+      // js/buildings.js winCol puts a per-building number in blue: it picks how many windows are lit,
+      // their colour, and a lean per floor. Nothing here shows by day (every use is times uNight).
+      float bld = clamp((c.b - 0.2) / 0.3, 0.0, 1.0);
+      float floorN = floor(vSWorld.y / 3.2);
+      float occ = mix(0.30, 0.66, bld) + 0.18 * (sHash(vec2(floorN, bld * 91.0 + 2.3)) - 0.5);
+      float warmth = sHash(vec2(bld * 53.1, 7.7));
+      float tall = smoothstep(18.0, 46.0, vSWorld.y) * step(0.45, warmth);
+      vec3 lampCol = mix(mix(vec3(1.0, 0.58, 0.26), vec3(1.0, 0.76, 0.48), warmth), vec3(0.88, 0.95, 1.0), tall);
+      lampCol = mix(lampCol, vec3(0.5, 0.68, 1.0), step(0.955, sHash(vec2(id * 37.0, bld))));   // a television
       // Sample behind the pane along the viewing ray. Shift the recessed
       // blinds more than the sheer curtains, keeping the glass fixed.
       vec3 eyeRay = normalize(vSWorld-cameraPosition);
@@ -392,11 +412,12 @@ const GLASS = /* glsl */`
         1.0 - smoothstep(0.012, 0.05, fw.y));
       float drape = mix(0.5, 0.5 + 0.5 * sin(p.x * 38.0 + 1.9 * vein.r),
         1.0 - smoothstep(0.024, 0.094, fw.x));
-      vec3 lit = vec3(1.0, 0.63, 0.32) * (0.54 + 0.46 * vein.r);
+      vec3 lit = lampCol * (0.54 + 0.46 * vein.r);
       if (k == 12) {
         vec3 interior = mix(vec3(0.22, 0.16, 0.09), vec3(0.09, 0.12, 0.16), id);
         c = interior * (0.52 + 0.75 * vein.r) * (0.81 + 0.34 * mineral.r);
-        sEmit = c * (0.46 + 2.6 * uNight);
+        sEmit = c * (0.46 + 0.7 * uNight)
+          + uNight * uShopGain * vec3(1.0, 0.66, 0.34) * (0.17 + 0.13 * vein.r) * step(0.16, id2);
       } else {
         if (id < 0.26) {
           c = vec3(0.23, 0.201, 0.171) * (0.54 + 0.46 * slat);
@@ -409,7 +430,7 @@ const GLASS = /* glsl */`
           float recess = smoothstep(.0,.18,abs(fract(p.x*.41+id)-.5));
           c = mix(vec3(.042,.030,.021),vec3(.009,.015,.023),recess)*(.57+.94*vein.r);
         }
-        sEmit = lit * uNight * 1.55 * step(0.42, id2);
+        sEmit = lit * uNight * 0.62 * step(1.0 - occ, id2);
       }
       sMetal = 0.08;
       sRough = 0.075 + 0.048 * id + 0.059 * mottle;
@@ -553,6 +574,18 @@ const GLASS_WALL = /* glsl */`
     #ifdef BOSTON_GLEAM
       if (k != 11 && k != 12) sGleam = 0.7;
     #endif
+    if (k != 11 && k != 12 && uNight > 0.0 && c.g > 0.15) {
+      // Office floors at night: whole floors lit or dark, most bays of a lit floor on, cool white with an odd warm lamp.
+      vec3 pn = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));
+      float along = dot(vSWorld.xz, vec2(pn.z, -pn.x));
+      float tower = sHash(vec2(floor(c.r * 4096.0), 3.1));
+      float fl = floor(vSWorld.y / 3.9);
+      float floorOn = step(1.0 - mix(0.4, 0.78, tower), sHash(vec2(fl, tower * 77.0)));
+      float bayOn = step(0.2, sHash(vec2(floor(along / 1.5), fl + tower * 13.0)));
+      vec3 cool = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.86, 0.62), step(0.8, sHash(vec2(fl * 3.0, floor(along / 6.0)))));
+      float vis = 1.0 - smoothstep(0.4, 1.5, max(fw.x, fw.y));   // far away the pattern would shimmer: show its average
+      sEmit = cool * uNight * 0.3 * mix(mix(0.4, 0.78, tower) * 0.8, floorOn * bayOn, vis);
+    }
 `;
 
 // Approximate the skyline occluding the sky probe. Sample the real footprint

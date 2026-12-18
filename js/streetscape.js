@@ -2,7 +2,8 @@
 // createStreetscape(THREE, BGU, world, B, opts) -> { group, update(x, z, force, overview, camera), stats, parked, setCarsVisible(on) }
 // opts.keepClear: [{x, z, r}] areas with no parked cars (spawn). Trees and lamps are instanced with a near/far LOD.
 import { streetView, uploadInstances } from './furniture.js';
-import { applySurface, SURF } from './surfaces.js';
+import { onTod } from './night.js';
+import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { foliageAtlas, growTree } from './canopy.js';
 import { plantLawns } from './lawns.js';
 
@@ -48,6 +49,13 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     paint: new THREE.MeshStandardMaterial({ roughness: 0.19, metalness: 0.36 }),
     carTrim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.24 }),
   }, opts.materials || {});
+  // Parked cars' red tail lamps glow by night (the trim's brake colour is the only strong red in the model).
+  if (!opts.materials?.carTrim) M.carTrim.onBeforeCompile = sh => {
+    sh.uniforms.uNight = SURF_U.uNight;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vec3(1., .035, .02) * uNight * 2.4 * step(.3, vColor.r) * step(vColor.g * 4., vColor.r) * step(vColor.b * 4., vColor.r);`);
+  };
   // backlit leaves glow when the camera looks toward the sun through the canopy
   const sunDir = opts.sunDir || new THREE.Vector3(0.5, 0.3, 0.8).normalize();
   M.leaves.onBeforeCompile = sh => {
@@ -436,6 +444,15 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
   }
   const lampGeo = makeLamp();
   const lampIron = mk(lampGeo.iron, M.iron, lamps.length), lampGlass = mk(lampGeo.glass, M.lampGlass, lamps.length, false);
+  // By night each lantern gets a soft additive glow that always faces the viewer (the ground pool is baked: js/materials.js).
+  const haloMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uGain: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; vec4 c=modelViewMatrix*instanceMatrix*vec4(0.,3.1,0.,1.); c.xy+=position.xy*3.4; gl_Position=projectionMatrix*c; }',
+    fragmentShader: 'uniform float uGain; varying vec2 vUv; void main(){ float d=length(vUv-.5)*2.; float g=exp(-d*d*14.)*.9+exp(-d*d*4.5)*.14; float e=clamp(1.-d,0.,1.); gl_FragColor=vec4(vec3(1.,.66,.34)*g*uGain*e*e,1.); }',
+  });
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), haloMat, Math.max(1, lamps.length));
+  halos.frustumCulled = false; halos.count = 0; halos.renderOrder = 4; halos.name = 'Lamp glow'; group.add(halos);
+  let night = 0;
   const carMesh = carKinds.map((K, k) => {
     const n = parked.filter(p => p.kind === k).length;
     return { paint: mk(K.paint, M.paint, n, true, true), trim: mk(K.trim, M.carTrim, n, !mobile) };
@@ -476,6 +493,7 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
       if (d2 > NEAR_LAMP*NEAR_LAMP || !view.visible(l, d2, 4)) continue;
       q.setFromAxisAngle(UPV, l.rot); sc.setScalar(1); pos.set(l.x, l.y, l.z); mtx.compose(pos, q, sc);
       lampIron.setMatrixAt(lampIron.count++, mtx); lampGlass.setMatrixAt(lampGlass.count++, mtx);
+      if (night > .02) halos.setMatrixAt(halos.count++, mtx);
     }
     stats.lampsShown = lampIron.count;
     if (!overview && carsVisible) for (let i = 0; i < parked.length; i++) {
@@ -499,5 +517,11 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     for (const o of carObstacles) o.minH = on ? 0 : 99;
     if (lastView) update(...lastView);
   }
+  onTod('lamps:' + (opts.district || 'sim'), cur => {
+    night = cur.night;
+    M.lampGlass.emissiveIntensity = (opts.lampGlow ?? 0.6) + 7 * cur.night;
+    haloMat.uniforms.uGain.value = .75 * cur.night;
+    if (lastView) update(...lastView);
+  });
   return { group, update, setReach, stats, parked, trees, lamps, materials: M, setCarsVisible };
 }

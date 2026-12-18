@@ -68,45 +68,6 @@ export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dom
     for(const u of [-1.3,1.3])south.portal(u,26.1,35.52,1.54,.21,trim,copper,.24);
     south.block(0,6.97,37.45,.74,.44,copper,.97);
   }
-  // Rectangular and arched openings on the extension's lower stages.
-  const sideWall=facade(-747.2,490.2,.035,1);
-  sideWall.block(0,7.18,4.47,.57,.42,cream,.62);
-  for(const i of [-1,1])sideWall.portal(i*1.63,5.48,10.22,1.75,.19,trim,cream,.17);
-  const aisle=facade(-714,452.9,1,0);
-  for(let i=-3;i<=3;i++)aisle.portal(i*3.76,15,20,1.98,.44,trim,cream,.19);
-  const wing=facade(-704,465.52,0,1);
-  for(let i=-2;i<=2;i++)wing.portal(i*2.92,1,8.82,1.66,.31,trim,cream,.31);
-  for(let j=0;j<4;j++){
-    const a=j*pi/2,nx=Math.sin(a),nz=Math.cos(a);
-    const steeple=facade(-693.12+nx*3.71,453.05+nz*3.71,nx,nz);
-    steeple.block(0,7.4,14.5,10.22,0,granite,1,3);
-    for(let i=-1;i<=1;i++)steeple.portal(i*1.94,17.1,22.8,1.25,.08,trim,granite,.21);
-    steeple.block(0,7.84,23.55,.63,.43,trim,.83);
-  }
-  // Christian Science Plaza, pierced drum and lantern.
-  const x=-733.73,z=453.83;
-  for(const [y,r] of [[22,13.22],[23,13.03],[29.3,13.2],[30,13.45]])cyl(g,x,z,r,r,y,y+.48,cream,32);
-  for(let j=0;j<24;j++){
-    const a=j*pi/12,nx=Math.sin(a),nz=Math.cos(a);
-    const f=facade(x+nx*12.91,z+nz*12.91,nx,nz);
-    f.portal(0,23.74,28.86,1.54,.32,trim,cream,.21);
-    f.column(1.67,23.5,5.69,.24,.49,cream,pale);
-  }
-  cyl(g,x,z,1.98,1.98,39.65,40.18,cream,16);
-  cyl(g,x,z,1.51,1.51,40.18,43.47,glass,16);
-  for(let j=0;j<10;j++)cyl(g,x+Math.sin(j*pi/5)*1.65,z+Math.cos(j*pi/5)*1.65,.19,.15,40.15,43.5,cream,7);
-  dome(g,x,z,1.94,1.94,[1,0],43.44,1.9,trim,0,16);
-  cyl(g,x,z,.34,.08,45.2,46.93,copper,8);
-  cyl(g,x,470,12.32,12.32,4.98,18.5,cream,28,3);
-  cyl(g,x,470,14.28,14.28,18.5,20.54,cream,32,3);
-  for(let i=-4;i<=4;i++){
-    const a=i*pi/10;
-    const f=facade(x+Math.sin(a)*12.18,470+Math.cos(a)*12.18,Math.sin(a),Math.cos(a));
-    f.column(0,5,13.54,.72,1.02,cream,pale);
-    f.block(0,4.26,18.54,1.75,1.94,cream,3.3,3);
-    f.block(0,4.5,20.2,.52,2.24,trim,3.43);
-    f.block(0,3.64,5,13.52,.18,glass,.56);
-  }
   // Fairmont entrance canopy beneath the central bay, and dormered mansard.
   const hotel=facade(97.84,124.31,-.071,-1);
   hotel.block(0,69.42,24.61,.78,.81,limestone,1.12);

@@ -24,6 +24,8 @@
 <symbol id="up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
 <symbol id="cam" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
 <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.3 2.3m11.4 11.4L20 20M4 20l2.3-2.3M17.7 6.3 20 4"/></symbol>
+<symbol id="sunset" viewBox="0 0 24 24"><path d="M2 18h20M6.5 18a5.5 5.5 0 0 1 11 0M12 5v3M4.2 9.5l2 2M19.8 9.5l-2 2"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></symbol>
 <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5.5 1.6c-1 1.4-2.5 1-2.5 3.4m0 3v.1"/></symbol>
 <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
 <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M4 9a9 9 0 1 1 1 9"/></symbol>
@@ -50,6 +52,11 @@
 <section class="glass panel" id="destinations" hidden><small>Explore Boston</small><nav></nav></section>
 <section class="glass panel" id="lighting" hidden>
   <small>Light &amp; weather</small>
+  <div class="tod" role="group" aria-label="Time of day">
+    <button id="todDay" type="button" aria-pressed="false"><svg><use href="#sun"/></svg>Day</button>
+    <button id="todSunset" type="button" aria-pressed="false"><svg><use href="#sunset"/></svg>Sunset</button>
+    <button id="todNight" type="button" aria-pressed="false"><svg><use href="#moon"/></svg>Night</button>
+  </div>
   <label>Sun elevation <output id="angleVal"></output><input id="angle" type="range" min="6" max="62" value="21"></label>
   <label>Exposure <output id="exposureVal"></output><input id="exposure" type="range" min="50" max="155" value="100"></label>
   <label>Wet pavement <output id="wetVal"></output><input id="wet" type="range" min="0" max="100" value="42"></label>

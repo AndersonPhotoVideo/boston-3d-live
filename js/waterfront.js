@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
 import {SURF, applySurface} from './surfaces.js';
+import {onTod} from './night.js';
 import {connectWater} from './water.js';
 
 function inside(x,z,r){
@@ -189,6 +190,32 @@ export function waterfront(world,data,group){
 export function reflection(renderer,world,camera,light,mobile){
   const scene=new T.Scene(),mirror=new T.PerspectiveCamera();
   const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,color:0xa6b6c9});
+  // By night the skyline in the water is dark with lit windows (the same cell pattern as the low-detail tiles in world.js).
+  const dark={value:0};
+  mat.onBeforeCompile=sh=>{
+    sh.uniforms.uNight=dark;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vMass;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvMass=vec3(uv,normal.y);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vMass;\nuniform float uNight;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      if(uNight>0.){
+        vec2 cell=vMass.xy/vec2(2.42,3.51);
+        vec2 cw=max(fwidth(cell),vec2(.001));
+        vec2 m=abs(fract(cell)-.5);
+        vec2 wm=1.-smoothstep(vec2(.254,.30)-cw*.55,vec2(.254,.30)+cw*.55,m);
+        float fade=1.-smoothstep(.25,.82,max(cw.x,cw.y));
+        float opening=mix(.32,wm.x*wm.y,fade);
+        float v=fract(sin(dot(floor(cell),vec2(19.62,21.91)))*652.3);
+        float bs=fract(sin(dot(vColor.rgb,vec3(127.1,311.7,74.7)))*43758.5);
+        float occ=mix(.3,.64,bs);
+        float on=mix(occ*.85,step(1.-occ,v),fade);
+        vec3 lamp=mix(vec3(1.,.58,.27),vec3(1.,.77,.5),fract(bs*5.3));
+        vec3 night=vec3(.01,.014,.03)+lamp*opening*on*(1.-step(.5,vMass.z))*2.2;
+        diffuseColor.rgb=mix(diffuseColor.rgb,night,uNight);
+      }`);
+  };
+  mat.customProgramCacheKey=()=>'boston-mirror-night';
+  onTod('mirror',cur=>{dark.value=cur.night;});
   const blocks=world.buildingGroup.children.map(mesh=>{
     const proxy=new T.Mesh(mesh.geometry,mat);
     scene.add(proxy);
@@ -197,16 +224,40 @@ export function reflection(renderer,world,camera,light,mobile){
   const shore=new T.MeshBasicMaterial({color:0x635f57,side:T.DoubleSide});
   for(const mesh of world.shoreMeshes)scene.add(new T.Mesh(mesh.geometry,shore));
   const dir=new T.Vector3(),last=new T.Vector3(),from=new T.Vector3(Infinity,0,0),look=new T.Vector3();
-  let target;
+  let target,lastBuilt=0;
   const u=light.reflection;
+  // Hero buildings (the Christian Science Center around its Reflecting Pool) are not in buildingGroup: mirror them too.
+  // Round the Reflecting Pool only: a cheap sky in the mirror, so the pool shows the sky and not just a dark bank.
+  const skyGeo=new T.SphereGeometry(1,16,8),skyColours=[],skyTop=new T.Color('#86a6cf'),skyLow=new T.Color('#d4dce2'),tmp=new T.Color();
+  for(let i=0;i<skyGeo.attributes.position.count;i++){const y=Math.max(0,skyGeo.attributes.position.getY(i));tmp.lerpColors(skyLow,skyTop,Math.pow(y,.6));skyColours.push(tmp.r,tmp.g,tmp.b);}
+  skyGeo.setAttribute('color',new T.Float32BufferAttribute(skyColours,3));
+  const skyMat=new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide,depthWrite:false,fog:false}),skyDome=new T.Mesh(skyGeo,skyMat);
+  skyDome.scale.setScalar(1500);skyDome.frustumCulled=false;skyDome.renderOrder=-10;skyDome.visible=false;scene.add(skyDome);
+  const heroProxies=new Map(),heroMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,color:0xa6b6c9});
+  function mirrorHeroes(){
+    const heroes=world.heroes;
+    if(!heroes)return;
+    heroes.group.updateMatrixWorld(true);
+    heroes.group.traverse(m=>{
+      if(!m.isMesh||!m.geometry.attributes.color)return;
+      let proxy=heroProxies.get(m);
+      if(!proxy){proxy=new T.Mesh(m.geometry,heroMat);proxy.matrixAutoUpdate=false;scene.add(proxy);heroProxies.set(m,proxy);}
+      let seen=true;
+      for(let o=m;o&&o!==heroes.group.parent;o=o.parent)if(!o.visible){seen=false;break;}
+      proxy.visible=seen;
+      proxy.matrix.copy(m.matrixWorld);proxy.matrixWorldNeedsUpdate=true;
+    });
+  }
   function refresh(active){
     world.updateWater(camera.position,mobile);
     const centre=world.gardenCentre;
     const garden=centre && Math.hypot(camera.position.x-centre.x,camera.position.z-centre.z)<130;
-    if(!active && !garden && camera.position.y<40){u.hasMirror.value=false;return;}
+    const pc=world.poolCentre,pool=!!pc && Math.hypot(camera.position.x-pc.x,camera.position.z-pc.z)<260;
+    if(!active && !garden && !pool && camera.position.y<40){u.hasMirror.value=false;return;}
     u.hasMirror.value=true;
     camera.getWorldDirection(dir);
-    if(from.distanceToSquared(camera.position)<4&&last.dot(dir)>.996&&mirror.aspect===camera.aspect)return;
+    const built=world.heroes?world.heroes.triangles:0,fresh=built!==lastBuilt;lastBuilt=built;
+    if(!fresh&&from.distanceToSquared(camera.position)<4&&last.dot(dir)>.996&&mirror.aspect===camera.aspect)return;
     if(!target){
       const n=mobile?256:512;
       target=new T.WebGLRenderTarget(n,n);
@@ -214,9 +265,12 @@ export function reflection(renderer,world,camera,light,mobile){
     }
     last.copy(dir);from.copy(camera.position);
     mirror.copy(camera);
-    mirror.position.y=(garden ? -.6 : -1.2)-camera.position.y;
+    mirror.position.y=(garden||pool ? -.6 : -1.2)-camera.position.y;
     dir.y*=-1;
     for(const {mesh,proxy} of blocks)proxy.visible=mesh.visible||!!mesh.userData.detailed;
+    mirrorHeroes();
+    skyDome.visible=pool&&!garden&&!active;
+    if(skyDome.visible){skyDome.position.copy(mirror.position);skyMat.color.setScalar(.7+.3*T.MathUtils.smoothstep(light.dir.y,.1,.55));}
     mirror.lookAt(look.copy(mirror.position).add(dir));
     mirror.updateMatrixWorld();
     u.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
@@ -229,5 +283,5 @@ export function reflection(renderer,world,camera,light,mobile){
     renderer.setClearColor(0,1);
     renderer.shadowMap.needsUpdate=shadows;
   }
-  return {refresh,dispose(){target?.dispose();mat.dispose();shore.dispose();scene.clear();u.mirrorMap.value=null;u.hasMirror.value=false;}};
+  return {refresh,dispose(){target?.dispose();mat.dispose();heroMat.dispose();skyGeo.dispose();skyMat.dispose();shore.dispose();scene.clear();u.mirrorMap.value=null;u.hasMirror.value=false;}};
 }
