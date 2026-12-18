@@ -49,7 +49,7 @@ const places={
   harbor:['Waterfront','Long Wharf','civic',602,-9,215,.11],
   charles:['Charles River','Esplanade','backbay',-302,-558,-68,.01],
   dorchester:['Dorchester','Sawyer Avenue','dorchester',-203,-216,270,.1],
-  seaport:['Seaport','Northern Avenue','seaport',190,-270,20,.12],
+  seaport:['Seaport','Northern Avenue','seaport',203,-262,20,.12],
   southstation:['South Station','Atlantic Avenue','chinatown',290,-402,155,.12],
   mit:['MIT','Killian Court','kendall',-196,384,-27,.12],
   fenway:['Fenway Park','Jersey Street','fenway',60,-260,320,.12],
@@ -355,6 +355,10 @@ function update(dt,force=false){
     session.step(dt);
     state.x=session.car.x;state.z=session.car.z;state.yaw=session.car.heading;
   }else moved=control.step(dt,world);
+  // Wall faces point outward and are culled from inside, so a camera inside a building sees windows, lintels
+  // and jambs hanging in the air with no wall behind them. On foot, keep the camera out of every footprint.
+  // (Flight is a free camera by design and stays unchecked.)
+  if(!state.drive&&!state.fly&&!state.overview)world.ejectWalker(state);
   const {x,z,yaw,pitch,overview,orbit,tilt,zoom}=state;
   travel+=moved;
   const y=height(x,z)+world.pavementY(x,z,eye-height(x,z));   // the height you stand at lets you tell a deck from the road under it

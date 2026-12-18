@@ -24,6 +24,27 @@ export function buildCivic({facade,limestone,dark,glass,red,pale,copper}, {world
     world.addObstacle(ring);
   }
   const granite=lin('#98958d'), stone=lin('#b4aea1'),concrete=lin('#9b9184');
+  // Glazed sashes and oak doors for the market. A flat dark slab reads as a hole in the wall, so each opening gets
+  // a lighter pane that catches the sky, white muntins and a stone surround, as on the real Greek Revival fronts.
+  const sky=lin('#5d7384'),sash=lin('#d6d1c3'),oak=lin('#5a3823'),oakDeep=lin('#2b1b12');
+  function glazing(f,u,w,y,h,d,cols,rows){
+    f.block(u,w,y,h,d,sash,.2);                                      // frame, set into the wall
+    const gw=w-.3,gh=h-.3;
+    f.block(u,gw,y+.15,gh,d+.04,sky,0);                              // the pane
+    for(let k=1;k<cols;k++)f.block(u-gw/2+gw*k/cols,.06,y+.15,gh,d+.07,sash,.03);
+    for(let k=1;k<rows;k++)f.block(u,gw,y+.15+gh*k/rows-.03,.06,d+.07,sash,.03);
+  }
+  function door(f,u,w,y,h,d){
+    f.block(u,w,y,h,d,oakDeep,.2);                                   // the opening
+    for(const s of [-1,1]){                                          // two leaves, two panels each
+      const v=u+s*w*.25;
+      f.block(v,w*.46,y,h*.68,d+.05,oak,0);
+      for(const k of [0,1])f.block(v,w*.32,y+.2+k*h*.32,h*.26,d+.08,oakDeep,.03);
+    }
+    f.block(u,w-.2,y+h*.7,h*.28,d+.05,sky,0);                        // transom light over the leaves
+    f.block(u,w-.2,y+h*.7+h*.14-.03,.06,d+.08,sash,.03);
+    for(const s of [-1,0,1])f.block(u+s*w*.25,.06,y+h*.7,h*.28,d+.08,sash,.03);
+  }
   // The market's long axis connects the centres of its two short end walls.
   const m=monuments['Quincy Market'];
   const x=(m[0]+m[2])*.5,z=(m[1]+m[3])*.5;
@@ -34,8 +55,8 @@ export function buildCivic({facade,limestone,dark,glass,red,pale,copper}, {world
     f.block(0,16.28,0,11.2,-3.9,stone,L*.5,3);
     f.block(0,16.3,0,10.6,-3.77,granite,.28,3);
     for(let i=-1;i<=1;i++){
-      f.block(i*4.47,3.01,.62,4.23,-3.69,dark,.18);
-      f.block(i*4.47,2.67,6.1,3.25,-3.69,glass,.16);
+      door(f,i*4.47,3.01,.62,4.23,-3.69);
+      glazing(f,i*4.47,2.67,6.1,3.25,-3.69,3,4);
       f.block(i*4.47,.11,.62,4.23,-3.56,lin('#635c51'),.21);
     }
     for(let i=0;i<5;i++)f.block(0,17.5-.4*i,.155*i,.16,1.9-.31*i,granite,6,3);
@@ -54,8 +75,8 @@ export function buildCivic({facade,limestone,dark,glass,red,pale,copper}, {world
     const a=facade(x+dx*.5-uz*8.16*side,z+dz*.5+ux*8.16*side,-uz*side,ux*side);
     a.block(0,L-7.6,0,11.8,.05,stone,.36,3);
     for(let i=-17;i<=17;i++){
-      a.block(i*4.38,3,.4,4.69,.16,glass,.27);
-      a.block(i*4.38,2.15,6.37,3.46,.16,dark,.27);
+      glazing(a,i*4.38,3,.4,4.69,.16,3,5);
+      glazing(a,i*4.38,2.15,6.37,3.46,.16,2,4);
       a.block(i*4.38,2.55,9.81,.38,.35,limestone,.42);
     }
     a.block(0,L-6,11.44,.49,.5,limestone,.8);
