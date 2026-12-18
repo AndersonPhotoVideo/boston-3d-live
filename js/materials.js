@@ -1,0 +1,219 @@
+// Linear data textures, rebuilt from the current district. No network or image codecs.
+function texture(THREE, data, w, h, format, repeat = false) {
+  const t = new THREE.DataTexture(data, w, h, format, THREE.UnsignedByteType);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.unpackAlignment = 1;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
+// One repeating aggregate for all porous surfaces. R: low-frequency albedo,
+// G: rough mineral grain, BA: signed surface slopes. Wrap every octave AND
+// the finite differences so magnification and mip filtering agree at edges.
+export function mineralTexture(THREE) {
+  const n = 1024, mask = n - 1, grain = new Uint8Array(n * n);
+  let state = 911;
+  for (let i = 0; i < grain.length; i++) {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    grain[i] = state >>> 24;
+  }
+  function octave(x, y, step) {
+    const u = x % step / step, v = y % step / step;
+    const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+    const x0 = x - x % step, x1 = (x0 + step) & mask;
+    const y0 = y - y % step, y1 = (y0 + step) & mask;
+    return (grain[y0 * n + x0] * (1 - a) + grain[y0 * n + x1] * a) * (1 - b)
+      + (grain[y1 * n + x0] * (1 - a) + grain[y1 * n + x1] * a) * b;
+  }
+  const data = new Uint8ClampedArray(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = x + y * n;
+    data[4 * i] = 0.5 * octave(x, y, 128) + 0.25 * octave(x, y, 64)
+      + 0.15 * octave(x, y, 32) + 0.1 * octave(x, y, 16);
+    data[4 * i + 1] = 0.65 * grain[i] + 0.35 * octave(x, y, 2);
+    data[4 * i + 2] = 127.5 + 0.5 * (grain[y * n + ((x + 1) & mask)] - grain[y * n + ((x - 1) & mask)]);
+    data[4 * i + 3] = 127.5 + 0.5 * (grain[x + ((y + 1) & mask) * n] - grain[x + ((y - 1) & mask) * n]);
+  }
+  return texture(THREE, new Uint8Array(data.buffer), n, n, THREE.RGBAFormat, true);
+}
+
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c.getContext('2d', { willReadFrequently: true });
+}
+
+function footprint(ctx, b) {
+  const ring = b.ring;
+  ctx.beginPath();
+  ctx.moveTo(ring[0][0], ring[0][1]);
+  for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i][0], ring[i][1]);
+  ctx.closePath();
+}
+
+// Ground lightmap and trilinear probe grid. Rasterize the footprints once,
+// then solve diffuse transfer in horizontal slices. The height field gives
+// both the projected area of each sender and occlusion toward the baked sun.
+function irradiance(T, bounds, buildings, size, sun) {
+  const n = size >= 2048 ? 1024 : 512, dim = n / 4, layers = 8;
+  const dx = (bounds.x1 - bounds.x0) / n, dz = (bounds.z1 - bounds.z0) / n;
+  const ctx = canvas(n, n);
+  ctx.setTransform(1/dx,0,0,1/dz,-bounds.x0/dx,-bounds.z0/dz);
+  const colors = {brick:[100,38],brownstone:[89,51],limestone:[150,142],glass:[36,46],stone:[123,114]};
+  for(const b of buildings){
+    if(b.minH>3 || !b.ring.length)continue;
+    footprint(ctx,b);
+    const [r,g]=colors[b.style]||colors.stone;
+    ctx.fillStyle='rgb('+r+','+g+','+Math.min(255,Math.round((b.h||12)*4))+')';
+    ctx.fill();
+  }
+  const raster=ctx.getImageData(0,0,n,n).data;
+  ctx.canvas.width=ctx.canvas.height=1;
+  const volume=new Uint8Array(dim*dim*layers*4);
+  // Linear outgoing light is stored at 1/1.5 scale, leaving headroom for
+  // sunlit stone. Alpha retains physical height for reflected skylines.
+  function solve(width,levels){
+    const stride=n/width, count=width*width, size=count*4;
+    const source=new Uint8Array(size), result=new Uint8ClampedArray(size);
+    const tmp=new Uint8ClampedArray(size),sky=new Float32Array(count);
+    const sx=Math.max(1,Math.round(7/(dx*stride))),sz=Math.max(1,Math.round(7/(dz*stride)));
+    const rays=[],radii=[];
+    for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++)if(a||b){
+      rays.push(a*sx+b*sz*width);
+      radii.push((a*dx*sx*stride)**2+(b*dz*sz*stride)**2);
+    }
+    for(let i=0;i<count;i++){
+      const j=i*4, k=((Math.floor(i/width)*stride+(stride>>1))*n+(i%width)*stride+(stride>>1))*4;
+      const occupied=raster[k+3]>127;
+      source[j]=occupied?raster[k]:54;
+      source[j+1]=occupied?raster[k+1]:46;
+      source[j+2]=occupied?raster[k+1]*.76:39;
+      result[j+3]=source[j+3]=occupied?raster[k+2]:0;
+    }
+    const offsets=[5,11,22,40].map(d=>[Math.round(sun.x*d/(dx*stride))+width*Math.round(sun.z*d/(dz*stride)),d*sun.y*4]);
+    const weights=new Uint8Array(8*count);
+    for(let level=0;level<levels;level++){
+      const y=level*4;
+      for(let i=0;i<count;i++){
+        const x=i%width,j=i*4;
+        let blocked=0;
+        if(x>=sx&&x<width-sx&&i>=width*sz&&i<count-width*sz){
+          for(let k=0;k<8;k++){
+            const h=Math.max(0,source[(i+rays[k])*4+3]*.25-y);
+            const f=h*h/(h*h+radii[k]);
+            weights[i*8+k]=Math.round(255*(.12+.84*f));
+            blocked+=f*.125;
+          }
+        }
+        let direct=1;
+        const elevation=Math.max(y*4,source[j+3]);
+        for(let k=0;k<offsets.length;k++){
+          const ray=offsets[k];
+          if(source[j+ray[0]*4+3]>elevation+ray[1]){direct=0;break;}
+        }
+        const ambient=sky[i]=170*(1-.65*blocked);
+        result[j]=ambient+74*direct;
+        result[j+1]=ambient+51*direct;
+        result[j+2]=ambient+38*direct;
+      }
+      for(let pass=0;pass<2;pass++){
+        const from=pass?tmp:result,to=pass?result:tmp;
+        for(let i=0;i<count;i++){
+          let r=sky[i],g=r,b=r;
+          // Open sky stays neutral. In a canyon the cool sky competes with
+          // the reflected warm masonry instead of inheriting its colour.
+          const canyon=1-r/170;
+          r*=1-.14*canyon; b*=1+.19*canyon;
+          for(let k=0;k<8;k++){
+            const w=weights[i*8+k]/(8*255*255);
+            if(!w)continue;
+            const j=(i+rays[k])*4;
+            r+=w*source[j]*from[j];g+=w*source[j+1]*from[j+1];b+=w*source[j+2]*from[j+2];
+          }
+          const j=i*4;
+          // Keep the direct contribution on the emitting patches between passes.
+          if(!pass){r+=result[j]-sky[i];g+=result[j+1]-sky[i];b+=result[j+2]-sky[i];}
+          to[j]=r;to[j+1]=g;to[j+2]=b;
+        }
+      }
+      if(levels>1)volume.set(result,level*size);
+    }
+    return new Uint8Array(result.buffer);
+  }
+  const bounce=texture(T,solve(n,1),n,n,T.RGBAFormat);
+  solve(dim,layers);
+  const probes=new T.Data3DTexture(volume,dim,dim,layers);
+  probes.format=T.RGBAFormat;
+  probes.minFilter=probes.magFilter=T.LinearFilter;
+  probes.unpackAlignment=1;
+  probes.needsUpdate=true;
+  return {bounce,probes};
+}
+
+// R contact/canopy occlusion and G lamp light. Use soft stamps and outlines
+// instead of depending on canvas filter support or allocating full-size blurs.
+export function bakeDistrict(THREE, { bounds, buildings = [], trees = [], parked = [], lamps = [], size = 1024, sun = {x:-.86,y:.42,z:.29} }) {
+  const w = bounds.x1 - bounds.x0, h = bounds.z1 - bounds.z0;
+  const scale = Math.min(2048, Math.max(1, size)) / Math.max(w, h);
+  const dim = m => 2 ** Math.floor(Math.log2(Math.max(1, m * scale)));
+  const cw = dim(w), ch = dim(h);
+  const {bounce,probes} = irradiance(THREE, bounds, buildings, size, sun);
+  const a = canvas(cw, ch);
+  a.fillStyle = '#f00';
+  a.fillRect(0, 0, cw, ch);
+  a.setTransform(cw / w, 0, 0, ch / h, -bounds.x0 * cw / w, -bounds.z0 * ch / h);
+  a.lineJoin = 'round';
+  a.fillStyle = '#000';
+  for (const b of buildings) {
+    if (b.minH > 3 || !b.ring.length) continue;
+    footprint(a, b);
+    a.lineWidth = 4;
+    a.strokeStyle = 'rgba(0,0,0,0.13)';
+    a.stroke();
+    a.lineWidth = 1.4;
+    a.strokeStyle = 'rgba(0,0,0,0.38)';
+    a.stroke();
+    a.fill();
+  }
+  const stamp = canvas(64, 64);
+  function gradient(colour, strength) {
+    const gr = stamp.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(' + colour + ',' + strength + ')');
+    gr.addColorStop(0.4, 'rgba(' + colour + ',' + strength * 0.4 + ')');
+    gr.addColorStop(1, 'rgba(' + colour + ',0)');
+    stamp.clearRect(0, 0, 64, 64);
+    stamp.fillStyle = gr;
+    stamp.fillRect(0, 0, 64, 64);
+  }
+  gradient('0,0,0', 0.56);
+  for (const t of trees) {
+    const r = 5 * (t.s || 1);
+    a.drawImage(stamp.canvas, t.x - r, t.z - r, 2 * r, 2 * r);
+  }
+  a.globalAlpha = 0.85;
+  for (const p of parked) {
+    a.save();
+    a.translate(p.x, p.z);
+    a.rotate(p.h);
+    a.fillRect(-0.87, -2.1, 1.74, 4.2);
+    a.restore();
+  }
+  a.globalAlpha = 1;
+  a.globalCompositeOperation = 'lighter';
+  gradient('0,255,0', 0.92);
+  for (const p of lamps) a.drawImage(stamp.canvas, p.x - 7, p.z - 7, 14, 14);
+  const rg = new Uint8Array(cw * ch * 2);
+  for (let y = 0, j = 0; y < ch; y += 128) {
+    const strip = a.getImageData(0, y, cw, Math.min(128, ch - y)).data;
+    for (let i = 0; i < strip.length; i += 4) {
+      rg[j++] = strip[i];
+      rg[j++] = strip[i + 1];
+    }
+  }
+  a.canvas.width = a.canvas.height = stamp.canvas.width = stamp.canvas.height = 1;
+  return { contact: texture(THREE, rg, cw, ch, THREE.RGFormat), bounce, probes };
+}

@@ -1,0 +1,857 @@
+// Back Bay world built from window.BACKBAY (OpenStreetMap, see backbay-data.js / SHAPE_SPEC.md section 1).
+// createWorld(THREE, BufferGeometryUtils, BACKBAY, { materials, seed }) -> world (see the return block at the end).
+// Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
+import { owner, corners, within, margin, storeys, MAPS } from './aerial/maps.js';
+import { applySurface, SURF } from './surfaces.js';
+
+export function createWorld(THREE, BGU, B, opts = {}) {
+  const SIDEWALK_Y = 0.15;
+  const DRIVE = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary',
+    'secondary_link', 'tertiary', 'residential', 'unclassified', 'living_street', 'service']);
+  const PATHS = new Set(['footway', 'path', 'pedestrian', 'cycleway']);
+  const TYPES = B.meta.roadTypes;
+  const rand = (() => { let a = opts.seed ?? 911; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
+
+  // ---------- materials (the game passes its textured ones; UVs are in metres) ----------
+  const M = Object.assign({
+    ground: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x7a4535, roughness: 0.88 }), SURF.PAVING),
+    road: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x4d4c4a, roughness: 0.9 }), SURF.ASPHALT),
+    kerb: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x9a978f, roughness: 0.75 }), SURF.GRANITE),
+    park: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x435a2c, roughness: 1 }), SURF.GRASS),
+    path: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0xa68c68, roughness: 0.95 }), SURF.GRAVEL),
+    river: new THREE.MeshStandardMaterial({ color: 0x2c4152, roughness: 0.15, metalness: 0.1 }),
+    water: new THREE.MeshStandardMaterial({ color: 0x33484f, roughness: 0.1, metalness: 0.1 }),
+    white: new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 }),
+    yellow: new THREE.MeshStandardMaterial({ color: 0xd9a520, roughness: 0.7 }),
+    building: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
+  }, opts.materials || {});
+  // Low-detail tiles retain a floor rhythm, weathered roof seams and glazed
+  // openings. Use the metre UVs already stored for extrusion walls.
+  if (opts.district) M.building.onBeforeCompile = shader => {
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vMass;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvMass=vec3(uv,normal.y);');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vMass;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 cell=vMass.xy/vec2(2.42,3.51);
+      vec2 cellWidth=max(fwidth(cell),vec2(.001));
+      vec2 margin=abs(fract(cell)-.5);
+      vec2 windowMask=1.-smoothstep(vec2(.254,.30)-cellWidth*.55,vec2(.254,.30)+cellWidth*.55,margin);
+      float variation=fract(sin(dot(floor(cell),vec2(19.62,21.91)))*652.3);
+      float filterWeight=1.-smoothstep(.25,.82,max(cellWidth.x,cellWidth.y));
+      float opening=mix(.32,windowMask.x*windowMask.y,filterWeight);
+      vec3 base=diffuseColor.rgb;
+      vec3 glass=vec3(.039,.065,.09)*(.72+variation*.57);
+      vec3 facade=mix(base*.66,glass,opening);
+      float roof=step(.5,vMass.z);
+      float seam=smoothstep(.4,.5,margin.x)*filterWeight;
+      diffuseColor.rgb=mix(facade,vec3(.099,.095,.09)+base*.134-seam*.032,roof);`);
+  };
+  const cloneMat = m => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; };
+  const layerMat = (m, order) => { const c = cloneMat(m); c.depthWrite = !!opts.district; if (opts.district) c.depthFunc = THREE.AlwaysDepth; c.userData.order = order; return c; };
+  const decalMat = m => { const c = cloneMat(m); c.polygonOffset = true; c.polygonOffsetFactor = -2; c.polygonOffsetUnits = -8; return c; };
+
+  // ---------- small geometry builder ----------
+  class GB {
+    constructor(colors = false) { this.p = []; this.n = []; this.u = []; this.i = []; this.c = colors ? [] : null; }
+    v(x, y, z, nx, ny, nz, u, v, col) {
+      this.p.push(x, y, z); this.n.push(nx, ny, nz); this.u.push(u, v);
+      if (this.c) this.c.push(col[0], col[1], col[2]);
+      return this.p.length / 3 - 1;
+    }
+    tri(a, b, c, nx, ny, nz) { // wind so the face normal agrees with (nx, ny, nz)
+      const P = this.p, ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+      const e1x = P[b * 3] - ax, e1y = P[b * 3 + 1] - ay, e1z = P[b * 3 + 2] - az;
+      const e2x = P[c * 3] - ax, e2y = P[c * 3 + 1] - ay, e2z = P[c * 3 + 2] - az;
+      const cx = e1y * e2z - e1z * e2y, cy = e1z * e2x - e1x * e2z, cz = e1x * e2y - e1y * e2x;
+      if (cx * nx + cy * ny + cz * nz >= 0) this.i.push(a, b, c); else this.i.push(a, c, b);
+    }
+    quad(a, b, c, d, nx, ny, nz) { this.tri(a, b, c, nx, ny, nz); this.tri(a, c, d, nx, ny, nz); }
+    geo() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+      if (this.c) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+      g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
+      g.computeBoundingSphere();
+      return g;
+    }
+    get empty() { return this.i.length === 0; }
+  }
+
+  // ---------- 2D helpers (points are [x, z]) ----------
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+  const mul = (a, s) => [a[0] * s, a[1] * s];
+  const len = a => Math.hypot(a[0], a[1]);
+  const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
+  const perp = d => [-d[1], d[0]]; // +90deg in the x-z math plane; the "left" side of a polyline
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+  const pts = flat => { const r = []; for (let i = 0; i < flat.length; i += 2) r.push([flat[i], flat[i + 1]]); return r; };
+  function lengths(line) { const L = [0]; for (let i = 1; i < line.length; i++) L.push(L[i - 1] + len(sub(line[i], line[i - 1]))); return L; }
+  function cut(line, s0, s1) { // sub-polyline between arc lengths s0..s1
+    const L = lengths(line), out = [], at = s => {
+      let i = 1; while (i < L.length - 1 && L[i] < s) i++;
+      const t = (s - L[i - 1]) / ((L[i] - L[i - 1]) || 1);
+      return add(line[i - 1], mul(sub(line[i], line[i - 1]), Math.min(1, Math.max(0, t))));
+    };
+    out.push(at(s0));
+    for (let i = 1; i < line.length - 1; i++) if (L[i] > s0 && L[i] < s1) out.push(line[i]);
+    out.push(at(s1));
+    return out;
+  }
+  function offsets(line, prevDir, nextDir) { // per-vertex miter direction and length factor
+    const n = line.length, res = [];
+    for (let i = 0; i < n; i++) {
+      const dIn = i > 0 ? norm(sub(line[i], line[i - 1])) : (prevDir || norm(sub(line[1], line[0])));
+      const dOut = i < n - 1 ? norm(sub(line[i + 1], line[i])) : (nextDir || dIn);
+      const n1 = perp(dIn), n2 = perp(dOut);
+      let m = norm(add(n1, n2));
+      if (len(add(n1, n2)) < 1e-6) m = n1;
+      res.push({ m, k: 1 / Math.max(dot(m, n1), 0.5) });
+    }
+    return res;
+  }
+  function ribbon(gb, line, o0, o1, y, opt = {}) { // band between lateral offsets o0 < o1
+    if (line.length < 2) return;
+    const off = offsets(line, opt.prevDir, opt.nextDir), L = lengths(line);
+    let prev = null;
+    for (let i = 0; i < line.length; i++) {
+      const { m, k } = off[i];
+      const a = add(line[i], mul(m, o0 * k)), b = add(line[i], mul(m, o1 * k));
+      const ia = gb.v(a[0], y, a[1], 0, 1, 0, opt.worldUV ? a[0] : o0, opt.worldUV ? a[1] : L[i]);
+      const ib = gb.v(b[0], y, b[1], 0, 1, 0, opt.worldUV ? b[0] : o1, opt.worldUV ? b[1] : L[i]);
+      if (prev) gb.quad(prev[0], prev[1], ib, ia, 0, 1, 0);
+      prev = [ia, ib];
+    }
+  }
+  function polygon(gb, ring, y) { // ring [[x,z]...], open or closed; world UVs
+    const r = ring.length > 2 && key(ring[0]) === key(ring[ring.length - 1]) ? ring.slice(0, -1) : ring;
+    if (r.length < 3) return;
+    const v2 = r.map(p => new THREE.Vector2(p[0], p[1]));
+    const tris = THREE.ShapeUtils.triangulateShape(v2, []);
+    const base = r.map(p => gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1]));
+    for (const t of tris) gb.tri(base[t[0]], base[t[1]], base[t[2]], 0, 1, 0);
+  }
+  const KERB = [[0, 0], [0, 0.12], [0.009, 0.141], [0.03, 0.15], [0.3, 0.15]]; // [outward, up]
+  function kerb(gb, line, outwardSign, opt = {}) { // kerb whose road face sits on `line`
+    if (line.length < 2) return;
+    const off = opt.normals ? null : offsets(line, opt.prevDir, opt.nextDir), L = lengths(line);
+    let prev = null;
+    for (let i = 0; i < line.length; i++) {
+      const o = opt.normals ? opt.normals[i] : mul(off[i].m, outwardSign * off[i].k);
+      const ol = len(o) || 1, on = [o[0] / ol, o[1] / ol];
+      const row = KERB.map(([w, h], j) => {
+        const nrm = j < 2 ? [-on[0], 0, -on[1]] : j === 4 ? [0, 1, 0] : (() => { const a = j === 2 ? 0.5 : 0.85; const v = [-on[0] * (1 - a), a, -on[1] * (1 - a)]; const l = Math.hypot(...v); return v.map(c => c / l); })();
+        return gb.v(line[i][0] + o[0] * w, h, line[i][1] + o[1] * w, nrm[0], nrm[1], nrm[2], L[i], w + h);
+      });
+      if (prev) for (let j = 0; j < KERB.length - 1; j++) {
+        const nx = j === 3 ? 0 : -on[0], ny = j === 3 ? 1 : (j === 0 ? 0 : 0.7), nz = j === 3 ? 0 : -on[1];
+        gb.quad(prev[j], row[j], row[j + 1], prev[j + 1], nx, ny, nz);
+      }
+      prev = row;
+    }
+  }
+
+  // ---------- road network ----------
+  const ways = [];
+  for (const [t, w, ni, fl, flat] of B.roads) {
+    if (fl & 12) continue;
+    const type = TYPES[t];
+    const line = pts(flat);
+    if (line.length < 2) continue;
+    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), line, service: type === 'service' });
+    else if (PATHS.has(type)) ways.push({ type, w, name: B.names[ni], path: true, line });
+  }
+  const drive = ways.filter(w => !w.path);
+  const arms = new Map(); // node key -> arm count
+  for (const w of drive) w.line.forEach((p, i) => arms.set(key(p), (arms.get(key(p)) || 0) + (i > 0) + (i < w.line.length - 1)));
+  const isJunction = k => (arms.get(k) || 0) >= 3;
+
+  // split into pieces between junctions
+  const pieces = [];
+  for (const w of drive) {
+    let cur = [w.line[0]];
+    for (let i = 1; i < w.line.length; i++) {
+      cur.push(w.line[i]);
+      if (i < w.line.length - 1 && isJunction(key(w.line[i]))) { pieces.push({ ...w, line: cur }); cur = [w.line[i]]; }
+    }
+    pieces.push({ ...w, line: cur });
+  }
+  const ends = new Map(); // node key -> [{piece, atStart, dirAway}]
+  const dirAway = (line, atStart) => {
+    const l = atStart ? line : [...line].reverse();
+    const target = cut(l, 0, Math.min(8, lengths(l).at(-1)));
+    return norm(sub(target.at(-1), l[0]));
+  };
+  for (const pc of pieces) {
+    pc.L = lengths(pc.line).at(-1);
+    for (const atStart of [true, false]) {
+      const k = key(atStart ? pc.line[0] : pc.line.at(-1));
+      if (!ends.has(k)) ends.set(k, []);
+      ends.get(k).push({ pc, atStart, d: dirAway(pc.line, atStart) });
+    }
+  }
+
+  // junction trims, patches, fillets
+  const junctions = [];
+  for (const [k, list] of ends) {
+    if (!isJunction(k) || list.length < 2) continue;
+    const J = k.split(',').map(Number);
+    list.sort((a, b) => Math.atan2(a.d[1], a.d[0]) - Math.atan2(b.d[1], b.d[0]));
+    const major = list.filter(e => !e.pc.service).length;
+    for (const e of list) {
+      let t = 0;
+      for (const o of list) {
+        if (o === e) continue;
+        const s = Math.abs(e.d[0] * o.d[1] - e.d[1] * o.d[0]);
+        const R = o.pc.service || e.pc.service ? 1.5 : 3.5;
+        if (s > 0.25) t = Math.max(t, o.pc.w / 2 / s + R);
+      }
+      e.t = Math.min(t || e.pc.w / 2, e.pc.L * 0.45);
+      e.cross = !e.pc.service && e.pc.w >= 7 && major >= 3;
+    }
+    junctions.push({ J, list, k });
+  }
+  const trimAt = new Map(); // piece -> {t0, t1}
+  for (const { list } of junctions) for (const e of list) {
+    const tr = trimAt.get(e.pc) || { t0: 0, t1: 0 };
+    if (e.atStart) tr.t0 = e.t; else tr.t1 = e.t;
+    trimAt.set(e.pc, tr);
+  }
+
+  const gRoad = new GB(), gKerb = new GB(), gWhite = new GB(), gYellow = new GB(), gPath = new GB();
+  for (const pc of pieces) {
+    const tr = trimAt.get(pc) || { t0: 0, t1: 0 };
+    let { t0, t1 } = tr;
+    if (t0 + t1 > pc.L - 0.5) { const s = (pc.L - 0.5) / (t0 + t1 || 1); t0 *= s; t1 *= s; }
+    const line = t0 || t1 ? cut(pc.line, t0, pc.L - t1) : pc.line;
+    // joint continuation directions (two ways meeting end to end)
+    const jointDir = (atStart) => {
+      const k = key(atStart ? pc.line[0] : pc.line.at(-1));
+      if (isJunction(k)) return null;
+      const other = (ends.get(k) || []).find(e => e.pc !== pc);
+      if (!other) return null;
+      return atStart ? mul(other.d, -1) : other.d;
+    };
+    const ro = { prevDir: t0 ? null : jointDir(true), nextDir: t1 ? null : jointDir(false) };
+    pc.drawn = line;
+    ribbon(gRoad, line, -pc.w / 2, pc.w / 2, 0, ro);
+    if (!pc.service) {
+      const left = [], right = [];
+      const off = offsets(line, ro.prevDir, ro.nextDir);
+      line.forEach((p, i) => { left.push(add(p, mul(off[i].m, pc.w / 2 * off[i].k))); right.push(add(p, mul(off[i].m, -pc.w / 2 * off[i].k))); });
+      kerb(gKerb, left, 1, ro);
+      kerb(gKerb, right, -1, ro);
+      // markings stop short of crosswalks
+      const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
+      if (Lm - ms - me > 2 && pc.w >= 7) {
+        const ml = cut(line, ms, Lm - me);
+        if (!pc.oneway) {
+          ribbon(gYellow, ml, 0.06, 0.18, 0.005, ro);
+          ribbon(gYellow, ml, -0.18, -0.06, 0.005, ro);
+          if (pc.w >= 14) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
+        } else if (pc.w >= 10) dashes(gWhite, ml, 0);
+      }
+    }
+  }
+  function dashes(gb, line, o) {
+    const L = lengths(line).at(-1);
+    for (let s = 1.5; s + 3 < L; s += 12) ribbon(gb, cut(line, s, s + 3), o - 0.06, o + 0.06, 0.005);
+  }
+  for (const { J, list } of junctions) {
+    const ring = [];
+    const corner = e => { // C (clockwise side) and A (counter-clockwise side) of the arm mouth
+      const P = add(J, mul(e.d, e.t)), n = perp(e.d), h = e.pc.w / 2;
+      return { P, C: add(P, mul(n, -h)), A: add(P, mul(n, h)) };
+    };
+    const cs = list.map(corner);
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i], b = list[(i + 1) % list.length], ca = cs[i], cb = cs[(i + 1) % list.length];
+      ring.push(ca.C, ca.A);
+      let gap = Math.atan2(b.d[1], b.d[0]) - Math.atan2(a.d[1], a.d[0]);
+      if (gap <= 0) gap += Math.PI * 2;
+      // fillet: quadratic Bezier through the intersection of the two kerb lines
+      const p0 = ca.A, p2 = cb.C, u = mul(a.d, -1), v = mul(b.d, -1);
+      const den = u[0] * v[1] - u[1] * v[0];
+      let curve = [p0, p2];
+      if (gap < Math.PI * 0.9 && Math.abs(den) > 1e-3) {
+        const w = sub(p2, p0), s = (w[0] * v[1] - w[1] * v[0]) / den;
+        const X = add(p0, mul(u, s));
+        if (s > 0 && len(sub(X, J)) < 40) {
+          curve = [];
+          for (let j = 0; j <= 8; j++) { const t = j / 8; curve.push(add(add(mul(p0, (1 - t) ** 2), mul(X, 2 * t * (1 - t))), mul(p2, t * t))); }
+        }
+      }
+      ring.push(...curve.slice(1, -1));
+      if (!(a.pc.service && b.pc.service)) {
+        if (len(sub(curve[0],curve.at(-1))) < 0.01) continue;
+        const normals = curve.map((p, j) => {
+          const tg = norm(sub(curve[Math.min(j + 1, curve.length - 1)], curve[Math.max(j - 1, 0)]));
+          let n = perp(tg);
+          if (dot(n, sub(p, J)) < 0) n = mul(n, -1);
+          return n;
+        });
+        kerb(gKerb, curve, 1, { normals });
+      }
+      if (a.cross) crosswalk(a, ca);
+    }
+    const c = gRoad.v(J[0], 0, J[1], 0, 1, 0, J[0], J[1]);
+    const idx = ring.map(p => gRoad.v(p[0], 0, p[1], 0, 1, 0, p[0], p[1]));
+    for (let i = 0; i < idx.length; i++) gRoad.tri(c, idx[i], idx[(i + 1) % idx.length], 0, 1, 0);
+  }
+  function crosswalk(e, c) {
+    const d = e.d, n = perp(d), h = e.pc.w / 2;
+    for (let o = -h + 0.5; o + 0.45 <= h - 0.3; o += 1.0) {
+      const a = add(c.P, add(mul(d, 0.6), mul(n, o))), b = add(c.P, add(mul(d, 3.4), mul(n, o)));
+      ribbon(gWhite, [a, b], 0, 0.45, 0.006);
+    }
+    const s0 = add(c.P, mul(d, 4.3)), s1 = add(c.P, mul(d, 4.7));
+    const from = -h + 0.3, to = e.pc.oneway ? h - 0.3 : -0.25; // stop bar on the inbound half
+    const q = [add(s0, mul(n, from)), add(s0, mul(n, to)), add(s1, mul(n, to)), add(s1, mul(n, from))]
+      .map(p => gWhite.v(p[0], 0.006, p[1], 0, 1, 0, p[0], p[1]));
+    gWhite.quad(q[0], q[1], q[2], q[3], 0, 1, 0);
+  }
+  // footways are drawn at sidewalk height, so the stretches that cross a carriageway (OSM crossings) are dropped
+  const PRC = 20, pathRoads = new Map();
+  for (const pc of pieces) for (let i = 0; i < pc.line.length - 1; i++) {
+    const a = pc.line[i], b = pc.line[i + 1], h = pc.w / 2 + 0.3;
+    for (let x = Math.floor((Math.min(a[0], b[0]) - h) / PRC); x <= Math.floor((Math.max(a[0], b[0]) + h) / PRC); x++)
+      for (let z = Math.floor((Math.min(a[1], b[1]) - h) / PRC); z <= Math.floor((Math.max(a[1], b[1]) + h) / PRC); z++) {
+        const k = x * 65536 + z; (pathRoads.get(k) || pathRoads.set(k, []).get(k)).push([a, b, h]);
+      }
+  }
+  const onRoad = p => (pathRoads.get(Math.floor(p[0] / PRC) * 65536 + Math.floor(p[1] / PRC)) || []).some(([a, b, h]) => {
+    const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / (dot(ab, ab) || 1)));
+    return len(sub(p, add(a, mul(ab, t)))) < h;
+  });
+  const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  const lawns = B.parks.map(p => pts(p[2]));
+  for (const w of ways) if (w.path) {
+    if (opts.district && !lawns.some(r => inside(w.line[Math.floor(w.line.length / 2)], r))) continue;
+    const total = lengths(w.line).at(-1); let s0 = null;
+    for (let s = 0; ; s = Math.min(total, s + 0.75)) {
+      const p = cut(w.line, s, Math.min(total, s + 0.01))[0], road = onRoad(p);
+      if (!road && s0 === null) s0 = s;
+      if ((road || s >= total) && s0 !== null) { if (s - s0 > 0.5) ribbon(gPath, cut(w.line, s0, s), -w.w / 2, w.w / 2, SIDEWALK_Y + 0.005, { worldUV: true }); s0 = null; }
+      if (s >= total) break;
+    }
+  }
+
+  // ---------- ground layers ----------
+  const group = new THREE.Group();
+  group.name = 'BackBayWorld';
+  const allx = [], allz = [];
+  for (const b of B.buildings) for (let i = 0; i < b[8].length; i += 2) { allx.push(b[8][i]); allz.push(b[8][i + 1]); }
+  const bounds = { x0: Math.min(...allx), x1: Math.max(...allx), z0: Math.min(...allz), z1: Math.max(...allz) };
+  const groundGeo = (opts.elevation ? new THREE.PlaneGeometry(1040, 1040, 84, 84) : new THREE.PlaneGeometry(9000, 9000)).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0);
+  { const p = groundGeo.attributes.position, uv = groundGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); }
+  const add3 = (geo, mat, name, order) => {
+    const m = new THREE.Mesh(geo, mat); m.name = name; m.receiveShadow = true;
+    if (order !== undefined) m.renderOrder = order;
+    group.add(m); return m;
+  };
+  const ground = add3(groundGeo, layerMat(M.ground), 'ground', -6);
+  // The draped hill ground ends just past the map (the hill is flat by then). A flat sheet under it carries the pavement on to the horizon.
+  if (opts.elevation) { const g = new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i));
+    add3(g, ground.material, 'ground far', -7); }
+  if (opts.district) flightContext(THREE, B, opts, group, ground);
+  const gRiver = new GB(), gPark = new GB(), gWater = new GB();
+  for (const r of B.river) polygon(gRiver, pts(r), -0.6);
+  for (const [, , r] of B.parks) polygon(gPark, pts(r), SIDEWALK_Y);
+  for (const r of B.water) polygon(gWater, pts(r), -0.3);
+  if (!gRiver.empty) add3(gRiver.geo(), layerMat(M.river), 'river', -5);
+  if (!gPark.empty) add3(gPark.geo(), layerMat(M.park), 'parks', -4);
+  if (!gWater.empty) add3(gWater.geo(), layerMat(M.water), 'ponds', -3);
+  if (!gPath.empty) add3(gPath.geo(), layerMat(M.path), 'paths', -2);
+  if (opts.district) M.road.depthFunc = THREE.AlwaysDepth;
+  add3(gRoad.geo(), M.road, 'roads', -1);
+  const kerbMesh = add3(gKerb.geo(), decalMat(M.kerb), 'kerbs'); // the kerb top lies level with the pavement: never let the two fight
+  kerbMesh.castShadow = true;
+  if (!gWhite.empty) add3(gWhite.geo(), decalMat(M.white), 'markings-white');
+  if (!gYellow.empty) add3(gYellow.geo(), decalMat(M.yellow), 'markings-yellow');
+
+  // ---------- buildings (plain extrusions; S2/S3 replace the walls and roofs) ----------
+  const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
+
+  const centroid = r => { let x = 0, z = 0; const n = r.length - 1 || 1; for (let i = 0; i < n; i++) { x += r[i][0]; z += r[i][1]; } return [x / n, z / n]; };
+  const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat], id) => {
+    const ring = pts(flat);
+    let lv = levels, H = h;
+    if (!levels && h === 15) { lv = rand() < 0.55 ? 4 : 5; if (MAPS[opts.district]) lv = storeys(opts.district, flat); H = lv * 3.6 + 1.2; }   // the same in every map that holds it
+    return { id, ring, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, c: centroid(ring) };
+  });
+  const partGrid = new Map();
+  for (const b of blds) if (b.isPart) { const k = Math.floor(b.c[0] / 50) + ',' + Math.floor(b.c[1] / 50); (partGrid.get(k) || partGrid.set(k, []).get(k)).push(b); }
+  for (const b of blds) if (!b.isPart) {
+    const cx = Math.floor(b.c[0] / 50), cz = Math.floor(b.c[1] / 50);
+    outer: for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const p of partGrid.get((cx + i) + ',' + (cz + j)) || [])
+      if (inside(p.c, b.ring)) { b.skip = true; break outer; }
+  }
+  const PALETTE = { brick: [0.42, 0.2, 0.15], brownstone: [0.33, 0.22, 0.17], limestone: [0.62, 0.58, 0.5], glass: [0.33, 0.4, 0.48], stone: [0.55, 0.53, 0.5] };
+  const tiles = new Map(), kept = [];
+  for (const b of blds) {
+    if (b.skip || b.ring.length < 4 || b.h <= 0.5) continue;
+    const pick = rand();
+    b.style = b.h > 60 ? 'glass' : b.h > 25 ? 'stone' : pick < 0.5 ? 'brick' : pick < 0.85 ? 'brownstone' : 'limestone';
+    const base = PALETTE[b.style], j = 0.9 + rand() * 0.2;
+    const col = base.map(c => Math.min(1, c * j));
+    const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
+    if (!tiles.has(tk)) tiles.set(tk, new GB(true));
+    const gb = tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
+    const y0 = SIDEWALK_Y + b.minH, y1 = SIDEWALK_Y + b.h;
+    b.edges = [];
+    let u = 0;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const p0 = ring[i], p1 = ring[i + 1], d = sub(p1, p0), l = len(d);
+      if (l < 0.05) continue;
+      const out = norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]);
+      const a = gb.v(p0[0], y0, p0[1], out[0], 0, out[1], u, y0, col), bb = gb.v(p1[0], y0, p1[1], out[0], 0, out[1], u + l, y0, col);
+      const c2 = gb.v(p1[0], y1, p1[1], out[0], 0, out[1], u + l, y1, col), d2 = gb.v(p0[0], y1, p0[1], out[0], 0, out[1], u, y1, col);
+      gb.quad(a, bb, c2, d2, out[0], 0, out[1]);
+      b.edges.push({ p0, p1, out, l });
+      u += l;
+    }
+    const open = ring.slice(0, -1), v2 = open.map(p => new THREE.Vector2(p[0], p[1]));
+    const roofCol = col.map(c => c * 0.75);
+    const idx = open.map(p => gb.v(p[0], y1, p[1], 0, 1, 0, p[0], p[1], roofCol));
+    for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) gb.tri(idx[t[0]], idx[t[1]], idx[t[2]], 0, 1, 0);
+    kept.push(b);
+  }
+  const buildingGroup = new THREE.Group(); buildingGroup.name = 'buildings';
+  for (const [tk, gb] of tiles) {
+    const m = new THREE.Mesh(gb.geo(), M.building); m.name = 'bld-' + tk; m.castShadow = m.receiveShadow = true;
+    buildingGroup.add(m);
+  }
+  group.add(buildingGroup);
+
+  // ---------- spatial hashes: road centrelines and building edges ----------
+  const RC = 25, roadHash = new Map();
+  pieces.forEach((pc, pi) => {
+    for (let i = 0; i < pc.line.length - 1; i++) {
+      const a = pc.line[i], b = pc.line[i + 1];
+      for (let x = Math.floor(Math.min(a[0], b[0]) / RC); x <= Math.floor(Math.max(a[0], b[0]) / RC); x++)
+        for (let z = Math.floor(Math.min(a[1], b[1]) / RC); z <= Math.floor(Math.max(a[1], b[1]) / RC); z++) {
+          const k = x + ',' + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
+        }
+    }
+  });
+  function nearestRoadPoint(x, z, nameFilter) {
+    let best = null, bd = Infinity;
+    for (let r = 0; r <= 8 && (!best || bd > (r - 1) * RC); r++) {
+      const cx = Math.floor(x / RC), cz = Math.floor(z / RC);
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        for (const [pi, si] of roadHash.get((cx + i) + ',' + (cz + j)) || []) {
+          const pc = pieces[pi];
+          if (nameFilter && pc.name !== nameFilter) continue;
+          const a = pc.line[si], b = pc.line[si + 1], ab = sub(b, a);
+          const t = Math.max(0, Math.min(1, dot(sub([x, z], a), ab) / (dot(ab, ab) || 1)));
+          const q = add(a, mul(ab, t)), d = len(sub([x, z], q));
+          if (d < bd) { bd = d; best = { x: q[0], z: q[1], dist: d, dir: norm(ab), name: pc.name, width: pc.w, oneway: pc.oneway, type: pc.type }; }
+        }
+      }
+    }
+    if (best) best.heading = Math.atan2(best.dir[0], -best.dir[1]);
+    return best;
+  }
+  const EC = 20, edgeHash = new Map();
+  kept.forEach(b => b.edges.forEach(e => {
+    for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
+      for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
+        const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([b, e]);
+      }
+  }));
+  // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
+  function collide(x, z, r) {
+    let p = [x, z], hit = false, nsum = [0, 0];
+    for (let iter = 0; iter < 3; iter++) {
+      const cx = Math.floor(p[0] / EC), cz = Math.floor(p[1] / EC);
+      let moved = false;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [b, e] of edgeHash.get((cx + i) * 65536 + cz + j) || []) {
+        if (b.minH > 2.5) continue; // overhangs and bridges are above the car
+        const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub(p, e.p0), ab) / (dot(ab, ab) || 1)));
+        const q = add(e.p0, mul(ab, t)), dv = sub(p, q), d = len(dv);
+        const inBld = inside(p, b.ring);
+        if (inBld || d < r) {
+          const n = inBld ? e.out : (d > 1e-6 ? mul(dv, 1 / d) : e.out);
+          const push = inBld ? d + r : r - d;
+          if (inBld && d > 6) continue; // deep inside: only the nearest wall may resolve it
+          p = add(p, mul(n, push)); nsum = add(nsum, n); hit = moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    const nn = norm(nsum);
+    return { x: p[0], z: p[1], hit, nx: nn[0], nz: nn[1] };
+  }
+
+  // A short walking step starts outside solids. Resolve against nearby segments,
+  // never teleport across a concave polygon or allocate vectors in the input loop.
+  function moveWalker(state, dx, dz, radius = .31) {
+    let x = state.x + dx, z = state.z + dz;
+    for (let pass = 0; pass < 3; ++pass) {
+      let hit = false;
+      const cx = Math.floor(x/EC), cz = Math.floor(z/EC);
+      for (let i = -1; i <= 1; ++i) for (let j = -1; j <= 1; ++j) {
+        const cell = edgeHash.get((cx+i)*65536+cz+j);
+        if (!cell) continue;
+        for (let k = 0; k < cell.length; ++k) {
+          if (cell[k][0].minH > 1.9) continue;
+          const e = cell[k][1], ax = e.p0[0], az = e.p0[1], ux = e.p1[0]-ax, uz = e.p1[1]-az;
+          const t = Math.max(0, Math.min(1, ((x-ax)*ux + (z-az)*uz) / (ux*ux+uz*uz)));
+          const vx = x-ax-ux*t, vz = z-az-uz*t, d2 = vx*vx + vz*vz;
+          if (d2 >= radius*radius) continue;
+          if (d2 < 1e-10) return;
+          const push = radius / Math.sqrt(d2) - 1;
+          x += vx*push; z += vz*push; hit = true;
+        }
+      }
+      if (!hit) break;
+    }
+    if ((x-state.x)**2 + (z-state.z)**2 < .25) { state.x = x; state.z = z; }
+  }
+  function pavementY(x,z) {
+    const cell = pathRoads.get(Math.floor(x/PRC)*65536+Math.floor(z/PRC));
+    if (cell) for (let k = 0; k < cell.length; k++) {
+      const a = cell[k][0], b = cell[k][1], w = cell[k][2] - .3, ux = b[0]-a[0], uz = b[1]-a[1];
+      const t = Math.max(0, Math.min(1, ((x-a[0])*ux + (z-a[1])*uz)/(ux*ux+uz*uz || 1)));
+      if ((x-a[0]-ux*t)**2 + (z-a[1]-uz*t)**2 <= w*w) return 0;
+    }
+    return SIDEWALK_Y;
+  }
+
+  // extra solid footprints (bays, stoops, fences, parked cars); ring [[x,z],...] open or closed
+  function addObstacle(ring) {
+    const r = key(ring[0]) === key(ring[ring.length - 1]) ? ring : [...ring, ring[0]];
+    const ccw = area(r) > 0, o = { minH: 0, ring: r, edges: [] };
+    for (let i = 0; i < r.length - 1; i++) {
+      const p0 = r[i], p1 = r[i + 1], d = sub(p1, p0), l = len(d);
+      if (l < 0.02) continue;
+      o.edges.push({ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l });
+    }
+    o.edges.forEach(e => {
+      for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
+        for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
+          const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([o, e]);
+        }
+    });
+    return o;
+  }
+
+  // street-facing walls, for the facade pass (S3)
+  const facades = [];
+  for (const b of kept) for (const e of b.edges) {
+    if (e.l < 3) continue;
+    const mid = mul(add(e.p0, e.p1), 0.5);
+    const r = nearestRoadPoint(mid[0] + e.out[0] * 2, mid[1] + e.out[1] * 2);
+    if (!r || r.type === 'service' || r.dist > 18 + r.width / 2) continue;
+    const toRoad = norm(sub([r.x, r.z], mid));
+    if (dot(toRoad, e.out) < 0.6) continue;
+    facades.push({ building: b.id, p0: e.p0, p1: e.p1, out: e.out, length: e.l, height: b.h, levels: b.levels, style: b.style, road: r.name, roadDist: r.dist, width: r.width });
+  }
+
+  // ---------- minimap ----------
+  function minimap(mPerPx = 2) {
+    const x0 = bounds.x0, z0 = bounds.z0, W = Math.ceil((bounds.x1 - x0) / mPerPx), H = Math.ceil((bounds.z1 - z0) / mPerPx);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), P = (x, z) => [(x - x0) / mPerPx, (z - z0) / mPerPx];
+    g.fillStyle = '#1b1d22'; g.fillRect(0, 0, W, H);
+    const fillRing = (flat, col) => { g.beginPath(); for (let i = 0; i < flat.length; i += 2) g[i ? 'lineTo' : 'moveTo'](...P(flat[i], flat[i + 1])); g.fillStyle = col; g.fill(); };
+    B.river.forEach(r => fillRing(r, '#21405a'));
+    B.parks.forEach(([, , r]) => fillRing(r, '#2c4a2a'));
+    B.water.forEach(r => fillRing(r, '#21405a'));
+    kept.forEach(b => fillRing(b.ring.flat(), '#30333a'));
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const pc of pieces) {
+      g.beginPath(); pc.line.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(p[0], p[1])));
+      g.strokeStyle = pc.service ? '#4a4d55' : '#8a8f9a'; g.lineWidth = Math.max(1, pc.w / mPerPx); g.stroke();
+    }
+    return { canvas: cv, x0, z0, mPerPx };
+  }
+
+  // ---------- helpers for spawn and route ----------
+  function streetPoint(name, along) { // point on the named street nearest the line x = along (N-S street) or z = along (E-W)
+    let best = null;
+    for (const pc of pieces) if (pc.name === name) for (let i = 0; i < pc.line.length - 1; i++) {
+      const a = pc.line[i], b = pc.line[i + 1], ew = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]);
+      const c0 = ew ? a[0] : a[1], c1 = ew ? b[0] : b[1];
+      if ((along - c0) * (along - c1) > 0) continue;
+      const t = (along - c0) / ((c1 - c0) || 1), q = add(a, mul(sub(b, a), t));
+      if (!best || pc.w > best.width) best = { x: q[0], z: q[1], dir: norm(sub(b, a)), width: pc.w, oneway: pc.oneway };
+    }
+    return best;
+  }
+  function junctionOf(nameA, nameB) {
+    let best = null;
+    for (const j of junctions) {
+      const names = new Set(j.list.map(e => e.pc.name));
+      if (names.has(nameA) && names.has(nameB)) {
+        if (!best || j.list.length > best.n) best = { x: j.J[0], z: j.J[1], n: j.list.length };
+      }
+    }
+    return best;
+  }
+  function routeLoop(corners, step = 8) { // corners: [[streetA, streetB], ...] in driving order
+    const P = corners.map(([a, b]) => junctionOf(a, b)).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b.x - a.x, b.z - a.z), name = corners[(i + 1) % corners.length][0];
+      for (let s = 0; s < L; s += step) {
+        const x = a.x + (b.x - a.x) * s / L, z = a.z + (b.z - a.z) * s / L;
+        const r = nearestRoadPoint(x, z, corners[i][1] === name ? name : undefined) || nearestRoadPoint(x, z);
+        out.push({ x: r.x, z: r.z });
+      }
+    }
+    return out;
+  }
+
+  return {
+    group, buildingGroup, bounds, materials: M,
+    pieces, junctions, buildings: kept, facades,
+    nearestRoadPoint, collide, moveWalker, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop,
+    stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
+  };
+}
+
+// Flight-only context. Share one compact vector extract across districts. Walking
+// loads no additional data and none of these shapes enter the collision grid.
+let horizonData;
+function flightContext(T, B, opts, group, ground) {
+  const [lat, lon] = B.meta.origin;
+  const dx = (lon + 71.0654) * 111320 * Math.cos(42.3554 * Math.PI / 180);
+  const dz = (42.3554 - lat) * 110540;
+  const angle = B.meta.rotationDeg * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+  const context = new T.Group();
+  context.name = 'Distant Boston';
+  group.add(context);
+  let requested = false, released = false;
+  const lift = {value:0}, sea = {value:0}, street = {value:0}, outer = new Map();
+  context.userData.outer = outer;   // horizon boxes by district, so js/aerial/stitch.js can swap them for real buildings
+  const brick = ground.material.color.clone(), worn = new T.Color('#79756c');
+  ground.geometry.addEventListener('dispose', () => { released = true; });
+  ground.onBeforeRender = (renderer, scene, camera) => {
+    const p = camera.position, y = p.y - (opts.elevation?.(p.x,p.z) || 0);
+    // Low over the harbour or past the edge there is no brick to stand on: show the real coast there too.
+    const away = MAPS[opts.district] ? 1 - T.MathUtils.smoothstep(margin(MAPS[opts.district], p.x, p.z), 0, 80) : 0;
+    // Beyond the district's own map the far water is the only water there is, so it shows at any flying height.
+    sea.value = T.MathUtils.smoothstep(y, 2.6, 5);
+    lift.value = Math.max(T.MathUtils.smoothstep(y, 5, 36), away * T.MathUtils.smoothstep(y, 2.6, 5));
+    // From the air, brick sidewalks between the mapped roads average out to worn concrete.
+    ground.material.color.lerpColors(brick, worn, lift.value);
+    // Near the edge of the map, the blocks no district maps (the corners between the boxes) stand up from the street too.
+    const reach = opts.mobile ? 420 : 700;
+    street.value = MAPS[opts.district] ? 1 - T.MathUtils.smoothstep(margin(MAPS[opts.district], p.x, p.z), reach - 250, reach) : 0;
+    context.visible = sea.value > 0 || street.value > 0;
+    for (const o of context.children) if (o.name !== 'Outer coast and roads') o.visible = lift.value > 0 || street.value > 0 && o.userData.open;
+    if (!context.visible || requested) return;
+    requested = true;
+    horizonData ??= fetch(new URL('../data/horizon.bin', import.meta.url)).then(r => {
+      if (!r.ok) throw Error('Flight context: ' + r.status);
+      return r.arrayBuffer();
+    });
+    horizonData.then(bytes => { if (!released) build(bytes); }).catch(error => {
+      horizonData = undefined;
+      console.warn(error);
+    });
+  };
+
+  function build(bytes) {
+    // Rasterise the roads and coast once. X/Z are rotated into the district's
+    // own metre frame, including the Commonwealth Avenue grid in Back Bay.
+    const canvas = document.createElement('canvas');
+    const size = canvas.width = canvas.height = opts.mobile ? 1024 : 4096;
+    const pen = canvas.getContext('2d'), span = opts.mobile ? 7800 : 21600;
+    const extent=span*.5, boxReach=opts.mobile?3200:9800;
+    pen.translate(size/2,size/2);
+    pen.scale(size/span,size/span);
+    pen.fillStyle = '#858684';
+    pen.fillRect(-span/2,-span/2,span,span);
+    const view = new DataView(bytes), count = view.getUint32(0,true);
+    const layers = new Map();
+    let k = 4;
+    for (let i=0; i<count; ++i) {
+      const kind = view.getUint16(k,true), n = view.getUint16(k+2,true);
+      k += 4;
+      if (!layers.has(kind)) layers.set(kind,new Path2D());
+      const path = layers.get(kind);
+      for (let j=0; j<n; ++j,k+=4) {
+        const e = view.getInt16(k,true)-dx, z = view.getInt16(k+2,true)-dz;
+        path[j?'lineTo':'moveTo'](c*e-s*z,s*e+c*z);
+      }
+      if (kind < 3) path.closePath();
+    }
+    // Open the atlas over the whole mapped district, feathered at the edge, so its own lit and
+    // shadowed ground shows from the air.
+    // Parks, then water over the parks that reach into it, then the islands in that water.
+    for (const [kind,colour] of [[2,'#4b622e'],[0,'#175676'],[1,'#4b622e']]) {
+      pen.fillStyle=colour;
+      if (layers.has(kind)) pen.fill(layers.get(kind));
+    }
+    const area=(gap,path=new Path2D())=>{corners(opts.district,gap).forEach((p,i)=>path[i?'lineTo':'moveTo'](...p));path.closePath();return path;};
+    pen.globalCompositeOperation = 'destination-out';
+    for (let i=0;i<12;i++) {
+      pen.globalAlpha=i===11?1:.2;
+      pen.fill(area(70-i*6));
+    }
+    pen.globalAlpha=1;
+    pen.globalCompositeOperation='source-over';
+    const outside=new Path2D();
+    outside.rect(-span/2,-span/2,span,span); area(30,outside);
+    pen.save(); pen.clip(outside,'evenodd');
+    for (const [width,lines] of layers) if (width >= 3) {
+      pen.lineWidth = width+4; pen.strokeStyle = '#918d80'; pen.stroke(lines);
+      pen.lineWidth = width; pen.strokeStyle = '#4a4b4c'; pen.stroke(lines);
+    }
+    pen.restore();
+    const boxes=new Map(), matrix=new T.Matrix4();
+    // A building across the map's edge is built in full here, so its far block must not stand around it.
+    const edge=MAPS[opts.district], across=edge?B.buildings.map(b=>b[8]).filter(f=>{
+      for(let i=0;i<f.length;i+=2)if(!within(edge,f[i],f[i+1]))return true;return false;}):[];
+    const built=(x,z,long)=>across.some(f=>{
+      let hit=false,u=0,v=0;const n=f.length/2-1;
+      for(let i=0,j=f.length-2;i<f.length;j=i,i+=2){
+        if(i<2*n){u+=f[i]/n;v+=f[i+1]/n;}
+        if(f[i+1]>z!==f[j+1]>z&&x<(f[j]-f[i])*(z-f[i+1])/(f[j+1]-f[i+1])+f[i])hit=!hit;
+      }
+      return hit||Math.hypot(u-x,v-z)<Math.max(8,long*.12);
+    });
+    for (; k<bytes.byteLength; k+=8) {
+      const e=view.getInt16(k,true)-dx, south=view.getInt16(k+2,true)-dz;
+      const x=c*e-s*south,z=s*e+c*south;
+      if (within(MAPS[opts.district],x,z,-6)) continue;
+      const r2=x*x+z*z;
+      if (r2>extent*extent) continue;
+      const w=view.getUint8(k+4),d=view.getUint8(k+5),h=view.getUint8(k+6);
+      if (!w || !d || !h || (r2<2200**2 && built(x,z,Math.max(w,d)))) continue;
+      const a=angle+view.getUint8(k+7)*Math.PI/255;
+      pen.save(); pen.translate(x,z); pen.rotate(a);
+      // Keep a footprint and a low-sun shadow even when the house is subpixel.
+      const shade=Math.min(h*1.3,35);
+      pen.fillStyle='#50545a';
+      pen.fillRect(-w*.56+shade*Math.cos(a+.34),-d*.56-shade*Math.sin(a+.34),w*1.12,d*1.12);
+      pen.fillStyle=h>19?'#b5b6b6':(k&8)?'#979a9e':'#75777c';
+      pen.fillRect(-w*.5,-d*.5,w,d);
+      pen.restore();
+      if (r2>boxReach*boxReach) continue;
+      if (opts.mobile ? w*d<125 && r2>1350**2 : r2>3600**2 && h<24 && w*d<.034*Math.sqrt(r2)) continue;
+      const home=owner(opts.district,x,z);
+      (boxes.get(home)||boxes.set(home,[]).get(home)).push([x,z,w,d,h,a]);
+    }
+    const map = new T.CanvasTexture(canvas);
+    map.flipY = false;
+    map.anisotropy=opts.mobile?1:4;
+    // Both sides of the district cut use the same water program and clock.
+    const river=opts.materials.river;
+    // The district's ground sheet runs on under the far water, 0.75 m too high. Lay the real water level
+    // over it, or hulls and docks sink. Hills keep their own ground.
+    const level=!opts.elevation;
+    const plane = new T.Mesh(new T.PlaneGeometry(96000,96000).rotateX(-Math.PI/2),
+      new T.ShaderMaterial({
+        uniforms:{...river.uniforms,atlas:{value:map},atlasSpan:{value:span},lift,sea},depthWrite:level,depthTest:level,depthFunc:T.AlwaysDepth,
+        defines:level?{LEVEL:1}:{},
+        blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+        vertexShader:`varying vec3 p; varying vec2 far;
+          void main(){p=position-vec3(0.,.6,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);far=gl_Position.zw;gl_Position=gl_Position.xyww;}`,
+        fragmentShader:`#define main distantWater
+          ${river.fragmentShader}
+          #undef main
+          uniform sampler2D atlas; uniform float atlasSpan; uniform float lift; uniform float sea; varying vec2 far;
+          void main(){
+            vec2 xz=p.xz;
+            // No radial warp: roads and shorelines stay aligned with the
+            // instances right to the edge of the surveyed map.
+            float radius=length(xz)/atlasSpan;
+            vec4 tile=texture2D(atlas,xz/atlasSpan+.5);
+            float rim=smoothstep(.435,.499,radius);
+            vec3 ground=tile.rgb*tile.rgb*.83;
+            vec3 edge=vec3(.167,.209,.258);
+            gl_FragColor=vec4(mix(ground,edge,rim),1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            bool wet=tile.b-tile.r>.10;
+            #ifdef WET
+              if(!wet)discard;
+            #endif
+            if(wet){
+              vec3 base=gl_FragColor.rgb;
+              distantWater();
+              gl_FragColor.rgb=mix(gl_FragColor.rgb,base,rim);
+            }
+            gl_FragColor.a=(wet?max(lift,sea):lift)*max(tile.a,rim);
+            #ifdef LEVEL
+              if(gl_FragColor.a<.01)discard;
+              gl_FragDepth=clamp(far.x/far.y*.5+.5,0.,1.);
+            #endif
+          }`
+      }));
+    plane.name='Outer coast and roads';
+    plane.material.contextMap=map; // included in district disposal
+    plane.renderOrder=-5.5;
+    plane.frustumCulled=false;
+    context.add(plane);
+    if (!level) {
+      // Over hills the land part must not touch depth, so the water gets a pass of its own.
+      const wet = plane.clone();
+      wet.material = plane.material.clone();
+      wet.material.uniforms = plane.material.uniforms;
+      Object.assign(wet.material, {defines:{LEVEL:1,WET:1},depthWrite:true,depthTest:true});
+      wet.renderOrder = -5.4;
+      context.add(wet);
+    }
+
+    // One instanced draw. Sub-pixel windows resolve to a continuous midtone.
+    const block=new T.BoxGeometry(), blocks=new T.ShaderMaterial({
+      uniforms:{lift,street,reach:{value:opts.mobile?new T.Vector2(1940,2240):new T.Vector2(8800,10400)}},
+      vertexShader:`uniform float lift; uniform float street; uniform vec2 reach; varying vec3 facade; varying vec3 tint;
+        void main(){
+          vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
+          vec3 n=normalize(mat3(instanceMatrix)*normal);
+          float d=length(p.xz-cameraPosition.xz);
+          p.y*=lift*(1.-smoothstep(reach.x,reach.y,d));
+          #ifdef OPEN
+            p.y=max(p.y,(instanceMatrix*vec4(position,1.)).y*street*(1.-smoothstep(reach.x*.24,reach.x*.32,d)));
+          #endif
+          float seed=fract(dot(instanceMatrix[3].xz,vec2(.285,.721)));
+          tint=mix(vec3(.179,.118,.103),vec3(.42,.401,.39),seed);
+          float lit=max(0.,dot(n,normalize(vec3(-.942,.384,.336))));
+          tint*=vec3(.43,.5,.61)+lit*vec3(1.12,.95,.78);
+          if(n.y>.5)tint=mix(vec3(.071,.078,.09),vec3(.49,.5,.51),seed);
+          tint=mix(tint,vec3(.21,.24,.285),.105*smoothstep(1800.,9200.,d));
+          facade=vec3(dot(p.xz,vec2(n.z,-n.x))/2.8,p.y/3.5,n.y);
+          // Compress only depth beyond the detailed tiles. Scaling all
+          // three eye coordinates together preserves screen size and bearing.
+          vec4 eye=viewMatrix*vec4(p,1.);
+          float excess=max(0.,-eye.z-3200.);
+          eye.xyz*=(3200.+excess/(1.+excess/1320.))/(3200.+excess);
+          gl_Position=projectionMatrix*eye;
+        }`,
+      fragmentShader:`varying vec3 facade; varying vec3 tint;
+        void main(){
+          vec2 px=fwidth(facade.xy);
+          vec2 pane=1.-smoothstep(vec2(.3)-px*.5,vec2(.3)+px*.5+.001,abs(fract(facade.xy)-.5));
+          float windowArea=mix(pane.x*pane.y,.36,smoothstep(.25,.95,max(px.x,px.y)));
+          gl_FragColor=vec4(mix(tint,vec3(.032,.054,.068),windowArea*(1.-abs(facade.z))),1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    const open=blocks.clone();
+    Object.assign(open.uniforms,{lift,street,reach:blocks.uniforms.reach});
+    open.defines={OPEN:1};
+    for (const [home,list] of boxes) {
+      const mesh=new T.InstancedMesh(block,home?blocks:open,list.length);
+      mesh.userData.open=!home;
+      mesh.name='Outer blocks'; mesh.frustumCulled=false;
+      list.forEach(([x,z,w,d,h,a],i) => {
+        const u=Math.cos(a),v=Math.sin(a);
+        matrix.set(u*w,0,-v*d,x, 0,h,0,h/2, v*w,0,u*d,z, 0,0,0,1);
+        mesh.setMatrixAt(i,matrix);
+      });
+      outer.set(home,mesh);
+      context.add(mesh);
+    }
+  }
+}

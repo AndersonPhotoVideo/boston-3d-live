@@ -1,0 +1,294 @@
+import * as T from 'three';
+
+// An analytic sky probe shared by the sky, wet surfaces and glass. Sampling the
+// blurred horizon directly avoids allocating a separate packed CubeUV texture.
+const atmosphere = `
+uniform vec3 sunset;
+vec3 atmosphere(vec3 d, float rough) {
+  float h = clamp(d.y,0.,1.);
+  float s = max(0.,dot(d, sunset));
+  vec3 haze = mix(vec3(.53,.77,1.16), vec3(1.52,1.13,.86), pow(s,6.0));
+  vec3 sky = mix(haze, vec3(.075,.235,.61), 1.0-exp(-h*4.6));
+  sky += vec3(1.6,.94,.35)*pow(s,16.) + vec3(5.,3.4,1.9)*pow(s,175.) + vec3(16.,11.,6.)*pow(s,1400.)*(1.-rough);
+  return mix(vec3(.115,.145,.184),sky,smoothstep(-.12-rough*.45, .035+rough*.65,d.y));
+}
+`;
+const noise = `
+float hash21(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
+float field(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+1.),f.x),f.y);
+}
+`;
+
+export function lightCity(scene, renderer, mobile) {
+  const sun = new T.DirectionalLight(0xffdbaf, 3.65);
+  sun.castShadow = true;
+  const size = 2048;
+  sun.shadow.mapSize.set(size,size);
+  sun.shadow.bias = -.00016;
+  sun.shadow.normalBias = .021;
+  sun.shadow.camera.far = 650;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const fill = new T.HemisphereLight(0xc4ddff,0xa8a6ad,2.1);
+  scene.add(sun,sun.target,fill);
+  const dir = new T.Vector3(), time = {value:0};
+  const uniforms = { sunset:{value:dir}, time };
+  // Three r160 includes this chunk after direct lights, before the BRDF.
+  T.ShaderChunk.lights_fragment_maps += `
+    #if defined(STANDARD) && defined(RE_IndirectSpecular) && !defined(USE_ENVMAP)
+      vec3 probe = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+      radiance += atmosphere(probe,material.roughness) * (1.0-.65*material.roughness);
+    #endif`;
+  T.ShaderChunk.envmap_physical_pars_fragment += atmosphere;
+  const installed = new WeakSet();
+  function wire(object) {
+    object.traverse(o=>{
+      const m = o.material;
+      if (!m?.isMeshStandardMaterial || installed.has(m)) return;
+      installed.add(m);
+      for(const key of ['map','normalMap','roughnessMap','metalnessMap','aoMap']){
+        if(m[key])m[key].anisotropy=renderer.capabilities.getMaxAnisotropy();
+      }
+      const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+      m.onBeforeCompile = function(shader,r) {
+        compile.call(this,shader,r);
+        shader.uniforms.sunset = uniforms.sunset;
+      };
+      m.customProgramCacheKey = () => key + '-sky';
+    });
+  }
+  const sky = new T.Mesh(new T.SphereGeometry(1,32,16), new T.ShaderMaterial({
+    side:T.BackSide, depthWrite:false, depthTest:false, uniforms,
+    vertexShader:`
+    varying vec3 direction;
+    void main(){ direction=position; gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww; }`,
+    fragmentShader:atmosphere+noise+`
+    varying vec3 direction;
+    void main(){
+      vec3 d=normalize(direction);
+      vec3 c=atmosphere(d,0.);
+      vec2 p=d.xz*vec2(2.9,4.)/(max(d.y,0.)+.08);
+      float cloud=field(p)*.55+field(p*2.2)*.26+field(p*5.)*.13+field(p*11.)*.06;
+      c=mix(c,vec3(1.65,1.47,1.32),smoothstep(.46,.86,cloud)*.38*smoothstep(.02,.24,d.y));
+      c+=vec3(26.,19.,10.)*smoothstep(.99992,.99998,dot(d,sunset));
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+  }));
+  sky.frustumCulled=false;
+  sky.renderOrder=-100;
+  scene.add(sky);
+  const reflection={mirrorMap:{value:null},mirrorVP:{value:new T.Matrix4()},hasMirror:{value:false}};
+  function water() {
+    // Heights in metres. Gravity disperses the longer waves more slowly in
+    // time, while short ripples vanish once a pixel spans most of a cycle.
+    const waves=`
+      uniform float time,strength;
+      vec3 wave(vec2 x,vec2 k,float amplitude,float phase,vec2 pixel){
+        float t=dot(x,k)-sqrt(9.81*length(k))*time+phase;
+        float weight=1.-smoothstep(1.25,3.85,dot(abs(k),pixel));
+        return amplitude*weight*vec3(sin(t),k*cos(t));
+      }
+      vec3 swell(vec2 x,vec2 pixel){
+        vec2 drift=x*.092-time*vec2(.022,.057);
+        x+=1.7*(vec2(field(drift),field(drift.yx+6.))-.5);
+        return strength*(wave(x,vec2(.57,1.23),.014,1.7,pixel)
+          +wave(x,vec2(-1.13,1.72),.009,.3,pixel)
+          +wave(x,vec2(1.94,2.39),.006,3.4,pixel)
+          +wave(x,vec2(-.41,3.41),.005,5.2,pixel));
+      }`;
+    return new T.ShaderMaterial({
+      uniforms:{...uniforms,...reflection,strength:{value:1},contact:{value:null},contactBox:{value:new T.Vector4()}},
+      vertexShader:noise+waves+`varying vec3 p;
+      void main(){
+        p=position;
+        float weight=1.-smoothstep(6.,11.,distance(cameraPosition,p));
+        p.y+=swell(p.xz,vec2(0.)).x*weight;
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }`,
+      fragmentShader:atmosphere+noise+waves+`
+      varying vec3 p;
+      uniform sampler2D contact;
+      uniform vec4 contactBox;
+      uniform sampler2D mirrorMap;
+      uniform mat4 mirrorVP;
+      uniform bool hasMirror;
+      void main(){
+        vec3 v=normalize(cameraPosition-p);
+        vec2 footprint=fwidth(p.xz);
+        vec3 longWaves=swell(p.xz,footprint);
+        vec2 wind=vec2(.09,.24)*time;
+        float gust=field(p.xz*.075-wind*.13);
+        vec2 uv=p.xz+longWaves.yz*.64;
+        float turn=field(uv*.62-wind)*3.;
+        vec2 chop=wave(uv,vec2(3.74,6.83),.0044,turn,footprint).yz
+          +wave(uv,vec2(-6.1,8.8),.0028,turn*.65,footprint).yz
+          +wave(uv,vec2(-4.3,16.1),.0017,turn*1.3,footprint).yz
+          +wave(uv,vec2(12.9,22.3),.0012,turn*.8,footprint).yz;
+        float fine=1.-smoothstep(.025,.18,length(footprint));
+        vec2 flecks=vec2(field(uv*7.-wind*2.),field(uv.yx*10.+wind*1.6))-.5;
+        vec2 distantWind=vec2(field(uv*.21-wind*.39),field(uv.yx*.15+wind*.27))-.5;
+        vec2 slope=longWaves.yz+strength*(.48+gust)*(chop+fine*flecks*.12)
+          +strength*distantWind*.054*(1.-smoothstep(2.,27.,length(footprint)));
+        vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
+        vec3 r=reflect(-v,n);
+        float f=.028+.93*pow(1.-clamp(dot(n,v),0.,1.),4.6);
+        vec3 depths=mix(vec3(.012,.022,.031),vec3(.012,.019,.039),strength);
+        depths*=.84+.25*gust+3.4*longWaves.x-.86*dot(slope,sunset.xz);
+        // The broad river reflects a dark bank below the grazing sky band.
+        vec3 sky=atmosphere(r,.09)*mix(.135,.42,smoothstep(.58,.94,r.y));
+        // Toward the sun the warm haze turned the far river into a flat brown sheet. Keep its brightness, cool its colour.
+        sky=mix(vec3(.34,.52,.86)*dot(sky,vec3(.2126,.7152,.0722)),sky,smoothstep(.58,.94,r.y));
+        if(hasMirror){
+          vec4 clip=mirrorVP*vec4(p,1.);
+          vec3 ripple=mat3(viewMatrix)*vec3(slope.x,0.,slope.y);
+          vec2 q=clip.xy/max(.00001,clip.w)*.5+.5+vec2(ripple.x*.082,ripple.z*.31);
+          vec4 city=texture2D(mirrorMap,clamp(q,0.,1.));
+          float edge=1.-smoothstep(.488,.5,max(abs(q.x-.5),abs(q.y-.5)));
+          if(clip.w>0.)sky=mix(sky,city.rgb*.54,edge*city.a*.91);
+        }
+        vec3 c=mix(depths,sky,f);
+        float glint=clamp(dot(r,sunset),0.,1.);
+        c+=vec3(1.,.73,.47)*(5.8*pow(glint,650.)+.44*pow(glint,97.));
+        vec2 st=(p.xz-contactBox.xy)*contactBox.zw;
+        float shore=texture2D(contact,st).r;
+        float froth=field(uv*4.1-wind)+.46*field(uv*15.+wind);
+        float foam=shore*smoothstep(.65,1.18,froth+longWaves.x*7.)*(1.-smoothstep(.12,.54,length(footprint)));
+        c=mix(c,vec3(.58,.68,.69),foam*.73);
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+    });
+  }
+  let lastX=Infinity, lastZ=Infinity, large=false;
+  function position(x,y,z,overview,force) {
+    if (!force && large===overview && Math.abs(x-lastX)+Math.abs(z-lastZ)<(overview?45:9)) return;
+    large=overview; lastX=x; lastZ=z;
+    // Cover the foreground and the blocks beyond it even above tower height.
+    const radius = overview ? (mobile ? 430 : 805) : 56;
+    const reach = overview ? radius + 360 : 360;
+    sun.shadow.normalBias = overview ? .27 : .035;
+    sun.shadow.bias = overview ? -.00011 : -.000045;
+    const c = sun.shadow.camera;
+    c.far=reach*2;
+    c.left=c.bottom=-radius; c.right=c.top=radius; c.updateProjectionMatrix();
+    // Step the light in whole shadow-map pixels, or every shadow edge jumps each time it follows the viewer.
+    const texel=2*radius/size, side=new T.Vector3(0,1,0).cross(dir).normalize(), rise=dir.clone().cross(side);
+    const at=new T.Vector3(x,y,z), a=at.dot(side), b=at.dot(rise);
+    at.addScaledVector(side,Math.round(a/texel)*texel-a).addScaledVector(rise,Math.round(b/texel)*texel-b);
+    sun.target.position.copy(at);
+    sun.position.copy(sun.target.position).addScaledVector(dir,reach);
+    renderer.shadowMap.needsUpdate=true;
+  }
+  function setAngle(angle) {
+    dir.set(-.942,Math.tan(angle*Math.PI/180),.336).normalize();
+    sun.color.set(0xffd7ab).lerp(new T.Color(0xfff6e8),angle/65);
+    sun.intensity=4.25+angle*.017;
+    fill.intensity=1.92+angle*.012;
+    lastX=Infinity;
+  }
+  return {wire,position,water,setAngle,dir,time,reflection};
+}
+
+// One depth-aware composite. Color and depth are POT. The viewport occupies
+// the lower left of the texture so portrait and landscape share one shader.
+export function composite(renderer,scene,camera,mobile) {
+  const hdr=renderer.extensions.has('EXT_color_buffer_float');
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  const u={ tColor:{value:null}, tDepth:{value:null}, scale:{value:new T.Vector2()}, texel:{value:new T.Vector2()},
+            clip:{value:new T.Vector2(camera.near,camera.far)} };   // kept in step with the camera in render()
+  const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
+  const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:u,depthTest:false,depthWrite:false,
+    vertexShader:`varying vec2 p; uniform vec2 scale;
+    void main(){p=uv*scale; gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+    uniform sampler2D tColor, tDepth;
+    uniform vec2 scale, texel, clip;
+    varying vec2 p;
+    vec2 bound(vec2 q){return clamp(q,.5*texel,scale-.5*texel);}
+    float z(vec2 q) {
+      float d=texture2D(tDepth,bound(q)).x;
+      return clip.x*clip.y / (clip.y - d*(clip.y-clip.x));
+    }
+    vec3 rgb(vec2 q){return texture2D(tColor,bound(q)).rgb;}
+    float l(vec3 c){return dot(c,vec3(.299,.587,.114));}
+    void main(){
+      float depth=z(p), ao=0.;
+      if(depth<85.){
+        vec2 r=texel*clamp(72./depth,1.6,10.);
+        for(int i=0;i<4;i++){
+          float a=float(i)*.785398;
+          vec2 v=vec2(cos(a),sin(a))*r;
+          float a1=depth-z(p+v), a2=depth-z(p-v);
+          float fall=max(.4,.055*depth);
+          ao+=smoothstep(.012,.20,a1+a2)*(1.-smoothstep(fall,fall*3.,max(abs(a1),abs(a2))));
+        }
+      }
+      vec3 c=rgb(p);
+      vec3 a=rgb(p+texel*vec2(1.,0.)), b=rgb(p-texel*vec2(1.,0.));
+      vec3 d=rgb(p+texel*vec2(0.,1.)), e=rgb(p-texel*vec2(0.,1.));
+      // Resolve high-contrast diagonals along their tangent. Preserve the
+      // original samples on brick courses, mullions and thin horizontal rails.
+      vec2 grad=vec2(l(a-b),l(d-e));
+      float edge=smoothstep(.11,.49,length(grad));
+      if(edge>0.){
+        vec2 tangent=vec2(-grad.y,grad.x)/max(.0001,length(grad));
+        vec2 span=tangent*texel*.82;
+        vec3 aa=.5*(rgb(p-span)+rgb(p+span));
+        float diagonal=abs(tangent.x*tangent.y)*2.;
+        c=mix(c,aa,edge*diagonal*.41);
+      }
+      c+=max(vec3(0.),(a+b+d+e)*.25-vec3(2.35))*.023;
+      c*=1.-ao*.112;
+      vec2 v=p/scale-.5;
+      // Print-like shoulder above diffuse white. Preserve sky hue at the horizon.
+      c*=1.09-.27*dot(v,v);
+      float peak=max(c.r,max(c.g,c.b));
+      c*=1./(1.+.085*max(0.,peak-1.));
+      c=mix(vec3(l(c)),c,.935);
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))))-.5)/255.;
+    }`
+  }));
+  screen.add(quad);
+  let target;
+  function resize() {
+    const w=innerWidth, h=innerHeight;
+    const limit=mobile?1024:2048;
+    const ratio=Math.min(window.devicePixelRatio,2,limit/Math.max(w,h));
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h;
+    camera.fov=w<h?Math.min(83,58+(h/w-1)*28):58;
+    camera.updateProjectionMatrix();
+    if(!hdr) return;
+    const x=renderer.domElement.width,y=renderer.domElement.height;
+    const W=T.MathUtils.ceilPowerOfTwo(x),H=T.MathUtils.ceilPowerOfTwo(y);
+    if(target?.width!==W||target.height!==H){
+      target?.dispose();
+      target=new T.WebGLRenderTarget(W,H,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(W,H,T.UnsignedIntType)});
+      if(!mobile&&renderer.capabilities.isWebGL2)target.samples=Math.min(2,renderer.capabilities.maxSamples);
+      u.tDepth.value=target.depthTexture; u.tColor.value=target.texture;
+    }
+    target.viewport.set(0,0,x,y);
+    u.scale.value.set(x/W,y/H);u.texel.value.set(1/W,1/H);
+  }
+  function render() {
+    u.clip.value.set(camera.near,camera.far);
+    if(target) renderer.setRenderTarget(target);
+    renderer.render(scene,camera);
+    if(target){
+      renderer.setRenderTarget(null);
+      renderer.render(screen,ortho);
+    }
+  }
+  return {resize,render,hdr,dispose(){target?.dispose();quad.geometry.dispose();quad.material.dispose();}};
+}

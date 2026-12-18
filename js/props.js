@@ -1,0 +1,322 @@
+// Back Bay street furniture: street-name signs, traffic signals (animated), hydrants, Big Belly bins,
+// parking meters, manholes and storm drains. Placed from world.junctions / world.pieces / parked cars.
+// update(t, x, z, force, overview, camera) also accepts the driving sim's update(t).
+import { streetView, uploadInstances } from './furniture.js';
+
+export function createProps(THREE, BGU, world, opts = {}) {
+  const SY = 0.15, group = new THREE.Group(); group.name = 'BackBayProps';
+  const rng = seed => { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const r = rng(4242);
+  const mobile = !!opts.mobile, keep = opts.keepClear || [];
+  const view = streetView(THREE, mobile);
+  const elevation = opts.elevation || (() => 0);
+  function clear(x, z, radius) {
+    if (keep.some(k => Math.hypot(k.x-x, k.z-z) < k.r+radius) || world.collide?.(x, z, radius).hit) return false;
+    const rd = world.nearestRoadPoint(x, z);
+    return !rd || rd.dist > rd.width/2 + radius;
+  }
+  const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
+  const norm = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+  const perp = d => [-d[1], d[0]];
+  const obstacle = (x, z, h) => world.addObstacle && world.addObstacle([[x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z + h]]);
+
+  // ---------- geometry helpers: vertex-coloured, non-indexed parts merged into one geometry ----------
+  const paint = (g, c) => {
+    g = g.index ? g.toNonIndexed() : g;
+    const n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) a.set(c, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    return g;
+  };
+  const merge = parts => BGU.mergeGeometries(parts);
+  const cyl = (r0, r1, h, y, seg, c) => paint(new THREE.CylinderGeometry(r1, r0, h, seg).translate(0, y + h / 2, 0), c);
+  const box = (w, h, d, x, y, z, c) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+
+  const M = {
+    body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }),
+    lens: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    iron: new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.6, metalness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
+  };
+  const batches = [];
+  const inst = (geo, mat, list, shadow = true, distance = 110, radius = 4, slope = false) => {
+    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), p = new V3();
+    const normal = new V3(), tilt = new THREE.Quaternion();
+    const transforms = new Float32Array(list.length * 16);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i], anchor = it.anchor || it;
+      q.setFromAxisAngle(UP, it.rot || 0);
+      if (opts.elevation && slope) {
+        const { x, z } = it;
+        normal.set(elevation(x-0.5, z) - elevation(x+0.5, z), 1, elevation(x, z-0.5) - elevation(x, z+0.5)).normalize();
+        q.premultiply(tilt.setFromUnitVectors(UP, normal));
+      }
+      s.set(it.sx || 1, it.sy || 1, it.sz || 1);
+      p.set(it.x, (it.y ?? SY) + elevation(anchor.x, anchor.z), it.z);
+      mtx.compose(p, q, s).toArray(transforms, i * 16);
+    }
+    mesh.count = 0; mesh.castShadow = shadow; mesh.receiveShadow = true;
+    // The shared instance buffer's bounds are stale after compaction. Cull the
+    // individual anchors explicitly instead of testing a district-sized sphere.
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    const batch = { mesh, list, transforms, radius, dist2: (distance * (mobile ? 0.74 : 1))**2,
+      active: mat === M.lens ? new Uint32Array(list.length) : null };
+    batches.push(batch);
+    return batch;
+  };
+  const rotTo = d => Math.atan2(-d[1], d[0]);       // local +X -> world (d.x, d.z)
+
+  // ---------- junction corners ----------
+  const corners = [];                                // {J, x, z, out:[x,z], arms}
+  const signalArms = [];
+  for (const j of world.junctions) {
+    const J = j.J, arms = j.list, n = arms.length;
+    const major = arms.filter(e => !e.pc.service && e.pc.name);
+    if (major.length < 2) continue;
+    for (let i = 0; i < n; i++) {
+      const a = arms[i], b = arms[(i + 1) % n];
+      if (a.pc.service && b.pc.service) continue;
+      const ha = a.pc.w / 2, hb = b.pc.w / 2;
+      const A = [J[0] + a.d[0] * a.t + perp(a.d)[0] * ha, J[1] + a.d[1] * a.t + perp(a.d)[1] * ha];
+      const C = [J[0] + b.d[0] * b.t - perp(b.d)[0] * hb, J[1] + b.d[1] * b.t - perp(b.d)[1] * hb];
+      const mid = [(A[0] + C[0]) / 2, (A[1] + C[1]) / 2], out = norm([mid[0] - J[0], mid[1] - J[1]]);
+      let gap = Math.atan2(b.d[1], b.d[0]) - Math.atan2(a.d[1], a.d[0]); if (gap <= 0) gap += Math.PI * 2;
+      if (gap > Math.PI * 0.9) continue;           // straight-through side: no corner
+      corners.push({ j, x: mid[0] + out[0] * 2.4, z: mid[1] + out[1] * 2.4, out, a, b });
+    }
+    const signal = major.length >= 3 && major.some(e => e.pc.w >= 9) && !major.every(e => e.pc.oneway && e.pc.w < 9);
+    if (signal) {
+      const d0 = major[0].d, off = r() * 50;
+      for (const e of major) signalArms.push({ j, e, axis: Math.abs(e.d[0] * d0[0] + e.d[1] * d0[1]) > 0.7 ? 0 : 1, off });
+    }
+  }
+
+  // ---------- street-name signs: green blades, white text, two per post ----------
+  const abbrev = s => s.replace(/\bStreet\b/, 'St').replace(/\bAvenue\b/, 'Ave').replace(/\bRoad\b/, 'Rd').replace(/\bBoulevard\b/, 'Blvd')
+    .replace(/\bPlace\b/, 'Pl').replace(/\bSquare\b/, 'Sq').replace(/\bDrive\b/, 'Dr').replace(/\bTerrace\b/, 'Ter').replace(/\bCourt\b/, 'Ct');
+  const signPosts = [], usedJ = new Set();
+  for (const c of corners) {
+    if (usedJ.has(c.j) || !clear(c.x, c.z, 0.29)) continue;
+    const names = [...new Map(c.j.list.filter(e => e.pc.name && !e.pc.service).map(e => [e.pc.name, e])).values()].slice(0, 2);
+    if (names.length < 2) continue;
+    usedJ.add(c.j); c.used = 'sign';
+    signPosts.push({ x: c.x, z: c.z, blades: names.map(e => ({ name: abbrev(e.pc.name), d: e.d })) });
+  }
+  const names = [...new Set(signPosts.flatMap(p => p.blades.map(b => b.name)))];
+  if (names.length) {
+    // Single POT atlas. Select a smaller cell for districts with many street
+    // names rather than exceeding the 2048 texture budget.
+    let CW = mobile ? 128 : 256;
+    while (names.length > (2048/CW) * (8192/CW)) CW /= 2;
+    const CH = CW/4;
+    const COLS = Math.min(2048 / CW, 2**Math.ceil(Math.log2(Math.max(1, Math.sqrt(names.length / 4)))));
+    const rows = Math.ceil(names.length / COLS);
+    const atlas = document.createElement('canvas');
+    atlas.width = CW * COLS; atlas.height = 2**Math.ceil(Math.log2(rows * CH));
+    const ag = atlas.getContext('2d');
+    ag.fillStyle = '#12462e'; ag.fillRect(0, 0, atlas.width, atlas.height);
+    ag.textAlign = 'center'; ag.textBaseline = 'middle';
+    ag.strokeStyle = '#e4e9d9'; ag.lineWidth = CW/96;
+    ag.font = 'bold ' + CH*0.55 + 'px Arial, Helvetica, sans-serif';
+    ag.fillStyle = '#f6f9ed';
+    const cells = new Map();
+    names.forEach((nm, i) => {
+      const x = (i % COLS)*CW, y = Math.floor(i/COLS)*CH, off = CW/48;
+      ag.strokeRect(x + off, y + off, CW - 2*off, CH - 2*off);
+      ag.fillText(nm, x+CW/2, y+CH*0.54, CW*0.88);
+      cells.set(nm, [x/atlas.width, 1-(y+CH)/atlas.height]);
+    });
+    const atlasTex = new THREE.CanvasTexture(atlas);
+    atlasTex.colorSpace = THREE.SRGBColorSpace; atlasTex.anisotropy = mobile ? 2 : 4;
+    const blades = [];
+    for (const p of signPosts) {
+      p.blades.forEach((b, k) => blades.push({ x:p.x, z:p.z, y:SY + 2.875 + k*0.26, anchor:p,
+        rot:rotTo(b.d), cell:cells.get(b.name), sx:Math.max(1, Math.min(1.5, b.name.length/12)) }));
+      obstacle(p.x, p.z, 0.12);
+    }
+    const blade = new THREE.BoxGeometry(1.03, 0.24, 0.035);
+    const uv = blade.attributes.uv;
+    for (let i=0; i<uv.count; i++) {
+      if (i < 16) uv.setXY(i, 0, 0);
+      else uv.setXY(i, uv.getX(i)*CW/atlas.width, uv.getY(i)*CH/atlas.height);
+    }
+    blade.setAttribute('cellOrigin', new THREE.InstancedBufferAttribute(new Float32Array(blades.length*2), 2));
+    const enamel = new THREE.MeshStandardMaterial({ map: atlasTex, roughness: 0.48, metalness: 0.09 });
+    enamel.onBeforeCompile = sh => {
+      sh.vertexShader = 'attribute vec2 cellOrigin;\n' + sh.vertexShader
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv += cellOrigin;');
+    };
+    inst(blade, enamel, blades, true, 130);
+    inst(cyl(0.045, 0.04, 2.79, -0.02, 8, [0.16, 0.17, 0.16]), M.body, signPosts, true, 130);
+  }
+
+  // ---------- traffic signals: pole + mast arm over the arm's lanes, far-side heads facing the junction ----------
+  const sigPole = [], sigArm = [], sigHead = [], lensItems = [[], [], []];
+  for (const s of signalArms) {
+    const { j, e } = s, J = j.J, h = e.pc.w / 2, n = perp(e.d);
+    const P = [J[0] + e.d[0] * (e.t + 0.6), J[1] + e.d[1] * (e.t + 0.6)];
+    const base = [P[0] - n[0] * (h + 1.0), P[1] - n[1] * (h + 1.0)];
+    const reach = Math.min(h + 0.6, 9.5);
+    if (!clear(base[0], base[1], 0.4)) continue;
+    const anchor = { x: base[0], z: base[1] };
+    sigPole.push(anchor);
+    sigArm.push({ anchor, x: base[0], z: base[1], y: SY + 5.9, rot: rotTo(n), sx: reach });
+    obstacle(base[0], base[1], 0.2);
+    const heads = reach > 6 ? [reach * 0.55, reach - 0.5] : [reach - 0.4];
+    for (const at of heads) {
+      const hx = base[0] + n[0] * at, hz = base[1] + n[1] * at, face = [-e.d[0], -e.d[1]];
+      const rot = Math.atan2(face[0], face[1]);      // head local +Z faces `face`
+      const it = { anchor, x: hx, z: hz, y: SY + 5.05, rot };
+      sigHead.push(it);
+      for (let k = 0; k < 3; k++) lensItems[k].push({ ...it, y: SY + 5.05 + (1 - k) * 0.3 + 0.0, sig: s });
+    }
+  }
+  const HOUSING = [0.62, 0.5, 0.08], BLACK = [0.02, 0.02, 0.02], POLE = [0.13, 0.13, 0.12];
+  const headGeo = merge([
+    box(0.36, 0.98, 0.26, 0, 0, 0, HOUSING), box(0.6, 1.2, 0.02, 0, 0, -0.14, BLACK),
+    ...[0.3, 0, -0.3].map(y => box(0.26, 0.04, 0.16, 0, y + 0.13, 0.2, HOUSING)),
+    box(0.06, 0.5, 0.06, 0, 0.68, 0, POLE),
+  ]);
+  const lensGeo = new THREE.CircleGeometry(0.11, 16).translate(0, 0, 0.132);
+  if (sigPole.length) {
+    inst(merge([cyl(0.13, 0.1, 6.1, 0, 12, POLE), cyl(0.2, 0.18, 0.5, 0, 12, POLE)]), M.body, sigPole, true, 195, 12);
+    inst(merge([box(1, 0.13, 0.13, 0.5, 0, 0, POLE)]), M.body, sigArm, true, 195, 12);
+    inst(headGeo, M.body, sigHead, true, 195, 12);
+  }
+  const lensMesh = lensItems.map(list => {
+    const batch = inst(lensGeo, M.lens, list, false, 195, 12);
+    batch.mesh.setColorAt(0, new THREE.Color(0, 0, 0));
+    return batch;
+  });
+  const ON = [new THREE.Color(5, 0.25, 0.15), new THREE.Color(5, 2.6, 0.2), new THREE.Color(0.3, 4.5, 1.8)];
+  const OFF = [new THREE.Color(0.08, 0.01, 0.01), new THREE.Color(0.08, 0.05, 0.0), new THREE.Color(0.0, 0.06, 0.03)];
+  // 46 s cycle: axis 0 green 20, yellow 3, all-red 2, axis 1 green 16, yellow 3, all-red 2
+  const lampOf = (axis, t) => {
+    const c = ((t % 46) + 46) % 46;
+    const g0 = c < 20 ? 2 : c < 23 ? 1 : 0, g1 = c >= 25 && c < 41 ? 2 : c >= 41 && c < 44 ? 1 : 0;
+    return axis === 0 ? g0 : g1;
+  };
+  let lastPhaseT = -1;
+  function update(t, x = 0, z = 0, force = false, overview = false, camera) {
+    const all = arguments.length === 1;
+    const changed = view.refresh(x, z, force, overview, camera);
+    if (changed) {
+      stats.shown = 0;
+      for (let k = 0; k < batches.length; k++) {
+        const {mesh, list, transforms, active, dist2, radius} = batches[k];
+        const cell = mesh.geometry.attributes.cellOrigin;
+        mesh.count = 0;
+        if (!overview) for (let i=0; i<list.length; i++) {
+          const it = list[i], anchor = it.anchor || it;
+          const d2 = (anchor.x-x)**2 + (anchor.z-z)**2;
+          if (!all && (d2 > dist2 || !view.visible(anchor, d2, radius))) continue;
+          const j = mesh.count++;
+          if (active) active[j] = i;
+          if (cell) cell.setXY(j, it.cell[0], it.cell[1]);
+          for (let a=0; a<16; a++) mesh.instanceMatrix.array[j*16 + a] = transforms[i*16 + a];
+        }
+        if (cell) cell.needsUpdate = true;
+        uploadInstances(mesh);
+        stats.shown += mesh.count;
+      }
+    }
+    if (overview || (!changed && Math.abs(t - lastPhaseT) < 0.25)) return changed;
+    lastPhaseT = t;
+    for (let k = 0; k < 3; k++) {
+      const {mesh, active, list} = lensMesh[k];
+      for (let i=0; i<mesh.count; i++) {
+        const sig = list[active[i]].sig;
+        mesh.setColorAt(i, lampOf(sig.axis, t + sig.off) === k ? ON[k] : OFF[k]);
+      }
+      if (mesh.count) mesh.instanceColor.needsUpdate = true;
+    }
+    return changed;
+  }
+
+  // ---------- hydrants and Big Belly bins on the remaining corners ----------
+  const hyd = [], bins = [];
+  for (const c of corners) {
+    if (c.used) continue;
+    const roll = r();
+    const side = perp(c.out), sh = (r() - 0.5) * 2.5;
+    const x = c.x + side[0] * sh, z = c.z + side[1] * sh;
+    if (!clear(x, z, 0.55)) continue;
+    if (roll < 0.4) { hyd.push({ x, z, rot: r() * 6.28 }); obstacle(x, z, 0.2); }
+    else if (roll < 0.72) { bins.push({ x, z, rot: rotTo(side) + (r() < 0.5 ? 0 : Math.PI) }); obstacle(x, z, 0.4); }
+  }
+  const RED = [0.45, 0.03, 0.025], SILVER = [0.55, 0.55, 0.53];
+  inst(merge([
+    cyl(0.16, 0.16, 0.08, 0, 12, RED), cyl(0.11, 0.1, 0.5, 0.08, 12, RED), cyl(0.13, 0.13, 0.06, 0.55, 12, RED),
+    paint(new THREE.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.61, 0), SILVER),
+    paint(new THREE.CylinderGeometry(0.045, 0.045, 0.3, 8).rotateZ(Math.PI / 2).translate(0, 0.42, 0), SILVER),
+    paint(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 8).rotateX(Math.PI / 2).translate(0, 0.38, 0.12), SILVER),
+  ]), M.body, hyd);
+  const BBG = [0.08, 0.16, 0.12], PANEL = [0.03, 0.05, 0.09], BBT = [0.6, 0.6, 0.58];
+  inst(merge([
+    box(0.64, 1.2, 0.66, 0, 0.6, 0, BBG), box(0.66, 0.04, 0.68, 0, 1.22, 0, BBT),
+    paint(new THREE.BoxGeometry(0.6, 0.03, 0.6).rotateX(-0.35).translate(0, 1.32, 0), PANEL),
+    box(0.42, 0.2, 0.01, 0, 0.92, 0.335, [0.02, 0.02, 0.02]), box(0.5, 0.12, 0.01, 0, 0.35, 0.335, BBT),
+  ]), M.body, bins);
+
+  // ---------- parking meters along the parked-car lanes (every other bay) ----------
+  const meters = [];
+  (opts.parked || []).forEach((p, i) => {
+    if (i % 2) return;
+    const q = world.nearestRoadPoint(p.x, p.z); if (!q) return;
+    const out = norm([p.x - q.x, p.z - q.z]), fwd = [Math.sin(p.h), -Math.cos(p.h)];
+    const x = p.x + out[0] * 1.62 + fwd[0] * 2.1, z = p.z + out[1] * 1.62 + fwd[1] * 2.1;
+    if (!clear(x, z, 0.25)) return;
+    meters.push({ x, z, rot: Math.atan2(out[0], out[1]) });
+    obstacle(x, z, 0.08);
+  });
+  const MET = [0.2, 0.21, 0.22], MHEAD = [0.32, 0.33, 0.34];
+  inst(merge([
+    cyl(0.035, 0.03, 1.17, -0.01, 6, MET), box(0.2, 0.32, 0.16, 0, 1.3, 0, MHEAD),
+    paint(new THREE.CylinderGeometry(0.1, 0.1, 0.16, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 1.46, 0), MHEAD),
+    box(0.13, 0.09, 0.01, 0, 1.36, 0.082, [0.05, 0.08, 0.06]),
+  ]), M.body, meters);
+
+  // ---------- manholes on centrelines, storm drains at kerbs ----------
+  const holes = [], drains = [];
+  for (const pc of world.pieces) {
+    if (pc.service || !pc.drawn || pc.w < 6) continue;
+    const L = pc.drawn; let acc = r() * 30;
+    for (let i = 0; i < L.length - 1; i++) {
+      const a = L[i], b = L[i + 1], seg = Math.hypot(b[0] - a[0], b[1] - a[1]), d = norm([b[0] - a[0], b[1] - a[1]]), n = perp(d);
+      for (; acc < seg; acc += 38 + r() * 30) {
+        const s = acc;
+        const o = (r() - 0.5) * pc.w * 0.4;
+        holes.push({ x: a[0] + d[0] * s + n[0] * o, z: a[1] + d[1] * s + n[1] * o, y: 0.004, rot: r() * 6.28 });
+        if (r() < 0.6) { const sd = r() < 0.5 ? 1 : -1, k = pc.w / 2 - 0.25; drains.push({ x: a[0] + d[0] * s + n[0] * k * sd, z: a[1] + d[1] * s + n[1] * k * sd, y: 0.005, rot: rotTo(d) }); }
+      }
+      acc = Math.max(0, acc - seg);
+    }
+  }
+  const holeTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = '#aaa'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+    g.strokeStyle = '#333'; g.lineWidth = 3;
+    for (let k = 1; k < 6; k++) { g.beginPath(); g.arc(64, 64, k * 11, 0, 7); g.stroke(); }
+    for (let k = 0; k < 12; k++) { g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(k * 0.52) * 60, 64 + Math.sin(k * 0.52) * 60); g.stroke(); }
+    g.fillStyle = '#69655a'; g.fillRect(22, 54, 84, 20);
+    g.fillStyle = '#bebfb8'; g.font='bold 16px Arial'; g.textAlign='center';
+    g.fillText('BOSTON', 64, 70);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const holeMat = M.iron.clone(); holeMat.map = holeTex; holeMat.color.set(0x76685e);
+  inst(new THREE.CircleGeometry(0.34, 20).rotateX(-Math.PI / 2), holeMat, holes, false, 62, 1, true);
+  const rim = [0.082, 0.071, 0.063];
+  const drainGeo = merge([
+    paint(new THREE.PlaneGeometry(0.92, 0.39).rotateX(-Math.PI/2), [0.003, 0.003, 0.004]),
+    ...[-1, 1].map(s => box(0.92, 0.008, 0.04, 0, 0.002, s*0.178, rim)),
+    ...Array.from({ length: 12 }, (_, i) => box(0.04, 0.008, 0.32, (i-5.5)*0.08, 0.001, 0, rim)),
+  ]);
+  inst(drainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64, metalness: 0.53,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), drains, false, 62, 1, true);
+
+  const stats = { signs: signPosts.length, names: names.length, signals: sigPole.length, heads: sigHead.length, hydrants: hyd.length, bins: bins.length, meters: meters.length, manholes: holes.length, drains: drains.length };
+  update(0);
+  return { group, update, stats };
+}
