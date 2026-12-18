@@ -280,6 +280,17 @@ const FAMILY = {
       fin: { every: 1, w: .5, out: .28, colour: tone(wall, 1.04) }, parapet: tone(wall, .95),
     };
   },
+  // ?facades=data: a brick-clad tower (OSM material=brick above 60 m): red-brown brick piers and spandrels, deep windows in a regular grid
+  brick: r => {
+    const wall = tone('#7d4a3b', step(.9 + r() * .2, 25));
+    return {
+      floor: 3.5, lobby: 5.5, mechFloors: 1, crown: 'flat',
+      shaft: { wall, finish: SURF.BRICK, glass: '#3d4b54', refl: .34, bay: 3.2, floor: 3.5, win: [.46, .62], recess: .4, bars: [1, 1] },
+      lobbySpec: { wall: tone(wall, .88), finish: SURF.BRICK, glass: '#4a5b66', refl: .4, bay: 4.4, floor: 5.5, win: [.7, .8], recess: .4 },
+      mech: { wall: tone(wall, .8), finish: SURF.BRICK, glass: '#2d363c', refl: .1, bay: 1.6, floor: 3.5, win: [.6, .6], recess: .2 },
+      fin: null, parapet: tone(wall, .92),
+    };
+  },
   // One Beacon Street: brown precast with dark window ribbons
   brown: r => {
     const wall = tone('#6c5446', step(.92 + r() * .16, 25));
@@ -301,7 +312,42 @@ const BLOCK = {
   limestone: r => ({ wall: tone('#aaa89d', step(.92 + r() * .12, 25)), finish: SURF.NONE, glass: '#242a2e', refl: .22, bay: 3.3, win: [.6, .7], recess: .46, bars: [1, 0], floor: 3.7, cornice: true }),
   precast: r => ({ wall: tone('#a29c90', step(.92 + r() * .14, 25)), finish: SURF.CONCRETE, glass: '#2c3338', refl: .28, bay: 3.6, win: [.62, .5], recess: .4, bars: [2, 0], floor: 3.8, cornice: false }),
   infill: r => ({ wall: '#4e565a', finish: SURF.NONE, glass: blend('#3f5663', '#506b78', r()), refl: .5, bay: 1.5, win: [.92, .78], recess: .14, bars: [1, 0], floor: 3.8, cornice: false }),
+  // Theatre District and Downtown Crossing: cream glazed terracotta over a stone base, tall windows with a sill course
+  terracotta: r => ({ wall: tone('#d0c2a2', step(.92 + r() * .16, 25)), finish: SURF.NONE, glass: '#33414a', refl: .3, bay: 3.1, win: [.5, .7], recess: .38, bars: [1, 2], floor: 3.9, cornice: true }),
+  // painted brick: white, grey, buff or yellow over brick (Chinatown, Leather District, Kenmore)
+  paintedbrick: r => ({ wall: ['#c9bfa8', '#b7b3a8', '#b8a589', '#a79a85', '#d6d1c4'][Math.floor(r() * 5)], finish: SURF.BRICK, glass: '#2f3a40', refl: .26, bay: 3.2, win: [.48, .62], recess: .3, bars: [1, 1], floor: 3.7, cornice: true }),
+  // ?facades=data families (js/facade-data.js decides who wears them). Photos and sources: _review/facade-truth/refs.
+  // Fort Point and Seaport brick warehouse (Summer Street refs: dark red, orange and buff brick side by side), regular six-over-six windows, a corbelled cornice, loading doors at street level
+  // brick with the brick course texture (the dice's own 'brick' and 'buff' are flat paint): downtown and campus brick blocks
+  brickwall: r => ({ wall: tone(['#7a4837', '#83503a', '#6f4333', '#8a5a3e'][Math.floor(r() * 4)], step(.86 + r() * .14, 25)), finish: SURF.BRICK, glass: '#2b3236', refl: .22, bay: 3.2, win: [.5, .62], recess: .3, bars: [1, 1], floor: 3.7, cornice: true , trim: '#c4b9a6' }),
+  buffbrick: r => ({ wall: tone(['#b09a74', '#a58e68', '#b8a37e'][Math.floor(r() * 3)], step(.94 + r() * .12, 25)), finish: SURF.BRICK, glass: '#2d353a', refl: .25, bay: 3.4, win: [.5, .6], recess: .3, bars: [1, 0], floor: 3.7, cornice: true , trim: '#d0c6b0' }),
+  warehouse: r => ({ wall: tone(['#86513f', '#8e5440', '#7a4a3c', '#a67a4e', '#9c6a46'][Math.floor(r() * 5)], step(.9 + r() * .2, 25)), finish: SURF.BRICK, glass: '#2a3135', refl: .18, bay: 3.15, win: [.6, .66], recess: .32, bars: [1, 2], floor: 3.9, cornice: true, noBase: true, docks: 9 , trim: '#bdb2a0' }),
+  // Kendall Square lab: concrete frame in bands, near-continuous glass ribbons, a glazed ground floor
+  lab: r => ({ wall: tone('#b3afa6', step(.9 + r() * .2, 25)), finish: SURF.CONCRETE, glass: blend('#3c5562', '#4d6876', r()), refl: .45, bay: 3.0, win: [.9, .6], recess: .2, bars: [1, 0], floor: 4.2, cornice: false }),
+  // Seaport shed and convention hall: pale metal panels, a high ribbon of small windows, roll-up doors
+  metalshed: r => ({ wall: tone(['#aeaca4', '#a7aaa8', '#b4b0a6'][Math.floor(r() * 3)], step(.9 + r() * .16, 25)), ribs: 1.1, finish: SURF.NONE, metal: .85, glass: '#2b3439', refl: .3, bay: 6, win: [.42, .14], recess: .12, bars: [1, 0], floor: 6.2, cornice: false, noBase: true, docks: 12, strip: true }),
+  // precast or tilt-up concrete panels with small windows
+  concrete: r => ({ wall: tone('#a29d93', step(.9 + r() * .16, 25)), finish: SURF.CONCRETE, glass: '#2a3338', refl: .25, bay: 5, win: [.52, .3], recess: .2, bars: [1, 0], floor: 4.4, cornice: false, noBase: true, docks: 14 }),
+  // metal-clad mid-rise (a lab or office in aluminium panels)
+  metal: r => ({ wall: tone('#98a1a7', step(.9 + r() * .16, 25)), finish: SURF.NONE, metal: .8, glass: '#33414a', refl: .35, bay: 3.2, win: [.68, .55], recess: .2, bars: [1, 0], floor: 4, cornice: false }),
+  // vinyl or wood siding on a larger frame building
+  clapboard: r => ({ wall: tone('#e4dfd0', step(.88 + r() * .12, 25)), finish: SURF.CLAPBOARD, glass: '#303a3f', refl: .2, bay: 2.7, win: [.5, .56], recess: .1, bars: [1, 1], floor: 3.3, cornice: false, noBase: true }),
+  plaster: r => ({ wall: tone('#cdbfa6', step(.9 + r() * .14, 25)), finish: SURF.NONE, glass: '#2d353a', refl: .22, bay: 2.9, win: [.46, .56], recess: .22, bars: [1, 1], floor: 3.4, cornice: true, noBase: true }),
 };
+// A tag's own colour replaces the family's, where it is a plausible wall (not black, not white paper).
+const TINTED = new Set(['brickwall', 'warehouse', 'lab', 'metalshed', 'concrete', 'metal', 'clapboard', 'plaster', 'brick', 'precast', 'limestone', 'granite']);
+const tinted = (F, name, colour) => {
+  if (!colour || !TINTED.has(name) || !valid(colour) || luma(colour) < .22 || luma(colour) > .93) return F;
+  return { ...F, wall: colour };
+};
+// Blocks that share a family must not read as copies: each takes its own bay, window, storey height and wall tone from its seed.
+// Glass is a lighter blue-grey that reflects the sky, so windows read as glass with sills, not black holes.
+function vary(F, seed) {
+  const v = rng(seed + 19), t = (lo, hi) => lo + v() * (hi - lo), sky = '#6f8796';
+  return { ...F, bay: Math.max(2.4, F.bay * t(.9, 1.18)), win: [Math.min(.97, F.win[0] * t(.9, 1.1)), Math.min(.95, F.win[1] * t(.94, 1.08))], floor: F.floor * t(.95, 1.1),
+    wall: valid(F.wall) ? tone(F.wall, t(.88, 1.12)) : F.wall, glass: blend(F.glass, sky, t(.3, .5)), refl: Math.max(F.refl, t(.34, .44)), sills: !F.strip, lit: true,
+    cornice: F.cornice === undefined ? v() < .5 : F.cornice };
+}
 
 // ---------- which family for which building ----------
 function pickTower(anchor, r, district) {
@@ -377,20 +423,52 @@ function tower(k, R, F, seed, ctx, y0) {
   plant(k, R, topRing, capY, ctx, rng(seed + 77), { tall: true, wall: F.parapet, avoid: F.crownBox ? true : false });
 }
 
+// Loading doors along the long walls of a warehouse or shed: a dark roll-up door in a frame, a lintel, and at the near
+// distance a canopy. Doors sit .04 m proud of the wall so the wall's own windows never show through.
+function docks(k, ring, y0, F, r) {
+  if (k.lod > 1) return;
+  const n = ring.length, DOOR = '#2f373c', FRAME = tone(F.wall, .7);
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n], L = len(sub(b, a));
+    if (L < 11) continue;
+    const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], N = [-u[1], u[0]], P = (t, d, y) => [a[0] + u[0] * t + N[0] * d, y, a[1] + u[1] * t + N[1] * d], nn = [N[0], 0, N[1]];
+    const count = Math.min(7, Math.floor((L - 3) / F.docks)), pitch = (L - 3) / Math.max(1, count);
+    for (let j = 0; j < count; j++) {
+      const w = 2.9 + r() * .9, h = 3.1 + r() * .5, t = 1.5 + pitch * (j + .5) + (r() - .5) * pitch * .25, t0 = t - w / 2, t1 = t + w / 2;
+      k.poly([P(t0 - .18, .035, y0), P(t1 + .18, .035, y0), P(t1 + .18, .035, y0 + h + .22), P(t0 - .18, .035, y0 + h + .22)], FRAME, 0, nn);
+      k.poly([P(t0, .06, y0), P(t1, .06, y0), P(t1, .06, y0 + h), P(t0, .06, y0 + h)], DOOR, 0, nn);
+      if (k.lod === 0) {
+        for (let m = 1; m < 6; m++) k.poly([P(t0, .075, y0 + h * m / 6 - .02), P(t1, .075, y0 + h * m / 6 - .02), P(t1, .075, y0 + h * m / 6 + .02), P(t0, .075, y0 + h * m / 6 + .02)], '#4a545a', 0, nn);
+        const c = P(t, .55, 0), rot = Math.atan2(u[1], u[0]);
+        k.box(c[0], c[2], w + .6, 1.1, y0 + h + .25, y0 + h + .4, FRAME, { rot });
+      }
+    }
+  }
+}
+
 // ---------- mid-rise blocks ----------
 function block(k, R, F, seed, ctx, y0, P) {
   const r = rng(seed), ring = R.ring, y1 = R.h, H = y1 - y0, n = ring.length, lod = k.lod;
   const noBase = y0 > R.minH + .5 || R.minH > 1;
-  const baseH = noBase || H < 11 ? 0 : 4.6;
+  const baseH = noBase || H < 11 || F.noBase ? 0 : 4.6;
   const nf = Math.max(1, Math.round((H - baseH) / F.floor));
   const yA = y1 - nf * F.floor;
   if (lod > 1) { k.prism(ring, y0, y1, { ...F, floor: H / Math.max(1, Math.round(H / F.floor)) }, false); k.cap(ring,y1,membrane(rng(seed+41),'block'),SURF.MEMBRANE); return; }
   const fac = i => !P?.edges || P.edges.some(e => e.fac && Math.hypot((e.p0[0] + e.p1[0]) / 2 - (ring[i][0] + ring[(i + 1) % n][0]) / 2, (e.p0[1] + e.p1[1]) / 2 - (ring[i][1] + ring[(i + 1) % n][1]) / 2) < .3) || !P.edges.some(e => e.fac);
-  if (baseH) k.prism(ring, y0, y0 + baseH, (i, p, q) => (len(sub(q, p)) > 6 && fac(i) ? shop(F, r) : { ...F, floor: baseH, win: [.34, .6], bay: F.bay }), false);
+  if (baseH) k.prism(ring, y0, y0 + baseH, (i, p, q) => (len(sub(q, p)) > 6 && fac(i) ? (F.lit ? { ...shop(F, r), glass: blend(F.glass, '#8fa5b2', .4), refl: .42 } : shop(F, r)) : { ...F, floor: baseH, win: [.34, .6], bay: F.bay }), false);
   // yA may be above y0 + baseH when rounding left a taller ground storey
   if (yA > y0 + baseH + .01) k.prism(ring, y0 + baseH, yA, { ...F, win: [.34, .6] }, false);
   k.prism(ring, yA, y1, F, false);
-  const stone = tone(F.wall, 1.12);
+  const stone = F.trim ? blend(F.wall, F.trim, .55) : tone(F.wall, 1.12);   // trim: brick blocks (data mode) get a cream stone band and cornice, not a brighter red
+  if (F.sills && k.lod === 0 && !k.mobile && n < 22) {          // a sill course under every row of windows, so each opening has an edge
+    const h = (y1 - yA) / nf, off = h * (1 - F.win[1]) / 2;
+    for (let f = 0; f < nf; f++) k.sweep(ring, yA + f * h + off, PROFILE.band, blend(F.wall, '#b9b0a2', .5));
+  }
+  if (F.ribs && k.lod === 0 && !k.mobile && n < 22) {            // metal shed: standing-seam ribs, so the wall catches light in bands and does not read as one flat panel
+    const rib = blend(F.wall, '#4f565b', .32);
+    for (let y = y0 + F.ribs; y < y1 - .4; y += F.ribs) k.sweep(ring, y, PROFILE.band, rib);
+  }
+  if (F.docks && !noBase) docks(k, ring, y0, F, rng(seed + 9));
   if (baseH && n < 22) k.sweep(ring, y0 + baseH, PROFILE.band, stone);
   if (F.cornice && n < 22) k.sweep(ring, y1, PROFILE.cornice, stone);
   const skip = i => { const p = ring[i], q = ring[(i + 1) % n]; return ctx.tierAbove && blockedAt(ctx, [(p[0] * 3 + q[0]) / 4, (p[1] * 3 + q[1]) / 4]); };
@@ -464,11 +542,17 @@ export function dress(b, P, k, district) {
   if (R.h - y0 < 3) return true;
   const A = ctx.anchor, seed = seedAt(district, A.c), r = rng(seed), T = tunedAt(district, R.c);
   const tall = R.h > 60 || A.h > 60;
+  const fam = A.b.fam || R.b.fam;       // ?facades=data only: the family js/facade-data.js chose from the tags. Never set otherwise.
   if (tall) {
-    const F = T ? T.fam(rng(seed + 5)) : FAMILY[pickTower(A, r, district)](rng(seed + 5));
+    const F = T ? T.fam(rng(seed + 5)) : FAMILY[fam && FAMILY[fam] ? fam : pickTower(A, r, district)](rng(seed + 5));
     if (obb(R.ring).b < 1.8) { k.prism(R.ring, y0, R.h, F.shaft.wall, false); return true; }       // thin glass strips in the map data
     tower(k, R, F, seed, ctx, y0);
-  } else block(k, R, BLOCK[pickBlock(A, r)](rng(seed + 5)), seed, ctx, y0, P);
+  } else {
+    const name = fam && BLOCK[fam] ? fam : pickBlock(A, r);
+    const F0 = BLOCK[name](rng(seed + 5));
+    block(k, R, fam ? vary(tinted(F0, name, A.b.tint || R.b.tint), seed) : A.b.facadeVary ? vary(F0, seed) : F0, seed, ctx, y0, P);   // ?facades=data only: facadeVary / fam
+    globalThis.__facadeLog?.push([district, b.id, name]);
+  }
   return true;
 }
 

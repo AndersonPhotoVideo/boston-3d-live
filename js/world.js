@@ -3,6 +3,7 @@
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
 import { owner, corners, within, margin, storeys, MAPS } from './aerial/maps.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
+import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) {
@@ -523,13 +524,24 @@ export function createWorld(THREE, BGU, B, opts = {}) {
     outer: for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const p of partGrid.get((cx + i) + ',' + (cz + j)) || [])
       if (inside(p.c, b.ring)) { b.skip = true; break outer; }
   }
-  const PALETTE = { brick: [0.42, 0.2, 0.15], brownstone: [0.33, 0.22, 0.17], limestone: [0.62, 0.58, 0.5], glass: [0.33, 0.4, 0.48], stone: [0.55, 0.53, 0.5] };
+  const PALETTE = { brick: [0.42, 0.2, 0.15], brownstone: [0.33, 0.22, 0.17], limestone: [0.62, 0.58, 0.5], glass: [0.33, 0.4, 0.48], stone: [0.55, 0.53, 0.5],
+    concrete: [0.5, 0.49, 0.46], metal: [0.5, 0.54, 0.57], clapboard: [0.62, 0.6, 0.53], plaster: [0.64, 0.58, 0.48] };
   const tiles = new Map(), kept = [];
   for (const b of blds) {
     if (b.h === 0) { if (!b.skip) { rand(); rand(); } continue; }   // a hero stands here (aerial/index.js claim): keep the random sequence
     if (b.skip || b.ring.length < 4 || b.h <= 0.5) continue;
     const pick = rand();
     b.style = b.h > 60 ? 'glass' : b.h > 25 ? 'stone' : pick < 0.5 ? 'brick' : pick < 0.85 ? 'brownstone' : 'limestone';
+    if (FACADES && facadeKept(opts.district || 'backbay', b.id)) {   // ?facades=data, or a kept cluster: the wall from the map's material and colour tags (js/facade-data.js). The two draws above and below stay, so nothing else moves.
+      const key = opts.district || 'backbay', want = facadeFrom(b, key, Math.abs(area(b.ring)), b.style);
+      b.styleDice = b.style;
+      if (!KEEP.has(key)) b.facadeVary = true;   // every mid-rise block here gets lit, reflective glass (js/aerial/fabric.js vary)
+      if (want) {
+        const keep = KEEP.has(key) && !(FACADES === 'data-all' && want.strong);   // Back Bay and Beacon Hill stay as drawn unless data-all and the tag says so
+        if (keep) b.facadeWould = want;
+        else { Object.assign(b, { style: want.style, kit: want.kit, fam: want.fam, wood: want.wood, tint: want.tint, facadeTag: want.tag, facadeWhy: want.why }); }
+      }
+    }
     const base = PALETTE[b.style], j = 0.9 + rand() * 0.2;
     const col = base.map(c => Math.min(1, c * j));
     const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
@@ -671,7 +683,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
         const cell = edgeHash.get((cx+i)*65536+cz+j);
         if (!cell) continue;
         for (let k = 0; k < cell.length; ++k) {
-          if (cell[k][0].minH > 1.9) continue;
+          if (cell[k][0].minH > 1.9 || cell[k][0].ghost) continue;   // ghost: ?facades=data keeps the old kit's footprint for placing street furniture only
           const e = cell[k][1], ax = e.p0[0], az = e.p0[1], ux = e.p1[0]-ax, uz = e.p1[1]-az;
           const t = Math.max(0, Math.min(1, ((x-ax)*ux + (z-az)*uz) / (ux*ux+uz*uz)));
           const vx = x-ax-ux*t, vz = z-az-uz*t, d2 = vx*vx + vz*vz;

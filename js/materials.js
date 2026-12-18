@@ -63,7 +63,7 @@ function irradiance(T, bounds, buildings, size, sun) {
   const dx = (bounds.x1 - bounds.x0) / n, dz = (bounds.z1 - bounds.z0) / n;
   const ctx = canvas(n, n);
   ctx.setTransform(1/dx,0,0,1/dz,-bounds.x0/dx,-bounds.z0/dz);
-  const colors = {brick:[100,38],brownstone:[89,51],limestone:[150,142],glass:[36,46],stone:[123,114]};
+  const colors = {brick:[100,38],brownstone:[89,51],limestone:[150,142],glass:[36,46],stone:[123,114],concrete:[118,108],metal:[130,120],clapboard:[150,138],plaster:[146,128]};
   for(const b of buildings){
     if(b.minH>3 || !b.ring.length)continue;
     footprint(ctx,b);

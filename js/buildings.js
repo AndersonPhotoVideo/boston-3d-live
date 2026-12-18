@@ -369,6 +369,11 @@ export function createBuildings(THREE, world, opts = {}) {
     limestone: { wall: K([0.66, 0.61, 0.52], SURF.ASHLAR), trims: [[0.74, 0.7, 0.62], [0.6, 0.56, 0.48]] },
     stone: { wall: K([0.6, 0.57, 0.52], SURF.ASHLAR), trims: [[0.7, 0.67, 0.62], [0.5, 0.48, 0.45]] },
     glass: { wall: [0.2, 0.26, 0.32], trims: [[0.3, 0.32, 0.35]] },
+    // ?facades=data walls (js/facade-data.js); never looked up otherwise
+    concrete: { wall: K([0.46, 0.45, 0.42], SURF.CONCRETE), trims: [[0.55, 0.54, 0.5]] },
+    metal: { wall: [0.5, 0.54, 0.57], trims: [[0.38, 0.4, 0.42]] },
+    clapboard: { wall: K([0.62, 0.6, 0.53], SURF.CLAPBOARD), trims: [[0.78, 0.74, 0.65]] },
+    plaster: { wall: [0.6, 0.53, 0.43], trims: [[0.72, 0.68, 0.6]] },
   };
   const FRAMES = [[0.82, 0.8, 0.75], [0.82, 0.8, 0.75], [0.06, 0.06, 0.06], [0.1, 0.15, 0.11], [0.3, 0.2, 0.12]];
   const DOORS = [[0.1, 0.06, 0.035], [0.04, 0.045, 0.04], [0.06, 0.1, 0.07], [0.2, 0.05, 0.04]];
@@ -432,7 +437,7 @@ export function createBuildings(THREE, world, opts = {}) {
     });
     const y0 = SY + b.minH, H = SY + b.h;
     const low = b.h <= 25 && b.minH < 1;
-    const wood = decker && low && b.h >= 8 && b.h <= 20 && Math.abs(A) < 680;
+    const wood = (decker && low && b.h >= 8 && b.h <= 20 && Math.abs(A) < 680) || !!b.wood;   // b.wood: ?facades=data, a wood-tagged frame house
     const style = federal && low ? 'brick' : opts.district === 'southend' && low && b.style === 'limestone' ? 'brownstone' : b.style;
     const st = STY[style] || STY.brick;
     const P = {
@@ -447,8 +452,13 @@ export function createBuildings(THREE, world, opts = {}) {
       P.wallCol = wood ? K(jit(SIDING[Math.floor(r() * SIDING.length)], r), SURF.CLAPBOARD)
                        : K(jit([.235, .057, .033], r, .26), SURF.FLEMISH);
     }
+    if (b.tint && b.facadeTag !== undefined && !wood && (style === 'plaster' || style === 'concrete' || style === 'metal' || style === 'clapboard')) {   // ?facades=data: the tag's own colour
+      const c = new THREE.Color(b.tint); P.wallCol = K([c.r, c.g, c.b], st.wall.k || 0);
+    }
     P.base = K(P.trim.map(c => c * .73), SURF.RUSTIC);
     P.kind = style === 'glass' ? 'glass' : style === 'stone' ? 'tower' : 'row';
+    if (b.kit === 'block') P.kind = 'tower';          // ?facades=data: a block, shed or lab (fabric.js BLOCK / FAMILY), no stoops, shutters or mansard
+    else if (b.kit === 'plain') P.kind = 'plain';
     if (b.minH > 1 || H - y0 < 4 || n < 3) P.kind = 'plain';
     for (const fc of facadesOf.get(b.id) || []) {
       const e = edges.find(e => Math.abs(e.p0[0] - fc.p0[0]) < 1e-6 && Math.abs(e.p0[1] - fc.p0[1]) < 1e-6);
@@ -1061,10 +1071,20 @@ export function createBuildings(THREE, world, opts = {}) {
   }
   const group = new THREE.Group(); group.name = 'BackBayBuildings';
   const obstacles = [];
+  // ?facades=data swaps a building's kit, and the new kit has other stoops and fences. Street trees, lamps, parked cars and props are
+  // placed around those obstacles, so they would all move. The old kit's obstacles stay as `ghost`s: placement sees them (collide),
+  // the walker does not (moveWalker), so the street furniture lands exactly where it does by default.
+  const dataGhosts = [];
   const ghosts = [];   // Chinatown: the stoop, bay and fence footprints the shopfronts no longer have
   for (const b of world.buildings) if (facadesOf.has(b.id)) {
     const P = plan(b);
     obstacles.push(...P.obstacles);
+    if (b.styleDice !== undefined && b.facadeTag !== undefined) {
+      const now = { style: b.style, kit: b.kit, fam: b.fam, wood: b.wood, tint: b.tint };
+      Object.assign(b, { style: b.styleDice, kit: undefined, fam: undefined, wood: undefined, tint: undefined });
+      dataGhosts.push(...plan(b).obstacles);
+      Object.assign(b, now);
+    }
     if (!P.chinaEdge) continue;
     // The trees and lamps that streetscape.js places in the gaps depend on every obstacle already in the world, and it draws from one random
     // sequence, so a missing stoop would move filler trees all over the district. They stay in the world until the streetscape is laid out,
@@ -1072,7 +1092,7 @@ export function createBuildings(THREE, world, opts = {}) {
     ghostPlan = true; const old = new Set(P.obstacles.map(o => JSON.stringify(o))); const G = plan(b); ghostPlan = false;
     for (const o of G.obstacles) if (!old.has(JSON.stringify(o))) ghosts.push(o);
   }
-  if (world.addObstacle) { for (const o of obstacles) world.addObstacle(o); world.ghostObstacles = ghosts.map(o => world.addObstacle(o)); }
+  if (world.addObstacle) { for (const o of obstacles) world.addObstacle(o); world.ghostObstacles = ghosts.map(o => world.addObstacle(o)); for (const o of dataGhosts) world.addObstacle(o).ghost = true; }
 
   function buildTile(t, lod, T) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + lod;

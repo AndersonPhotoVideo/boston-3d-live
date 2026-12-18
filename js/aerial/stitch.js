@@ -11,6 +11,7 @@ import { prepareCivic } from '../civic.js';
 import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
 import { MAPS, KEYS, out, within, margin, convert, crossing, storeys } from './maps.js';
+import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from '../facade-data.js';
 
 export { convert, crossing };
 
@@ -63,7 +64,8 @@ function correct(data, fix) {
   return data;
 }
 
-const WALLS = { brick: ['#8a5344', '#7c4638', '#94604d', '#80503f'], brownstone: ['#6f4f41', '#7a5a4a'], limestone: ['#a89f8f', '#b3aa9a', '#9a9387'] };
+const WALLS = { brick: ['#8a5344', '#7c4638', '#94604d', '#80503f'], brownstone: ['#6f4f41', '#7a5a4a'], limestone: ['#a89f8f', '#b3aa9a', '#9a9387'],
+  concrete: ['#a09b92', '#8f8b83'], metal: ['#9aa3a8', '#a9b1b6'], clapboard: ['#e2ddcf', '#d6d0bf', '#bfc5c2'], plaster: ['#cdbfa6', '#c4b59a'] };   // the last four: ?facades=data only
 const TAR = ['#57534e', '#6b665f', '#7d7870', '#8d8980', '#4c4a48'];
 
 // Outline, colour, windows and roof shape: what is left of a house from half a kilometre away.
@@ -97,7 +99,13 @@ function records(data, key) {
     for (let i = 0; i < f.length; i += 2) raw.push([f[i], f[i + 1]]);
     const ring = tidy(raw), c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]), r = rng(id + 31)();
     if (!levels && h === 15) { levels = storeys(key, f); h = levels * 3.6 + 1.2; }
-    return { id, ring, h, minH, roof, roofH, levels, colour, material, isPart: !!isPart, c, style: h > 60 ? 'glass' : h > 25 ? 'stone' : r < .5 ? 'brick' : r < .85 ? 'brownstone' : 'limestone' };
+    const rec = { id, ring, h, minH, roof, roofH, levels, colour, material, isPart: !!isPart, c, style: h > 60 ? 'glass' : h > 25 ? 'stone' : r < .5 ? 'brick' : r < .85 ? 'brownstone' : 'limestone' };
+    if (FACADES && facadeKept(key, rec.id)) {   // ?facades=data or a kept cluster, as world.js
+      if (!KEEP.has(key)) rec.facadeVary = true;
+      const want = facadeFrom(rec, key, Math.abs(area(ring)), rec.style);
+      if (want && !(KEEP.has(key) && !(FACADES === 'data-all' && want.strong))) Object.assign(rec, { style: want.style, kit: want.kit, fam: want.fam, wood: want.wood, tint: want.tint });
+    }
+    return rec;
   }).filter(b => b.ring.length > 2 && b.h > .5);
   const cells = new Map(), cell = (x, z) => x + ',' + z;
   for (const b of list) if (b.isPart) { const k = cell(Math.floor(b.c[0] / 50), Math.floor(b.c[1] / 50)); (cells.get(k) || cells.set(k, []).get(k)).push(b); }
@@ -210,7 +218,7 @@ void main() {
     for (const [id, list] of tiles) {
       const k = new Kit(T, 2, mobile), tile = new T.Group();
       for (const b of list) {
-        const kind = b.style === 'glass' ? 'glass' : b.style === 'stone' ? 'tower' : 'plain';
+        const kind = b.kit === 'block' ? 'tower' : b.style === 'glass' ? 'glass' : b.style === 'stone' ? 'tower' : 'plain';
         if (kind === 'plain' || !dress(b, { kind, seed: b.id, ring: b.ring }, k, key)) shell(k, b);
         if (performance.now() - start > 5) { await breathe(); start = performance.now(); }
       }
