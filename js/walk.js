@@ -18,6 +18,7 @@ import {claim,replaced,createHeroes,createMaterials,horizonCleared} from './aeri
 import {createStitch,crossing,mapData} from './aerial/stitch.js';
 import {createSmall} from './aerial/small.js';
 import {MAPS,within,margin} from './aerial/maps.js';
+import {createChinatown} from './chinatown.js';
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
@@ -266,6 +267,7 @@ async function district(key){
   streets.setCarsVisible(cars);
   const props=createProps(T,BGU,world,{...opts,parked:streets.parked});
   group.add(buildings.group,streets.group,props.group);
+  if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   await tick();
   createGroundAO(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
     size:mobile?1024:2048,sun:light.dir,anisotropy:renderer.capabilities.getMaxAnisotropy()});

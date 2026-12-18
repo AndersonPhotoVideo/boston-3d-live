@@ -7,6 +7,7 @@ import { applySurface, SURF } from './surfaces.js';
 import { dress, roofTop, Kit, createMaterials } from './aerial/index.js';
 import { createBlocks } from './aerial/blocks.js';
 import { createNewbury } from './newbury.js';
+import { frontage } from './chinatown.js';
 
 export function createBuildings(THREE, world, opts = {}) {
   const mobile = !!opts.mobile;
@@ -415,7 +416,9 @@ export function createBuildings(THREE, world, opts = {}) {
     return false;
   }
 
+  let ghostPlan = false, chinaEdge = false;   // ghostPlan: plan a building as if it were not a Chinatown shopfront (see the obstacles below)
   function plan(b) {
+    chinaEdge = false;
     const r = rng(b.id * 2654435761 + 977);
     const raw = b.ring, ring = [];
     for (let i = 0; i < raw.length - 1; i++) { const p = raw[i], q = ring[ring.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05) ring.push(p); }
@@ -453,7 +456,9 @@ export function createBuildings(THREE, world, opts = {}) {
       const width = fc.width ?? world.nearestRoadPoint((e.p0[0] + e.p1[0]) / 2, (e.p0[1] + e.p1[1]) / 2, fc.road)?.width ?? 8;
       // World probes roads from two metres in front of the wall.
       const setback = Math.max(0, fc.roadDist + 2 - width / 2);
-      e.fac = { road: fc.road, garden: Math.max(0, Math.min(8, setback - 2.25)), shop: SHOP_STREETS.has(fc.road), setback, nb: fc.road === 'Newbury Street' };
+      const ct = !ghostPlan && frontage(opts.district, fc.road, fc.p0, fc.p1);   // Chinatown shopfronts: js/chinatown.js
+      if (ct) chinaEdge = true;
+      e.fac = { road: fc.road, garden: ct ? 0 : Math.max(0, Math.min(8, setback - 2.25)), shop: ct || SHOP_STREETS.has(fc.road), setback, nb: fc.road === 'Newbury Street' };
     }
     // Pedestrian-market and wharf frontages often have no vehicular road.
     if (opts.district==='civic' && P.kind==='row') for(const e of edges){
@@ -532,6 +537,7 @@ export function createBuildings(THREE, world, opts = {}) {
         P.obstacles.push([[a, g - .1], [b, g - .1], [b, g + .1], [a, g + .1]].map(([uu, dd]) => { const p = W(e.f, uu, dd, 0); return [p[0], p[2]]; }));
       });
     }
+    P.chinaEdge = chinaEdge;
     return P;
   }
 
@@ -1055,8 +1061,18 @@ export function createBuildings(THREE, world, opts = {}) {
   }
   const group = new THREE.Group(); group.name = 'BackBayBuildings';
   const obstacles = [];
-  for (const b of world.buildings) if (facadesOf.has(b.id)) obstacles.push(...plan(b).obstacles);
-  if (world.addObstacle) for (const o of obstacles) world.addObstacle(o);
+  const ghosts = [];   // Chinatown: the stoop, bay and fence footprints the shopfronts no longer have
+  for (const b of world.buildings) if (facadesOf.has(b.id)) {
+    const P = plan(b);
+    obstacles.push(...P.obstacles);
+    if (!P.chinaEdge) continue;
+    // The trees and lamps that streetscape.js places in the gaps depend on every obstacle already in the world, and it draws from one random
+    // sequence, so a missing stoop would move filler trees all over the district. They stay in the world until the streetscape is laid out,
+    // then js/chinatown.js lifts them (minH 99) so nobody bumps into a stoop that is not there.
+    ghostPlan = true; const old = new Set(P.obstacles.map(o => JSON.stringify(o))); const G = plan(b); ghostPlan = false;
+    for (const o of G.obstacles) if (!old.has(JSON.stringify(o))) ghosts.push(o);
+  }
+  if (world.addObstacle) { for (const o of obstacles) world.addObstacle(o); world.ghostObstacles = ghosts.map(o => world.addObstacle(o)); }
 
   function buildTile(t, lod, T) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + lod;

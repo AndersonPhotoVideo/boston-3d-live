@@ -80,7 +80,8 @@ export async function createSmall(T, scene, { mobile, wire, materials = createMa
   const tile = (x, z) => { const id = Math.floor(x / TILE) + ',' + Math.floor(z / TILE); return tiles.get(id) || tiles.set(id, { docks: [], canopies: [], boats: [], ships: [] }).get(id); };
   const open = f => { const r = []; for (let i = 0; i < f.length - 2; i += 2) r.push([f[i], f[i + 1]]); return tidy(r); };
   for (const [floating, f] of docks) tile(f[0], f[1]).docks.push([floating, open(f)]);
-  for (const [h, f] of canopies) if (!hilly(f[0], f[1])) tile(f[0], f[1]).canopies.push([h, open(f)]);
+  // The map holds the Chinatown Gate as a grey 9.1 m slab (the one canopy at -242.6, 958.9); js/aerial/chinatown.js builds the real gate there.
+  for (const [h, f] of canopies) if (!hilly(f[0], f[1]) && !(h === 9.1 && Math.abs(f[0] + 242.6) < 1 && Math.abs(f[1] - 958.9) < 1)) tile(f[0], f[1]).canopies.push([h, open(f)]);
   boats.forEach((b, i) => tile(b[0], b[1])[b[3] > 45 ? 'ships' : 'boats'].push([...b, i]));
   const made = shapes(T), hulls = new T.MeshStandardMaterial({ vertexColors: true, roughness: .45, side: T.DoubleSide });
   const m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), list = [];
