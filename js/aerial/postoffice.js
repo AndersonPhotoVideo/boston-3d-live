@@ -1,35 +1,32 @@
 import { SURF, PROFILE, tidy, inset } from './kit.js';
 
-// John W. McCormack Post Office and Courthouse, Post Office Square (Cram & Ferguson, 1933): Art Deco,
-// pale limestone over a granite base, 22 storeys rising in setbacks, deep vertical piers and a flag mast
-// on the crown (Google Earth view Tylers_205553). Heights: the map's 78.2 m roof and 81.6 m crown;
-// the setback levels are estimated from that view. The map had it as a plain glass tower.
+// 260 Franklin Street (Financial District, 1990s office tower). This footprint was first drawn as the McCormack Post Office, which
+// stands a block west at 5 Post Office Square (see pos-mccormack.js); the old hero is now the building that is really here.
+// BPDA 3D Smart Model: flat roof 95.2 m, mechanical top 100.8 m (the map had 78.2 m). Look from the Commons harbour skylines
+// (2017 Boston skyline from Boston Harbor 1, Boston Financial District skyline): dark warm-grey precast with ribbon windows,
+// rounded corners and a stepped crown. The stepped crown is read from a small crop, so it is simplified.
 const OUT = [[206.6, 309.3], [224.6, 296.5], [227, 295.3], [229.8, 294.8], [234.8, 295.5], [237.3, 296.5], [239.5, 298.1], [242, 301.3], [245.9, 298.7], [266.7, 327.6], [247.2, 340.7], [243.8, 342], [241.2, 342.1], [239.1, 341.7], [236.3, 340.4], [235.1, 339.4]];
-const CORE = [[242.2, 329.9], [240.1, 330.5], [239.2, 330.4], [238.4, 329.9], [221.2, 311.9], [231.2, 304.6], [232.6, 304.2], [233.9, 304.2], [235.7, 304.8], [250, 324.3]];
 const MAST = [236.4, 317.5];
-const lime = '#d3ccbc', trim = '#e2dccf', granite = '#8f8a83', roofing = '#86837c';
-const deco = (floor, win, wall = lime) => ({ wall, finish: SURF.ASHLAR, glass: '#2b333b', refl: .3, bay: 1.9, floor, win, recess: .55, bars: [0, 1] });
-const flat = { floor: roofing, wall: lime, height: 1, finish: SURF.ASHLAR, coping: trim };
+const precast = '#7b746b', pale = '#9b948a', trim = '#a59e93', roofing = '#6f6d69', base = '#5d5953';
+// Ribbon windows: dark glass bands between precast spandrels, as on the skyline crops.
+const ribbon = (wall = precast, w = .78, h = .52) => ({ wall, finish: SURF.CONCRETE, glass: '#1f2a33', refl: .34, bay: 3.2, floor: 3.9, win: [w, h], recess: .3, bars: [0, 0] });
+const flat = { floor: roofing, wall: precast, height: .9, finish: SURF.CONCRETE, coping: trim };
 
 export const postoffice = [{
-  name: 'McCormack Post Office and Courthouse', home: 'civic', anchor: MAST, height: 89, outline: [OUT], error: [.2, 1, 3.5],
+  name: '260 Franklin Street', home: 'civic', anchor: MAST, height: 100.8, outline: [OUT], error: [.2, 1, 3.5],
   build(k) {
-    const mid = k.lod < 2, base = tidy(OUT), step1 = inset(base, 5.5), step2 = inset(base, 9), core = tidy(CORE), crown = inset(core, 2.2);
-    k.prism(base, 0, 6, deco(6, [.5, .62], granite), false);
-    k.prism(base, 6, 27, deco(3.5, [.34, .62]), flat);
-    k.prism(step1, 27, 50, deco(3.5, [.34, .62]), flat);
-    k.prism(step2, 50, 70, deco(3.5, [.34, .62]), flat);
-    k.prism(core, 70, 78.2, deco(3.6, [.3, .6]), flat);
-    k.prism(crown, 78.2, 81.6, deco(3.4, [.22, .5]), { ...flat, height: .6 });
+    const mid = k.lod < 2, body = tidy(OUT), s1 = tidy(inset(body, 3.2)), s2 = tidy(inset(body, 7.5)), pent = tidy(inset(body, 15));
+    k.prism(body, 0, 7.8, ribbon(base, .62, .62), false);            // lobby storeys: darker, taller bays
+    k.prism(body, 7.8, 62, ribbon(), flat);                          // main block
+    k.prism(s1, 62, 82, ribbon(pale, .76, .5), flat);                // first setback
+    k.prism(s2, 82, 95.2, ribbon(pale, .7, .5), flat);               // top storeys under the flat roof (95.2 m)
+    k.prism(pent, 95.2, 100.8, { wall: pale, finish: SURF.CONCRETE, blank: true }, flat);   // mechanical penthouse to 100.8 m
     if (!mid) return;
-    for (const [r, y] of [[base, 27], [step1, 50], [step2, 70], [core, 78.2]]) k.sweep(r, y, PROFILE.band, trim, { finish: SURF.ASHLAR });
-    k.sweep(base, 6, PROFILE.cornice, trim, { finish: SURF.ASHLAR });
-    // Deep piers on the long faces, which give the building its upward lines.
-    for (const [r, y0, y1] of [[base, 6, 27], [step1, 27, 50], [step2, 50, 70]]) for (let i = 0; i < r.length; i++) {
+    for (const [r, y] of [[body, 7.8], [s1, 62], [s2, 82]]) k.sweep(r, y, PROFILE.band, trim, { finish: SURF.CONCRETE });
+    // Precast piers on the long faces, where the skyline crops show a stronger vertical grain.
+    for (const [r, y0, y1] of [[body, 7.8, 62], [s1, 62, 82]]) for (let i = 0; i < r.length; i++) {
       const p = r[i], q = r[(i + 1) % r.length];
-      if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 12) k.fins(p, q, y0, y1, { every: 3.8, w: .55, out: .45, colour: trim, finish: SURF.ASHLAR, ends: false });
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 14) k.fins(p, q, y0, y1, { every: 6.4, w: .5, out: .3, colour: pale, finish: SURF.CONCRETE, ends: false });
     }
-    k.cyl(...MAST, .22, .1, 81.6, 89, '#5d5f5f', { seg: 6, metal: true });
-    k.box(...MAST, 3.2, .16, 86.6, 86.8, '#5d5f5f', { metal: true });
   },
 }];

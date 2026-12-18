@@ -9,6 +9,8 @@
 //   open     true when people can walk through it (arches, pergolas): no collision walls
 //   ghost    true: streets, lamps and parked cars are planned as if this hero were not there and the buildings it replaces still stood;
 //            its collision walls arrive afterwards (heroes.settle()), so no neighbouring tree, lamp or car changes
+//   ghostObstacles  with `ghost`: flat [x, z, x, z, ...] stoop, bay and fence rings that buildings.js planned for the buildings it replaces,
+//            so cars, trees and lamps next to them keep their places (the footprints alone leave those obstacles out)
 //   trees    [[x, z], ...] park trees, grown by streetscape.js like the street trees
 //   walls    open or closed polylines that stop the walker even when `open` (a fence with a gate left out of it)
 //   replaces slug in landmarks-data.js whose older model this one takes over, e.g. 'prudential-tower'
@@ -44,7 +46,8 @@ import { seaport } from './seaport.js';
 import { northend } from './northend.js';
 import { statuesWest } from './statues-west.js';
 import { symphony } from './symphony.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony];
+import { postofficeSquare } from './postofficesq.js';
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -83,6 +86,7 @@ export function claim(data, home) {
   const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home)), ghosts = wide.filter(h => h.ghost).flatMap(h => moved(h, home));
   const hit = (c, set) => set.some(r => inside(c, r));
   data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
+  for (const h of wide) if (h.ghost && h.home === home) for (const f of h.ghostObstacles || []) data.ghosts.push(f);   // plus the stoops and bays those buildings planned (see pos-obstacles.js)
   if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
 }
 
