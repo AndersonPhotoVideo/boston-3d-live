@@ -54,6 +54,115 @@ float sHash(vec2 p) {
   return fract((p.x + p.y) * p.x);
 }
 
+// Newbury Street boutiques seen through the glass. h = metres across / up inside the shop, type 0 clothes, 1 books and
+// bottles, 2 cafe, 3 jewellery. Returns rgb (emissive scale, may exceed 1) and alpha = 1 where a fixture covers the ray.
+vec4 shopFix(float type, vec3 h, float seed, vec3 accent, float runH, float plane) {
+  float sl = 1.25 + 0.4 * fract(seed * 3.7);
+  float slot = floor(h.x / sl);
+  float s = sHash(vec2(slot + plane * 7.0, seed * 19.0));
+  float fx = (fract(h.x / sl) - 0.5) * sl;
+  float y = h.y;
+  if (s < 0.28) return vec4(0.0);
+  float kind = fract(s * 9.1);
+  vec3 pal = 0.5 + 0.5 * cos(6.2831 * (fract(s * 5.0 + seed) + vec3(0.0, 0.33, 0.67)));
+  pal = mix(vec3(0.55), pal, 0.75) * vec3(0.9, 0.8, 0.7);
+  if (type < 0.5) {
+    if (kind < 0.42) {
+      float bar = step(abs(y - 1.52), 0.018) * step(abs(fx), 0.46);
+      float post = step(abs(abs(fx) - 0.46), 0.014) * step(y, 1.55);
+      float g = step(abs(fx), 0.44) * step(0.88, y) * step(y, 1.5) * step(0.22, fract(h.x * 7.0));
+      vec3 gc = mix(pal, vec3(0.1, 0.1, 0.12), step(0.7, sHash(vec2(floor(h.x * 7.0), slot))));
+      if (g > 0.5) return vec4(gc * (0.65 + 0.35 * fract(y * 2.3)), 1.0);
+      if (bar + post > 0.5) return vec4(vec3(0.08), 1.0);
+    } else if (kind < 0.78) {
+      float w = 0.17 + 0.05 * sin((y - 0.95) * 6.0);
+      float torso = step(abs(fx), w) * step(0.98, y) * step(y, 1.55);
+      float neck = step(abs(fx), 0.045) * step(1.55, y) * step(y, 1.64);
+      float head = step(length(vec2(fx, y - 1.74)), 0.1);
+      float pole = step(abs(fx), 0.015) * step(y, 0.98);
+      float base = step(abs(fx), 0.2) * step(y, 0.035);
+      float legs = step(abs(abs(fx) - 0.07), 0.05) * step(0.5, y) * step(y, 0.98) * step(0.5, fract(s * 3.0));
+      if (torso + legs > 0.5) return vec4(mix(pal, vec3(0.88, 0.85, 0.8), step(0.5, fract(s * 2.0))), 1.0);
+      if (neck + head > 0.5) return vec4(vec3(0.74, 0.7, 0.64), 1.0);
+      if (pole + base > 0.5) return vec4(vec3(0.07), 1.0);
+    } else {
+      float top = step(abs(fx), 0.42) * step(abs(y - 0.76), 0.025);
+      float legs = step(abs(abs(fx) - 0.38), 0.02) * step(y, 0.76);
+      float stk = step(abs(fx), 0.4) * step(0.78, y) * step(y, 0.78 + 0.07 * (1.0 + floor(fract(h.x * 5.0) * 4.0))) * step(0.12, fract(h.x * 2.5));
+      if (stk > 0.5) return vec4(mix(pal, vec3(0.85, 0.82, 0.78), step(0.5, fract(floor(h.x * 2.5) * 0.37 + s))), 1.0);
+      if (top + legs > 0.5) return vec4(vec3(0.12, 0.08, 0.05), 1.0);
+    }
+  } else if (type < 1.5) {
+    float top = step(abs(fx), 0.45) * step(abs(y - 0.8), 0.03);
+    float legs = step(abs(abs(fx) - 0.41), 0.022) * step(y, 0.8);
+    float bk = step(abs(fx), 0.42) * step(0.83, y) * step(y, 0.83 + 0.06 + 0.2 * fract(floor(h.x * 6.0) * 0.31 + s)) * step(0.2, fract(h.x * 6.0));
+    if (bk > 0.5) return vec4(pal * (0.6 + 0.5 * fract(h.x * 6.0)), 1.0);
+    if (top + legs > 0.5) return vec4(vec3(0.15, 0.1, 0.06), 1.0);
+  } else if (type < 2.5) {
+    float tt = step(abs(fx), 0.31) * step(abs(y - 0.74), 0.022);
+    float stem = step(abs(fx), 0.018) * step(y, 0.74);
+    float foot = step(abs(fx), 0.16) * step(y, 0.025);
+    float seat = step(abs(abs(fx) - 0.5), 0.12) * step(abs(y - 0.46), 0.022);
+    float back = step(abs(abs(fx) - 0.6), 0.014) * step(0.46, y) * step(y, 0.92);
+    float leg = step(abs(abs(fx) - 0.5), 0.012) * step(y, 0.46);
+    if (tt > 0.5) return vec4(vec3(0.62, 0.58, 0.5), 1.0);
+    if (stem + foot + seat + back + leg > 0.5) return vec4(vec3(0.09, 0.07, 0.05), 1.0);
+  } else {
+    float body = step(abs(fx), 0.5) * step(y, 0.76);
+    float glass = step(abs(fx), 0.48) * step(0.76, y) * step(y, 1.02);
+    float frame = step(abs(fx), 0.5) * step(abs(y - 1.03), 0.018) + step(abs(abs(fx) - 0.49), 0.012) * step(0.76, y) * step(y, 1.03);
+    if (glass > 0.5) {
+      float gl = step(0.985, sHash(floor(h.xy * 44.0) + seed));
+      return vec4(vec3(1.25, 1.0, 0.68) + 4.0 * gl, 1.0);
+    }
+    if (frame > 0.5) return vec4(vec3(0.7, 0.55, 0.28), 1.0);
+    if (body > 0.5) return vec4(vec3(0.07, 0.045, 0.03), 1.0);
+  }
+  return vec4(0.0);
+}
+
+// back or side wall of a boutique: lit wall and the wares on it
+vec3 shopWall(float type, float along, float y, float seed, vec3 accent, vec3 wallTone, float runH) {
+  vec3 w = wallTone;
+  if (type < 0.5) {
+    float bay = floor(along / 0.9);
+    float bs = sHash(vec2(bay, seed * 7.0));
+    float row = floor((y - 0.35) / 0.42);
+    float inRow = step(0.0, y - 0.35) * step(row, 3.0);
+    float fr = fract((y - 0.35) / 0.42);
+    float shelf = step(fr, 0.07);
+    float stack = step(0.35, bs) * step(0.1, fr) * step(fr, 0.4) * step(0.1, fract(along / 0.9)) * step(fract(along / 0.9), 0.9);
+    vec3 pal = 0.5 + 0.5 * cos(6.2831 * (fract(bs * 3.1 + row * 0.17 + seed) + vec3(0.0, 0.33, 0.67)));
+    w = mix(w * 1.1, mix(pal * 0.8, vec3(0.88, 0.85, 0.8), step(0.6, fract(bs * 9.0 + row * 0.3))), stack * inRow);
+    w = mix(w, vec3(0.12, 0.08, 0.05), shelf * inRow);
+  } else if (type < 1.5) {
+    float row = floor((y - 0.3) / 0.4);
+    float fr = fract((y - 0.3) / 0.4);
+    float inRow = step(0.0, y - 0.3) * step(row, 4.0);
+    float col = floor(along / 0.05);
+    float h = 0.55 + 0.4 * sHash(vec2(col, row + seed * 9.0));
+    float item = step(fr, 0.08 + 0.78 * h) * step(0.1, fr) * step(0.15, fract(along / 0.05)) * step(0.15, sHash(vec2(col * 1.7, row)));
+    vec3 pal = 0.5 + 0.5 * cos(6.2831 * (fract(sHash(vec2(col, row)) * 2.0 + seed) + vec3(0.0, 0.33, 0.67)));
+    vec3 ic = mix(pal * vec3(0.75, 0.6, 0.5), vec3(0.2, 0.55, 0.5) * (0.6 + 0.8 * fract(h * 7.0)), step(0.8, fract(seed * 3.0 + row * 0.4)));
+    w = mix(w * 1.15, ic, item * inRow);
+    w = mix(w, vec3(0.11, 0.07, 0.04), step(fr, 0.05) * inRow);
+  } else if (type < 2.5) {
+    float board = step(abs(along - 1.3 - fract(seed * 2.0)), 0.9) * step(1.55, y) * step(y, 2.3);
+    float lines = step(0.55, fract(y * 9.0)) * step(0.3, fract(along * 3.1 + seed)) * step(fract(along * 2.0), 0.8);
+    w = mix(w, vec3(0.05, 0.06, 0.05) + vec3(0.9, 0.85, 0.7) * lines * 0.8, board);
+    float bot = step(0.9, y) * step(y, 1.4) * step(0.3, fract(along / 0.14)) * step(0.3, sHash(vec2(floor(along / 0.14), seed)));
+    w = mix(w, vec3(0.25, 0.5, 0.4) * (0.5 + fract(along * 11.0)), bot * (1.0 - board));
+  } else {
+    w = wallTone * 0.22;
+    vec2 pc = vec2(fract(along / 0.95) - 0.5, y - 1.45);
+    float pool = smoothstep(0.42, 0.0, length(pc * vec2(1.0, 0.85)));
+    w += vec3(1.2, 0.95, 0.6) * pool * 0.55;
+    float dt = step(length(pc - vec2(0.0, -0.08)), 0.05);
+    w = mix(w, vec3(1.8, 1.5, 1.0), dt * step(0.4, sHash(vec2(floor(along / 0.95), seed))));
+  }
+  return mix(w, w * 0.3, step(y, 0.14));
+}
+
 // Integrate a strip of mortar across the pixel footprint. For Flemish bond
 // a stretcher/header pair spans 12 inches. A half-pair shift in the next
 // course centres each short header on the stretcher below.
@@ -441,7 +550,7 @@ const GLASS = /* glsl */`
       #endif
     }
     if (k == 25) {
-      // Shop window (Newbury Street): a lit room behind the pane. Vertex uv is the metres from the lower-left of the
+      // Shop window (Newbury Street): a boutique behind the pane. Vertex uv is the metres from the lower-left of the
       // glazed run, colour is [theme, width / 16, height / 8]. The eye ray is traced into a box of that width and height.
       float theme = c.r, runW = max(c.g * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);
       vec3 eye = normalize(vSWorld - cameraPosition);
@@ -450,6 +559,7 @@ const GLASS = /* glsl */`
       vec3 tW = normalize(vec3(-nW.z, 0.0, nW.x));
       vec3 dir = vec3(dot(eye, tW), eye.y, max(-dot(eye, nW), 0.02));
       float depth = 3.4 + 2.6 * fract(theme * 13.7);
+      float type = floor(fract(theme * 7.3) * 4.0);
       vec3 org = vec3(p.x, p.y, 0.0);
       float tx = dir.x > 1e-4 ? (runW - org.x) / dir.x : dir.x < -1e-4 ? -org.x / dir.x : 1e9;
       float ty = dir.y > 1e-4 ? (runH - org.y) / dir.y : dir.y < -1e-4 ? -org.y / dir.y : 1e9;
@@ -457,48 +567,65 @@ const GLASS = /* glsl */`
       float tHit = min(tz, min(tx, ty));
       vec3 hit = org + dir * tHit;
       vec3 accent = mix(vec3(0.5), 0.5 + 0.5 * cos(6.2831 * (theme * 3.7 + vec3(0.0, 0.33, 0.67))), 0.6) * vec3(0.8, 0.72, 0.66);
-      vec3 wallTone = mix(vec3(0.62, 0.52, 0.4), vec3(0.5, 0.54, 0.6), fract(theme * 5.1));
-      vec3 room;
-      float lamp = 0.0;
-      // display tables stand on a plane part-way into the room
-      float zf = depth * (0.3 + 0.12 * fract(theme * 3.3));
-      float tf = zf / dir.z;
-      bool fixture = false;
-      if (tf < tHit) {
-        vec3 hf = org + dir * tf;
-        float fs = sHash(vec2(floor(hf.x / 1.3), theme * 11.0));
-        float fx = fract(hf.x / 1.3) - 0.5;
-        float tab = step(abs(fx), 0.3 + 0.1 * fs) * step(0.0, hf.y) * step(hf.y, 0.74) * step(0.4, fs);
-        float top = step(abs(fx), 0.3 + 0.1 * fs) * step(abs(hf.y - 0.74), 0.035) * step(0.4, fs);
-        if (tab > 0.5) { fixture = true; room = mix(vec3(0.22, 0.15, 0.1), accent * 0.9, step(0.62, hf.y)) ; room = mix(room, vec3(0.75, 0.7, 0.62), top); }
+      vec3 wallTone = mix(vec3(0.62, 0.5, 0.38), vec3(0.5, 0.5, 0.52), step(0.7, fract(theme * 5.1))) * mix(vec3(1.0), accent * 1.6, 0.25);
+      vec3 room = vec3(0.0);
+      bool done = false;
+      for (int pl = 0; pl < 2; pl++) {
+        float zf = depth * (pl == 0 ? 0.22 + 0.1 * fract(theme * 3.3) : 0.5 + 0.08 * fract(theme * 5.9));
+        float tf = zf / dir.z;
+        if (!done && tf < tHit && (pl == 0 || type != 3.0 || fract(theme * 11.0) > 0.4)) {
+          vec3 hf = org + dir * tf;
+          if (hf.x > 0.0 && hf.x < runW && hf.y > 0.0 && hf.y < runH) {
+            vec4 fxv = shopFix(type, hf, theme, accent, runH, float(pl));
+            if (fxv.a > 0.5) { room = fxv.rgb * (pl == 0 ? 0.85 : 0.55); done = true; }
+          }
+        }
       }
-      if (fixture) { }
-      else if (tHit == tz || tHit == tx) {
-        // back and side walls: shelving and merchandise in the theme colours
-        float along = tHit == tz ? hit.x : hit.z;
-        vec2 cell = vec2(floor(along / 0.46), floor(hit.y / 0.4));
-        float seed = sHash(cell + theme * 17.0 + (tHit == tz ? 0.0 : 5.0));
-        float item = step(0.45, seed) * step(0.28, fract(hit.y / 0.4)) * step(0.14, fract(along / 0.46)) * step(hit.y, runH - 0.25) * step(0.5, hit.y);
-        room = mix(wallTone * 0.82, mix(accent, vec3(0.9, 0.86, 0.8), step(0.7, seed)) * 0.9, item);
-        room *= 0.9 + 0.2 * sHash(cell * 1.7);
-        if (hit.y < 0.5) room = mix(room, wallTone * 0.3, 0.8);
-        if (tHit == tx) room *= 0.85;
-      } else if (tHit == ty && dir.y > 0.0) {
-        room = vec3(0.4, 0.38, 0.34);
-        float strip = 1.0 - smoothstep(0.02, 0.07, abs(fract(hit.z / 1.35 + theme) - 0.5) - 0.38);
-        lamp = strip;
-        room = mix(room, vec3(1.6, 1.35, 0.95), strip);
-      } else {
-        float board = 0.8 + 0.2 * step(0.5, fract(hit.x * 5.0 + floor(hit.z * 2.0) * 0.37));
-        room = vec3(0.38, 0.25, 0.15) * board;
-        room += vec3(0.6, 0.45, 0.3) * 0.4 * smoothstep(0.55, 0.0, abs(fract(hit.z / 1.35 + theme) - 0.5));
+      if (!done && (type == 2.0 || fract(theme * 17.0) > 0.6)) {
+        float zl = depth * 0.38, tl = zl / dir.z;
+        if (tl < tHit) {
+          vec3 hl = org + dir * tl;
+          float slot = floor(hl.x / 1.4);
+          float lx = hl.x - (slot + 0.5) * 1.4, ly = hl.y - (runH - 0.75);
+          float bulb = step(length(vec2(lx, ly)), 0.1);
+          float cord = step(abs(lx), 0.008) * step(0.0, ly) * step(ly, 0.75);
+          if (bulb > 0.5) { room = vec3(2.6, 2.1, 1.4); done = true; }
+          else if (cord > 0.5) { room = vec3(0.05); done = true; }
+        }
       }
-      room *= mix(1.0, 0.45, smoothstep(0.0, depth, fixture ? zf : hit.z));
-      float fres = 0.05 + 0.55 * pow(1.0 - clamp(-dot(eye, nW), 0.0, 1.0), 4.0);
-      c = room * 0.05;
-      sEmit = room * (0.4 + 2.4 * uNight) * (1.0 - fres) + vec3(0.46, 0.55, 0.66) * fres * (0.55 - 0.45 * uNight);
+      if (!done) {
+        if (tHit == tz) {
+          room = shopWall(type, hit.x, hit.y, theme, accent, wallTone, runH) * 1.7;
+          room *= 0.7 + 0.5 * smoothstep(runH, 0.3, hit.y);
+        } else if (tHit == tx) {
+          room = shopWall(type, hit.z, hit.y, theme + 0.37, accent, wallTone, runH) * 0.55;
+          room *= mix(1.0, 0.35, smoothstep(0.0, depth, hit.z));
+        } else if (tHit == ty && dir.y > 0.0) {
+          room = vec3(0.1, 0.085, 0.07);
+          vec2 sp = vec2(fract(hit.x / 1.3 + theme) - 0.5, fract(hit.z / 1.5) - 0.5);
+          room = mix(room, vec3(3.0, 2.4, 1.6), step(length(sp * vec2(1.3, 1.5)), 0.09));
+          room *= mix(1.0, 0.5, smoothstep(0.0, depth, hit.z));
+        } else {
+          float board = 0.85 + 0.15 * step(0.5, fract(hit.x * 5.0 + floor(hit.z * 2.0) * 0.37));
+          room = vec3(0.16, 0.1, 0.06) * board;
+          room += vec3(0.5, 0.38, 0.24) * 0.35 * smoothstep(0.9, 0.0, abs(fract(hit.z / 1.5) - 0.5) * 1.5) * smoothstep(depth, 0.5, hit.z);
+        }
+      }
+      // sky and the buildings opposite, reflected in the glass over the room
+      vec3 R = reflect(eye, nW);
+      float az = atan(R.x, R.z);
+      vec3 skyc = mix(vec3(0.78, 0.82, 0.86), vec3(0.3, 0.5, 0.95), clamp(R.y * 1.6, 0.0, 1.0));
+      float bld = smoothstep(0.0, 0.05, R.y + 0.03) * (1.0 - smoothstep(0.35, 0.55, R.y));
+      float win = step(0.45, sHash(floor(vec2(az * 9.0, R.y * 11.0)))) * step(0.3, fract(R.y * 11.0)) * step(0.25, fract(az * 9.0));
+      vec3 brick = mix(vec3(0.34, 0.2, 0.15), vec3(0.08, 0.1, 0.14), win);
+      vec3 refl = R.y < -0.03 ? vec3(0.22, 0.2, 0.19) : mix(skyc, brick, bld);
+      float fres = 0.18 + 0.6 * pow(1.0 - clamp(-dot(eye, nW), 0.0, 1.0), 3.0);
+      float streak = 0.82 + 0.18 * smoothstep(0.0, 0.25, abs(fract((p.x + p.y * 0.7) * 0.37) - 0.5));
+      float dayK = 0.95 - 0.8 * uNight;
+      c = vec3(0.02);
+      sEmit = room * (0.38 + 2.2 * uNight) * (1.0 - fres) + refl * fres * streak * dayK;
       sMetal = 0.02;
-      sRough = 0.07 + 0.05 * mottle;
+      sRough = 0.05 + 0.05 * mottle;
       sHeight = 0.0006 * mottle;
     }
     if (k == 26) {

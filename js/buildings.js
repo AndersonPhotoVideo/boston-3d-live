@@ -391,6 +391,30 @@ export function createBuildings(THREE, world, opts = {}) {
   for (const fc of world.facades) (facadesOf.get(fc.building) || facadesOf.set(fc.building, []).get(fc.building)).push(fc);
   const SHOP_STREETS = new Set(['Newbury Street', 'Boylston Street', 'Massachusetts Avenue', 'Charles Street']);
 
+  // is this point inside some other building? (coarse grid over the footprints, built on first use)
+  let cover = null;
+  function coveredAt(x, z, except) {
+    if (!cover) {
+      cover = new Map();
+      for (const bb of world.buildings) {
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (const p of bb.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+        for (let i = Math.floor(x0 / 40); i <= Math.floor(x1 / 40); i++) for (let j = Math.floor(z0 / 40); j <= Math.floor(z1 / 40); j++) {
+          const k = i + ',' + j; if (!cover.has(k)) cover.set(k, []); cover.get(k).push(bb);
+        }
+      }
+    }
+    for (const bb of cover.get(Math.floor(x / 40) + ',' + Math.floor(z / 40)) || []) {
+      if (bb.id === except) continue;
+      let inside = false; const R = bb.ring;
+      for (let i = 0, j = R.length - 1; i < R.length; j = i++) {
+        if ((R[i][1] > z) !== (R[j][1] > z) && x < (R[j][0] - R[i][0]) * (z - R[i][1]) / (R[j][1] - R[i][1]) + R[i][0]) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+
   function plan(b) {
     const r = rng(b.id * 2654435761 + 977);
     const raw = b.ring, ring = [];
@@ -481,6 +505,17 @@ export function createBuildings(THREE, world, opts = {}) {
       }
       if (F.nb) F.mods.forEach((M, mi) => nb.planModule(P, e, F, M, mi));
     }
+    // a side wall beside a Newbury corner, open to the street rather than hidden by a neighbour, carries the shopfronts round
+    if (P.kind === 'row') edges.forEach((e, i) => {
+      const F = e.fac; if (F?.nb || e.l < 5.5) return;
+      const nx = edges[(i + 1) % edges.length], pv = edges[(i + edges.length - 1) % edges.length];
+      const atEnd = nx.fac?.nb, atStart = !atEnd && pv.fac?.nb;
+      if (!atEnd && !atStart) return;
+      const w = nb.wrapSpan(F || { mods: [] }, e.l, !!atStart);
+      if (!w) return;
+      for (const u of [w.u0 + .5, (w.u0 + w.u1) / 2, w.u1 - .5]) if (coveredAt(e.p0[0] + e.U[0] * u + e.N[0] * 1.8, e.p0[1] + e.U[1] * u + e.N[1] * 1.8, b.id)) return;
+      e.wrapNb = w; if (F) F.wrap = w;
+    });
     // obstacles: bays, stoops, garden fences
     for (const e of edges) if (e.fac && e.fac.mods) for (const M of e.fac.mods) {
       const point = ([u, d]) => { const p = W(e.f, u, d, 0); return [p[0], p[2]]; };
@@ -530,10 +565,14 @@ export function createBuildings(THREE, world, opts = {}) {
     T.base = P.base; T.baseHeight = 0;
     const { y0, H, Hw, edges } = P, col = P.wallCol;
     const top = topRing(P), n = P.ring.length;
-    if (T.kit && dress(b, P, T.kit, opts.district)) return;   // towers, blocks and roofs: js/aerial/fabric.js
+    if (T.kit && dress(b, P, T.kit, opts.district)) {   // towers, blocks and roofs: js/aerial/fabric.js
+      if (P.kind !== 'row' && lod < 2) for (const e of edges) if (e.fac?.nb) nb.blockBase(P, e, T, lod);
+      return;
+    }
     if (P.kind === 'glass') return emitGlass(P, lod, T, top);
     // walls
     edges.forEach((e, i) => {
+      if (e.wrapNb) nb.cornerWrap(P, e, T, lod, e.wrapNb);
       const t0 = top[i], t1 = top[(i + 1) % n];
       const sloped = P.mansard && e.fac;
       if (e.fac && P.kind === 'row') emitRowFacade(P, e, lod, T, r);
@@ -892,12 +931,15 @@ export function createBuildings(THREE, world, opts = {}) {
         if (!mobile) solid(x-.044,x+.044,crown-.036,crown+.019,.044,IRON);
       }
     };
-    walkFence(F.mods,e.l,fence);
+    const wr = F.wrap, fenceC = !wr ? fence : (a, c) => { if (c <= wr.u0 || a >= wr.u1) fence(a, c); else { if (a < wr.u0) fence(a, wr.u0); if (c > wr.u1) fence(wr.u1, c); } };
+    if (wr) nb.wrapGround(P, e, T, g, wr);
+    walkFence(F.mods,e.l,fenceC);
     for (let k = 0; k < Math.floor(e.l / 3.5); k++) {
       const uu = 0.8 + r() * (e.l - 1.6), dd = 0.5 + r() * Math.max(0.1, g - 1.1);
       if (F.mods.some(({door,bay}) => door && Math.abs(door.u - uu)<1.52 || bay && dd < bay.p + .65 && uu>bay.u0-.4 && uu<bay.u1+.4)) continue;
-      const s = Math.min(0.35 + r()*.45, dd, g-dd-.06), h = 0.4 + r() * 0.9;
-      shrub(T.body,f,uu,dd,y0,s,h,jit(SHRUB,r,.3));
+      const s = Math.min(0.35 + r()*.45, dd, g-dd-.06), h = 0.4 + r() * 0.9, sc = jit(SHRUB,r,.3);
+      if (wr && uu > wr.u0 - .5 && uu < wr.u1 + .5) continue;
+      shrub(T.body,f,uu,dd,y0,s,h,sc);
     }
   }
 

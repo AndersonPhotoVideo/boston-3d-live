@@ -300,8 +300,8 @@ export function createNewbury(THREE, h) {
       else ball(T.body, f, uu, d, y, r, rr);
     }
   }
-  function ball(gb, f, u, d, y, r, rr) {
-    const nr = mobile ? 6 : 9, nl = mobile ? 3 : 5, col = K([.07 + rr() * .03, .2 + rr() * .06, .07], SURF.SHRUB);
+  function ball(gb, f, u, d, y, r, rr, tint) {
+    const nr = mobile ? 6 : 9, nl = mobile ? 3 : 5, col = tint || K([.07 + rr() * .03, .2 + rr() * .06, .07], SURF.SHRUB);
     const ring = k => { const a = Math.PI * (k / nl) * .5, rad = r * Math.cos(a), yy = y + r * .75 + r * Math.sin(a) * .95 - (k === 0 ? r * .3 : 0);
       return Array.from({ length: nr }, (_, i) => { const t = i * 2 * Math.PI / nr, nx = Math.cos(t) * Math.cos(a), nz = Math.sin(t) * Math.cos(a), p = W(f, u + rad * Math.cos(t), d + rad * Math.sin(t), yy);
         const nv = [f.U[0] * nx + f.N[0] * nz, Math.sin(a), f.U[1] * nx + f.N[1] * nz];
@@ -331,13 +331,115 @@ export function createNewbury(THREE, h) {
     for (const M of F.mods) {
       const nb = M.nb; if (!nb) continue;
       const m0 = M.m0, m1 = M.m1;
-      if (nb.planter && nb.kind !== 'cafe' && g > 1.5) {
+      const beds = g >= 2.6 && nb.kind !== 'cafe' ? bedSpans(M, nb) : [];
+      if (beds.length && !nb.pit) for (const [ua, ub] of beds) bed(T, f, ua, ub, g, P.seed * 31 + (m0 * 10 | 0) + (ua * 7 | 0));
+      else if (nb.planter && nb.kind !== 'cafe' && g > 1.5) {
         const u = nb.kind === 'stoop' ? (nb.side < 0 ? m1 - .8 : m0 + .8) : (nb.side < 0 ? m1 - .9 : m0 + .9);
         if (nb.kind === 'stoop') { /* the window side of a raised shop only */ }
         planter(T, f, u, .62, 1.1 + (nb.theme * 4 | 0) * .1, P.seed * 13 + (m0 | 0));
       }
       if (nb.kind === 'cafe' && g > 3.2 && !mobile) patio(T, f, M, nb, P);
       if (nb.pit) areaway(T, f, nb.pit, nb.theme);
+    }
+  }
+
+  // About a third of the shop modules get a planted bed behind a low iron fence instead of plain paving. A bed never
+  // covers the stretch in front of an entrance door (or the stoop), so every door keeps a paved way to the kerb.
+  function bedSpans(M, nb) {
+    if (rng(Math.floor(nb.theme * 1e6) + 7)() > .36) return [];
+    const out = [], add = (a, b) => { a += .2; b -= .2; if (b - a >= 1.3) out.push([a, b]); };
+    for (const p of nb.parts) {
+      if (p.doorU === undefined) add(p.u0, p.u1);
+      else { add(p.u0, p.doorU - 1.15); add(p.doorU + 1.15, p.u1); }
+    }
+    return out;
+  }
+  const IVY = K([.05, .17, .05], SURF.SHRUB), BOX = K([.05, .16, .07], SURF.SHRUB);
+  const BLOOM = [[.82, .35, .5], [.9, .88, .85], [.55, .3, .7], [.85, .18, .2], [.92, .75, .2], [.95, .55, .6]];
+  function bed(T, f, ua, ub, g, seed) {
+    const rr = rng(seed), d1 = Math.min(g - .9, 1.5 + rr() * .6), y = SY + .03, v = Math.floor(rr() * 3), len = ub - ua;
+    const fh = .7, curb = .12;
+    // soil, a low granite kerb and the iron fence on the street side and at both ends
+    poly(T.body, [W(f, ua, .42, y + .05), W(f, ub, .42, y + .05), W(f, ub, d1, y + .05), W(f, ua, d1, y + .05)], UP, K(SOIL.slice(), SURF.PAINT));
+    box(T.body, f, ua - .06, ub + .06, y, y + curb, d1 - .06, d1 + .06, GRANITE, true);
+    for (const [a, b] of [[ua - .06, ua + .06], [ub - .06, ub + .06]]) box(T.body, f, a, b, y, y + curb, .42, d1 + .06, GRANITE, true);
+    ironPoly(T.iron, [W(f, ua, d1, y + curb), W(f, ub, d1, y + curb), W(f, ub, d1, y + curb + fh), W(f, ua, d1, y + curb + fh)], vN(f), [0, 0, 1, 1]);
+    for (const x of [ua, ub]) ironPoly(T.iron, [W(f, x, .42, y + curb), W(f, x, d1, y + curb), W(f, x, d1, y + curb + fh), W(f, x, .42, y + curb + fh)], vU(f), [0, 0, 1, 1]);
+    const top = y + .05;
+    if (v === 0) {            // clipped hedge along the back, ivy carpet in front
+      box(T.body, f, ua + .1, ub - .1, top, top + .62, .55, 1.05, BOX, true);
+      poly(T.body, [W(f, ua + .05, 1.05, top + .03), W(f, ub - .05, 1.05, top + .03), W(f, ub - .05, d1 - .05, top + .03), W(f, ua + .05, d1 - .05, top + .03)], UP, IVY);
+    } else if (v === 1) {     // flowering bed: green carpet and clusters of blooms
+      poly(T.body, [W(f, ua + .05, .5, top + .04), W(f, ub - .05, .5, top + .04), W(f, ub - .05, d1 - .05, top + .04), W(f, ua + .05, d1 - .05, top + .04)], UP, IVY);
+      const n = Math.max(3, Math.round(len / (mobile ? .8 : .5)));
+      for (let i = 0; i < n; i++) {
+        const u = ua + .2 + (len - .4) * (i + (i & 1 ? .6 : .3)) / n, d = (i & 1 ? .6 : .6 + (d1 - .6) * .55) + rr() * .15;
+        ball(T.body, f, u, Math.min(d, d1 - .2), top, .13 + rr() * .08, rr, K(BLOOM[Math.floor(rr() * BLOOM.length)].slice(), SURF.SHRUB));
+      }
+    } else {                  // low hedge on the fence line, shrubs and an arborvitae at each end
+      box(T.body, f, ua + .1, ub - .1, top, top + .42, d1 - .5, d1 - .2, BOX, true);
+      poly(T.body, [W(f, ua + .05, .5, top + .03), W(f, ub - .05, .5, top + .03), W(f, ub - .05, d1 - .5, top + .03), W(f, ua + .05, d1 - .5, top + .03)], UP, IVY);
+      cone(T.body, f, ua + .35, .85, top, .22, 1.3 + rr() * .4, rr); cone(T.body, f, ub - .35, .85, top, .22, 1.3 + rr() * .4, rr);
+      const n = Math.max(1, Math.floor((len - 1.2) / .8));
+      for (let i = 0; i < n; i++) ball(T.body, f, ua + .6 + (len - 1.2) * (i + .5) / n, .9 + rr() * .2, top, .22 + rr() * .1, rr);
+    }
+  }
+
+  // Tall and stone-block buildings are drawn by js/aerial/fabric.js with a generic glass ground floor. On Newbury Street a
+  // proud granite surround is laid over it: piers, plinths and lintels around large display windows, an entrance bay with
+  // a canopy and a fascia sign, and a cornice. The ground floor is only covered; nothing above it changes.
+  function blockBase(P, e, T, lod) { slabShops(P, e, T, lod, 0, e.l, { D: .45, top: P.y0 + 4.3, v1: P.y0 + 3.6, v0: P.y0 + .35, canopy: true, door: 'random', signAll: false, sy: [P.y0 + 3.7, P.y0 + 4.26] }); }
+  // a side wall at a Newbury corner: the shopfronts wrap round for the part of it clear of doors and bays
+  function cornerWrap(P, e, T, lod, w) {
+    slabShops(P, e, T, lod, w.u0, w.u1, { D: .32, top: P.y0 + 3.6, v1: P.y0 + 2.95, v0: P.y0 + .1, canopy: false, door: w.atStart ? 'low' : 'high', signAll: true, sy: [P.y0 + 3.05, P.y0 + 3.52] });
+  }
+  // the free stretch of a cross-street wall next to a Newbury corner, or null when a door or bay is in the way
+  function wrapSpan(F, L, atStart) {
+    let lim = Math.min(L * .75, 14);
+    const hits = []; for (const M of F.mods) { if (M.door) hits.push([M.door.u - 1.3, M.door.u + 1.3]); if (M.bay) hits.push([M.bay.u0 - .3, M.bay.u1 + .3]); }
+    for (const [a, b] of hits) {
+      if (atStart) { if (a < lim && b > 0) lim = Math.min(lim, Math.max(0, a)); }
+      else if (b > L - lim && a < L) lim = Math.min(lim, Math.max(0, L - b));
+    }
+    if (lim < 4.6) return null;
+    return atStart ? { u0: 0, u1: lim, atStart } : { u0: L - lim, u1: L, atStart };
+  }
+  function wrapGround(P, e, T, g, w) {
+    if (g < .5) return; const f = e.f, y = SY + .037;
+    poly(T.body, [W(f, w.u0, 0, y), W(f, w.u1, 0, y), W(f, w.u1, g, y), W(f, w.u0, g, y)], UP, PAVER);
+    poly(T.body, [W(f, w.u0, 0, y + .004), W(f, w.u1, 0, y + .004), W(f, w.u1, .42, y + .004), W(f, w.u0, .42, y + .004)], UP, EDGE);
+  }
+  function slabShops(P, e, T, lod, a, b, o) {
+    const f0 = e.f, L = b - a, y0 = P.y0, D = o.D, top = o.top, r = rng(P.seed * 977 + Math.round(e.l * 10) + Math.round(a * 7));
+    if (L < 4.6) return;
+    const f = { ...f0, P0: [f0.P0[0] + f0.N[0] * D, f0.P0[1] + f0.N[1] * D] };
+    const style = Math.floor(r() * STYLES.length), signIdx = Math.floor(r() * NSIGN), side = r() < .5 ? -1 : 1;
+    const end = 1.0, gap = .8;
+    let n = Math.max(1, Math.floor((L - 2 * end + gap) / (4.6 + gap)));
+    let bw = (L - 2 * end - (n - 1) * gap) / n;
+    while (bw < 2.4 && n > 1) { n--; bw = (L - 2 * end - (n - 1) * gap) / n; }
+    if (bw < 2.4) return;
+    const door = o.door === 'low' ? 0 : o.door === 'high' ? n - 1 : Math.floor(r() * n), v0 = o.v0, v1 = o.v1;
+    box(T.body, f0, a, a + end, y0, top, 0, D, GRANITE, true);
+    box(T.body, f0, b - end, b, y0, top, 0, D, GRANITE, true);
+    box(T.body, f0, a - .05, b + .05, top, top + .2, 0, D + .15, GRANITE, true);
+    for (let i = 0; i < n; i++) {
+      const u0 = a + end + i * (bw + gap), u1 = u0 + bw;
+      if (i < n - 1) box(T.body, f0, u1, u1 + gap, y0, top, 0, D, GRANITE, true);
+      box(T.body, f0, u0, u1, y0, v0, 0, D, DARK_GRANITE, true);
+      box(T.body, f0, u0, u1, v1, top, 0, D, GRANITE, true);
+      const part = { u0, u1, v0, v1 }, nb = { kind: 'grade', style: Math.floor(r() * STYLES.length), theme: r(), side, parts: [part] };
+      nb.style = i === 0 ? style : nb.style;
+      const o2 = { u0, u1, v0, v1, nb, part };
+      if (i === door) { part.doorU = (u0 + u1) / 2 + side * Math.min(.5, bw * .12); part.doorW = 1.9; }
+      if (lod === 0) storefront(T, f, o2, P.wallCol); else flat(T, f, o2);
+      if (o.canopy && i === door && lod === 0) {
+        const cu0 = Math.max(u0, part.doorU - 1.5), cu1 = Math.min(u1, part.doorU + 1.5), out = 1.6;
+        box(T.body, f0, cu0, cu1, v1 + .05, v1 + .17, D, D + out, DARK_GRANITE, true);
+        box(T.body, f0, cu0, cu1, v1 - .08, v1 + .3, D + out - .1, D + out, DARK_GRANITE, true);
+        if (!mobile) for (const x of [cu0 + .08, cu1 - .08]) box(T.body, f0, x - .03, x + .03, y0 + .1, v1 + .05, D + out - .1, D + out - .04, DARK_GRANITE, true);
+      }
+      if (o.signAll || i === door) sign(T, f0, u0, u1, o.sy[0], o.sy[1], D + .1, (signIdx + i * 5) % NSIGN);
     }
   }
 
@@ -409,6 +511,6 @@ export function createNewbury(THREE, h) {
   }
   function dispose() { atlas.dispose(); signMat.dispose(); shopMat.dispose(); }
   void GB; void turned; void P_UNUSED;
-  return { materials, planModule, shopOps, storefront, flat, fasciaAndAwnings, forecourt, burnShop, burnGarden, dispose };
+  return { materials, planModule, shopOps, storefront, flat, fasciaAndAwnings, forecourt, blockBase, cornerWrap, wrapSpan, wrapGround, burnShop, burnGarden, dispose };
 }
 const P_UNUSED = 0;
