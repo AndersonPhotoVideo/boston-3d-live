@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as BGU from '../../vendor/BufferGeometryUtils.js';
 import { createCar } from '../car.js';
+import { createEngineSound } from './engine-sound.js';
 import { createVehicle } from './vehicle.js';
 import { findVehicle } from '../vehicles/index.js';
 import { createRace } from './race.js';
@@ -58,7 +59,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     const hood = Array.isArray(h) ? { x: h[0], y: h[1], z: h[2] } : h;
     return { group, body: u.body, wheels: u.wheels, materials: u.materials, tailMat: u.tailMat || u.materials.tail, lamps: u.lamps, hood };
   }
-  const built = ride ? adopt(ride.build(THREE)) : spec ? adopt(await spec.build(THREE)) : createCar(THREE, BGU, {
+  const built = ride ? adopt(ride.build(THREE)) : spec ? adopt(await spec.build(THREE)) : await createCar(THREE, BGU, {
     aCG: dyn.aCG, bCG: dyn.bCG, trackF: V.trackF, trackR: V.trackR, Rf: V.Rf, Rr: V.Rr, lite: !!globalThis.boston?.mobile,
   });
   const carGroup = built.group;
@@ -89,7 +90,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   }
   if (mats.tail) mats.tail.emissiveIntensity = 1.6;
   // Reflections for the car only (the city has no environment map): paint, glass, wheels and chrome were flat or black.
-  const refl = scene.environment || carEnvironment(renderer);
+  const refl = built.ownSky ? null : scene.environment || carEnvironment(renderer);
   if (refl) for (const k of ['paint', 'glass', 'rim', 'chrome', 'disc', 'carbon', 'head', 'tail', 'black', 'cell', 'roof']) {
     if (!mats[k]) continue;
     mats[k].envMap = refl;
@@ -142,7 +143,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   const _p = new THREE.Vector3(), _q = new THREE.Vector3();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const audio = { ctx: null, master: null, engineGain: null, osc1: null, osc2: null, squealGain: null, started: false };
+  const audio = { ctx: null, master: null, engineGain: null, osc1: null, osc2: null, engine: null, squealGain: null, started: false };
   let heard = '';
 
   function ground(x, z) {
@@ -417,6 +418,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
         audio.osc1.connect(lp); audio.osc2.connect(g2); g2.connect(lp);
         lp.connect(audio.engineGain); audio.engineGain.connect(audio.master);
         audio.osc1.start(); audio.osc2.start();
+        if (!spec) audio.engine = createEngineSound(ctx, audio.master);   // the Storrow GT's own exhaust note, in place of the two tones
         const rng = mulberry32(911);
         const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.2, ctx.sampleRate);
         const data = noiseBuf.getChannelData(0);
@@ -469,13 +471,14 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   function updateAudio() {
     if (!audio.started || !active) return;
     const ctx = audio.ctx;
+    audio.engine?.update(car.rpm, input.throttle, clamp(car.rpm / V.redline, 0, 1), car.shiftT > 0);
     let f = Math.max(24, car.rpm / 60 * 3 * 2);
     if (ride && ride.tuning.sound === 'bike') f = 70 + Math.abs(car.wRL || 0) * 2.5;
     else if (ride && ride.tuning.sound === 'moped') f = 80 + car.rpm / 45;
     audio.osc1.frequency.setTargetAtTime(f, ctx.currentTime, 0.03);
     audio.osc2.frequency.setTargetAtTime(f * 0.5 + 3, ctx.currentTime, 0.03);
     const load = clamp(input.throttle * 0.7 + car.rpm / V.redline * 0.5, 0, 1);
-    const gain = ride
+    const gain = audio.engine ? 0 : ride
       ? (ride.tuning.sound === 'bike' ? 0.015 + input.throttle * 0.03 : 0.04 + load * 0.08)
       : 0.05 + load * 0.16;
     audio.engineGain.gain.setTargetAtTime(gain, ctx.currentTime, 0.05);
@@ -571,6 +574,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     centreStick(); touch.gas = touch.brake = false;
     pushTouch();
     if (audio.engineGain) audio.engineGain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05);
+    audio.engine?.quiet();
     camera.fov = 58;
     camera.near = 0.11;
     camera.far = 2250;

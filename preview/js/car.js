@@ -5,6 +5,7 @@
 // o = { aCG, bCG, trackF, trackR, Rf, Rr, lite }  ->  { group, body, wheels:[{steer, spin, r}], tailMat, materials, ownSky }
 // lite: the phone mesh. ownSky: the paint mirrors the city's live sky itself, so it needs no environment map there.
 import { GLTFLoader } from './loaders/GLTFLoader.js';
+import { tod } from './night.js';
 
 const FRONT_AXLE = 1.0;                             // metres from the front bumper to the front axle, as in skin.py
 const files = new Map();
@@ -13,6 +14,7 @@ function load(lite) {
   if (!files.has(url)) files.set(url, new GLTFLoader().loadAsync(url).catch(e => { files.delete(url); throw e; }));
   return files.get(url);
 }
+const SEAMS = new URL('../assets/vehicles/storrow-gt/seams.png', import.meta.url).href;
 
 // A street to mirror: 96 m of house fronts, 32 m tall. R = wall, G = how bright the stone is, B = lit windows.
 // The shader slides it past as the car drives, tints it with the sky's colours and lights the windows at night.
@@ -33,6 +35,19 @@ function streetTexture(THREE, lite) {
     for (let y = 4.6; y < h - 2; y += 3.1) for (let c = x + 0.9; c < x + w - 1.2; c += 2.1) box(c, y, 1.05, 1.8, 255, 20, rnd() < 0.42 ? 90 + rnd() * 165 : 0);
     x += w;
   }
+  // Out of focus on purpose, and blurred here at full size: a small mip stretched over a door shows its pixels as ripples in the paint.
+  const img = g.getImageData(0, 0, W, H), px = img.data, reach = W / 256, sum = new Float32Array(Math.max(W, H));
+  for (let pass = 0; pass < 6; pass++) {
+    const across = pass < 3, n = across ? W : H, lines = across ? H : W, step = across ? 4 : W * 4, next = across ? W * 4 : 4;
+    const pick = i => across ? (i + n) % n : Math.min(n - 1, Math.max(0, i));
+    for (let l = 0; l < lines; l++) for (let c = 0; c < 3; c++) {
+      const o = l * next + c; let s = 0;
+      for (let i = -reach; i <= reach; i++) s += px[o + pick(i) * step];
+      for (let i = 0; i < n; i++) { sum[i] = s / (2 * reach + 1); s += px[o + pick(i + reach + 1) * step] - px[o + pick(i - reach) * step]; }
+      for (let i = 0; i < n; i++) px[o + i * step] = sum[i] + 0.5;
+    }
+  }
+  g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(cv);
   t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
@@ -48,9 +63,14 @@ const FRAG_PARS = `
 varying vec4 vTint, vSurf;
 varying vec3 vObj, vObjN, vCar;
 uniform mat3 normalMatrix;
+uniform float uNight, uMost;
+float gSeam = 0.;                                                  // how much of this pixel is shut line
 float gHash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 gHash3(vec3 p) { return vec3(gHash(p), gHash(p + 17.13), gHash(p + 41.7)); }
 // the two axes a flat pattern is laid on: whichever way the surface faces most
+// The city's night glow copies whatever is brighter than its threshold to a ring of fixed offsets, which shows as ghost
+// outlines on a lamp this close. So at night the car's light eases off just under that threshold (uMost), colour kept.
+vec3 gEase(vec3 c) { float m = max(c.r, max(c.g, c.b)), k = uMost * .6; return m > k ? c * (uMost - (uMost - k) * (uMost - k) / (m + uMost - 2. * k)) / m : c; }
 vec2 gFlat(vec3 p, vec3 n) { n = abs(n); return n.y > n.x && n.y > n.z ? p.xz : n.x > n.z ? p.zy : p.xy; }
 `;
 // What the car sees when it looks around: the live sky, the street's walls sliding by, the road, and street lamps at night.
@@ -64,7 +84,8 @@ vec3 gMirror(vec3 rw, float rough) {
   float lum = dot(skyHorizon, vec3(.2126, .7152, .0722)), night = 1. - smoothstep(.04, .42, lum);
   vec3 amb = skyHorizon * .34 + skyGround * 1.1 + skyHaze * .05;
   float ax = max(abs(r.x), .02), t = (13. - vCar.x * sign(r.x)) / ax, y = vCar.y + t * r.y, z = vCar.z + t * r.z + uAlong;
-  vec4 w = texture2D(uStreet, vec2(z / 96., clamp(y / 32., .002, .998)), 4. + rough * 5.5);
+  vec4 w = texture2D(uStreet, vec2(z / 96., clamp(y / 32., .002, .998)), (3.5 + rough * 5.5) * smoothstep(.04, .25, rough));
+  w = mix(w, vec4(.8, .3, .05, 1.), .8 * smoothstep(.45, .9, abs(vObjN.x)));      // the flared sides bend the house fronts into swirls: there, just their tone
   vec3 wall = mat3(uCarInv) * sunset; float sun = max(0., -wall.x * sign(r.x));
   vec3 stone = mix(vec3(1., .78, .64), vec3(.86, .92, 1.), w.g) * w.g * (amb * 1.15 + skyHaze * sun * .55) + vec3(1., .62, .28) * w.b * w.b * night * 1.25;
   float far = exp(-t / 90.);
@@ -74,7 +95,8 @@ vec3 gMirror(vec3 rw, float rough) {
   c = mix(c, road, smoothstep(.02 + rough * .3, -.04 - rough * .3, r.y));
   if (night > .01) {
     float tl = (7.5 - vCar.x * sign(r.x)) / ax; vec2 d = vec2(vCar.y + tl * r.y - 6.5, mod(vCar.z + tl * r.z + uAlong, 24.) - 12.);
-    float s = .35 + rough * 9. + tl * .02; c += night * vec3(1., .70, .40) * 5.5 * exp(-dot(d, d) / (s * s)) / (1. + rough * rough * 60.) * step(0., r.y);
+    float s = .35 + rough * 9. + tl * .02, row = fwidth(vCar.z + tl * r.z);      // lamps closer together than a few pixels blur into nothing, not into stripes
+    c += (1. - smoothstep(1.5, 6., row)) * exp(-tl / 70.) * 1.15 * night * vec3(1., .70, .40) * 5.5 * exp(-dot(d, d) / (s * s)) / (1. + rough * rough * 60.) * step(0., r.y);
   }
   return c;
 }
@@ -102,14 +124,23 @@ const OCCLUDE = `
   reflectedLight.directDiffuse *= sunAo; reflectedLight.directSpecular *= sunAo * sunAo;
   // The car's own beams start a hand's breadth from its lamps: hold their glints to what an eye would see.
   float gCap = gk == 8. ? .5 : 1.8, low = mix(.18, 1., smoothstep(.12, .24, vCar.y)); if (gk == 1.) { reflectedLight.directSpecular *= low; reflectedLight.indirectSpecular *= low; }
+  float open = 1. - gSeam; reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; reflectedLight.directDiffuse *= open; reflectedLight.directSpecular *= open;
   reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(gCap)); reflectedLight.directDiffuse = min(reflectedLight.directDiffuse, vec3(gCap));
   #ifdef USE_CLEARCOAT
-    clearcoatSpecularIndirect *= so * so; clearcoatSpecularDirect = min(clearcoatSpecularDirect * sunAo, vec3(gk == 8. ? 1. : 4.));
+    clearcoatSpecularIndirect *= so * so * open; clearcoatSpecularDirect = min(clearcoatSpecularDirect * sunAo, vec3(gk == 8. ? 1. : 4.)) * open;
   #endif
 }
 `;
 // Colour flop and flake: the base coat deepens as it turns away, and each flake leans its own way under a still, clear top coat.
+// The shut lines are drawn, not modelled: seams.png (_tools/storrow_gt/seams.py) says how far the skin is from the nearest one.
+// A dark slot 5.6 mm wide between two rolled edges; far away it thins to a faint stroke instead of breaking into dots.
 const PAINT = {
+  pars: `
+uniform sampler2D uSeams;
+uniform vec3 uBlade[2];
+uniform vec2 uSpill;
+vec2 gSeamAt(vec2 q) { vec2 t = texture2D(uSeams, q / vec2(4.608, 1.52)).rg; return vec2((t.x - .50196) * .048, t.y); }
+`,
   color: `
   diffuseColor.rgb = vTint.rgb * vTint.rgb;
   vec3 gBase = diffuseColor.rgb;
@@ -121,6 +152,27 @@ const PAINT = {
     diffuseColor.rgb = mix(gBase * 1.06, gBase * vec3(.30, .50, .92), smoothstep(.30, .95, e) * .85);
     float px = length(fwidth(vObj)), k = 1. - smoothstep(.0003, .0016, px);
     if (k > 0.) { vec3 f = gHash3(floor(vObj * 1500.)) - .5; normal = normalize(normal + f * .13 * k); diffuseColor.rgb *= 1. + (f.x + f.y) * .16 * k; }
+  }
+  if (vSurf.z > .03) {
+    float ax = abs(vObj.x); bool side = ax > .63;
+    vec2 q = vec2(-vObj.z, side ? vObj.y - .20 : ax + .82), qx = dFdx(q), qy = dFdy(q), s = gSeamAt(q);
+    if (s.y > .02 && (side || vObj.y > .5)) {
+      vec2 g = vec2(gSeamAt(q + vec2(.004, 0.)).x - gSeamAt(q - vec2(.004, 0.)).x, gSeamAt(q + vec2(0., .004)).x - gSeamAt(q - vec2(0., .004)).x) / .008;
+      float d = abs(s.x), w = .0028 * s.y, wide = max(abs(dot(g, qx)) + abs(dot(g, qy)), 1e-5);      // wide: metres of skin this pixel spans across the line
+      gSeam = clamp((w - d) / wide + .5, 0., 1.) * min(1., 2. * w / wide) * .97;
+      float roll = clamp((w + .0042 - d) / .0042, 0., 1.) * s.y * (1. - smoothstep(.002, .006, wide));
+      vec3 n = normalize(vObjN), into = side ? vec3(0., g.y, -g.x) : vec3(g.y * sign(vObj.x), 0., -g.x); into -= n * dot(n, into);
+      vec3 lean = normalMatrix * normalize(into + 1e-6) * (-sign(s.x) * roll * roll * .9);
+      normal = normalize(normal + lean); nonPerturbedNormal = normalize(nonPerturbedNormal + lean);
+    }
+  }
+  `,
+  // at night the lamps wash over the paint beside them
+  glow: `
+  if (uNight > 0.) {
+    vec3 p = vec3(abs(vObj.x), vObj.yz), e = uBlade[1] - uBlade[0]; float near = length(p - uBlade[0] - e * clamp(dot(p - uBlade[0], e) / dot(e, e), 0., 1.));
+    float bar = max(0., abs(p.y - .750) - .034) + max(0., 4.14 + p.z) * .8;
+    totalEmissiveRadiance += gBase * uNight * (uSpill.x * vec3(1., .95, .86) * exp(-near * 17.) + uSpill.y * vec3(1.6, .05, .06) * exp(-bar * 24.));
   }
   `,
 };
@@ -166,10 +218,63 @@ const KIT = {
   `,
 };
 
+// The instrument screen behind the wheel: a rev counter and a speedometer with needles, the gear and the speed between them.
+// session.js hands the car's numbers to tick(); the picture is redrawn only while someone is close enough to read it.
+function createDials(THREE) {
+  const W = 640, H = 288, R = 116, cy = 150, A0 = Math.PI * 0.78, SWEEP = Math.PI * 1.44, MAXKMH = 320;
+  const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  const face = canvas(), cv = canvas(), f = face.getContext('2d'), g = cv.getContext('2d'), sans = '"Arial Narrow", Arial, sans-serif';
+  const dial = (cx, top, step, mark, small, red) => {
+    f.strokeStyle = '#26313d'; f.lineWidth = 3; f.beginPath(); f.arc(cx, cy, R, A0, A0 + SWEEP); f.stroke();
+    if (red) { f.strokeStyle = '#e3261c'; f.lineWidth = 9; f.beginPath(); f.arc(cx, cy, R - 6, A0 + SWEEP * red / top, A0 + SWEEP); f.stroke(); }
+    for (let v = 0; v <= top + 1e-6; v += step / small) {
+      const a = A0 + SWEEP * v / top, big = Math.abs(v / step - Math.round(v / step)) < 1e-6, r = R - (big ? 20 : 11);
+      f.strokeStyle = red && v >= red ? '#ff6a58' : big ? '#f2f6fa' : '#7f8d9b'; f.lineWidth = big ? 4 : 2;
+      f.beginPath(); f.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); f.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); f.stroke();
+      if (big && Math.round(v / step) % mark === 0) { f.fillStyle = red && v >= red ? '#ff6a58' : '#f2f6fa'; f.fillText(String(Math.round(v)), cx + Math.cos(a) * (R - 40), cy + Math.sin(a) * (R - 38)); }
+    }
+  };
+  f.fillStyle = '#05080c'; f.fillRect(0, 0, W, H);
+  f.textAlign = g.textAlign = 'center'; f.textBaseline = g.textBaseline = 'middle';
+  f.font = `bold 30px ${sans}`; dial(136, 10, 1, 1, 2, 9); f.font = `bold 25px ${sans}`; dial(504, MAXKMH, 20, 2, 2, 0);
+  f.fillStyle = '#8fa1b3'; f.font = `bold 17px ${sans}`; f.fillText('RPM x1000', 136, cy + 72); f.fillText('KM/H', 504, cy + 72); f.fillText('KM/H', 320, 262);
+  f.fillStyle = '#5fc2ff'; f.fillText('STORROW', 320, 34);
+  const needle = (cx, t) => {
+    g.save(); g.translate(cx, cy); g.rotate(A0 + SWEEP * Math.min(1.02, Math.max(0, t)));
+    g.fillStyle = '#ff4a2a'; g.beginPath(); g.moveTo(-22, -5); g.lineTo(R - 14, -1.6); g.lineTo(R - 14, 1.6); g.lineTo(-22, 5); g.fill(); g.restore();
+    g.fillStyle = '#1b222a'; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.fill(); g.strokeStyle = '#4b5865'; g.lineWidth = 2; g.stroke();
+  };
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const now = { rpm: 950, kmh: 0, gear: 'N' };
+  let drawn = '', at = 0;
+  const draw = () => {
+    const line = Math.round(now.rpm / 25) + '|' + now.kmh.toFixed(0) + '|' + now.gear; if (line === drawn) return; drawn = line;
+    g.drawImage(face, 0, 0); needle(136, now.rpm / 10000); needle(504, now.kmh / MAXKMH);
+    g.fillStyle = now.rpm > 8600 ? '#ff5a44' : '#ffffff'; g.font = `bold 118px ${sans}`; g.fillText(now.gear, 320, 116);
+    g.fillStyle = '#ffffff'; g.font = `bold 58px ${sans}`; g.fillText(now.kmh.toFixed(0), 320, 218);
+    tex.needsUpdate = true;
+  };
+  draw();
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.270, 0.1215).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: tex }));
+  const p = new THREE.Vector3();
+  mesh.onBeforeRender = (r, s, cam) => {
+    mesh.material.color.setScalar(1 - 0.45 * (tod.cur ? tod.cur.night : 0));
+    const t = performance.now(); if (t - at < 40 || p.setFromMatrixPosition(mesh.matrixWorld).distanceToSquared(cam.position) > 4) return;
+    at = t; draw();
+  };
+  return { mesh, read: car => {
+    if (isFinite(car.rpm)) now.rpm = Math.max(0, car.rpm); if (isFinite(car.speedMs)) now.kmh = Math.abs(car.speedMs) * 3.6;
+    if (isFinite(car.gear)) now.gear = car.gear > 0 ? String(car.gear) : car.gear < 0 ? 'R' : 'N';
+  } };
+}
+
 export async function createCar(THREE, BGU, o) {
   const gltf = await load(!!o.lite), shift = o.aCG + FRONT_AXLE;
   const city = THREE.ShaderChunk.envmap_physical_pars_fragment.includes('vec3 atmosphere(');
-  const shared = { uCarInv: { value: new THREE.Matrix4() }, uAlong: { value: 0 }, uStreet: { value: streetTexture(THREE, o.lite) } };
+  const shared = { uCarInv: { value: new THREE.Matrix4() }, uAlong: { value: 0 }, uStreet: { value: streetTexture(THREE, o.lite) },
+    uNight: { value: 0 }, uMost: { value: 1e3 }, uSpill: { value: new THREE.Vector2() },
+    uSeams: { value: new THREE.TextureLoader().load(SEAMS) }, uBlade: { value: gltf.scene.userData.blade.map(p => new THREE.Vector3(...p)) } };
+  const seams = shared.uSeams.value; seams.generateMipmaps = false; seams.minFilter = THREE.LinearFilter; seams.flipY = false;
 
   function wired(mat, name, code) {
     mat.onBeforeCompile = sh => {
@@ -179,14 +284,14 @@ export async function createCar(THREE, BGU, o) {
         .replace('#include <begin_vertex>', `#include <begin_vertex>
   vTint = aTint; vSurf = aSurf; vObj = position; vObjN = normal; vCar = (uCarInv * modelMatrix * vec4(position, 1.)).xyz;`);
       let f = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
+        .replace('#include <common>', '#include <common>\n' + FRAG_PARS + (code.pars || ''))
         .replace('#include <color_fragment>', code.color || 'diffuseColor.rgb *= vTint.rgb * vTint.rgb;')
         .replace('#include <aomap_fragment>', OCCLUDE);
       if (code.normal) f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + code.normal);
       if (code.rough) f = f.replace('#include <roughnessmap_fragment>', code.rough).replace('#include <metalnessmap_fragment>', code.metal);
       if (code.material) f = f.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + code.material);
       if (code.glow) f = f.replace('#include <emissivemap_fragment>', code.glow);
-      if (code.out) f = f.replace('#include <opaque_fragment>', code.out + '\n#include <opaque_fragment>');
+      f = f.replace('#include <opaque_fragment>', (code.out || '') + '\n  outgoingLight = gEase(outgoingLight);\n#include <opaque_fragment>');
       if (city) f = f.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + MIRROR).replace('#include <lights_fragment_maps>', CITY_LIGHT);
       sh.fragmentShader = f;
     };
@@ -205,7 +310,8 @@ export async function createCar(THREE, BGU, o) {
     outgoingLight = ((reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vSurf.w + sp) / max(a, .02); diffuseColor.a = a; }`,
     }),
     head: wired(new THREE.MeshStandardMaterial({ emissive: 0xfff4e0, emissiveIntensity: 0.25 }), 'head', { ...surf, glow: 'totalEmissiveRadiance *= vSurf.w * (vSurf.w < .2 ? vTint.rgb * vTint.rgb * 3. : vec3(1.)); totalEmissiveRadiance = min(totalEmissiveRadiance, vec3(2.3));' }),
-    tail: wired(new THREE.MeshStandardMaterial({ emissive: 0xff0a04, emissiveIntensity: 0.9 }), 'tail', { ...surf, glow: 'totalEmissiveRadiance *= vSurf.w; totalEmissiveRadiance += vec3(.0, .035, .012) * max(0., totalEmissiveRadiance.r - 1.2);' }),
+    // held back at night, or the running lights would already sit at the limit (gEase) and braking would not show
+    tail: wired(new THREE.MeshStandardMaterial({ emissive: 0xff0a04, emissiveIntensity: 0.9 }), 'tail', { ...surf, glow: 'totalEmissiveRadiance *= vSurf.w * mix(1., .22, uNight); totalEmissiveRadiance += vec3(.0, .035, .012) * max(0., totalEmissiveRadiance.r - 1.2);' }),
   };
 
   // Geometry into the car's own frame, in metres (the file stores it packed).
@@ -243,6 +349,9 @@ export async function createCar(THREE, BGU, o) {
     const step = seen ? ahead.setFromMatrixColumn(group.matrixWorld, 2).dot(where.clone().sub(last)) : 0;
     if (Math.abs(step) < 20) shared.uAlong.value = (shared.uAlong.value + step) % 9600;
     last.copy(where); seen = true;
+    const cur = tod.cur, night = shared.uNight.value = cur ? cur.night : Math.min(1, Math.max(0, (M.head.emissiveIntensity - 0.4) / 2.5));
+    shared.uMost.value = cur ? cur.wideAt * 0.97 + 8 * (1 - Math.min(1, cur.wide / 0.16)) ** 2 : 1e3;
+    shared.uSpill.value.set(0.05 * Math.min(8, M.head.emissiveIntensity), 0.022 * Math.min(14, M.tail.emissiveIntensity)).multiplyScalar(night);
   };
 
   // ---------------- wheels (steer group -> spin group) ----------------
@@ -264,7 +373,9 @@ export async function createCar(THREE, BGU, o) {
   const helm = at(X.helm); helm.rotation.x = X.rake;
   const rim = put(parts.helm, M.kit, helm); rim.castShadow = false;
   at(X.eye).name = 'cockpitEye';
-  group.userData.tick = (dt, car) => { if (car && isFinite(car.steer)) rim.rotation.z = car.steer * 5; };
+  const dials = createDials(THREE);
+  dials.mesh.position.set(X.dials[0], X.dials[1], -X.dials[2]); shell.add(dials.mesh); M.dials = dials.mesh.material;
+  group.userData.tick = (dt, car) => { if (!car) return; if (isFinite(car.steer)) rim.rotation.z = car.steer * 5; dials.read(car); };
 
   // ---------------- plate and name, one picture ----------------
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 384;
@@ -286,6 +397,14 @@ export async function createCar(THREE, BGU, o) {
     return g.translate(0, 0, off).rotateY(Math.PI).rotateX(tilt).rotateY(turn).translate(p[0], p[1], -p[2]);
   };
   M.plate = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.1, transparent: true, alphaTest: 0.3 });
+  // two small lamps in the top edge of the recess light the plate after dark
+  M.plate.onBeforeCompile = sh => {
+    sh.uniforms.uNight = shared.uNight;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', `
+  if (vMapUv.y > 1. / 3.) { vec2 q = vec2(vMapUv.x * 2., (1. - vMapUv.y) * 1.5 + .12), a = q - vec2(.56, 0.), b = q - vec2(1.44, 0.);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .80) * uNight * (.05 + .05 / (dot(a, a) + .16) + .05 / (dot(b, b) + .16)); }`);
+  };
+  M.plate.customProgramCacheKey = () => 'storrow-plate';
   const plates = new THREE.Mesh(BGU.mergeGeometries([
     label(0.305, 0.1525, 0, 1 / 3, 1, 1, X.plate, X.plateTilt), label(0.21, 0.0473, 0, 0, 1, 0.3, X.badge, X.badgeTilt, X.badgeTurn, 0.004)]), M.plate);
   plates.renderOrder = 1; shell.add(plates);
