@@ -187,7 +187,7 @@ export function waterfront(world,data,group){
 // Project a cached mirror of the real skyline onto the ripples. The proxy
 // shares immutable footprint buffers with the district and owns only its
 // unlit material. No second full-detail city or recursive water rendering.
-export function reflection(renderer,world,camera,light,mobile,key=''){
+export function reflection(renderer,world,camera,light,mobile,key='',beyond=null){
   const scene=new T.Scene(),mirror=new T.PerspectiveCamera();
   const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,color:0xa6b6c9});
   // By night the skyline in the water is dark with lit windows (the same cell pattern as the low-detail tiles in world.js).
@@ -252,12 +252,15 @@ export function reflection(renderer,world,camera,light,mobile,key=''){
   // The shader programs the mirror draws with, so they can be linked before the frame that first needs them (walk.js).
   function compile(){
     mirrorHeroes();
+    if(beyond)scene.add(beyond);   // the far shores (js/aerial/far.js), one group handed from district to district
     target??=new T.WebGLRenderTarget(size,size);
     const was=renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     try{return renderer.compile(scene,mirror);}finally{renderer.setRenderTarget(was);}
   }
-  function refresh(active){
+  // lively: things move in the reflection, so draw it again every few frames even if you stand still.
+  let since=0;
+  function refresh(active,lively=false){
     world.updateWater(camera.position,mobile);
     const centre=world.gardenCentre;
     const garden=centre && Math.hypot(camera.position.x-centre.x,camera.position.z-centre.z)<130;
@@ -266,8 +269,10 @@ export function reflection(renderer,world,camera,light,mobile,key=''){
     u.hasMirror.value=true;
     camera.getWorldDirection(dir);
     const built=world.heroes?world.heroes.triangles:0,fresh=built!==lastBuilt;lastBuilt=built;
-    if(!fresh&&from.distanceToSquared(camera.position)<4&&last.dot(dir)>.996&&mirror.aspect===camera.aspect)return;
+    if(!fresh&&!(lively&&++since>=(mobile?6:3))&&from.distanceToSquared(camera.position)<4&&last.dot(dir)>.996&&mirror.aspect===camera.aspect)return;
     target??=new T.WebGLRenderTarget(size,size);
+    since=0;
+    if(beyond&&beyond.parent!==scene)scene.add(beyond);
     u.mirrorMap.value=target.texture;   // a district kept aside and shown again takes the water back from the one it replaced
     last.copy(dir);from.copy(camera.position);
     mirror.copy(camera);

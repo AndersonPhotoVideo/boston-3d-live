@@ -8,6 +8,8 @@ import { dress, roofTop, Kit, createMaterials } from './aerial/index.js';
 import { createBlocks } from './aerial/blocks.js';
 import { createNewbury } from './newbury.js';
 import { frontage } from './chinatown.js';
+import { claims, claimed } from './aerial/northend-data.js';
+import { MAPS, convert } from './aerial/maps.js';
 
 export function createBuildings(THREE, world, opts = {}) {
   const mobile = !!opts.mobile;
@@ -421,6 +423,11 @@ export function createBuildings(THREE, world, opts = {}) {
     return false;
   }
 
+  // North End shopfronts (js/aerial/northend-shops.js) stand in front of these walls: no house door, step or cellar vent behind them.
+  // Every random draw and obstacle stays as it was, so nothing else in the district moves.
+  const shopWalls = MAPS[opts.district] ? claims(opts.district, convert) : [];
+  const shopAt = (f, u) => shopWalls.length > 0 && claimed(shopWalls, f.P0[0] + f.U[0] * u, f.P0[1] + f.U[1] * u);
+
   let ghostPlan = false, chinaEdge = false;   // ghostPlan: plan a building as if it were not a Chinatown shopfront (see the obstacles below)
   function plan(b) {
     chinaEdge = false;
@@ -455,6 +462,7 @@ export function createBuildings(THREE, world, opts = {}) {
     if (b.tint && b.facadeTag !== undefined && !wood && (style === 'plaster' || style === 'concrete' || style === 'metal' || style === 'clapboard')) {   // ?facades=data: the tag's own colour
       const c = new THREE.Color(b.tint); P.wallCol = K([c.r, c.g, c.b], st.wall.k || 0);
     }
+    if (b.brick) { const c = new THREE.Color(b.brick); P.wallCol = K([c.r, c.g, c.b], st.wall.k || 0); }   // a known brick colour (aerial/northend-data.js)
     P.base = K(P.trim.map(c => c * .73), SURF.RUSTIC);
     P.kind = style === 'glass' ? 'glass' : style === 'stone' ? 'tower' : 'row';
     if (b.kit === 'block') P.kind = 'tower';          // ?facades=data: a block, shed or lab (fabric.js BLOCK / FAMILY), no stoops, shutters or mansard
@@ -680,6 +688,11 @@ export function createBuildings(THREE, world, opts = {}) {
       }
     }
     outline.push([e.l, 0]);
+    if (shopWalls.length) for (let i = ops.length - 1; i >= 0; i--) {
+      const o = ops[i]; if (o.kind !== 'door' && o.kind !== 'base' || !shopAt(f, (o.u0 + o.u1) / 2)) continue;
+      const w = o.kind === 'door' && ops.find(q => q.kind === 'win' && Math.abs(q.v0 - P.floors[0] - .45) < .01);      // the door's bay gets the same window above the shop as its neighbours
+      if (w) { const u = (o.u0 + o.u1) / 2; ops[i] = { ...w, u0: u - .6, u1: u + .6 }; } else ops.splice(i, 1);
+    }
     // flat walls between bays
     let u = 0;
     const bays = F.mods.filter(M => M.bay).map(M => M.bay);
@@ -882,6 +895,7 @@ export function createBuildings(THREE, world, opts = {}) {
     for (const M of F.mods) {
       if (!M.door) continue;
       const { u, floor: top, rise: risers, landing: land, end } = M.door;
+      if (shopAt(f, u)) continue;
       const rise = (top - y0) / risers, steps = risers - 1, tread = .28;
       box(T.body, f, u - 0.95, u + 0.95, y0, top, 0, land, stone);
       sweep(T.body,f,[[u-.958,land],[u+.958,land]],top+.006,P_NOSE,stone);

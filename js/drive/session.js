@@ -151,13 +151,16 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     // the height the car is at tells a bridge deck from the road beneath it
     return h + c.world.pavementY(x, z, visualY - h);
   }
-  function spawnAt(x, z, yaw) {
+  // begin: getting in, the legal way along a one-way street. R on the road keeps the way you were going.
+  function spawnAt(x, z, yaw, begin) {
     const world = getCity().world;
+    const lane = traffic()?.berth?.(x, z, yaw || 0);
+    if (lane && (begin || Math.cos(lane.heading - (yaw || 0)) > 0)) return lane;
     const road = world.nearestRoadPoint(x, z);
     if (!road) return { x, z, heading: yaw || 0 };
     let h = road.heading;
     const diff = Math.atan2(Math.sin((yaw || 0) - h), Math.cos((yaw || 0) - h));
-    if (Math.abs(diff) > Math.PI / 2) h += Math.PI;
+    if (!(begin && road.oneway) && Math.abs(diff) > Math.PI / 2) h += Math.PI;
     let px = road.x, pz = road.z;
     const fx = Math.sin(h), fz = -Math.cos(h);
     for (let i = 0; i < 14; i++) {
@@ -311,16 +314,24 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }
   // Car footprint, a little inside the paint, as a solid for the walker (world.addObstacle ring).
+  const nose = ride ? 1.0 : spec ? size.length * 0.5 : 2.4;
+  const tail = ride ? 0.9 : spec ? size.length * 0.46 : 2.0;
+  const half = ride ? 0.4 : spec ? size.width * 0.5 : 0.9;
   function footprint(x, z, h) {
     const fx = Math.sin(h), fz = -Math.cos(h), lx = -Math.cos(h), lz = -Math.sin(h);
-    if (ride) return [[1.0, 0.4], [-0.9, 0.4], [-0.9, -0.4], [1.0, -0.4]].map(([f, l]) => [x + fx * f + lx * l, z + fz * f + lz * l]);
-    const nose = spec ? size.length * 0.5 : 2.4;
-    const tail = spec ? size.length * 0.46 : 2.0;
-    const half = spec ? size.width * 0.5 : 0.9;
     return [[nose, half], [-tail, half], [-tail, -half], [nose, -half]].map(([f, l]) => [x + fx * f + lx * l, z + fz * f + lz * l]);
+  }
+  // Moving cars (js/life/traffic.js), where the district has them.
+  const traffic = () => getCity()?.life?.traffic;
+  const outline = { hl: (nose + tail) / 2, hw: half, mid: (nose - tail) / 2 };
+  // Where the car was left, so that traffic drives round it.
+  function leaveInRoad() {
+    const { x, z, heading: h } = parked;
+    traffic()?.setStill?.({ x: x + Math.sin(h) * outline.mid, z: z - Math.cos(h) * outline.mid, h, hl: outline.hl, hw: outline.hw });
   }
   function unpark() {
     if (parked?.obstacle) parked.obstacle.minH = 99;   // lifted over car and walker: no longer solid
+    traffic()?.setStill?.(null);
     parked = null;
   }
   // Headlights reach farther and brighter at night (the time of day lives in js/tod.js; 0 by day).
@@ -343,7 +354,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
       [-3.0, -0.6, -0.2], [3.4, -0.6, -0.2], [0.2, 3.4, 0.45], [0.2, -3.4, -0.45]];
     for (const [f, l, turn] of tries) {
       const x = car.x + fx * f + lx * l, z = car.z + fz * f + lz * l;
-      if (world.collide(x, z, 0.45).hit || world.submerged?.(x, z)) continue;
+      if (world.collide(x, z, 0.45).hit || world.submerged?.(x, z) || traffic()?.hit(x, z, 0.5)) continue;
       return { x, z, heading: h + turn };
     }
     const r = world.nearestRoadPoint(car.x, car.z);
@@ -539,7 +550,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     const p = nearParked(s.x, s.z);
     startGlide(0.6);
     // Within about 25 m of the parked car: get back into it where it stands. Else it comes to the road by you.
-    vehicle.reset(p ? { x: p.x, z: p.z, heading: p.heading } : spawnAt(s.x, s.z, s.yaw));
+    vehicle.reset(p ? { x: p.x, z: p.z, heading: p.heading } : spawnAt(s.x, s.z, s.yaw, true));
     unpark();
     active = true;
     carGroup.visible = true;
@@ -563,6 +574,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     car.vx = car.vy = car.yawRate = 0;
     parked = { key: c.key, world: c.world, x: car.x, z: car.z, heading: car.heading };
     parked.obstacle = c.world.addObstacle?.(footprint(car.x, car.z, car.heading));
+    leaveInRoad();
     car.pose.heave = car.pose.pitch = car.pose.roll = 0;
     car.comp.fill(0);
     syncCar(0);
@@ -589,6 +601,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (here && parked.world !== c.world) {   // back in the district where it was left: it was rebuilt, make the car solid again
       parked.world = c.world;
       parked.obstacle = c.world.addObstacle?.(footprint(parked.x, parked.z, parked.heading));
+      leaveInRoad();
     }
     if (carGroup.visible !== here) carGroup.visible = here;
     if (glide) glideFrom(dt || 0.016);
@@ -609,6 +622,8 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (!active) return;
     prevX = car.x; prevZ = car.z;
     vehicle.step(dt);
+    const blow = traffic()?.strike?.(car, outline, prevX, prevZ);
+    if (blow > 1.2 && car.collided <= 0) { car.collided = 1.4; car.lastImpactSpeed = blow; env.onImpact(blow); }
     syncCar(dt || 0.016);
     updateCamera(dt || 0.016);
     race.update(car, prevX, prevZ);

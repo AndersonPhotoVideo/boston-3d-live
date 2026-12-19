@@ -307,7 +307,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     if (world.addObstacle) {
       const o = [], radius = [0.36, 0.27, 0.2][v] * s;
       for (let k = 0; k < 6; k++) o.push([x + Math.cos(k * Math.PI / 3) * radius, z + Math.sin(k * Math.PI / 3) * radius]);
-      world.addObstacle(o);
+      tree.solid = world.addObstacle(o);
     }
   }
   function lamp(x, z, rd, generated = false) {
@@ -315,7 +315,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     const post = { x, z, y: SY + elevation(x, z), generated, rot: rd ? Math.atan2(-rd.dir[1], rd.dir[0]) : r() * Math.PI };
     if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return; // a lamp node inside a building
     lamps.push(post);
-    if (world.addObstacle) world.addObstacle([[x - 0.15, z - 0.15], [x + 0.15, z - 0.15], [x + 0.15, z + 0.15], [x - 0.15, z + 0.15]]);
+    if (world.addObstacle) post.solid = world.addObstacle([[x - 0.15, z - 0.15], [x + 0.15, z - 0.15], [x + 0.15, z + 0.15], [x - 0.15, z + 0.15]]);
   }
   // A hero marked `ghost` takes over some buildings: until everything is planted they still stand here as solids, so the dice fall as they always did.
   const ghosts = (B.ghosts || []).map(f => { const ring = []; for (let i = 0; i < f.length; i += 2) ring.push([f[i], f[i + 1]]); return world.addObstacle(ring); });
@@ -397,7 +397,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     let total = 0; const segL = []; for (let i = 0; i < line.length - 1; i++) { const l = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]); segL.push(l); total += l; }
     if (total < 19) continue;
     const sideList = sides === 2 ? [1, -1] : [1];
-    const lifted = pc.ri !== undefined ? world.overpass?.lift(pc.ri) : null;   // stretch of this street now on a bridge deck
+    const lifted = pc.ri !== undefined ? world.overpass?.lift(pc.ri, true) : null;   // stretch of this street now on a bridge deck
     for (const side of sideList) {
       let s = 8 + r() * 3;
       while (s < total - 8) {
@@ -419,7 +419,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
           parked.push({ x, z, y: elevation(x, z), slope, h: hd, kind, col });
           if (world.addObstacle) {
             const fx = Math.sin(hd), fz = -Math.cos(hd), hx = Math.cos(hd), hz = Math.sin(hd), hl = K.len / 2, hw = K.width / 2;
-            carObstacles.push(world.addObstacle([[x + fx * hl + hx * hw, z + fz * hl + hz * hw], [x + fx * hl - hx * hw, z + fz * hl - hz * hw], [x - fx * hl - hx * hw, z - fz * hl - hz * hw], [x - fx * hl + hx * hw, z - fz * hl + hz * hw]]));
+            carObstacles.push(parked.at(-1).solid = world.addObstacle([[x + fx * hl + hx * hw, z + fz * hl + hz * hw], [x + fx * hl - hx * hw, z + fz * hl - hz * hw], [x - fx * hl - hx * hw, z - fz * hl - hz * hw], [x - fx * hl + hx * hw, z - fz * hl + hz * hw]]));
           }
         }
         s += K.len + 1.0 + r() * 1.8;
@@ -534,7 +534,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   // (world.collide and world.moveWalker skip obstacles that start overhead).
   function setCarsVisible(on) {
     carsVisible = on;
-    for (const o of carObstacles) o.minH = on ? 0 : 99;
+    for (const o of carObstacles) o.minH = on && !o.gone ? 0 : 99;
     if (lastView) update(...lastView);
   }
   onTod('lamps:' + (opts.district || 'sim'), cur => {

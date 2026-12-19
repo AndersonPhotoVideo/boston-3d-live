@@ -17,7 +17,7 @@ const GOLDEN = {
   skyTint: V(1, 1, 1), skyBand: V(0, 0, 0), cloudTint: V(1.65, 1.47, 1.32), cloudAmt: .38, discTint: V(26, 19, 10),
   starAmt: 0, glintTint: V(1, 1, 1), waterDark: 1, mirrorGain: .54,
   night: 0, dusk: 0, lampGain: 1, lampFlat: 0, shopGain: 1, skyGlow: 0, flood: 0, car: 0,
-  haze: 0, hazeCol: V(.6, .7, .85), sat: .935, glowAt: 2.35, glowGain: .023, wide: 0, wideAt: 1,
+  haze: 0, hazeCol: V(.6, .7, .85), hazeSlow: 1, sat: .935, glowAt: 2.35, glowGain: .023, wide: 0, wideAt: 1,
 };
 
 const MODES = {
@@ -40,7 +40,7 @@ const MODES = {
     skyTint: V(1.05, .7, .4), skyBand: V(.5, .16, .09), cloudTint: V(2.1, .82, .5), cloudAmt: .62, discTint: V(70, 28, 9),
     glintTint: V(1.7, .8, .32), waterDark: .85, mirrorGain: .6,
     night: .3, dusk: 1, lampGain: 1.8, lampFlat: .02, skyGlow: .06, shopGain: 1, flood: .35, car: .5,
-    haze: .00042, hazeCol: V(.72, .38, .33), sat: .96,
+    haze: .00042, hazeCol: V(.72, .38, .33), hazeSlow: .35, sat: .96,
   },
   // Dark blue sky, a cool low moon, stars, lit streets and windows.
   night: {
@@ -51,7 +51,7 @@ const MODES = {
     skyTint: V(.035, .05, .095), skyBand: V(.075, .036, .026), cloudTint: V(.03, .04, .075), cloudAmt: .3, discTint: V(2.6, 2.9, 3.6),
     starAmt: 1, glintTint: V(.14, .2, .36), waterDark: .4, mirrorGain: 1.3,
     night: 1, dusk: 0, lampGain: 3.4, lampFlat: .32, skyGlow: .6, shopGain: 1, flood: 1, car: 1,
-    haze: .0008, hazeCol: V(.012, .018, .04), sat: .88, glowAt: 1.1, glowGain: .035, wide: .16, wideAt: .85,
+    haze: .0008, hazeCol: V(.012, .018, .04), hazeSlow: .12, sat: .88, glowAt: 1.1, glowGain: .035, wide: .16, wideAt: .85,
   },
 };
 const KEYS = Object.keys(GOLDEN);
@@ -75,7 +75,7 @@ export function createTimeOfDay({ light, post, renderer, mobile }) {
     SURF_U.uNight.value = cur.night; SURF_U.uLampGain.value = cur.lampGain; SURF_U.uLampFlat.value = cur.lampFlat; SURF_U.uShopGain.value = cur.shopGain; SURF_U.uSkyGlow.value = cur.skyGlow;
     const u = post.uniforms;
     if (u) {
-      u.uHaze.value = cur.haze; u.uHazeCol.value.fromArray(cur.hazeCol); u.uSat.value = cur.sat;
+      u.uHaze.value = cur.haze; u.uHazeSlow.value = cur.hazeSlow; u.uHazeCol.value.fromArray(cur.hazeCol); u.uSat.value = cur.sat;
       u.uGlowAt.value = cur.glowAt; u.uGlowGain.value = cur.glowGain; u.uWide.value = cur.wide; u.uWideAt.value = cur.wideAt;
     }
     light.setFloods(floods, cur.flood);
