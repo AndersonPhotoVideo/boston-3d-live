@@ -7,9 +7,12 @@ import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { foliageAtlas, growTree } from './canopy.js';
 import { plantLawns } from './lawns.js';
 import { finish } from './steps.js';
+import { soften, reach, watch, REACH_V, eyeUniform } from './dissolve.js';
 
 export function createStreetscape(THREE, BGU, world, B, opts = {}) { return finish(streetscapeSteps(THREE, BGU, world, B, opts)); }
 // The same, a piece at a time (js/steps.js).
+// How far trees are drawn: farther while driving, and farther again as you rise, until the whole district is in view.
+export const treesTo = (mobile, k, above, overview) => { const g = (mobile ? 275 : 480) * k, high = mobile ? 520 : 900, u = overview ? 1 : Math.min(1, Math.max(0, (above - 12) / 45)); return Math.max(g, g + (high - g) * u); };
 export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const mobile = !!opts.mobile;
   const SY = 0.15;
@@ -436,6 +439,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   yield;
   const WHITE = new THREE.Color(1, 1, 1);
   const mk = (geo, mat, n, shadow = true, tinted = false) => {
+    soften(mat);
     const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true;
     if (tinted) m.setColorAt(0, WHITE);
     m.count = 0; group.add(m); return m;
@@ -446,6 +450,13 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     farWood: mk(tv.far.wood, M.bark, perVar[v], false), farLeaf: mk(tv.far.leaves, M.leaves, perVar[v], false, true),
   }));
   treeMesh.forEach(tm => { tm.nearLeaf.setColorAt(0, WHITE); });
+  // Far trees cast only into the wide shadow map (js/light.js). The sharp one around you has the near trees.
+  for (const tm of treeMesh) for (const m of [tm.farWood, tm.farLeaf]) {
+    let n = 0;
+    m.castShadow = true;
+    m.onBeforeShadow = (r, o, c, sc) => { n = m.count; if (!sc.userData.wide) m.count = 0; };
+    m.onAfterShadow = () => { m.count = n; };
+  }
   // Cast iron grate made from concentric bands and radial ribs. Instantiate
   // only at trees on the paved verge, and follow Beacon Hill's local slope.
   const bars=[];
@@ -464,8 +475,8 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const lampIron = mk(lampGeo.iron, M.iron, lamps.length), lampGlass = mk(lampGeo.glass, M.lampGlass, lamps.length, false);
   // By night each lantern gets a soft additive glow that always faces the viewer (the ground pool is baked: js/materials.js).
   const haloMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uGain: { value: 1 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; vec4 c=modelViewMatrix*instanceMatrix*vec4(0.,3.1,0.,1.); c.xy+=position.xy*3.4; gl_Position=projectionMatrix*c; }',
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uGain: { value: 1 }, uEye: eyeUniform },
+    vertexShader: REACH_V + 'varying vec2 vUv; void main(){ vUv=uv; vec4 c=modelViewMatrix*instanceMatrix*vec4(0.,3.1,0.,1.); c.xy+=position.xy*3.4*(1.-reachOf(instanceMatrix[3].xz).y); gl_Position=projectionMatrix*c; }',
     fragmentShader: 'uniform float uGain; varying vec2 vUv; void main(){ float d=length(vUv-.5)*2.; float g=exp(-d*d*14.)*.9+exp(-d*d*4.5)*.14; float e=clamp(1.-d,0.,1.); gl_FragColor=vec4(vec3(1.,.66,.34)*g*uGain*e*e,1.); }',
   });
   const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), haloMat, Math.max(1, lamps.length));
@@ -487,38 +498,58 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const lawns=opts.district ? plantLawns(world,mobile) : null;
   yield;
   const base = [NEAR_TREE, FAR_TREE, NEAR_LAMP, NEAR_CAR];
-  const setReach = k => { [NEAR_TREE, FAR_TREE, NEAR_LAMP, NEAR_CAR] = base.map((d, i) => d*(i ? k : Math.min(k, 1.15))); };
-  function update(x, z, force = false, overview = false, camera) {
-    lastView = [x, z, true, overview, camera];
+  let reachNow = 1, reachTo = 1, treeEnd = FAR_TREE, bandsFor = '';
+  const spread = k => { reachNow = k; [NEAR_TREE, FAR_TREE, NEAR_LAMP, NEAR_CAR] = base.map((d, i) => d*(i ? k : Math.min(k, 1.15))); };
+  // `now`: at once (a district built aside). Otherwise the reach grows over about half a second, so nothing jumps as you get in the car.
+  const setReach = (k, now) => { reachTo = k; if (now) spread(k); };
+  function bands() {
+    const key = NEAR_TREE + ',' + treeEnd + ',' + NEAR_LAMP;
+    if (key === bandsFor) return;
+    bandsFor = key;
+    for (const tm of treeMesh) {
+      for (const m of [tm.nearWood, tm.nearLeaf]) reach(m.geometry, 0, 1, NEAR_TREE, SWAP);
+      for (const m of [tm.farWood, tm.farLeaf]) reach(m.geometry, NEAR_TREE, SWAP, treeEnd, treeEnd*.2);
+    }
+    for (const m of [lampIron, lampGlass, halos]) reach(m.geometry, 0, 1, NEAR_LAMP, NEAR_LAMP*.28);
+    for (const c of carMesh) for (const m of [c.paint, c.trim]) reach(m.geometry, 0, 1, NEAR_CAR, NEAR_CAR*.25);
+  }
+  const SWAP = mobile ? 11 : 16;   // metres over which the near and far tree trade places
+  // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
+  function update(x, z, force = false, overview = false, camera, above = 0) {
+    lastView = [x, z, true, overview, camera, above];
+    if (reachNow !== reachTo) { spread(Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.025); force = true; }
+    const end = Math.round(treesTo(mobile, reachNow, above, overview)/4)*4;
+    if (end !== treeEnd) { treeEnd = end; force = true; }
+    bands();
+    watch(x, above, z);
     lawns?.(x,z,overview);
     if (!view.refresh(x, z, force, overview, camera)) return false;
     const batches = group.children;
     for (let i = 0; i < batches.length; i++) batches[i].count = 0;
     stats.nearTrees = stats.farTrees = stats.cars = 0;
-    const far = overview ? (mobile ? 520 : 900) : FAR_TREE;
+    const far = treeEnd, up2 = above*above, slack = overview ? 13 : 4;   // the lists are made again every few metres, so they reach a little past the bands
+    const nearTo = (NEAR_TREE + slack)**2, farFrom = Math.max(0, NEAR_TREE - SWAP - slack)**2, lampTo = (NEAR_LAMP + slack)**2, carTo = (NEAR_CAR + slack)**2;
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i], d2 = (t.x-x)**2 + (t.z-z)**2;
-      if (d2 > far * far || !view.visible(t, d2, 21)) continue;
-      const tm = treeMesh[t.v], near = !overview && d2 < NEAR_TREE * NEAR_TREE;
+      if (d2 + up2 > (far + slack)**2 || !view.visible(t, d2, 21)) continue;
+      const tm = treeMesh[t.v], near = d2 + up2 < nearTo;
       if(near&&t.grate&&d2<(mobile?625:1600))grates.setMatrixAt(grates.count++,t.grate);
       q.setFromAxisAngle(UPV, t.rot); sc.setScalar(t.s); pos.set(t.x, t.y, t.z); mtx.compose(pos, q, sc);
       colr.setRGB(t.tint[0], t.tint[1], t.tint[2]);
-      const w = near ? tm.nearWood : tm.farWood, l = near ? tm.nearLeaf : tm.farLeaf;
-      w.setMatrixAt(w.count++, mtx);
-      l.setMatrixAt(l.count, mtx); l.setColorAt(l.count++, colr);
-      if (near) stats.nearTrees++; else stats.farTrees++;
+      if (near) { tm.nearWood.setMatrixAt(tm.nearWood.count++, mtx); tm.nearLeaf.setMatrixAt(tm.nearLeaf.count, mtx); tm.nearLeaf.setColorAt(tm.nearLeaf.count++, colr); stats.nearTrees++; }
+      if (d2 + up2 > farFrom) { tm.farWood.setMatrixAt(tm.farWood.count++, mtx); tm.farLeaf.setMatrixAt(tm.farLeaf.count, mtx); tm.farLeaf.setColorAt(tm.farLeaf.count++, colr); stats.farTrees++; }
     }
-    if (!overview) for (let i = 0; i < lamps.length; i++) {
+    if (up2 < lampTo) for (let i = 0; i < lamps.length; i++) {
       const l = lamps[i], d2 = (l.x-x)**2 + (l.z-z)**2;
-      if (d2 > NEAR_LAMP*NEAR_LAMP || !view.visible(l, d2, 4)) continue;
+      if (d2 + up2 > lampTo || !view.visible(l, d2, 4)) continue;
       q.setFromAxisAngle(UPV, l.rot); sc.setScalar(1); pos.set(l.x, l.y, l.z); mtx.compose(pos, q, sc);
       lampIron.setMatrixAt(lampIron.count++, mtx); lampGlass.setMatrixAt(lampGlass.count++, mtx);
       if (night > .02) halos.setMatrixAt(halos.count++, mtx);
     }
     stats.lampsShown = lampIron.count;
-    if (!overview && carsVisible) for (let i = 0; i < parked.length; i++) {
+    if (up2 < carTo && carsVisible) for (let i = 0; i < parked.length; i++) {
       const p = parked[i], d2 = (p.x-x)**2 + (p.z-z)**2;
-      if (d2 > NEAR_CAR*NEAR_CAR || !view.visible(p, d2, 3)) continue;
+      if (d2 + up2 > carTo || !view.visible(p, d2, 3)) continue;
       const cm = carMesh[p.kind];
       q.setFromAxisAngle(UPV, -p.h);
       if (p.slope) q.premultiply(tilt.setFromUnitVectors(UPV, p.slope));
@@ -543,5 +574,5 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     haloMat.uniforms.uGain.value = .75 * cur.night;
     if (lastView) update(...lastView);
   });
-  return { group, update, setReach, stats, parked, trees, lamps, materials: M, setCarsVisible };
+  return { group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible };
 }

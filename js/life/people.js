@@ -1,11 +1,12 @@
 // People on foot: who is where, where they are going, and what they do about each other, the lights and your car.
-// Contract: js/life/index.js. The ways they know: people-graph.js. How they move: people-motion.js. Drawing: people-draw.js.
+// Contract: js/life/index.js. The ways they know: people-graph.js. How they move: people-motion.js; hit by your car: people-fall.js. Drawing: people-draw.js.
 //
 // The whole district is peopled when it is built and stays so. Nobody is made or removed near you: people walk into
 // view and out of it. Those far away are moved on a few at a time; those in sight get footsteps and a pose every frame.
 import { graphSteps, WALK, CROSS, PATH } from './people-graph.js';
 import { feet, step, pose, ang, mix, sat, smooth } from './people-motion.js';
 import { drawSteps, HEAD_TEXELS, ROW } from './people-draw.js';
+import { launch, fall, write, getUp, shove, release, AIR, LIE, RISE, DONE } from './people-fall.js';
 import { itemSteps, PHONE, CUP, TOTE, PACK } from './people-items.js';
 import { tod } from '../night.js';
 import { convert } from '../aerial/maps.js';
@@ -15,6 +16,10 @@ export const DOING = { GO, POST, DODGE, BACK, DOWN };
 const { sin, cos, sqrt, min, max, abs, hypot, floor } = Math;
 const SEE = { desktop: 190, phone: 95 }, NEAR = { desktop: 11, phone: 0 }, MID = { desktop: 38, phone: 22 }, MOST = { desktop: 4400, phone: 1100 };
 const HIT = .22;                                               // how near the middle of a body comes to a wall or a trunk
+
+// How someone takes a car that comes at them, fixed for life: 0 alert, jumps aside in time; 1 slow, sees it late; 2 not looking.
+export const waryOf = seed => { const r = seed * 97.31 % 1; return r < .66 ? 0 : r < .84 ? 1 : 2; };
+const NOTICE = [1.5, .55, 0], CRAWL = 2;                       // seconds before the car is here; and below this speed (m/s) it only pushes people aside
 
 // Everyday clothes and hair, as seen (sRGB). 0 keeps what the figure wears.
 const TOPS = [0x2b3442, 0x8d949b, 0xd9d6cd, 0x6b2f33, 0x3d5a4a, 0xb9a583, 0x23262b, 0x5b7590, 0xc98f7e, 0x7d7a52, 0x9aa9b5, 0xe4dfd3, 0x4a3b52, 0xa8573e, 0x31557a];
@@ -43,14 +48,14 @@ export function* peopleSteps(T, ctx) {
     const a = { id: all.length, fig: f, B: bodies[f], F, size: .965 + rand() * .07, r: .26, rank: rand(), on: true,
       top: F.lum[0] && rand() > .22 ? pick(F.warm ? WARM : TOPS) : 0, low: F.lum[1] && rand() > .3 ? pick(LOWS) : 0, hair: F.lum[2] && F.dye && rand() > .4 ? pick(F.silver ? SILVER : HAIRS) : 0,
       does: GO, e: null, was: null, old: null, dir: 1, s: 0, next: null, nextDir: 1, lane: .12 + rand() * .62, want: (F.slow ? .98 : 1.3) + (rand() - .5) * .34, jog: false, go: false, ask: 0, waited: 0, jam: 0,
-      x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, sideV: 0, px: 0, pz: 0, mate: null, gap: .6, talk: 0, post: false, homeX: 0, homeZ: 0, homeH: 0,
+      x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, sideV: 0, px: 0, pz: 0, mate: null, gap: .6, calm: false, talk: 0, post: false, homeX: 0, homeZ: 0, homeH: 0,
       ph: rand(), still: 0, held: 0, steps: 0, fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0],
       warm: false, seen: false, row: -1, d2: 1e9, t: rand() * 50, seed: rand() * 6.28, lean: (F.slow ? .05 : 0) + (rand() - .5) * .03, crouch: 0, look: 0, lookTo: 0, lookIn: rand() * 4, nod: 0, chest: 0,
       swing: (F.slow ? .55 : .75) + rand() * .5, bend: rand() * .2, wide: rand() * .03,
       stride: (F.slow ? .84 : .93) + rand() * .14, foot: (F.slow ? 1.15 : .85) + rand() * .35, toe: .03 + rand() * .16, sway: (F.slow ? 1 : .7) + rand() * .6,   // everyone's own walk: length and width of step, toes out, roll of the hips
-      sit: 0, seat: .45, fall: 0, limp: rand(), tilt: 0, ax: 1, az: 0, armL: arm(), armR: arm(), left: rand() < .4,
+      sit: 0, seat: .45, fall: 0, limp: rand(), high: 0, body: null, wary: 0, fear: 0, flinch: 0, hurt: 0, armL: arm(), armR: arm(), left: rand() < .4,
       item: r < .13 ? PHONE : r < .25 ? CUP : r < .39 ? TOTE : r < .5 ? PACK : 0, clock: 0, hold: 0, tx: 0, tz: 0 };
-    all.push(a); return a;
+    a.wary = waryOf(a.seed); all.push(a); return a;
   }
 
   // ---------- along the lines ----------
@@ -125,8 +130,8 @@ export function* peopleSteps(T, ctx) {
   yield;
 
   const N = all.length, list = [], cells = new Int32Array(2048), chain = new Int32Array(N + 2), act = new Int32Array(N), frustum = new T.Frustum(), vp = new T.Matrix4(), ball = new T.Sphere(new T.Vector3(), 1.15);
-  const used = [0, 0, 0], me = { x: 1e9, z: 1e9, h: 0, v: 0, does: GO, mate: null }, car = { on: false, x: 0, z: 0, fx: 0, fz: 0, v: 0, hl: 2.3, hw: 1 }, free = { x: 0, z: 0 };
-  const stats = { ms: 0, people: N, active: 0, drawn: 0, rows: used };
+  const used = [0, 0, 0], me = { x: 1e9, z: 1e9, h: 0, v: 0, does: GO, mate: null }, car = { on: false, x: 0, z: 0, fx: 0, fz: 0, v: 0, vy: 0, hl: 2.3, hw: 1, top: 1.3, y: 0, mx: 0, mz: 0, gone: 0, lost: 0, thump: 0 }, mine = { c: null, frame: -9, hl: 0, hw: 0, mid: 0, top: 1.3 }, free = { x: 0, z: 0 };
+  const stats = { ms: 0, people: N, active: 0, drawn: 0, hits: 0, rows: used };
   const cellOf = (x, z) => (Math.imul(floor(x / 1.6), 73856093) ^ Math.imul(floor(z / 1.6), 19349663)) & 2047;
   let frame = 0, clock = 0, level = 1, born = true, nActive = 0;
 
@@ -156,7 +161,8 @@ export function* peopleSteps(T, ctx) {
     let e = a.e, lead = a.mate && !a.talk && a.mate.does === GO ? a.mate : null;
     if (lead && abs(lead.x - a.x) + abs(lead.z - a.z) > 14) lead = null;
     if (lead && lead.e === e && lead.dir !== a.dir) { a.dir = lead.dir; a.s = e.len - a.s; a.next = null; a.go = false; }   // a friend turned back: so do I
-    let goal = a.want; const left = e.len - a.s, e0 = e, s0 = a.s;
+    if (a.fear > 0) lead = null;
+    const usual = a.fear > 0 ? a.flinch > 0 ? 0 : 3.3 : a.want * (1 - .45 * a.hurt); let goal = usual; const left = e.len - a.s, e0 = e, s0 = a.s;
     if (!a.next && left < 7) {
       if (lead && lead.e === e && lead.dir === a.dir && lead.next) { a.next = lead.next; a.nextDir = lead.nextDir; a.go = false; }
       else if (lead && lead.was === e && lead.e !== e) { a.next = lead.e; a.nextDir = lead.dir; a.go = false; }
@@ -169,6 +175,7 @@ export function* peopleSteps(T, ctx) {
     }
     if (a.go && a.next && a.next.lights && !mayCross(a, a.next)) { a.go = false; a.ask = .3; }   // the light went before they got to the kerb
     const kerb = a.next && a.next.kind === CROSS && !a.go;   // the island half way over is a kerb too
+    if (kerb && a.fear > 0 && left < 3 && a.next !== e) choose(a, a.next);   // no waiting at the lights for someone who runs
     if (kerb) {
       a.ask -= dt; if (a.ask <= 0 && left < 4) { a.ask = .12 + rand() * .1; if (mayCross(a, a.next)) { a.go = true; a.waited = 0; } }
       if (!a.go) { const stop = left - .15 - (e.kind === CROSS ? 0 : (a.id % 4) * .16); goal = min(goal, stop < .06 ? 0 : sqrt(2.2 * stop)); if (goal < .1) { a.waited += dt; if (a.waited > 75) { a.waited = 0; choose(a, a.next); } } }
@@ -179,7 +186,7 @@ export function* peopleSteps(T, ctx) {
     locate(te, td, min(s, te.len), a.lane); let gx = at[0] + at[4] * at[8], gz = at[1] + at[5] * at[8];
     if (lead) {                                // beside a friend where there is room, just behind where there is not
       const room = at[7] - at[6] > 1.15, k = room ? a.gap : a.gap * .2, b = room ? 0 : -.95, fx = sin(lead.h), fz = -cos(lead.h), lx = lead.x - fz * k + fx * b, lz = lead.z + fx * k + fz * b, on = (lx - a.x) * fx + (lz - a.z) * fz;
-      goal = min(goal === a.want || e.kind === CROSS ? a.want * 1.45 : goal, max(0, lead.v + on * 1.6)); if (lead.v < .1 && abs(on) < .25) goal = 0;
+      goal = min(goal === usual || e.kind === CROSS ? a.want * 1.45 : goal, max(0, lead.v + on * 1.6)); if (lead.v < .1 && abs(on) < .25) goal = 0;
       const u = max(at[6], min(at[7], (lx + fx * ahead - at[0]) * at[4] + (lz + fz * ahead - at[1]) * at[5])); gx = at[0] + at[4] * u; gz = at[1] + at[5] * u;
     }
     // other people: pass on the right, slow down behind someone slower
@@ -188,14 +195,14 @@ export function* peopleSteps(T, ctx) {
       const fx = sin(a.h), fz = -cos(a.h), look = 1 + a.v * 1.3, x0 = a.x, z0 = a.z; locate(e, a.dir, a.s, .5);
       const u = (a.x - at[0]) * at[4] + (a.z - at[1]) * at[5], flip = fx * at[5] - fz * at[4] < 0, roomR = flip ? u - at[6] : at[7] - u, roomL = flip ? at[7] - u : u - at[6];   // how far there is to go to either side
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let q = cells[cellOf(a.x + fx * .8 + i * 1.6, a.z + fz * .8 + j * 1.6)]; q; q = chain[q]) {
-        const o = q > N ? me : all[act[q - 1]]; if (o === a || o.does === DOWN) continue;
+        const o = q > N ? me : all[act[q - 1]]; if (o === a || o.body && o.body.phase !== LIE) continue;
         const dx = o.x - a.x, dz = o.z - a.z, d = hypot(dx, dz); if (d > 3.4) continue;
         const f = dx * fx + dz * fz, l = dx * -fz + dz * fx, pal = o === a.mate || o.mate === a, space = squeeze ? .40 : pal ? .46 : .62;   // f: in front, l: to my right
-        if (d < space && d > 1e-4) { const k = (space - d) / d * min(1, dt * (pal || d < .38 ? 12 : 5)) * (o === me || o.does !== GO ? 1 : .5); a.x -= dx * k; a.z -= dz * k; }
+        if (d < space && d > 1e-4 && !o.body) { const k = (space - d) / d * min(1, dt * (pal || d < .38 ? 12 : 5)) * (o === me || o.does !== GO ? 1 : .5); a.x -= dx * k; a.z -= dz * k; }
         if (pal || f < .05 || f > look || abs(l) > .72) continue;
         const ov = o.v * (sin(o.h) * fx - cos(o.h) * fz); if (a.v - ov < .05 && f > .9) continue; if (ov < 0 && f < 1.1) face = o;
         let to = l > -.08 ? -1 : 1; if ((to < 0 ? roomL : roomR) < .62 - abs(l) && (to < 0 ? roomR : roomL) > .62 + abs(l)) to = -to;   // no room on that side
-        push += to * (1 - f / look) * (.8 - abs(l)) * 2.2; if (!squeeze && f < 1 && abs(l) < .42) goal = min(goal, max(0, ov + (f - .62) * 1.5));
+        push += to * (1 - f / look) * (.8 - abs(l)) * 2.2; if (!squeeze && !o.body && f < 1 && abs(l) < .42) goal = min(goal, max(0, ov + (f - .62) * 1.5));
       }
       if ((a.x !== x0 || a.z !== z0) && e.kind !== CROSS && world.pavementY(a.x, a.z) === 0 && world.pavementY(x0, z0) > 0) { a.x = x0; a.z = z0; }   // nobody is pushed off the kerb
     }
@@ -213,8 +220,8 @@ export function* peopleSteps(T, ctx) {
     let want = Math.atan2(gx - a.x, -(gz - a.z));
     if (goal < .05 && a.v < .15) { if (kerb) { locate(a.next, a.nextDir, .1, .5); want = Math.atan2(at[2], -at[3]); } else want = a.h; }
     const off = ang(want - a.h); if (abs(off) > 1.1) goal = min(goal, .35);
-    a.v += max(-2.6 * dt, min(1.5 * dt, goal - a.v)); if (a.v < .02 && goal === 0) a.v = 0;
-    a.wh += (max(-2.9, min(2.9, off * 4.2)) - a.wh) * min(1, dt * 8); a.h = ang(a.h + a.wh * dt);
+    a.v += max(-2.6 * dt, min((a.fear > 0 ? 5 : 1.5) * dt, goal - a.v)); if (a.v < .02 && goal === 0) a.v = 0;
+    a.wh += (max(a.fear > 0 ? -6 : -2.9, min(a.fear > 0 ? 6 : 2.9, off * 4.2)) - a.wh) * min(1, dt * 8); a.h = ang(a.h + a.wh * dt);
     const fx = sin(a.h), fz = -cos(a.h), sv = a.sideV * min(1, a.v + .25); a.x += (fx * a.v - fz * sv) * dt; a.z += (fz * a.v + fx * sv) * dt;
     // how far along that is, and no further sideways than is clear
     locate(e, a.dir, a.s, .5); a.s += max(-.4 * dt, (a.x - at[0]) * at[2] + (a.z - at[1]) * at[3]);
@@ -261,38 +268,92 @@ export function* peopleSteps(T, ctx) {
   function scare(a) {                          // off to the side they are already on, unless a wall is there
     const side = (a.x - car.x) * -car.fz + (a.z - car.z) * car.fx; let s = side >= 0 ? 1 : -1;
     if (abs(side) < .8 && !clearWay(a, s) && clearWay(a, -s)) s = -s;
-    a.tx = -car.fz * s; a.tz = car.fx * s; a.does = DODGE; a.clock = .10 + rand() * .12; a.hold = 0; a.waited = 0;
+    a.tx = -car.fz * s; a.tz = car.fx * s; a.does = DODGE; a.clock = .10 + rand() * .12; a.hold = 0; a.waited = 0; a.calm = false;
   }
-  function knock(a) {
-    const g = min(6.5, abs(car.v) * .55 + .8) * Math.sign(car.v || 1), side = Math.sign((a.x - car.x) * -car.fz + (a.z - car.z) * car.fx) * .9;
-    a.does = DOWN; a.clock = 0; a.tx = car.fx * g - car.fz * side; a.tz = car.fz * g + car.fx * side; const l = hypot(a.tx, a.tz) || 1; a.ax = a.tz / l; a.az = -a.tx / l; a.hold = 3.5 + rand() * 3;
-  }
-  const overlaps = (a, m) => { const dx = a.x - car.x, dz = a.z - car.z; return abs(dx * car.fx + dz * car.fz) < car.hl + m && abs(dx * -car.fz + dz * car.fx) < car.hw + m; };
+  // Where a is in the car's own frame (f: ahead of its middle, l: to its right), and whether it touches: `gone` is how far the car came this frame.
+  const spot = { f: 0, l: 0 };
+  function overlaps(a, m) { const dx = a.x - car.mx, dz = a.z - car.mz, f = spot.f = dx * car.fx + dz * car.fz; spot.l = dx * -car.fz + dz * car.fx; return abs(spot.l) < car.hw + m && f < car.hl + m + max(0, -car.gone) && f > -car.hl - m - max(0, car.gone); }
   function slide(a, dx, dz) { free.x = a.x; free.z = a.z; world.moveWalker(free, dx, dz, .24); a.x = free.x; a.z = free.z; }
+  const env = { floor: floorAt, slide(p, dx, dz, r) { const x = p.x + dx, z = p.z + dz; if (ctx.world.submerged?.(x, z) && !ctx.world.submerged(p.x, p.z)) return; world.moveWalker(p, dx, dz, r); }, car }, blow = { vx: 0, vz: 0, fx: 0, fz: 0, off: 0, side: 0, light: false };
+  // The car touches someone on their feet. Hard enough, and they fly; or they are only pushed aside. True when they went down.
+  function meet(a, dt) {
+    const way = Math.sign(car.v || 1), { f, l } = spot, front = f * way > car.hl - .75 - abs(car.gone), vx = car.fx * car.v - car.fz * car.vy, vz = car.fz * car.v + car.fx * car.vy, into = front ? abs(car.v) : max(0, car.vy * Math.sign(l));
+    const deep = abs(l) < car.hw - .06 && abs(f) < car.hl - .12;   // held there by a wall
+    if (into > CRAWL || deep && abs(car.v) > .4) {
+      if (!a.warm) { a.warm = true; feet(a, a.B, floorAt); }
+      blow.vx = vx; blow.vz = vz; blow.fx = car.fx; blow.fz = car.fz; blow.off = max(-1, min(1, l * way / car.hw)); blow.light = car.hw < .6; blow.side = !front || abs(l) > car.hw * .86 ? Math.sign(l * way) || 1 : 0;
+      a.body = launch(a, a.B, blow); a.does = DOWN; a.hold = a.waited = a.v = a.gv = a.wh = a.crouch = a.flinch = a.fear = a.hurt = 0; a.fall = 1; a.r = .7; if (a.item !== PACK) a.item = 0;
+      if (a.mate) { if (a.mate.mate === a) { a.mate.mate = null; a.mate.talk = 0; } a.mate = null; a.talk = 0; }
+      const part = blow.side ? .5 : 1; car.lost = 1 - (1 - car.lost) * (1 - (blow.light ? .2 : .045) * part * min(1, into / 9)); car.thump = max(car.thump, part * min(1, .25 + into / 22)); stats.hits++; alarm(a);
+      return true;
+    }
+    if (a.does === GO || a.does === POST) { scare(a); a.clock = 0; a.calm = true; }   // a step back, and a look
+    const side = l >= 0 ? 1 : -1, need = car.hw + .3 - abs(l), ahead = car.hl + .3 - abs(f), out = min(need, (front && ahead < need ? 1.1 : 3.4) * dt), on = front && ahead < need ? min(ahead, .25) * Math.sign(f) : 0;
+    slide(a, car.fx * on - car.fz * side * out, car.fz * on + car.fx * side * out);
+    return false;
+  }
+  // Everybody near sees it: they duck, then run for a while.
+  function alarm(a) {
+    for (let i = 0; i < nActive; i++) {
+      const b = all[act[i]], dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz); if (b === a || d > 15 || b.body) continue;
+      if (b.does !== GO && b.does !== POST) { b.fear = 4 + (b.seed * 29.3 % 1) * 3; continue; }   // just out of the way themselves: they run on from there
+      if (b.fear <= 0) b.flinch = .25 + (b.seed * 13.7 % 1) * .35; b.fear = 4 + (b.seed * 29.3 % 1) * 3; b.does = GO; b.jam = 0;
+      locate(b.e, b.dir, b.s, .5); if (b.e.kind !== CROSS && at[2] * dx + at[3] * dz < 0) { b.dir = -b.dir; b.s = b.e.len - b.s; b.next = null; b.go = false; }   // away from it
+    }
+  }
+  // On the ground, from the blow until they stand again.
+  function down(a, dt) {
+    const T = a.body; if (T.phase === LIE && car.on && overlaps(a, .35) && abs(car.v) > .2) {   // touched again: moved a little aside, no more
+      const s = (spot.l >= 0 ? 1 : -1) * 1.1 * dt, f = max(-.5, min(.5, car.v * .12)) * dt; shove(T, car.fx * f - car.fz * s, car.fz * f + car.fx * s, env); a.hold = min(a.hold, T.hold - .8);
+    }
+    const was = T.phase, phase = fall(T, a, a.B, dt, env); a.v = 0; a.wh = 0; a.fall = phase === RISE ? a.fall : 1 + a.high;
+    if (phase === AIR) return;
+    if (phase === LIE) {
+      if (was === AIR) a.hold = min(1.2, max(0, T.t - 3));   // a long roll counts as rest
+      a.hold += dt; const road = world.pavementY(a.x, a.z) === 0; if (a.seen && a.d2 < 3600) T.watched += dt;
+      if (!T.hard) { if (a.hold > T.hold && car.on && overlaps(a, .6)) {   // too near a car to get up: away from it first
+        const s = (spot.l >= 0 ? 1 : -1) * .5 * dt; if (abs(car.v) < 1) shove(T, -car.fz * s, car.fx * s, env);
+      } else if (a.hold > T.hold && !(car.on && abs(car.v) > 1 && hypot(a.x - car.mx, a.z - car.mz) < car.hl + 1.6)) getUp(T, a, a.B, env, 1 + a.limp * .3); }
+      else if (a.hold > 3 && (!a.seen && a.d2 > 150 || a.d2 > 3600 || a.hold > (road ? 22 : 75))) { T.fade -= dt / (a.seen ? 1.6 : .01); if (T.fade <= 0) elsewhere(a); }   // a street is never shut for good
+    } else if (phase === DONE) {
+      recover(a); a.warm = true; a.still = a.held = 1; a.up[0] = a.up[1] = 0; nearest(a); a.does = BACK;
+      if (a.limp > .62) { a.fear = 5; a.hurt = .25; } else a.hurt = 1;
+    }
+    if (was === LIE && T.phase === RISE) { a.x = T.sx; a.z = T.sz; a.h = T.h; a.y = floorAt(a.x, a.z); a.ph = 0; a.gv = a.v = 0; a.still = a.held = 1; feet(a, a.B, floorAt); a.look = a.nod = a.chest = a.armL.k = a.armR.k = 0; }
+  }
+  function recover(a) { release(a.body); a.body = null; a.fall = a.high = a.crouch = a.hold = a.waited = 0; a.r = .26; }
+  const probe = { x: 0, z: 0 };
+  function clear(a, x, z) {                    // can they walk straight there?
+    probe.x = a.x; probe.z = a.z; let stuck = 0;
+    for (let i = 0; i < 200; i++) { const dx = x - probe.x, dz = z - probe.z, d = hypot(dx, dz); if (d < .4) return true; const m = min(1, .3 / d), px = probe.x, pz = probe.z; world.moveWalker(probe, dx * m, dz * m, .24); if (hypot(probe.x - px, probe.z - pz) > .12) stuck = 0; else if (++stuck > 2) return false; }
+    return false;
+  }
+  function nearest(a) {                        // the line to go on along: the closest to where they got up that no wall keeps them from
+    const near = []; for (const e of G.live) if (e.kind !== CROSS && abs(X[e.o] - a.x) + abs(Z[e.o] - a.z) < e.len + 60) { let d = 1e9, k = 0; for (let i = 1; i < e.n - 1; i++) { const q = (X[e.o + i] - a.x) ** 2 + (Z[e.o + i] - a.z) ** 2; if (q < d) { d = q; k = i; } } if (k) near.push({ e, d, k }); }
+    near.sort((p, q) => p.d - q.d); const to = near.slice(0, 12).find(n => clear(a, X[n.e.o + n.k], Z[n.e.o + n.k])) || near[0], best = to && to.e, bk = to && to.k;
+    if (a.post && hypot(a.homeX - a.x, a.homeZ - a.z) < 12 || !best) return; a.post = false; a.e = best; a.dir = (X[best.o + bk + 1] - X[best.o + bk]) * sin(a.h) - (Z[best.o + bk + 1] - Z[best.o + bk]) * cos(a.h) >= 0 ? 1 : -1; a.s = a.dir > 0 ? bk * best.ds : best.len - bk * best.ds; a.next = a.was = a.old = null; a.go = false;
+  }
+  function elsewhere(a) {                      // taken away: they walk somewhere out of sight again
+    recover(a); a.fear = a.hurt = 0; a.mate = null; a.talk = 0; a.post = false; a.does = GO; let e = a.e;
+    for (let i = 0; i < 80; i++) { const n = pick(G.live); if (n.kind !== CROSS && (X[n.o] - self.at.x) ** 2 + (Z[n.o] - self.at.z) ** 2 > (SEE[kind] + 40) ** 2) { e = n; break; } }
+    put(a, e, 1, rand() * e.len); a.d2 = 1e9; a.seen = false;
+  }
   function react(a, dt) {
     if (a.does === DODGE) {
       a.clock -= dt; a.hold += dt;
       if (a.clock > 0) { a.v = max(0, a.v - 8 * dt); a.wh = 0; }
       else {
-        const run = threat(a) < 9 || a.hold < .55, off = ang(Math.atan2(a.tx, -a.tz) - a.h); a.v += max(-5 * dt, min(13 * dt, (run ? 4.3 : 0) - a.v)); a.wh = max(-9, min(9, off * 9)); slide(a, a.tx * a.v * dt, a.tz * a.v * dt);
+        const run = threat(a) < 9 || a.hold < (a.calm ? .7 : .55), off = ang(Math.atan2(a.tx, -a.tz) - a.h); a.v += max(-5 * dt, min(13 * dt, (run ? a.calm ? 1.2 : 4.3 : 0) - a.v)); a.wh = max(-9, min(9, off * 9)); slide(a, a.tx * a.v * dt, a.tz * a.v * dt);
         if (!run && a.v < .2) { a.v = 0; a.waited += dt; a.wh = max(-3, min(3, ang(Math.atan2(car.x - a.x, -(car.z - a.z)) - a.h) * 3)); if (a.waited > 1.1) { a.does = BACK; a.hold = a.waited = 0; } }   // watch it go
         a.h = ang(a.h + a.wh * dt);
       }
       a.crouch += ((a.clock > 0 ? .10 : .03) - a.crouch) * min(1, dt * 12);
     } else if (a.does === BACK) {              // back to the pavement, or the spot, they left
       let gx = a.homeX, gz = a.homeZ; if (!a.post) { locate(a.e, a.dir, a.s, a.lane); gx = at[0] + at[4] * at[8]; gz = at[1] + at[5] * at[8]; }
-      const dx = gx - a.x, dz = gz - a.z, d = hypot(dx, dz), off = ang(Math.atan2(dx, -dz) - a.h); a.wh = max(-3, min(3, off * 4)); a.h = ang(a.h + a.wh * dt);
-      a.v += max(-3 * dt, min(2 * dt, (abs(off) > 1 ? .3 : min(1.6, d * 1.6 + .25)) - a.v)); slide(a, sin(a.h) * a.v * dt, -cos(a.h) * a.v * dt); a.hold += dt; a.crouch *= 1 - min(1, dt * 5);
-      if (d < .22 || (a.hold > 14 && !a.seen)) { a.does = a.post ? POST : GO; a.go = false; a.next = null; a.hold = 0; if (d >= .22) { if (a.post) { a.x = gx; a.z = gz; } else put(a, a.e, a.dir, a.s); } }
-    } else {                                   // knocked down: over, a slide, a while on the ground, and up again in stages
-      a.clock += dt; const t = a.clock, up = t - a.hold; a.v = 0; a.wh = 0;
-      if (up < 0) {
-        const k = Math.exp(-2.6 * dt); slide(a, a.tx * dt, a.tz * dt); a.tx *= k; a.tz *= k; a.fall = smooth(t / .38); a.tilt = smooth(t / .55) * 1.5; a.crouch = .12 * a.fall;
-        if (car.on && up > -.4 && hypot(a.x - car.x, a.z - car.z) < 5 && abs(car.v) > .5) a.hold = t + 1;
-      } else {
-        a.tilt = 1.5 * (1 - smooth(up / 1.05)); a.fall = 1 - smooth((up - .25) / .85); a.crouch = .42 * smooth(up / .6) * (1 - smooth((up - 1) / 1)) + .12 * (1 - smooth(up / .5)); a.warm = false;
-        if (up > 2.1) { a.fall = a.tilt = a.crouch = 0; a.does = BACK; a.hold = a.waited = 0; }
-      }
+      const dx = gx - a.x, dz = gz - a.z, d = hypot(dx, dz), off = ang(Math.atan2(dx, -dz) + (a.waited > 0 ? a.left === (a.hold > 5 && a.hold < 16) ? 1.4 : -1.4 : 0) - a.h), ox = a.x, oz = a.z; a.wh = max(-3, min(3, off * 4)); a.h = ang(a.h + a.wh * dt); a.waited = max(0, a.waited - dt);
+      a.v += max(-3 * dt, min(2 * dt, (abs(off) > 1 ? .3 : min(a.fear > 0 ? 3 : 1.6 - .9 * a.hurt, d * 1.6 + .25)) - a.v)); slide(a, sin(a.h) * a.v * dt, -cos(a.h) * a.v * dt); a.hold += dt; a.crouch *= 1 - min(1, dt * 5);
+      if (a.v > .25 && hypot(a.x - ox, a.z - oz) < a.v * dt * .3) a.waited = 1.2;   // something in the way: round it, and if that leads nowhere round the other side
+      if (d < .22 || (a.hold > 14 && !a.seen)) { a.does = a.post ? POST : GO; a.go = false; a.next = null; a.hold = a.waited = 0; if (d >= .22) { if (a.post) { a.x = gx; a.z = gz; } else put(a, a.e, a.dir, a.s); } }
     }
     a.y += (floorAt(a.x, a.z) - a.y) * min(1, dt * 9);
   }
@@ -314,11 +375,13 @@ export function* peopleSteps(T, ctx) {
       look = .08 * sin(a.t * .9); nod = -.04 + .05 * sin(a.t * 4.1) * on - .05 * (1 - on) * smooth(sin(a.t * 1.3) * 4 - 3); chest = .07 * sin(a.t * .8) * on;
     }
     if (!calm) { k = look = nod = 0; g = a.does === DODGE ? .7 : 0; if (g) { R.x = .30 * H; R.y = .02 * H; R.z = -.26 * H; R.out = .9; } }
+    if (a.flinch > 0) { k = g = .95; reach(.13, .22, -.24, .8); R.x = .13 * H; R.y = .17 * H; R.z = -.26 * H; R.out = .8; nod = -.25; a.crouch += (.13 - a.crouch) * quick * 2; }   // arms up, head down
+    else if (a.hurt > .3 && a.fear <= 0) { k = .9; reach(.07, -.26, -.16, .7); nod = -.16; }   // a hand on the sore side
     L.k += (k - L.k) * quick; R.k += (g - R.k) * quick; a.nod += (nod - a.nod) * quick; a.look += (look - a.look) * min(1, dt * 3.2); a.chest += (chest - a.chest) * quick;
   }
 
   // ---------- at a border: those in sight in the district you leave go on in this one ----------
-  const KEEP = ['fig', 'B', 'F', 'size', 'top', 'low', 'hair', 'want', 'lane', 'jog', 'v', 'wh', 'ph', 'still', 'held', 't', 'seed', 'lean', 'look', 'lookTo', 'lookIn', 'nod', 'swing', 'bend', 'wide', 'item', 'left', 'talk', 'gap', 'y', 'rank', 'limp', 'go', 'gv', 'stride', 'foot', 'toe', 'sway'];
+  const KEEP = ['fig', 'B', 'F', 'size', 'top', 'low', 'hair', 'want', 'lane', 'jog', 'v', 'wh', 'ph', 'still', 'held', 't', 'seed', 'lean', 'look', 'lookTo', 'lookIn', 'nod', 'swing', 'bend', 'wide', 'item', 'left', 'talk', 'gap', 'y', 'rank', 'limp', 'go', 'gv', 'stride', 'foot', 'toe', 'sway', 'wary', 'hurt'];
   function handOver(from) {
     const R = 170, [cx, cz] = convert(from.key, key, from.at.x, from.at.z), mine = all.filter(a => (a.x - cx) ** 2 + (a.z - cz) ** 2 < R * R), grid = new Map(), twin = new Map(); let m = 0;
     for (const e of G.live) for (let k = 0; k < e.n; k++) { const x = X[e.o + k], z = Z[e.o + k]; if ((x - cx) ** 2 + (z - cz) ** 2 < R * R) { const c = floor(x / 4) * 65536 + floor(z / 4); (grid.get(c) || grid.set(c, []).get(c)).push(e, k); } }
@@ -329,7 +392,7 @@ export function* peopleSteps(T, ctx) {
       if (!best) continue;
       const a = mine[m++], by = h - b.h, i0 = best.o + max(0, bk - 1), i1 = best.o + min(best.n - 1, bk + 1); twin.set(b, a); for (const f of KEEP) a[f] = b[f];
       a.post = b.post; a.does = b.does === POST ? POST : GO; a.x = a.homeX = x; a.z = a.homeZ = z; a.h = a.homeH = ang(h); a.on = true; a.mate = null; a.e = best; a.dir = (X[i1] - X[i0]) * sin(h) - (Z[i1] - Z[i0]) * cos(h) >= 0 ? 1 : -1; a.s = a.dir > 0 ? bk * best.ds : best.len - bk * best.ds; a.next = a.was = a.old = null; a.go = false;
-      if (b.does !== GO && b.does !== POST) a.does = BACK; a.fall = a.tilt = a.crouch = 0; Object.assign(a.armL, b.armL); Object.assign(a.armR, b.armR); a.warm = b.warm;
+      if (b.does !== GO && b.does !== POST) a.does = BACK; a.fall = a.crouch = 0; Object.assign(a.armL, b.armL); Object.assign(a.armR, b.armR); a.warm = b.warm;
       for (let s = 0; s < 2; s++) { [a.fx[s], a.fz[s]] = convert(from.key, key, b.fx[s], b.fz[s]); [a.nx[s], a.nz[s]] = convert(from.key, key, b.nx[s], b.nz[s]); a.fh[s] = b.fh[s] + by; a.nh[s] = b.nh[s] + by; a.fy[s] = b.fy[s]; a.ny[s] = b.ny[s]; a.up[s] = b.up[s]; }
     }
     for (const [b, a] of twin) if (b.mate && twin.has(b.mate)) a.mate = twin.get(b.mate);
@@ -344,7 +407,11 @@ export function* peopleSteps(T, ctx) {
     const t0 = performance.now(), p = view.player, cam = view.camera, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, see = SEE[kind]; dt = max(.001, min(dt, .06)); clock = view.clock; frame++;
     if (born) { born = false; if (live && live !== self && live.key !== key && t0 - live.time < 4000) handOver(live); }
     live = self; self.time = t0; self.at.x = cx; self.at.z = cz;
-    car.on = !!p.car; if (car.on) { car.x = p.x; car.z = p.z; car.fx = sin(p.yaw); car.fz = -cos(p.yaw); car.v = p.speed; car.hl = p.hl; car.hw = p.hw; }
+    car.on = !!p.car; if (car.on) {
+      const own = mine.c && frame - mine.frame < 3;   // js/drive/session.js says how big your car is and how it slides
+      car.x = p.x; car.z = p.z; car.fx = sin(p.yaw); car.fz = -cos(p.yaw); car.v = p.speed; car.vy = own ? -mine.c.vy : 0; car.hl = own ? mine.hl : p.hl; car.hw = own ? mine.hw : p.hw; car.top = own ? mine.top : 1.3; const mid = own ? mine.mid : 0;
+      car.mx = p.x + car.fx * mid; car.mz = p.z + car.fz * mid; car.gone = p.speed * dt; car.y = floorAt(car.mx, car.mz);
+    }
     if (!view.high && !p.car && cy - ctx.height(p.x, p.z) < 2.7) { me.v = min(6, abs(p.speed)); me.x = p.x; me.z = p.z; me.h = p.yaw; } else me.x = me.z = 1e9;   // flying over: nobody minds you
     const night = tod.cur?.night || 0, dusk = tod.cur?.dusk || 0; level = 1 - .58 * night - .08 * dusk * (1 - night);
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
@@ -353,23 +420,23 @@ export function* peopleSteps(T, ctx) {
     for (let i = 0; i < N; i++) {
       const a = all[i], dx = a.x - cx, dz = a.z - cz; a.d2 = dx * dx + dz * dz + high;
       if (a.d2 < ring) {
-        ball.center.set(a.x, a.y + .95, a.z); a.seen = frustum.intersectsSphere(ball); if (!a.seen || a.d2 > see * see) a.on = a.rank < level;   // the night sends people home only while nobody looks
+        ball.center.set(a.x, a.y + .95 + a.high, a.z); a.seen = frustum.intersectsSphere(ball); if ((!a.seen || a.d2 > see * see) && !a.body) a.on = a.rank < level;   // the night sends people home only while nobody looks
         if (!a.on) { a.row = -1; continue; }
         act[nActive++] = i; list.push(a); if (a.d2 < 3600) { const c = cellOf(a.x, a.z); chain[nActive] = cells[c]; cells[c] = nActive; }
         continue;
       }
       a.seen = a.warm = false; a.row = -1; a.on = a.rank < level;
-      if ((i + frame) % share === 0) { a.t += dt * share; if (a.does === GO) drift(a, min(.5, dt * share)); else if (a.does !== POST) { a.fall = a.tilt = a.crouch = 0; a.does = a.post ? POST : GO; if (a.post) { a.x = a.homeX; a.z = a.homeZ; } else put(a, a.e, a.dir, a.s); } }
+      if ((i + frame) % share === 0) { a.t += dt * share; a.fear = a.flinch = a.hurt = 0; if (a.does === GO) drift(a, min(.5, dt * share)); else if (a.does !== POST) { if (a.body) recover(a); a.crouch = 0; a.does = a.post ? POST : GO; if (a.post) { a.x = a.homeX; a.z = a.homeZ; } else put(a, a.e, a.dir, a.s); } }
     }
     if (me.x < 1e8) { const c = cellOf(me.x, me.z); chain[N + 1] = cells[c]; cells[c] = N + 1; }
     used[0] = used[1] = used[2] = 0; const n0 = NEAR[kind] ** 2, n1 = MID[kind] ** 2, first = D.first, most = D.rows; let drawn = 0;
     for (let i = 0; i < nActive; i++) {
       const a = all[act[i]]; a.px = a.x; a.pz = a.z; a.row = -1;
       if (car.on && a.d2 < 6400 && a.does !== DOWN) {
-        if (abs(car.v) > 1.6 && overlaps(a, .22)) knock(a);
-        else if (a.does !== DODGE && threat(a) < 1.5) scare(a);
-        else if (overlaps(a, .34)) { const s = ((a.x - car.x) * -car.fz + (a.z - car.z) * car.fx >= 0 ? 2.2 : -2.2) * dt; slide(a, -car.fz * s, car.fx * s); }
+        if (!overlaps(a, .22) || !meet(a, dt)) { if (a.does !== DODGE && a.wary < 2 && threat(a) < NOTICE[a.wary]) scare(a); else if (a.wary && !a.fear && a.does === GO && threat(a) < .35) { a.flinch = .3; a.lookIn = 1; } }   // too late: no more than a start
       }
+      if (a.fear > 0) { a.fear -= dt; if (a.fear <= 0 && a.post && a.does === GO) { a.does = BACK; a.hold = a.waited = 0; } } if (a.flinch > 0) a.flinch -= dt; if (a.hurt > 0) a.hurt = max(0, a.hurt - dt * .04);
+      if (a.does === DOWN) { down(a, dt); if (!a.seen || a.d2 > see * see) continue; } else
       if (a.does === GO) { walk(a, dt, a.d2 < 3600); a.y += (floorAt(a.x, a.z) - a.y) * min(1, dt * 9); if (a.crouch) a.crouch *= 1 - min(1, dt * 4); } else if (a.does === POST) stand(a, dt); else react(a, dt);
       if (!a.seen && a.d2 > 900) { a.warm = false; a.t += dt; continue; }
       if (!a.warm) { a.warm = true; feet(a, a.B, floorAt); a.still = a.held = a.v < .1 ? 1 : 0; }
@@ -377,15 +444,17 @@ export function* peopleSteps(T, ctx) {
       if (!a.seen || a.d2 > see * see) { a.t += dt; continue; }
       let l = a.d2 < n0 ? 0 : a.d2 < n1 ? 1 : 2; while (l < 3 && used[l] >= most[l]) l++; if (l > 2) continue;
       const row = first[l] + used[l]++, o = row * ROW, F = a.F; a.row = row; drawn++;
-      gesture(a, dt); pose(a, a.B, data, o + HEAD_TEXELS * 4);
+      if (a.body) { a.t += dt; write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); } else { gesture(a, dt); pose(a, a.B, data, o + HEAD_TEXELS * 4); }
       data[o] = a.x; data[o + 1] = a.y; data[o + 2] = a.z; data[o + 3] = a.size; data[o + 4] = a.fig; data[o + 5] = a.top; data[o + 6] = a.low; data[o + 7] = a.hair;
-      data[o + 8] = 1 - sat((sqrt(a.d2) - see * .84) / (see * .15)); data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0;
+      data[o + 8] = (1 - sat((sqrt(a.d2) - see * .84) / (see * .15))) * (a.body ? max(0, a.body.fade) : 1); data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0;
       data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall;
     }
     for (let l = 0; l < 3; l++) for (let r = first[l] + used[l]; r < first[l] + most[l]; r++) data[r * ROW + 3] = 0;
     D.flush(used); I.update(all, act, nActive, data); stats.active = nActive; stats.drawn = drawn; stats.ms = performance.now() - t0;
   }
   return { group: D.group, list, update, stats, all, graph: G, data, bodies,
+    // js/drive/session.js, each frame at the wheel: c its car, me { hl, hw, mid, top } its outside. Hitting someone costs a little speed. Returns how loud the thump is, 0 for none.
+    struck(c, me) { const n = car.thump; mine.c = c; mine.frame = frame; mine.hl = me.hl; mine.hw = me.hw; mine.mid = me.mid; mine.top = me.top; if (n) { c.vx *= 1 - min(.12, car.lost); car.thump = car.lost = 0; } return n; },
     hit(x, z, r) { for (let i = 0; i < nActive; i++) { const a = all[act[i]], q = r + a.r; if (a.does !== DOWN && (a.x - x) ** 2 + (a.z - z) ** 2 < q * q) return a; } return null; },
     dispose() { self.time = performance.now(); } };
 }

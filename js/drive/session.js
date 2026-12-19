@@ -53,13 +53,13 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   const { car, input, keys, V, dyn } = vehicle;
 
   // Registry cars come from two kits; both hand back a group with the parts in userData.
-  function adopt(group) {
+  function fitted(group) {
     const u = group.userData;
     const h = u.hood;
     const hood = Array.isArray(h) ? { x: h[0], y: h[1], z: h[2] } : h;
     return { group, body: u.body, wheels: u.wheels, materials: u.materials, tailMat: u.tailMat || u.materials.tail, lamps: u.lamps, hood };
   }
-  const built = ride ? adopt(ride.build(THREE)) : spec ? adopt(await spec.build(THREE)) : await createCar(THREE, BGU, {
+  const built = ride ? fitted(ride.build(THREE)) : spec ? fitted(await spec.build(THREE)) : await createCar(THREE, BGU, {
     aCG: dyn.aCG, bCG: dyn.bCG, trackF: V.trackF, trackR: V.trackR, Rf: V.Rf, Rr: V.Rr, lite: !!globalThis.boston?.mobile,
   });
   const carGroup = built.group;
@@ -323,7 +323,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   }
   // Moving cars (js/life/traffic.js), where the district has them.
   const traffic = () => getCity()?.life?.traffic;
-  const outline = { hl: (nose + tail) / 2, hw: half, mid: (nose - tail) / 2 };
+  const outline = { hl: (nose + tail) / 2, hw: half, mid: (nose - tail) / 2, top: size ? size.height : 1.28 };
   // Where the car was left, so that traffic drives round it.
   function leaveInRoad() {
     const { x, z, heading: h } = parked;
@@ -488,6 +488,20 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     src.connect(lp); lp.connect(g); g.connect(audio.master);
     src.start();
   }
+  // Someone on foot against the bonnet (js/life/people.js): a dull, short knock, lower than a wall.
+  function bodyThump(loud) {
+    vehicle.rumble(0.25 + loud * 0.35, 0.3 * loud, 110);
+    if (!audio.started) return;
+    const ctx = audio.ctx, t = ctx.currentTime, out = ctx.createGain(), low = ctx.createOscillator(), src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), slap = ctx.createGain();
+    out.gain.value = 0.55 * loud; out.connect(audio.master);
+    low.frequency.setValueAtTime(128, t); low.frequency.exponentialRampToValueAtTime(46, t + 0.11);
+    const body = ctx.createGain(); body.gain.setValueAtTime(1, t); body.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    low.connect(body); body.connect(out); low.start(t); low.stop(t + 0.22);
+    const rng = mulberry32(310 + Math.floor(loud * 100)), buf = ctx.createBuffer(1, ctx.sampleRate * 0.12, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (rng() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.018));
+    src.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 620; slap.gain.value = 0.8;
+    src.connect(lp); lp.connect(slap); slap.connect(out); src.start(t);
+  }
   function updateAudio() {
     if (!audio.started || !active) return;
     const ctx = audio.ctx;
@@ -633,6 +647,8 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     vehicle.step(dt);
     const blow = traffic()?.strike?.(car, outline, prevX, prevZ);
     if (blow > 1.2 && car.collided <= 0) { car.collided = 1.4; car.lastImpactSpeed = blow; env.onImpact(blow); }
+    const bump = getCity()?.life?.people?.struck?.(car, outline);
+    if (bump) bodyThump(bump);
     syncCar(dt || 0.016);
     updateCamera(dt || 0.016);
     race.update(car, prevX, prevZ);

@@ -266,11 +266,14 @@ export const street = {
     const flag = i => [i * 256 / 2048, 0, (i + 1) * 256 / 2048, .5];
     for (const f of FRONTS) {
       const e = outward(f), usable = e.L - 2.4; if (usable < 3 || far) continue;
+      // The first front is the Park Street station house (street-blocks.js), no shop: it spends its random numbers, so the others keep their signs, and draws nothing.
+      const station = f === FRONTS[0], was = [pos.length, uv.length, idx.length];
       const w = Math.min(usable * .86, 9), s0 = (e.L - w) / 2, a = along(e, s0, .12), b = along(e, s0 + w, .12), y0 = 4.15, y1 = 5.05;
       quad([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], cell(Math.floor(R() * SIGNS.length)));
       if (e.H > 10 && e.L > 12) for (const q of [.12, .88]) { const c = along(e, e.L * q, .1), d = along(e, e.L * q + 1.0, .1), bl = along(e, e.L * q, .62), id = Math.floor(R() * BANNERS.length);
         quad([[c[0], 6.2, c[1]], [d[0], 6.2, d[1]], [d[0], 8.3, d[1]], [c[0], 8.3, c[1]]], flag(id)); }
-      if (R() < .4 && k.lod === 0) { const ac = along(e, e.L / 2, 1.0), rot = Math.atan2(e.u[1], e.u[0]); k.box(ac[0], ac[1], Math.min(usable * .7, 7), 2.0, 3.5, 3.6, R() < .5 ? '#c4571f' : '#1f4f86', { rot }); }
+      if (R() < .4 && k.lod === 0) { const ac = along(e, e.L / 2, 1.0), rot = Math.atan2(e.u[1], e.u[0]); const cloth = R() < .5 ? '#c4571f' : '#1f4f86'; if (!station) k.box(ac[0], ac[1], Math.min(usable * .7, 7), 2.0, 3.5, 3.6, cloth, { rot }); }
+      if (station) [pos, uv, idx].forEach((v, i) => { v.length = was[i]; });
     }
     if (!pos.length) return;
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();

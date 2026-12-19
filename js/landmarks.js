@@ -2,6 +2,7 @@ import { chapels } from './chapels.js';
 import { buildCivic } from './civic.js';
 import { sculpt } from './relief.js';
 import { detailTrinity } from './trinity.js';
+import { buildLibrary } from './library.js';
 import { finish } from './steps.js';
 // Back Bay landmarks: hand-checked massing for the skyline and Copley Square buildings.
 // Data (OSM footprints + researched heights/colours) lives in landmarks-data.js; facts and sources in _landmarks/LANDMARKS.md.
@@ -14,6 +15,7 @@ import { LANDMARKS } from './landmarks-data.js';
 import { citgoSign } from './citgo.js';
 
 const SY = 0.15; // sidewalk level (world.js)
+const LIBRARY = 'boston-public-library-mckim';   // drawn by library.js; only its footprints are used here
 const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 
 export function stripLandmarks(B) {
@@ -336,6 +338,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
   // The porch has its own pitched and carved profile. Keep the OSM
   // footprints as collision walls, excluding the old box infill from the mesh.
   function revised(p,lm) {
+    if(lm.slug===LIBRARY)return null;
     if(lm.slug==='trinity-church') {
       if(['714','715','716','717','718','720','722'].includes(p.id.slice(-3)))return null;
       const h=p.h===45?34:p.h===64?54:p.h;
@@ -366,7 +369,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     if (world && world.addObstacle) for (const p of lm.parts) if ((p.minH || 0) < 2.5) { world.addObstacle(open(p.ring)); stats.obstacles++; }
   }
   // features need OSM ids for part selection
-  for (const lm of selected) { yield; lm._ids = lm.parts.map(p => p.id); if(lm.slug!=='trinity-church')features(lm); }
+  for (const lm of selected) { yield; lm._ids = lm.parts.map(p => p.id); if(lm.slug!=='trinity-church'&&lm.slug!==LIBRARY)features(lm); }
   yield;
   const tools=sculpt({g:gbFor(body),lin,cyl,THREE,extra,landmarks:!opts.monuments,crossing,replaced:opts.replaced});
   if(opts.monuments){
@@ -385,6 +388,8 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     ornament.name='Trinity · carved masonry and glazing';
     ornament.castShadow=ornament.receiveShadow=true;
     extra.push(ornament);
+    yield;
+    if(selected.some(l=>l.slug===LIBRARY))extra.push(buildLibrary(THREE,{GB,lin,mobile:opts.mobile}));
     for(const [x,z] of towerRing(.62)){
       const b=gbFor(body);
       cyl(b,x,z,1.48,1.48,28,40.4,lin('#9e7768'),16,15);

@@ -5,7 +5,8 @@ import * as T from 'three';
 import * as BGU from '../vendor/BufferGeometryUtils.js';
 import {worldSteps} from './world.js';
 import {createBuildings} from './buildings.js';
-import {streetscapeSteps} from './streetscape.js';
+import {streetscapeSteps,treesTo} from './streetscape.js';
+import * as dissolve from './dissolve.js';
 import {propsSteps} from './props.js';
 import {stripLandmarks,landmarkSteps} from './landmarks.js';
 import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
@@ -166,7 +167,7 @@ async function enterDrive(){
   state.overview=false;
   state.fly=false;
   // Only the first time, while the car loads. After that you get straight in (the camera glides into the car).
-  if(!session){$('load').classList.remove('done');$('progress').textContent='Preparing the car';}
+  if(!session){if($('load').classList.contains('done')){progress(0);progress(.4);}$('load').classList.remove('done');progress(.98,'Preparing the car');}
   await new Promise(r=>requestAnimationFrame(r));
   try{
     if(!session){
@@ -180,6 +181,7 @@ async function enterDrive(){
     state.z=session.car.z;
     state.yaw=session.car.heading;
     modes();
+    progress(1);
     $('load').classList.add('done');
   }catch(e){fail(e);}
   finally{driveBusy=false;}
@@ -253,7 +255,7 @@ function floodlit(key,data){
   const lights={
     backbay:[{x:184,y:20,z:76,r:62,rgb:[1,.8,.5],i:20},      // Trinity Church
       {x:183,y:205,z:171,r:105,rgb:[.5,.68,1],i:10},          // John Hancock Tower crown
-      {x:-462,y:196,z:213,r:105,rgb:[1,.84,.58],i:10},        // Prudential Tower crown
+      {x:-462,y:224,z:213,r:62,rgb:[1,.84,.58],i:4.5},       // Prudential Tower: the set-back crown, not the shaft
       {x:331,y:130,z:156,r:80,rgb:[.5,.65,1],i:7}],          // Berkeley Building
     zakim:[{x:-73,y:70,z:-86,r:130,rgb:[.12,.4,1],i:16},{x:73,y:64,z:86,r:130,rgb:[.12,.4,1],i:16}],   // blue cable lighting on both pylons
   }[key]||[];
@@ -326,14 +328,16 @@ function* districtSteps(key,data){
 }
 // Everything the first frames in a built district would otherwise do at once, done beforehand: the detailed buildings,
 // heroes, trees and props around the spot you will arrive at, the shader programs, and the buffers on the graphics card.
+// The detail is centred where you will be in about three seconds, as long as it still covers where you are.
+const lookAhead=v=>T.MathUtils.clamp(v*3,0,mobile?55:125);
 function* readySteps(c,x,z,yaw,budget){
   const eye=camera.clone();
   eye.position.set(x,c.height(x,z)+c.world.pavementY(x,z)+1.68,z);
   eye.rotation.set(0,-yaw,0,'YXZ');
   eye.updateMatrixWorld();
   // Detail as the first frames there will ask for it: driving loads farther out, centred ahead of the car (update() below).
-  const driving=state.drive&&session, ahead=driving?Math.max(0,Math.min(mobile?30:60,session.car.vx*1.6)):0;
-  c.buildings.setReach(driving?(mobile?1.9:1.6):1);c.streets.setReach(driving?1.7:1);
+  const driving=state.drive&&session, ahead=driving?lookAhead(session.car.vx):0;
+  c.buildings.setReach(driving?(mobile?1.9:1.6):1);c.streets.setReach(driving?1.7:1,true);c.props.setReach(driving?(mobile?1.2:1.5):1,true);
   const lx=x+Math.sin(yaw)*ahead, lz=z-Math.cos(yaw)*ahead;
   while(c.buildings.update(lx,lz)>0)yield;   // each call stops after its own few milliseconds
   while(c.heroes.update(eye,renderer.domElement.height))yield;   // one hero a call
@@ -421,6 +425,27 @@ function drop(c){
 }
 const SLICE=mobile?14:7, RUSH=mobile?45:28, LOADING=70;   // milliseconds of building a frame: walking along, waiting at the edge, behind the loading screen
 const byCar=()=>!!(state.drive&&session);
+// The bar on the loading screen. Each part of a load owns a stretch of it and fills it by the steps it has done, out of the
+// number it took last time (counts are kept per district; the first visit uses a typical one). It never runs backwards.
+let shown=0;
+function progress(share,label){
+  shown=share?Math.max(shown,share):0;
+  $('bar').firstChild.style.transform=`scaleX(${shown})`;
+  $('bar').setAttribute('aria-valuenow',Math.round(shown*100));
+  if(label)$('progress').textContent=label;
+}
+function* counted(steps,name,typical,from,to,label,ease=1){   // ease < 1: the first steps are the slow ones
+  const id='steps:'+name+(mobile?':phone':'');
+  let usual=typical,n=0,r=steps.next();
+  try{usual=+localStorage[id]||typical;}catch{}
+  if(!ready)progress(from,label);
+  while(!r.done){
+    if(!ready)progress(from+(to-from)*Math.min(1,++n/usual)**ease);else n++;
+    r=steps.next(yield r.value);
+  }
+  try{localStorage[id]=n;}catch{}
+  return r.value;
+}
 // Start building `key` to arrive at (x, z) facing yaw, letting go of whatever was held aside first. One build at a time.
 // If `key` is the one held aside, it is only made ready again.
 function prepare(key,x,z,yaw){
@@ -431,8 +456,8 @@ function prepare(key,x,z,yaw){
   job.done=(async()=>{
     let c=old?.city;
     if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=null;}
-    c??=await pace(districtSteps(key,await mapData(key)),budget);
-    await pace(readySteps(c,x,z,yaw,budget),budget);
+    c??=await pace(counted(districtSteps(key,await mapData(key)),key,key==='backbay'?62000:30000,.06,.35,'Building the streets'),budget);
+    await pace(counted(readySteps(c,x,z,yaw,budget),key+':ready',key==='backbay'?640:400,.35,.92,'Adding the details',.4),budget);
     return job.city=c;
   })();
   job.done.catch(e=>{job.failed=e;job.failedAt=performance.now();console.error(e);});
@@ -463,7 +488,7 @@ function show(c){
   }
 }
 // The neighbour you are heading into, if you will reach the edge soon: where you would come out in it, or null.
-let speed=0, lastX=0, lastZ=0;
+let speed=0, lastX=0, lastZ=0, goX=0, goZ=0, softFor=null;
 function heading(dt){
   const {x,z}=player();
   const moved=Math.hypot(x-lastX,z-lastZ);
@@ -510,7 +535,8 @@ async function go(id,wheel){
   const [label,street,key]=places[id];
   if(wheel)import('./drive/session.js').catch(()=>{});   // fetched while the streets are built; enterDrive() reports a failure
   $('load').classList.remove('done');
-  $('progress').textContent=label;
+  progress(0);
+  progress(.03,label);
   control.close();
   await tick();
   if(city?.key!==key){
@@ -523,6 +549,7 @@ async function go(id,wheel){
   }
   stitch.enter(key);
   far.enter(key);bridges.enter(key);fleet.enter(key);
+  progress(.93,'Raising the skyline');
   await far.load();
   small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});
   small.enter(key);
@@ -548,13 +575,14 @@ async function go(id,wheel){
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   if(!wheel)history.replaceState(null,'','#'+id);   // the plain link stays plain, so a reload starts at the wheel again
   update(0,true);
+  progress(.97,'Almost there');
   await compiled(scene);
   draw();
   await tick();
   lastX=player().x;lastZ=player().z;
   ready=true;
   if(wheel)await enterDrive();
-  else $('load').classList.add('done');
+  else{progress(1);$('load').classList.add('done');}
 }
 function fail(e){
   console.error(e);
@@ -603,9 +631,14 @@ function update(dt,force=false,soft=false){
   const heading=Math.round(h*180/Math.PI-city.rotation);
   if(lastHeading!==heading){$('dial').style.transform='rotate('+(-heading)+'deg)';lastHeading=heading;}
   // Driving: load farther out, and centre the loading ahead of the car instead of around it.
-  const driving=state.drive&&session, ahead=driving?Math.min(mobile?30:60,session.car.vx*1.6):0;
-  buildings.setReach(driving?(mobile?1.9:1.6):1);streets.setReach(driving?1.7:1);
-  const lx=x+Math.sin(yaw)*Math.max(0,ahead), lz=z-Math.cos(yaw)*Math.max(0,ahead);
+  const driving=state.drive&&session, fast=driving?Math.abs(session.car.vx):speed;
+  const racing=driving||state.fly&&speed>14;   // flying fast loads ahead like driving does
+  buildings.setReach(racing?(mobile?1.9:1.6):1);streets.setReach(driving?1.7:1);props.setReach(driving?(mobile?1.2:1.5):1);
+  // On foot or flying you may move sideways: look along the way you are really going.
+  const way=Math.hypot(x-goX,z-goZ)||1, ux=driving?Math.sin(yaw):(x-goX)/way, uz=driving?-Math.cos(yaw):(z-goZ)/way;
+  const ahead=lookAhead(driving?session.car.vx:state.fly?speed:0), lx=x+ux*ahead, lz=z+uz*ahead;
+  goX=x;goZ=z;
+  const above=Math.max(0,camera.position.y-y-1.7);
   const high=f>.6||state.fly&&(state.alt-y>(overhead?40:50)||margin(MAPS[city.key],x,z)<0);   // above the rooftops or out on the water, draw the whole district
   const refresh=force||high!==overhead;
   // See to the horizon from the air. The nearer plane moves out with it, which keeps depth precise.
@@ -614,7 +647,7 @@ function update(dt,force=false,soft=false){
   SURF_U.uWetness.value=$('wet').value/100*(state.fly||f>.01?1-.85*T.MathUtils.smoothstep(camera.position.y-y,8,45):1);
   stitch.update(camera,renderer.domElement.height,camera.position.y-y,state.fly||f>.01,world.group.getObjectByName('Distant Boston')?.userData.outer);
   small?.update(camera,state.fly||f>.01);
-  far.update(camera,camera.position.y-y,high,driving);
+  far.update(camera,camera.position.y-y,high,driving,treesTo(mobile,streets.reach,above,high)*.8);
   const toRiver=far.toRiver(x,z);
   bridges.update(camera,clock,toRiver,far.uniforms.pixels.value);
   fleet.ready(far.open);fleet.update(clock,toRiver,far.uniforms.pixels.value);
@@ -622,7 +655,7 @@ function update(dt,force=false,soft=false){
   if(refresh||pending||(x-lastLOD)**2+(z-lastLZ)**2>9){
     if(soft)pending=true;   // the arrival frame has enough to do: the detail streams in from the next one
     else{
-      const n=buildings.update(lx,lz,force,high,high?camera.position.y-y:0);
+      const n=buildings.update(lx,lz,force,high,high?camera.position.y-y:0,!force,fast);
       pending=!force&&n>0;
       changed=!pending&&n===0;
     }
@@ -635,16 +668,19 @@ function update(dt,force=false,soft=false){
       }
     }
   } else if(high)buildings.settle();
-  if(city.heroes.update(camera,renderer.domElement.height,force&&!soft))changed=true;
-  streets.update(x,z,refresh,high,camera);
-  props.update(clock,x,z,refresh,high,camera);
+  if(city.heroes.update(camera,renderer.domElement.height,force&&!soft,!force))changed=true;
+  streets.update(x,z,refresh,high,camera,above);
+  props.update(clock,x,z,refresh,high,camera,above);
+  dissolve.tick(dt);
+  if(softFor!==city){softFor=city;dissolve.prepare(city.buildings.group,city.world.buildingGroup,city.heroes.group);}
+  dissolve.warmUp(post.compile,renderer.info.programs);
   if(city.life){
     const car=driving?session.car:null;
     Object.assign(who,{x,z,yaw,speed:car?car.vx:moved/(dt||1),car:!!car});
     Object.assign(sight,{clock,x,z,camera,high});
     city.life.update(dt,sight);
   }
-  light.position(x,y,z,high,refresh||changed);
+  light.position(x,y,z,high,refresh||changed,h);
   light.time.value=clock;
   overhead=high;
 }

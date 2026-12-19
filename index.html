@@ -102,7 +102,7 @@
 <div id="stick" aria-label="Movement joystick"><div></div></div>
 <div id="flyTouch"><button id="flyUp" type="button" aria-label="Fly up"><svg><use href="#up"/></svg>Up</button><button id="flyDown" type="button" aria-label="Fly down"><svg><use href="#down"/></svg>Down</button></div>
 <div id="touchHint" class="glass" role="status" hidden><span></span></div>
-<div id="load" role="status"><img src="skyline.svg" width="96" alt=""><strong>Boston</strong><small id="progress">Preparing the streets</small><button hidden onclick="location.reload()">Try again</button></div>
+<div id="load" role="status"><img src="skyline.svg" width="96" alt=""><strong>Boston</strong><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><small id="progress">Preparing the streets</small><button hidden onclick="location.reload()">Try again</button></div>
 <script type="module" src="js/walk.js"></script>
 </body>
 </html>

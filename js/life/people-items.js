@@ -58,13 +58,12 @@ export function* itemSteps(T, mobile, D) {
       const a = all[act[i]]; if (a.row < 0 || !a.item || a.d2 > REACH || used[a.item] >= most) continue;
       const it = a.item, o = a.row * ROW + HEAD_TEXELS * 4, J = a.F.joints, left = a.left, body = a.F.body; k.set(1, 1, 1);
       if (it < 3) {                            // in the hand, upright, following the arm
-        if (a.does === 4 && a.fall > .2) continue;                // dropped: out of the hand when they go down
         const b = left ? 7 : 10, w = b * 3, K = a.F.feet[left ? 0 : 1].knuckle, t = it === CUP ? .95 : 1.05; place(r, data, o, b, J[w] + (K[0] - J[w]) * t, J[w + 1] + (K[1] - J[w + 1]) * t, J[w + 2] + (K[2] - J[w + 2]) * t);
         const f = left ? 1 : -1, c = Math.cos(a.h), s = Math.sin(a.h), side = it === CUP ? .036 * f : .012 * f, up = it === CUP ? .012 : .045; r[0] += c * side; r[2] += s * side; r[1] += up;
         q.setFromAxisAngle(Y, -a.h + (it === PHONE ? .12 * f : 0)); if (it === PHONE) q.multiply(q2.setFromAxisAngle(X, -.62 - .9 * (1 - (left ? a.armL : a.armR).k))); else q.multiply(q2.setFromAxisAngle(X, Math.max(0, a.nod) * 3.4));
       } else {
         const z = (body[0] + body[1]) / 2, sh = (left ? 5 : 8) * 3;
-        if (it === TOTE) { const f = left ? -1 : 1; place(r, data, o, CHEST, J[sh] * .80, J[sh + 1] + .058, J[sh + 2]); const tip = Math.atan2(Math.max(0, body[2] - Math.abs(J[sh] * .80)), .52); q.setFromAxisAngle(Y, -a.h + (left ? Math.PI : 0)); q.multiply(q2.setFromAxisAngle(Z3(T), tip * .9)); if (a.tilt > .1) continue; }
+        if (it === TOTE) { const f = left ? -1 : 1; place(r, data, o, CHEST, J[sh] * .80, J[sh + 1] + .058, J[sh + 2]); const tip = Math.atan2(Math.max(0, body[2] - Math.abs(J[sh] * .80)), .52); q.setFromAxisAngle(Y, -a.h + (left ? Math.PI : 0)); q.multiply(q2.setFromAxisAngle(Z3(T), tip * .9)); }
         else { place(r, data, o, CHEST, 0, J[sh + 1] + .035, z); const e = o + CHEST * 8; q.set(data[e], data[e + 1], data[e + 2], data[e + 3]); k.z = Math.max(.85, (body[0] - body[1]) / .235); k.x = k.y = Math.abs(J[sh]) / .165; }
       }
       p.set(a.x + r[0] * a.size, a.y + r[1] * a.size, a.z + r[2] * a.size); m.compose(p, q, k); const c = used[it]++; M[it].setMatrixAt(c, m); M[it].setColorAt(c, ink.setHex(it === CUP ? [0x9b7450, 0xffffff, 0x2f5a46, 0x8b2f2a][a.id & 3] : INKS[a.id % INKS.length]));

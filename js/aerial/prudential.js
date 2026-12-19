@@ -3,6 +3,8 @@
 import { SURF, PROFILE, inset, obb, rect, circle, tidy } from './kit.js';
 
 import { LANDMARKS } from '../landmarks-data.js';
+import { PRU, PRU_RING, tower } from './prudential-tower.js';
+export { PRU };
 
 export const prudential = [];
 
@@ -23,7 +25,6 @@ function face(k, ring, y0, y1, spec) {
   const r = tidy(ring);
   r.forEach((p, i) => k.wall(p, r[(i + 1) % r.length], y0, y1, typeof spec === 'function' ? spec(i) : spec, 0, i + 1));
 }
-const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 // Horizontal ledge strips (real geometry) round a ring, one per storey: front face and top face, proud of the wall by `out`.
 function ledges(k, ring, y0, y1, every, { out = .3, h = .5, colour = '#a39683', skip = 1 } = {}) {
   if (k.lod > 1) return;
@@ -36,125 +37,16 @@ function ledges(k, ring, y0, y1, every, { out = .3, h = .5, colour = '#a39683', 
   });
 }
 
-// ---------- 1. Prudential Tower ----------
-// 52 storeys, 228 m to the roof, 277 m with the mast. Real facts: 4 mechanical bands, a dark slot under the crown,
-// the observation-deck band (Top of the Hub / Skywalk) with PRUDENTIAL in cream letters on charcoal on all four faces.
-const PRU = [[-484.2, 192.0], [-432.9, 188.6], [-428.8, 243.4], [-479.4, 247.0]];
-const PRU_BANDS = [45.5, 87.5, 129.5, 171.5];        // bottom of each mechanical (louvre) storey, 4 m tall
-const SHAFT = { wall: '#a4afa7', glass: '#536978', refl: .54, bay: 1.9, floor: 4.1, win: [.9, .5], recess: .2, bars: [0, 0] };   // sage spandrels, dark glass, mullions are real fins
-const LOBBY = { wall: '#77797a', glass: '#3a4954', refl: .35, bay: 5.6, floor: 4.75, win: [.86, .9], recess: .4, bars: [1, 0] };
-const GLASS_BAND = { wall: '#4a4e4e', glass: '#2c4350', refl: .4, bay: 1.9, floor: 4, win: [.92, .86], recess: .15, bars: [0, 0] };
-const CREAM = '#aaa595', MULLION = '#626c6d';
-const TOP = 228.6, SHAFT_TOP = 210.6;
-
-// Letters sit directly on the glass band: no board behind them.
-function prudentialLetters(ctx, W, H) {
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#ece4b8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `bold ${Math.round(H * .8)}px Georgia, "Times New Roman", serif`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(H * .2)}px`;
-  ctx.fillText('PRUDENTIAL', W / 2 + H * .1, H * .54);
-}
 // Underside of an overhang, facing down (the lit soffit).
 function soffit(k, outer, inner, y, colour) {
   const o = tidy(outer), i = tidy(inner), n = o.length;
   for (let a = 0; a < n; a++) { const b = (a + 1) % n; k.poly([P3(o[a], y), P3(o[b], y), P3(i[b], y), P3(i[a], y)], colour, 0, [0, -1, 0]); }
 }
-// Real projecting mullions round a ring: bay-spaced, running from y0 to y1.
-function mullions(k, ring, y0, y1, every, o = {}) {
-  if (k.lod > 1) return;
-  const r = tidy(ring);
-  r.forEach((p, i) => k.fins(p, r[(i + 1) % r.length], y0, y1, { every: every * (k.lod ? 2 : 1), w: k.lod ? .3 : .15, out: .2, colour: MULLION, ...o }));
-}
-// Open lattice mast: four slanted legs, square rings and X braces, red and white panels.
-function lattice(k, x, z, y0, y1, w0, w1, panels, red = '#b4452f', white = '#d9d6cc') {
-  const lod = k.lod, T = .2;
-  const at = (t) => { const w = (w0 + (w1 - w0) * t) / 2, y = y0 + (y1 - y0) * t; return [w, y]; };
-  const C = (w, s, c) => [x + (c ? w : -w) * (s ? 1 : 1), z];                       // unused helper kept simple
-  const corners = w => [[x - w, z - w], [x + w, z - w], [x + w, z + w], [x - w, z + w]];
-  const bar = (a, b, col) => { // thin crossed quads between two 3D points
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1;
-    for (const [ox, oz] of [[T, 0], [0, T]]) k.poly([[a[0] - ox, a[1], a[2] - oz], [a[0] + ox, a[1], a[2] + oz], [b[0] + ox, b[1], b[2] + oz], [b[0] - ox, b[1], b[2] - oz]], col, 0, [oz, 0, -ox].map((v, i) => v), true);
-  };
-  for (let i = 0; i < panels; i++) {
-    const [wa, ya] = at(i / panels), [wb, yb] = at((i + 1) / panels), col = i % 2 ? white : red;
-    const A = corners(wa), B = corners(wb);
-    for (let c = 0; c < 4; c++) bar([A[c][0], ya, A[c][1]], [B[c][0], yb, B[c][1]], col);   // legs
-    if (lod > 0) continue;
-    for (let c = 0; c < 4; c++) { const d = (c + 1) % 4;
-      bar([A[c][0], ya, A[c][1]], [A[d][0], ya, A[d][1]], col);                              // ring
-      bar([A[c][0], ya, A[c][1]], [B[d][0], yb, B[d][1]], col);                              // brace
-    }
-  }
-}
-function tower(k) {
-  const lod = k.lod, S = inset(PRU, .9), G = inset(PRU, .35 + .0), recess = inset(S, 1.0), louvre = inset(S, .35);
-  face(k, S, 0, 9.5, LOBBY);
-  let y = 9.5;
-  for (const b of PRU_BANDS) {
-    face(k, S, y, b, SHAFT); mullions(k, S, y, b, 1.9);
-    skin(k, louvre, b, b + 4, '#565b5d');
-    ledge(k, S, louvre, b, '#6f7773');
-    y = b + 4;
-  }
-  face(k, S, y, SHAFT_TOP, SHAFT); mullions(k, S, y, SHAFT_TOP, 1.9);
-  // dark recessed slot, then the overhanging lower slab with its lit soffit
-  skin(k, recess, SHAFT_TOP, 213.6, '#24282a');
-  ledge(k, S, recess, SHAFT_TOP, '#59605d');
-  soffit(k, PRU, recess, 213.6, '#b9ad8c');
-  skin(k, PRU, 213.6, 218.6, CREAM);
-  ledge(k, PRU, G, 218.6, '#a39d8d');
-  // glass observation band, then the roof slab
-  face(k, G, 218.6, 226.6, GLASS_BAND);
-  soffit(k, PRU, G, 226.6, '#b3a787');
-  skin(k, PRU, 226.6, TOP, CREAM);
-  k.roof(inset(PRU, .05), TOP, { floor: '#6c6a63', wall: '#b1ab9b', height: .9, thick: .28 });
-  // PRUDENTIAL on all four faces, straight on the glass, two thirds of the face wide
-  const r = tidy(G);
-  r.forEach((p, i) => {
-    const q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L], m = mid(p, q);
-    k.sign(m[0] + n[0] * .06, 223.3, m[1] + n[1] * .06, L * .66, 3.1, n, prudentialLetters, { glow: .3, px: 1024 });
-  });
-  roofPlant(k);
-}
 
-function roofPlant(k) {
-  const y = TOP, lod = k.lod;
-  const unit = (x, z, w, d, h) => {
-    k.box(x, z, w, d, y, y + h, '#8a867c', { rot: .06 });
-    if (lod < 2) k.cyl(x, z, Math.min(w, d) * .36, Math.min(w, d) * .36, y + h, y + h + .1, '#3b3a36', { seg: 12 });
-  };
-  for (const [x, z] of [[-471, 206.6], [-464.8, 206.4], [-458.4, 206.2]]) unit(x, z, 5.4, 5.4, 2.6);
-  for (const [x, z] of [[-471, 231.2], [-463.6, 230.3], [-456.8, 230.2]]) unit(x, z, 5.4, 5.4, 2.6);
-  k.box(-442.8, 218.6, 5.6, 21.4, y, y + 3.2, '#9d9a90', { rot: .06 });                  // east penthouse
-  if (lod < 2) {
-    k.box(-458.4, 218.6, 4.4, 8, y, y + 4, '#b8b3a6', { rot: .06 });                      // mast base house
-    for (let i = 0; i < 7; i++) k.box(-469 + i * 2.9, 198.6, 2, 1.6, y, y + 1.4, '#a09d94', { rot: .06 });
-  }
-  if (lod === 0) {   // dishes and whips on the slab edge (DSC03973 close-up)
-    const dish = (x, z, rr) => { k.cyl(x, z, .1, .1, y, y + 1.1, '#8d9193', { seg: 4 }); k.dome(x, z, rr, y + 1.0, rr * .55, '#e7e8e4', { seg: 10, rings: 2 }); };
-    for (const [x, z, rr] of [[-480.5, 193.5, .9], [-476, 193.2, .7], [-470.5, 193, .9], [-452, 192.8, .75], [-446.5, 192.6, .7], [-440.5, 192.4, .6], [-482.5, 220, .8], [-482.8, 232, .7]]) dish(x, z, rr);
-  }
-  // main mast: open red/white lattice, then a slender pole to 277 m
-  const mx = -458.4, mz = 218.6;
-  if (lod < 2) {
-    lattice(k, mx, mz, y + 4, y + 30, 3.4, 1.4, lod ? 4 : 10);
-    k.cyl(mx, mz, 1.0, .8, y + 30, y + 33, '#c64a31', { seg: 6 });
-    k.cyl(mx, mz, .55, .22, y + 33, 277, '#d7d5cd', { seg: 6 });
-    for (let i = 0; i < 5; i++) k.cyl(mx, mz, .6, .6, y + 40 + i * 1.7 * 5, y + 44 + i * 8.5, i % 2 ? '#d7d5cd' : '#b4452f', { seg: 6 });
-    // second, shorter antenna near the east roof edge (dusk photo)
-    lattice(k, -438.2, 207.6, y + 1, y + 16, 1.6, .7, lod ? 3 : 6);
-    k.cyl(-438.2, 207.6, .3, .12, y + 16, y + 40, '#c9c9c4', { seg: 5 });
-  } else {
-    k.cyl(mx, mz, 1.7, 1.0, y + 4, y + 22, '#b4452f', { seg: 5 });
-    k.cyl(mx, mz, .55, .18, y + 22, 277, '#d7d5cd', { seg: 4 });
-    k.cyl(-438.2, 207.6, .9, .12, y + 1, y + 40, '#c9c9c4', { seg: 4 });
-  }
-}
-
+// ---------- 1. Prudential Tower (prudential-tower.js) ----------
 prudential.push({
-  name: 'Prudential Tower', home: 'backbay', outline: [PRU], height: 277, replaces: 'prudential-tower',
-  build: k => tower(k), error: [.25, 1.2, 4],
+  name: 'Prudential Tower', home: 'backbay', outline: [PRU_RING], height: 277, replaces: 'prudential-tower',
+  build: k => tower(k), error: [.2, .4, 3],   // the finest grid only close to: from farther off it shimmers
 });
 
 // ---------- shared roof pieces ----------
@@ -397,6 +289,7 @@ prudential.push({
 });
 
 // 888 Boylston: pale precast office with a solar roof (tilted arrays on three sides) and rooftop fans.
+export const FRONT888 = 17.46;   // the tower's Boylston side starts here, three office floors above the street storey
 const B888 = [[-477.3, 137.0], [-480.2, 104.3], [-472.8, 103.7], [-473.4, 96.3], [-471.7, 96.2], [-472.0, 91.5], [-435.5, 88.7], [-435.1, 93.3], [-426.5, 92.8], [-423.5, 133.5], [-441.6, 134.6], [-441.4, 136.4], [-459.2, 137.9], [-459.4, 135.6]];
 function solar(k, x0, z0, x1, z1, y, rows = 5) {       // a field of south-tilted panels
   const n = k.lod > 1 ? 1 : rows, dz = (z1 - z0) / n;
@@ -407,8 +300,13 @@ function solar(k, x0, z0, x1, z1, y, rows = 5) {       // a field of south-tilte
 prudential.push({
   name: '888 Boylston', home: 'backbay', outline: [B888], height: 66, error: [.25, 1.2, 4],
   build(k) {
-    face(k, B888, 0, 7, { ...MALL, wall: '#b5ab97' });
-    face(k, B888, 7, 59.3, { wall: '#c3bfb5', glass: '#3d4f5b', refl: .38, bay: 3, floor: 3.6, win: [.72, .62], recess: .3, bars: [1, 0] });
+    // the Boylston side is open below FRONT888: the shops there (boylston-stores.js) stand under the tower
+    const office = { wall: '#c3bfb5', glass: '#3d4f5b', refl: .38, bay: 3, floor: 3.6, win: [.72, .62], recess: .3, bars: [1, 0] }, r = tidy(B888);
+    r.forEach((p, i) => {
+      const q = r[(i + 1) % r.length], street = Math.max(p[1], q[1]) < 92 && Math.abs(p[0] - q[0]) > 30;
+      if (!street) k.wall(p, q, 0, 7, { ...MALL, wall: '#b5ab97' }, 0, i + 1);
+      k.wall(p, q, street ? FRONT888 : 7, 59.3, office, 0, i + 1);
+    });
     k.roof(B888, 59.3, { floor: '#b9b8b2', wall: '#d2cfc6', height: 1, thick: .3 });
     solar(k, -471, 90, -436, 100, 59.3, 4);
     solar(k, -466, 114, -430, 124, 59.3, 4);
