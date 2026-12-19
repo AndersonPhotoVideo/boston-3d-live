@@ -447,12 +447,21 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     } catch (e) { /* no audio device */ }
   }
   // The same car radio as drive.html: N / B station, + / - volume, U your own music.
-  let radio = null;
+  let radio = null, tuned = false;   // tuned: the radio has been switched on once, by itself or by hand
   function tuner() {
     audioUnlock();
     return radio ||= createRadio({ getCtx: () => { audioUnlock(); return audio.ctx; }, toast() {} });
   }
+  // The car comes with the radio on. Browsers allow sound only from a real tap or key press, so the first one at the wheel starts it.
+  function radioOn(e) {
+    if (!active || tuned || e?.target?.closest?.('#driveRadio') || navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    tuned = true;
+    tuner().start();
+  }
+  for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, radioOn, true);
   function radioKey(e) {
+    if (e.code === 'KeyN' || e.code === 'KeyB' || e.code === 'KeyU') tuned = true;
+    else radioOn();
     if (e.code === 'KeyN') tuner().step(1);
     else if (e.code === 'KeyB') tuner().step(-1);
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') tuner().volume(0.1);
@@ -465,7 +474,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (!on) radio.el.pause();
     else if (radio.el.getAttribute('src')) radio.el.play().catch(() => {});
   }
-  document.getElementById('driveRadio').onclick = e => { e.currentTarget.blur(); tuner().step(1); };
+  document.getElementById('driveRadio').onclick = e => { e.currentTarget.blur(); if (tuned) tuner().step(1); else radioOn(); };
   function audioThump(intensity) {
     vehicle.rumble(0.4 + intensity * 0.6, 0.6 * intensity, 160);
     if (!audio.started) return;

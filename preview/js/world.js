@@ -504,7 +504,10 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
   for (const r of B.river) polygon(gRiver, pts(r), -0.6);
   for (const [, , r] of B.parks) polygon(gPark, pts(r), SIDEWALK_Y);
-  for (const r of B.water) polygon(gWater, pts(r), -0.3);
+  // The Copley Square Fountain (js/aerial/copley-square.js) is a raised basin: its water stands just over the lawn. Sunk like the
+  // other ponds, the lawn in front of the fountain wall hid the nearest metres of it.
+  const copley = r => B.meta?.rotationDeg && r[0] > 120 && r[0] < 147 && r[1] > 38 && r[1] < 56;
+  for (const r of B.water) polygon(gWater, pts(r), copley(r) ? SIDEWALK_Y + 0.03 : -0.3);
   if (!gRiver.empty) add3(gRiver.geo(), layerMat(M.river), 'river', -5);
   if (!gPark.empty) add3(gPark.geo(), layerMat(M.park), 'parks', -4);
   if (!gWater.empty) add3(gWater.geo(), layerMat(M.water), 'ponds', -3);

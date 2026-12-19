@@ -17,7 +17,7 @@ export function createRadio({ getCtx, toast }) {
     { name: 'MY MUSIC', kind: 'files' },
   ];
   const el = new Audio(); el.preload = 'none'; el.crossOrigin = null;
-  let idx = 0, vol = Number(localStorage.getItem('gt3radioVol') ?? 0.6), muted = false, token = 0;
+  let idx = 0, vol = Number(localStorage.getItem('gt3radioVol') ?? 0.6), muted = false, token = 0, auto = false;
   const files = [];
   let fileIdx = 0;
 
@@ -75,7 +75,9 @@ export function createRadio({ getCtx, toast }) {
       if (my !== token) return;
       if (ok) { show('LIVE · ' + cand.label); return; }
     }
-    if (my === token) show('NO SIGNAL — TRY ANOTHER STATION');
+    if (my !== token) return;
+    if (auto) { auto = false; idx = STATIONS.findIndex(s => s.kind === 'gen'); tune(); }   // switched on by itself with no station to be had: the built-in music
+    else show('NO SIGNAL — TRY ANOTHER STATION');
   }
 
   // ---------- BACK BAY LO-FI : generative Rhodes chords, swung boom-bap, bass, vinyl ----------
@@ -197,7 +199,13 @@ export function createRadio({ getCtx, toast }) {
   }
   return {
     el,
+    // On with the last live or built-in station, else Kiss 108. Call it inside a tap or key press: browsers keep sound off until then.
+    start() {
+      const last = Number(localStorage.getItem('gt3radio')), kind = STATIONS[last]?.kind;
+      idx = kind === 'live' || kind === 'gen' ? last : 1; auto = true; tune();
+    },
     step(dir) {
+      auto = false;
       if (STATIONS[idx].kind === 'files' && files.length > 1 && Math.abs(dir) === 2) { fileIdx = (fileIdx + Math.sign(dir) + files.length) % files.length; tune(); return; }
       idx = (idx + dir + STATIONS.length) % STATIONS.length; tune();
     },

@@ -65,6 +65,8 @@ const places={
   navyyard:['Charlestown','USS Constitution','charlestown',158,318,235,.08],
   northend:['North End','Salem Street','northend',60,330,0,.12],
 };
+// A link with no place in it starts at the wheel: Boylston Street beside the library, one way past Trinity toward the Common.
+const start=!location.hash&&!params.get('detail')?{x:-10,z:30.5,heading:86}:null;
 const state={x:0,z:0,yaw:0,pitch:0,overview:false,orbit:0,tilt:.8,zoom:285,fly:false,drive:false,alt:0,takeoff:null};
 // Deep links from the Copley comparison. Reset and the regular destination
 // menu still return to the original 22 starting positions.
@@ -502,16 +504,17 @@ function cross(to){
   history.replaceState(null,'','#'+id);
   update(0,true,true);
 }
-async function go(id){
+async function go(id,wheel){
   if(active&&!ready)return;
   ready=false;
   const [label,street,key]=places[id];
+  if(wheel)import('./drive/session.js').catch(()=>{});   // fetched while the streets are built; enterDrive() reports a failure
   $('load').classList.remove('done');
   $('progress').textContent=label;
   control.close();
   await tick();
   if(city?.key!==key){
-    const [,,,x,z,heading]=places[id];
+    const [,,,px,pz,ph]=places[id],{x,z,heading}=wheel||{x:px,z:pz,heading:ph};
     if(next&&!next.city&&!next.failed)await next.done.catch(()=>{});   // a district being built ahead finishes first
     if(next?.key!==key||next.failed)prepare(key,x,z,heading*Math.PI/180);
     const c=await next.done;
@@ -534,18 +537,24 @@ async function go(id){
       eye=city.height(x,z)+city.world.pavementY(x,z);
     }
   }
+  if(wheel){
+    const yaw=wheel.heading*Math.PI/180;
+    Object.assign(state,{x:wheel.x,z:wheel.z,yaw,pitch:0,orbit:yaw});
+    eye=city.height(state.x,state.z)+city.world.pavementY(state.x,state.z);
+  }
   view(false);blend=0;
   $('district').textContent=label;
-  $('street').textContent=street;
+  $('street').textContent=wheel?'Boylston Street':street;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
-  history.replaceState(null,'','#'+id);
+  if(!wheel)history.replaceState(null,'','#'+id);   // the plain link stays plain, so a reload starts at the wheel again
   update(0,true);
   await compiled(scene);
   draw();
   await tick();
   lastX=player().x;lastZ=player().z;
   ready=true;
-  $('load').classList.add('done');
+  if(wheel)await enterDrive();
+  else $('load').classList.add('done');
 }
 function fail(e){
   console.error(e);
@@ -681,4 +690,4 @@ addEventListener('pagehide',e=>{
 });
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;$('load').classList.remove('done');$('progress').textContent='Restoring the view';});
 renderer.domElement.addEventListener('webglcontextrestored',()=>location.reload());
-go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity').then(()=>requestAnimationFrame(frame)).catch(fail);
+go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start).then(()=>requestAnimationFrame(frame)).catch(fail);
