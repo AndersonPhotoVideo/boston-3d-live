@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PORSCHE 911 GT3 RS — FREE ROAM · BOSTON, MA</title>
+<title>STORROW GT — FREE ROAM · BOSTON, MA</title>
 <script src="backbay-data.js"></script>
 <script type="importmap">
 {
@@ -188,7 +188,7 @@
     <div class="tbar"><span class="name">STR</span><div class="track"><div class="fill" id="steerFill"></div></div></div>
   </div>
   <div style="margin-top:8px">
-    <div class="row"><span>VEHICLE</span><b id="tVeh">911 GT3 RS &bull; 1450 kg</b></div>
+    <div class="row"><span>VEHICLE</span><b id="tVeh">Storrow GT &bull; 1450 kg</b></div>
     <div class="row"><span>SURFACE</span><b id="tSurf">CUP2R DRY WARM &mu;1.35</b></div>
     <div class="row"><span>ABS / TC</span><b id="tAssets">ON / ON</b></div>
     <div class="row"><span>GEAR</span><b id="tGear">N</b></div>
@@ -237,7 +237,7 @@
 <div class="hud panel" id="carPick" role="group" aria-label="Choose a car"></div>
 
 <div id="boot">
-  <div class="t1">PORSCHE 911 GT3 RS</div>
+  <div class="t1">STORROW GT</div>
   <div class="t2">LOADING BACK BAY &bull; COMPILING SHADERS</div>
   <div class="bar"><i></i></div>
 </div>
@@ -2721,7 +2721,7 @@ async function buildCar() {
     const d = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
     carSize = { length: t.length || d.z, width: t.width || d.x, height: t.height || d.y };
   } else {
-    c = createCar(THREE, BufferGeometryUtils, {
+    c = await createCar(THREE, BufferGeometryUtils, {
       aCG: dyn.aCG, bCG: dyn.bCG, trackF: V.trackF, trackR: V.trackR, Rf: V.Rf, Rr: V.Rr });
   }
   carGroup = c.group;
