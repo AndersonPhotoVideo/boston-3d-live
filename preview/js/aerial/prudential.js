@@ -397,6 +397,7 @@ prudential.push({
 });
 
 // 888 Boylston: pale precast office with a solar roof (tilted arrays on three sides) and rooftop fans.
+export const FRONT888 = 17.46;   // the tower's Boylston side starts here, three office floors above the street storey
 const B888 = [[-477.3, 137.0], [-480.2, 104.3], [-472.8, 103.7], [-473.4, 96.3], [-471.7, 96.2], [-472.0, 91.5], [-435.5, 88.7], [-435.1, 93.3], [-426.5, 92.8], [-423.5, 133.5], [-441.6, 134.6], [-441.4, 136.4], [-459.2, 137.9], [-459.4, 135.6]];
 function solar(k, x0, z0, x1, z1, y, rows = 5) {       // a field of south-tilted panels
   const n = k.lod > 1 ? 1 : rows, dz = (z1 - z0) / n;
@@ -407,8 +408,13 @@ function solar(k, x0, z0, x1, z1, y, rows = 5) {       // a field of south-tilte
 prudential.push({
   name: '888 Boylston', home: 'backbay', outline: [B888], height: 66, error: [.25, 1.2, 4],
   build(k) {
-    face(k, B888, 0, 7, { ...MALL, wall: '#b5ab97' });
-    face(k, B888, 7, 59.3, { wall: '#c3bfb5', glass: '#3d4f5b', refl: .38, bay: 3, floor: 3.6, win: [.72, .62], recess: .3, bars: [1, 0] });
+    // the Boylston side is open below FRONT888: the shops there (boylston-stores.js) stand under the tower
+    const office = { wall: '#c3bfb5', glass: '#3d4f5b', refl: .38, bay: 3, floor: 3.6, win: [.72, .62], recess: .3, bars: [1, 0] }, r = tidy(B888);
+    r.forEach((p, i) => {
+      const q = r[(i + 1) % r.length], street = Math.max(p[1], q[1]) < 92 && Math.abs(p[0] - q[0]) > 30;
+      if (!street) k.wall(p, q, 0, 7, { ...MALL, wall: '#b5ab97' }, 0, i + 1);
+      k.wall(p, q, street ? FRONT888 : 7, 59.3, office, 0, i + 1);
+    });
     k.roof(B888, 59.3, { floor: '#b9b8b2', wall: '#d2cfc6', height: 1, thick: .3 });
     solar(k, -471, 90, -436, 100, 59.3, 4);
     solar(k, -466, 114, -430, 124, 59.3, 4);

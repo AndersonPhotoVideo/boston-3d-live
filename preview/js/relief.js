@@ -236,34 +236,6 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
     cyl(g,cx,cz,.32,.28,54.83,55.28,pale,12);
   }
 
-  function library(){
-    const {block,column,portal,ring,sign}=facade(15.86,78.97,1,-.067);
-    block(0,69.4,0,21.5,.36,limestone,.76,3);
-    for(let i=0;i<8;i++)block(0,20.5-i*.18,i*.145,.15,4.74-i*.46,limestone,4,3);
-    for(let i=-6;i<=6;i++){
-      const u=i*5.15;
-      portal(u,9.1,17.12,3.55,.45,limestone,pale,.44);
-      ring(u,15.345,2.23,.14,1.04,bronze);
-      if(Math.abs(i)<=1){
-        portal(u,1.16,7.27,3.81,.41,bronze,limestone,.39,true);
-      }else{
-        block(u,2.21,2.3,3.9,.43,dark,.02);
-        for(let j=-1;j<=1;j++)block(u+j*.68,.6,2.43,3.61,.48,glass,.02);
-        block(u,2.79,6.23,.31,.75,limestone,.47);
-        block(u,2.65,2.04,.24,.75,limestone,.47);
-      }
-      if(i!==6){
-        const mid=u+2.575;
-        column(mid,9,6.4,.27,.87,limestone,pale);
-        ring(mid,17.28,.46,.16,.73,bronze,true);
-      }
-    }
-    for(const [y,h,d] of [[.35,.48,.69],[7.55,.56,.78],[8.4,.24,1.12],[18.18,.29,.68],[19.95,.28,.82],[20.63,.44,1.26],[21.12,.32,1.56]]){
-      block(0,70.3,y,h,d,limestone,d+.14);
-    }
-    for(let i=-43;i<=43;i++)block(i*.8,.43,20.22,.42,1.08,limestone,.73);
-    sign('BOSTON  PUBLIC  LIBRARY',0,8.01,11.2,.86,1.15,'#b7a18a','#453731');
-  }
   function prudential(){
     for(let j=0;j<4;j++){
       const a=j*pi/2-.075, nx=Math.sin(a),nz=Math.cos(a),dist=j%2?25.75:27.47;
@@ -276,6 +248,6 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
       f.sign('P R U D E N T I A L',0,222.5,w*.87,5.9,.42,'#99938e','#222627');
     }
   }
-  if(landmarks){trinity();library();if(!replaced?.has('prudential-tower'))prudential();}
+  if(landmarks){trinity();if(!replaced?.has('prudential-tower'))prudential();}
   return {facade,red,rose,limestone,glass,dark,copper,pale};
 }

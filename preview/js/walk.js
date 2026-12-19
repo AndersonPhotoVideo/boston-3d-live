@@ -166,7 +166,7 @@ async function enterDrive(){
   state.overview=false;
   state.fly=false;
   // Only the first time, while the car loads. After that you get straight in (the camera glides into the car).
-  if(!session){$('load').classList.remove('done');$('progress').textContent='Preparing the car';}
+  if(!session){if($('load').classList.contains('done')){progress(0);progress(.4);}$('load').classList.remove('done');progress(.98,'Preparing the car');}
   await new Promise(r=>requestAnimationFrame(r));
   try{
     if(!session){
@@ -180,6 +180,7 @@ async function enterDrive(){
     state.z=session.car.z;
     state.yaw=session.car.heading;
     modes();
+    progress(1);
     $('load').classList.add('done');
   }catch(e){fail(e);}
   finally{driveBusy=false;}
@@ -421,6 +422,27 @@ function drop(c){
 }
 const SLICE=mobile?14:7, RUSH=mobile?45:28, LOADING=70;   // milliseconds of building a frame: walking along, waiting at the edge, behind the loading screen
 const byCar=()=>!!(state.drive&&session);
+// The bar on the loading screen. Each part of a load owns a stretch of it and fills it by the steps it has done, out of the
+// number it took last time (counts are kept per district; the first visit uses a typical one). It never runs backwards.
+let shown=0;
+function progress(share,label){
+  shown=share?Math.max(shown,share):0;
+  $('bar').firstChild.style.transform=`scaleX(${shown})`;
+  $('bar').setAttribute('aria-valuenow',Math.round(shown*100));
+  if(label)$('progress').textContent=label;
+}
+function* counted(steps,name,typical,from,to,label,ease=1){   // ease < 1: the first steps are the slow ones
+  const id='steps:'+name+(mobile?':phone':'');
+  let usual=typical,n=0,r=steps.next();
+  try{usual=+localStorage[id]||typical;}catch{}
+  if(!ready)progress(from,label);
+  while(!r.done){
+    if(!ready)progress(from+(to-from)*Math.min(1,++n/usual)**ease);else n++;
+    r=steps.next(yield r.value);
+  }
+  try{localStorage[id]=n;}catch{}
+  return r.value;
+}
 // Start building `key` to arrive at (x, z) facing yaw, letting go of whatever was held aside first. One build at a time.
 // If `key` is the one held aside, it is only made ready again.
 function prepare(key,x,z,yaw){
@@ -431,8 +453,8 @@ function prepare(key,x,z,yaw){
   job.done=(async()=>{
     let c=old?.city;
     if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=null;}
-    c??=await pace(districtSteps(key,await mapData(key)),budget);
-    await pace(readySteps(c,x,z,yaw,budget),budget);
+    c??=await pace(counted(districtSteps(key,await mapData(key)),key,key==='backbay'?62000:30000,.06,.35,'Building the streets'),budget);
+    await pace(counted(readySteps(c,x,z,yaw,budget),key+':ready',key==='backbay'?640:400,.35,.92,'Adding the details',.4),budget);
     return job.city=c;
   })();
   job.done.catch(e=>{job.failed=e;job.failedAt=performance.now();console.error(e);});
@@ -510,7 +532,8 @@ async function go(id,wheel){
   const [label,street,key]=places[id];
   if(wheel)import('./drive/session.js').catch(()=>{});   // fetched while the streets are built; enterDrive() reports a failure
   $('load').classList.remove('done');
-  $('progress').textContent=label;
+  progress(0);
+  progress(.03,label);
   control.close();
   await tick();
   if(city?.key!==key){
@@ -523,6 +546,7 @@ async function go(id,wheel){
   }
   stitch.enter(key);
   far.enter(key);bridges.enter(key);fleet.enter(key);
+  progress(.93,'Raising the skyline');
   await far.load();
   small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});
   small.enter(key);
@@ -548,13 +572,14 @@ async function go(id,wheel){
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   if(!wheel)history.replaceState(null,'','#'+id);   // the plain link stays plain, so a reload starts at the wheel again
   update(0,true);
+  progress(.97,'Almost there');
   await compiled(scene);
   draw();
   await tick();
   lastX=player().x;lastZ=player().z;
   ready=true;
   if(wheel)await enterDrive();
-  else $('load').classList.add('done');
+  else{progress(1);$('load').classList.add('done');}
 }
 function fail(e){
   console.error(e);
@@ -644,7 +669,7 @@ function update(dt,force=false,soft=false){
     Object.assign(sight,{clock,x,z,camera,high});
     city.life.update(dt,sight);
   }
-  light.position(x,y,z,high,refresh||changed);
+  light.position(x,y,z,high,refresh||changed,h);
   light.time.value=clock;
   overhead=high;
 }

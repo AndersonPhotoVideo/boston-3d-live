@@ -31,7 +31,7 @@ export function toDistrict(key, lat, lon) {
 const headingIn = (key, deg) => (deg * Math.PI / 180) + MAPS[key].angle;
 
 // ---------- the pen: draws in statue-local metres, placed in the district ----------
-class Pen {
+export class Pen {
   constructor(k, x, z, heading, y0 = 0, s = 1) {
     this.k = k; this.x = x; this.z = z; this.y0 = y0; this.S = s; this.h = heading;
     this.d = [Math.sin(heading), -Math.cos(heading)];              // forward

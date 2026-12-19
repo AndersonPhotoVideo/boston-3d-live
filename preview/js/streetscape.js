@@ -446,6 +446,13 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     farWood: mk(tv.far.wood, M.bark, perVar[v], false), farLeaf: mk(tv.far.leaves, M.leaves, perVar[v], false, true),
   }));
   treeMesh.forEach(tm => { tm.nearLeaf.setColorAt(0, WHITE); });
+  // Far trees cast only into the wide shadow map (js/light.js). The sharp one around you has the near trees.
+  for (const tm of treeMesh) for (const m of [tm.farWood, tm.farLeaf]) {
+    let n = 0;
+    m.castShadow = true;
+    m.onBeforeShadow = (r, o, c, sc) => { n = m.count; if (!sc.userData.wide) m.count = 0; };
+    m.onAfterShadow = () => { m.count = n; };
+  }
   // Cast iron grate made from concentric bands and radial ribs. Instantiate
   // only at trees on the paved verge, and follow Beacon Hill's local slope.
   const bars=[];

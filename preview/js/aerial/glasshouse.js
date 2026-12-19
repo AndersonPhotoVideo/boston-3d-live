@@ -12,8 +12,8 @@ const mix = (a, b) => a + (b - a) * night;
 onTod('glasshouse', cur => { night = cur.night; for (const f of day) f(); });
 const follow = f => { day.push(f); f(); };
 
-// look: 'silver' (mirror-like office glass), 'clear' (shop glass), 'roof' (glass overhead)
-const LOOK = { silver: ['#cbd8df', .8, .6, .2], clear: ['#a9bcc2', .8, .27, .12], roof: ['#b9ccd2', .8, .34, .14] };
+// look: 'silver' (mirror-like office glass), 'clear' (shop glass), 'roof' (glass overhead), 'shop' (thin panes, often several deep)
+const LOOK = { silver: ['#cbd8df', .8, .6, .2], clear: ['#a9bcc2', .8, .27, .12], roof: ['#b9ccd2', .8, .34, .14], shop: ['#a9c4c6', .8, .2, .07] };
 function glass(T, look) {
   if (!mats.has(look)) {
     const [color, metalness, d, n] = LOOK[look];

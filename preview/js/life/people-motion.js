@@ -104,6 +104,7 @@ export function step(a, B, dt, vx, vz, ground) {
     const s = a.up[0] ? 1 : a.up[1] ? 0 : wrap(a.ph) < wrap(a.ph - .5) ? 0 : 1, p = wrap(a.ph - s * .5), late = (a.x - a.fx[s]) * sin(a.h) - (a.z - a.fz[s]) * cos(a.h) - (p - down * .5 + GAIT.land) * stride;
     if (p < down && late > .06) rate *= 1 + min(CATCH, (late - .06) * 5);
   }
+  if (a.hurt > 0) rate *= 1 + .42 * a.hurt * sin((a.ph + .12) * TAU);   // off the bad leg quickly
   a.ph = wrap(a.ph + dt * rate);
   for (let s = 0; s < 2; s++) {
     const p = wrap(a.ph - s * .5);
@@ -134,13 +135,13 @@ function roll(g, p, down, still, soft, size) {
 
 // ---------- the pose ----------
 // a: the walker (see step), plus  y (ground under the hips), lean, wh (turn rate), look, nod, armL/armR { k, x, y, z, out } wrist targets
-//    in chest space with weight k, sit (0..1), seat (height), fall (0..1), fx.. ; tilt axis tx, tz; sway seed
+//    in chest space with weight k, sit (0..1), seat (height), hurt (0..1: limps), fx.. ; sway seed. Knocked down: people-fall.js
 // out: Float32Array, o: where the 19 x 8 floats go.
 const SH = new Float64Array(3);
 export function pose(a, B, out, o) {
   const size = a.size || 1;
   const v = a.gv, run = smooth((v - 1.9) / .9), w = 1 - a.still, ph = a.ph, down = downFor(v), c1 = cos(ph * TAU), J = B.J, pace = sat(v / 1.4);
-  const ch = cos(a.h), shh = sin(a.h), sitting = a.sit, fall = a.fall;
+  const ch = cos(a.h), shh = sin(a.h), sitting = a.sit;
   // feet, in body space
   const A = pose.A, soft = mix(.62, 1, pace);
   for (let s = 0; s < 2; s++) {
@@ -162,12 +163,12 @@ export function pose(a, B, out, o) {
   const reach = .232 * strideOf(B, v) * a.stride, top = B.hipY * mix(GAIT.top, .955, run) - .003, bob = mix(GAIT.bob * max(.004, top - B.ank - .017 * soft - sqrt(max(.01, B.leg * B.leg - reach * reach)) + .004), .045, run) * w;
   let hip = top - bob * (.5 + .5 * cos((ph - mix(GAIT.dip, .17, run)) * 2 * TAU)) + sin(a.t * 1.7 + a.seed) * .0015;
   const side = sin((ph - .06) * TAU), px = -side * .021 * a.sway * w * (1 - run * .5) + sin(a.t * .43 + a.seed) * .012 * a.still * (1 - sitting);
-  const py = -GAIT.turn * c1 * w * mix(.75, 1.2, pace), list = -.062 * side * w * a.sway;
-  hip = mix(hip, a.seat + .06, sitting) - a.crouch * B.hipY;
-  for (let s = 0; s < 2; s++) if (fall < .01) {   // never higher than a planted leg can reach, and already on the way down to the one about to land
+  const py = -GAIT.turn * c1 * w * mix(.75, 1.2, pace), bad = a.hurt * max(0, side) * w, list = -.062 * side * w * a.sway - .09 * bad;
+  hip = mix(hip, a.seat + .06, sitting) - a.crouch * B.hipY - .035 * bad;
+  for (let s = 0; s < 2; s++) {   // never higher than a planted leg can reach, and already on the way down to the one about to land
     const hx = px + J[LEG[s] * 3] - A[s * 6], hz = -A[s * 6 + 2], L = B.leg * mix(.9985, .996, w), K = mix(.004, .05, w), soon = a.up[s] ? (1 - wrap(ph - s * .5)) * .22 : 0, lim = A[s * 6 + 1] + sqrt(max(.01, L * L - hx * hx - hz * hz)) + soon, k = sat(.5 + (lim - hip) / K); hip = mix(lim, hip, k) - K * .5 * k * (1 - k);   // the lower of the two, without a corner
   }
-  const lean = a.lean + .03 * pace + .13 * run;   // forward
+  const lean = a.lean + .03 * pace + .13 * run + .05 * a.hurt;   // forward
   turn(Q, PELVIS * 4, -lean * .5 - a.crouch * .5, py, list);
   P[0] = px; P[1] = hip + B.drop; P[2] = 0;
   turn(Q, SPINE * 4, -lean * .8 - a.crouch * .9 + .02 * a.still, py * .1 - a.wh * .05, list * .2 - a.wh * .03 * v);
@@ -182,14 +183,13 @@ export function pose(a, B, out, o) {
     const b = LEG[s], g = B.side[s], k = s * 6; hang(b, PELVIS);
     const hx = P[b * 3], hy = P[b * 3 + 1], hz = P[b * 3 + 2], yaw = A[k + 3];
     let dx = A[k] - hx, dy = A[k + 1] - hy, dz = A[k + 2] - hz;
-    if (fall > 0) { const sx = s ? 1 : -1; dx = mix(dx, sx * (.07 + .05 * a.limp), fall); dy = mix(dy, -(B.leg * (s ? .90 : .97)), fall); dz = mix(dz, s ? -.12 : .05, fall); }
     let d = hypot(dx, dy, dz); const far = (g.th + g.sn) * .9985; if (d > far) { const f = far / d; dx *= f; dy *= f; dz *= f; d = far; }
     const c = sat((g.th * g.th + d * d - g.sn * g.sn) / (2 * g.th * d)), x = g.th * c, y = g.th * sqrt(1 - c * c), ux = dx / d, uy = dy / d, uz = dz / d;
     let fx = sin(yaw * .7) + (s ? .04 : -.04), fy = 0, fz = -cos(yaw * .7); const f = fx * ux + fy * uy + fz * uz; fx -= f * ux; fy -= f * uy; fz -= f * uz; const l = 1 / (hypot(fx, fy, fz) || 1);
     const kx = hx + ux * x + fx * l * y, ky = hy + uy * x + fy * l * y, kz = hz + uz * x + fz * l * y, bx = -sin(yaw * .7), bz = cos(yaw * .7);
     limb(b, B, kx - hx, ky - hy, kz - hz, bx, .0, bz); P[b * 3 + 3] = kx; P[b * 3 + 4] = ky; P[b * 3 + 5] = kz;
     limb(b + 1, B, hx + dx - kx, hy + dy - ky, hz + dz - kz, bx, .0, bz); P[b * 3 + 6] = hx + dx; P[b * 3 + 7] = hy + dy; P[b * 3 + 8] = hz + dz;
-    turnAbout(b + 2, -yaw, mix(A[k + 4], -.5, fall), g.yaw); hang(b + 3, b + 2); turnAbout(b + 3, -yaw, mix(A[k + 5], -.5, fall), g.yaw);
+    turnAbout(b + 2, -yaw, A[k + 4], g.yaw); hang(b + 3, b + 2); turnAbout(b + 3, -yaw, A[k + 5], g.yaw);
   }
   // arms: swing against the legs, or reach for something
   for (let s = 0; s < 2; s++) {
@@ -205,20 +205,18 @@ export function pose(a, B, out, o) {
       const kx = dx / d * x + ex * l * y, ky = dy / d * x + ey * l * y, kz = dz / d * x + ez * l * y, k = t.k;
       ux = mix(ux, kx / g.ua, k); uy = mix(uy, ky / g.ua, k); uz = mix(uz, kz / g.ua, k); fx = mix(fx, (dx - kx) / g.fa, k); fy = mix(fy, (dy - ky) / g.fa, k); fz = mix(fz, (dz - kz) / g.fa, k); bx = mix(bx, ex * l, k); by = mix(by, ey * l, k); bz = mix(bz, ez * l, k); cy = mix(cy, ey * l, k); cz = mix(cz, ez * l, k);
     }
-    if (fall > 0) { ux = mix(ux, sx * .75, fall); uy = mix(uy, -.62 + s * .5, fall); uz = mix(uz, -.12, fall); fx = mix(fx, sx * .35, fall); fy = mix(fy, -.6 + s * 1.3, fall); fz = mix(fz, -.25, fall); }
     limb(b, B, ux, uy, uz, bx, by, bz); let l = g.ua / (hypot(ux, uy, uz) || 1); P[b * 3 + 3] = P[b * 3] + ux * l; P[b * 3 + 4] = P[b * 3 + 1] + uy * l; P[b * 3 + 5] = P[b * 3 + 2] + uz * l;
     limb(b + 1, B, fx, fy, fz, bx, cy, cz); l = g.fa / (hypot(fx, fy, fz) || 1); P[b * 3 + 6] = P[b * 3 + 3] + fx * l; P[b * 3 + 7] = P[b * 3 + 4] + fy * l; P[b * 3 + 8] = P[b * 3 + 5] + fz * l;
     { const i = (b + 1) * 4, r = (b + 2) * 3, t2 = sx * -.5 * B.palm * (1 - t.k) * (1 - run), k = sin(t2) / g.fa;   // the palm turned to the back of it, about the line of the forearm
       mul(Q, i + 4, Q[i], Q[i + 1], Q[i + 2], Q[i + 3], (J[r] - J[r - 3]) * k, (J[r + 1] - J[r - 2]) * k, (J[r + 2] - J[r - 1]) * k, cos(t2)); }
   }
-  // into the street: heading, and the tilt of someone who is going down
-  q2[0] = 0; q2[1] = sin(-a.h / 2); q2[2] = 0; q2[3] = cos(a.h / 2); let lift = 0;
-  if (a.tilt > .001) { const r = sin(a.tilt / 2); q1[0] = a.ax * r; q1[1] = 0; q1[2] = a.az * r; q1[3] = cos(a.tilt / 2); mul(q2, 0, q1[0], q1[1], q1[2], q1[3], q2[0], q2[1], q2[2], q2[3]); lift = .125 * sin(a.tilt); }
+  // into the street
+  q2[0] = 0; q2[1] = sin(-a.h / 2); q2[2] = 0; q2[3] = cos(a.h / 2);
   for (let b = 0; b < BONES.length; b++) {
     const i = b * 4, j = b * 3, k = o + b * 8;
     mul(q1, 0, q2[0], q2[1], q2[2], q2[3], Q[i], Q[i + 1], Q[i + 2], Q[i + 3]); const l = 1 / (hypot(q1[0], q1[1], q1[2], q1[3]) || 1), x = q1[0] * l, y = q1[1] * l, z = q1[2] * l, ww = q1[3] * l;
     spin(v1, q2[0], q2[1], q2[2], q2[3], P[j], P[j + 1], P[j + 2]); spin(v2, x, y, z, ww, J[j], J[j + 1], J[j + 2]);
-    out[k] = x; out[k + 1] = y; out[k + 2] = z; out[k + 3] = ww; out[k + 4] = v1[0] - v2[0]; out[k + 5] = v1[1] + lift - v2[1]; out[k + 6] = v1[2] - v2[2]; out[k + 7] = 0;
+    out[k] = x; out[k + 1] = y; out[k + 2] = z; out[k + 3] = ww; out[k + 4] = v1[0] - v2[0]; out[k + 5] = v1[1] - v2[1]; out[k + 6] = v1[2] - v2[2]; out[k + 7] = 0;
   }
 }
 pose.A = new Float64Array(12);
@@ -229,4 +227,4 @@ function turnAbout(b, yaw, pitch, rest) {     // a foot: undo its rest yaw, pitc
 }
 // The world place of a point of the body (rest pose x, y, z, on bone b) after pose() wrote it at o.
 export function place(res, out, o, b, x, y, z) { const k = o + b * 8; spin(res, out[k], out[k + 1], out[k + 2], out[k + 3], x, y, z); res[0] += out[k + 4]; res[1] += out[k + 5]; res[2] += out[k + 6]; return res; }
-export { PELVIS, CHEST, HEAD, ARM, LEG, ang, mix, sat, smooth };
+export { PELVIS, CHEST, HEAD, ARM, LEG, ang, mix, sat, smooth, aim, mul, spin, turn };

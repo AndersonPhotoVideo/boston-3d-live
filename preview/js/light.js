@@ -60,7 +60,17 @@ export function lightCity(scene, renderer, mobile) {
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const fill = new T.HemisphereLight(0xc4ddff,0xa8a6ad,2.1);
-  scene.add(sun,sun.target,fill);
+  // The sharp map covers only the street around you. This second, wider one is for the rest of the view: a light that adds no
+  // light of its own and lends its shadow map to the sun (cityShadow below). It is redrawn now and then, not every few metres.
+  const wide = new T.DirectionalLight(0xffffff,0), WIDE = mobile ? 280 : 420, wideSize = mobile ? 1024 : 2048;
+  wide.name = 'Distant shadows';
+  wide.castShadow = true;
+  wide.shadow.mapSize.set(wideSize,wideSize);
+  wide.shadow.autoUpdate = false;
+  wide.shadow.camera.userData.wide = true;   // far trees cast only here (js/streetscape.js)
+  wide.shadow.bias = -.0004;
+  wide.shadow.normalBias = mobile ? .7 : .5;
+  scene.add(sun,sun.target,fill,wide,wide.target);
   const dir = new T.Vector3(), time = {value:0};
   const FLOOD = mobile ? 3 : 6;
   const flood = {a:Array.from({length:FLOOD},()=>new T.Vector4()), b:Array.from({length:FLOOD},()=>new T.Vector4())};
@@ -81,6 +91,37 @@ export function lightCity(scene, renderer, mobile) {
     #if defined(STANDARD) && defined(RE_IndirectDiffuse)
       if (floodOn > 0.) irradiance += floodLight(cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, inverseTransformDirection(geometryNormal, viewMatrix));
     #endif`;
+  T.ShaderChunk.shadowmap_pars_fragment += `
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 1
+      // The sun's shadow: the sharp map near you, easing into the wide one, easing into plain light where that ends.
+      float cityShadow() {
+        vec3 a = vDirectionalShadowCoord[0].xyz, b = vDirectionalShadowCoord[1].xyz;
+        vec2 e = abs(a.xy - .5), o = abs(b.xy - .5);
+        float near = 1. - smoothstep(.41, .49, max(e.x, e.y)), lit = 1.;
+        if (near < 1. && max(o.x, o.y) < .499 && b.z < 1.) {
+          vec2 size = directionalLightShadows[1].shadowMapSize, t = 1. / size, uv = b.xy * size - .5, f = fract(uv);
+          uv = (floor(uv) + .5) * t;
+          float z = b.z + directionalLightShadows[1].shadowBias;
+          lit = mix(mix(texture2DCompare(directionalShadowMap[1], uv, z), texture2DCompare(directionalShadowMap[1], uv + vec2(t.x, 0.), z), f.x),
+            mix(texture2DCompare(directionalShadowMap[1], uv + vec2(0., t.y), z), texture2DCompare(directionalShadowMap[1], uv + t, z), f.x), f.y);
+          lit = mix(lit, 1., smoothstep(.38, .49, max(o.x, o.y)));
+        }
+        if (near <= 0.) return lit;
+        return mix(lit, getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]), near);
+      }
+    #endif`;
+  const begin = T.ShaderChunk.lights_fragment_begin, from = begin.indexOf('directionalLightShadow = directionalLightShadows[ i ];');
+  const until = begin.indexOf('#endif', from), direct = begin.indexOf('RE_Direct(', until), after = begin.indexOf(';', direct) + 1;
+  T.ShaderChunk.lights_fragment_begin = begin.slice(0, from) + `
+      #if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
+        directLight.color *= ( directLight.visible && receiveShadow ) ? cityShadow() : 1.0;
+      #else
+        ` + begin.slice(from, until) + `
+      #endif
+    ` + begin.slice(until, direct) + `
+    #if UNROLLED_LOOP_INDEX == 0 || NUM_DIR_LIGHT_SHADOWS < 2
+      ` + begin.slice(direct, after) + `
+    #endif` + begin.slice(after);
   T.ShaderChunk.envmap_physical_pars_fragment += '\n#define FLOOD_N '+FLOOD+'\n'+atmosphere;
   const installed = new WeakSet();
   function wire(object) {
@@ -239,7 +280,29 @@ export function lightCity(scene, renderer, mobile) {
     });
   }
   let lastX=Infinity, lastZ=Infinity, large=false;
-  function position(x,y,z,overview,force) {
+  const wideAt = new T.Vector3(Infinity,0,0), wideDir = new T.Vector3();
+  let wideTime = 0, wideYaw = 0, stale = true;
+  // Centre a light's shadow map on a point, in whole shadow-map pixels, or every shadow edge jumps each time it follows the viewer.
+  function aim(light,x,y,z,radius,reach,size) {
+    const texel=2*radius/size, side=new T.Vector3(0,1,0).cross(dir).normalize(), rise=dir.clone().cross(side);
+    const at=new T.Vector3(x,y,z), a=at.dot(side), b=at.dot(rise);
+    at.addScaledVector(side,Math.round(a/texel)*texel-a).addScaledVector(rise,Math.round(b/texel)*texel-b);
+    light.target.position.copy(at);
+    light.position.copy(at).addScaledVector(dir,reach);
+  }
+  function widen(x,y,z,yaw) {
+    const now=performance.now(), since=now-wideTime, moved=Math.hypot(x-wideAt.x,z-wideAt.z), lit=!wideDir.equals(dir), turned=Math.cos(yaw-wideYaw)<.86;   // trees are only drawn the way you look
+    if (!(moved>60 || lit&&since>120 || turned&&since>400 || stale&&since>2500)) return;
+    wideAt.set(x,y,z); wideDir.copy(dir); wideTime=now; wideYaw=yaw; stale=false;
+    const c=wide.shadow.camera, reach=WIDE+360;
+    c.left=c.bottom=-WIDE; c.right=c.top=WIDE; c.far=reach*2; c.updateProjectionMatrix();
+    aim(wide,x,y,z,WIDE,reach,wideSize);
+    wide.shadow.needsUpdate=true;
+    renderer.shadowMap.needsUpdate=true;
+  }
+  function position(x,y,z,overview,force,yaw=0) {
+    if (force) stale=true;
+    if (!overview) widen(x,y,z,yaw);   // from the air the first map covers the whole district
     if (!force && large===overview && Math.abs(x-lastX)+Math.abs(z-lastZ)<(overview?45:9)) return;
     large=overview; lastX=x; lastZ=z;
     // Cover the foreground and the blocks beyond it even above tower height.
@@ -250,12 +313,7 @@ export function lightCity(scene, renderer, mobile) {
     const c = sun.shadow.camera;
     c.far=reach*2;
     c.left=c.bottom=-radius; c.right=c.top=radius; c.updateProjectionMatrix();
-    // Step the light in whole shadow-map pixels, or every shadow edge jumps each time it follows the viewer.
-    const texel=2*radius/size, side=new T.Vector3(0,1,0).cross(dir).normalize(), rise=dir.clone().cross(side);
-    const at=new T.Vector3(x,y,z), a=at.dot(side), b=at.dot(rise);
-    at.addScaledVector(side,Math.round(a/texel)*texel-a).addScaledVector(rise,Math.round(b/texel)*texel-b);
-    sun.target.position.copy(at);
-    sun.position.copy(sun.target.position).addScaledVector(dir,reach);
+    aim(sun,x,y,z,radius,reach,size);
     renderer.shadowMap.needsUpdate=true;
   }
   function setAngle(angle) {

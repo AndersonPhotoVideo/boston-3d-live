@@ -61,6 +61,8 @@ kbd:last-of-type{margin-right:4px}
 #stick div{background:#fffdf3d9;width:43px;height:43px;border-radius:50%;position:absolute;top:31px;left:31px;box-shadow:0 1px 12px #0002}
 #load{display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at top,#30434b,#111d22);z-index:5;transition:opacity .32s}
 #load strong{font-size:52px;margin:8px auto 20px}
+#bar{width:min(300px,64vw);height:6px;margin-bottom:14px;border-radius:3px;background:#ffffff24;overflow:hidden}
+#bar i{display:block;height:100%;border-radius:3px;background:var(--gold);transform:scaleX(0);transform-origin:left;transition:transform .35s ease-out}
 #load small{max-width:85%;text-align:center}
 #load.done{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .32s,visibility 0s .32s}
 #load button{margin-top:18px;text-decoration:underline}

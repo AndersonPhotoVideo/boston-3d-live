@@ -123,9 +123,9 @@ function shade(T, A, rows) {
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, uniforms: { pPose: { value: A.pose }, uNight: SURF_U.uNight },
     vertexShader: `uniform highp sampler2D pPose; attribute float row; varying vec2 u; varying float k;
       void main() { int r = int(row) / 3, w = int(row) - r * 3; vec4 h0 = texelFetch(pPose, ivec2(0, r), 0), f = texelFetch(pPose, ivec2(3, r), 0); float fade = texelFetch(pPose, ivec2(2, r), 0).x;
-        u = position.xz; vec3 c = h0.xyz; vec2 s;
-        if (w == 0) { c.xz += vec2(0.); s = vec2(.42 + .5 * f.w); k = .34; } else { int b = ${HEAD_TEXELS} + (w == 1 ? 13 : 17) * 2; vec4 q = texelFetch(pPose, ivec2(b, r), 0); vec3 j = w == 1 ? vec3(f.x, 0., f.y) : vec3(f.z, 0., f.y);
-          vec3 p = texelFetch(pPose, ivec2(b + 1, r), 0).xyz + j + 2. * cross(q.xyz, cross(q.xyz, j) + q.w * j); c.xz += p.xz * h0.w; s = vec2(.19); k = .5 * (1. - smoothstep(.03, .2, p.y)) * (1. - f.w); }
+        float air = max(0., f.w - 1.), low = min(1., f.w); u = position.xz; vec3 c = h0.xyz; vec2 s;   // f.w: 0 standing, 1 on the ground, more: so high above it
+        if (w == 0) { s = vec2(.42 + .5 * low + .3 * air); k = .34 / (1. + 2.5 * air); } else { int b = ${HEAD_TEXELS} + (w == 1 ? 13 : 17) * 2; vec4 q = texelFetch(pPose, ivec2(b, r), 0); vec3 j = w == 1 ? vec3(f.x, 0., f.y) : vec3(f.z, 0., f.y);
+          vec3 p = texelFetch(pPose, ivec2(b + 1, r), 0).xyz + j + 2. * cross(q.xyz, cross(q.xyz, j) + q.w * j); c.xz += p.xz * h0.w; s = vec2(.19); k = .5 * (1. - smoothstep(.03, .2, p.y)) * (1. - low); }
         k *= fade; vec4 p4 = vec4(c + vec3(position.x * s.x, .012, position.z * s.y), 1.); gl_Position = projectionMatrix * viewMatrix * p4; if (h0.w <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
     fragmentShader: `uniform float uNight; varying vec2 u; varying float k; void main() { float d = 1. - min(1., length(u)); gl_FragColor = vec4(0., 0., 0., k * d * d * (3. - 2. * d) * (1. - .35 * uNight)); }` });
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; return o;
