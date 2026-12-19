@@ -589,9 +589,15 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (carGroup.visible !== here) carGroup.visible = here;
     if (glide) glideFrom(dt || 0.016);
   }
+  // Driven over the edge into the next district, whose axes are turned: the chase camera comes along as it was, behind the car.
   function adopt(x, z, heading) {
+    const turn = heading - car.heading, c = Math.cos(turn), s = Math.sin(turn), up = ground(x, z) - visualY;
+    for (const p of [camPos, camLook]) {
+      const dx = p.x - car.x, dz = p.z - car.z;
+      p.set(x + dx * c - dz * s, p.y + up, z + dx * s + dz * c);
+    }
+    visualY += up;
     car.x = x; car.z = z; car.heading = heading;
-    snapChase();
     race.rebuild();
   }
   let prevX = 0, prevZ = 0;

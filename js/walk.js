@@ -3,18 +3,19 @@ import {waterfront, reflection} from './waterfront.js';
 import {buildOverpasses} from './overpasses.js';
 import * as T from 'three';
 import * as BGU from '../vendor/BufferGeometryUtils.js';
-import {createWorld} from './world.js';
+import {worldSteps} from './world.js';
 import {createBuildings} from './buildings.js';
-import {createStreetscape} from './streetscape.js';
-import {createProps} from './props.js';
-import {stripLandmarks,createLandmarks} from './landmarks.js';
-import {createGroundAO,disposeSurfaces,SURF_U} from './surfaces.js';
+import {streetscapeSteps} from './streetscape.js';
+import {propsSteps} from './props.js';
+import {stripLandmarks,landmarkSteps} from './landmarks.js';
+import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite} from './light.js';
 import {createTimeOfDay} from './tod.js';
-import {clearFloods,addFlood} from './night.js';
+import {addFlood,collectFloods,setFloods} from './night.js';
+import {pace,finish} from './steps.js';
 import {prepareCivic} from './civic.js';
 import {installControls} from './navigation.js';
-import {claim,replaced,createHeroes,createMaterials,horizonCleared} from './aerial/index.js';
+import {claim,replaced,createHeroes,createMaterials,horizonCleared,town} from './aerial/index.js';
 import {createStitch,crossing,mapData} from './aerial/stitch.js';
 import {createSmall} from './aerial/small.js';
 import {statueObstacles} from './aerial/statues-west.js';
@@ -79,6 +80,14 @@ addEventListener('resize',post.resize);
 let city,active,ready=false,clock=0,last=0,travel=0,blend=0,eye=0,session=null,driveBusy=false;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tick=()=>new Promise(requestAnimationFrame);
+// Waiting for the graphics card only spares the view a hitch, so it may take `ms` in all and no longer: a card that never
+// answers costs a pause, not the page (_tools/seam_stuck.py).
+const patience=(ms=6000)=>async done=>{
+  for(let t=performance.now();ms>0&&!done();){
+    await new Promise(r=>setTimeout(r,4));
+    const now=performance.now();ms-=now-t;t=now;
+  }
+};
 function reset(){
   if(state.drive)exitDrive();
   state.fly=false;
@@ -178,23 +187,38 @@ function setDrive(on){
 }
 SURF_U.uWetness.value=+$('wet').value/100;   // the sliders and the Day / Sunset / Night buttons are wired in js/tod.js
 
-function release(c){
+// The geometries, materials and textures under `root` (and instanced meshes, which hold buffers of their own).
+function* assetsOf(root,into=new Set()){
+  const stack=[root];
+  for(let n=0;stack.length;n++){
+    const o=stack.pop();
+    if(o.isInstancedMesh)into.add(o);
+    if(o.geometry)into.add(o.geometry);
+    if(o.material) for(const m of [].concat(o.material)){
+      into.add(m);
+      for(const v of Object.values(m)) if(v?.isTexture)into.add(v);
+    }
+    stack.push(...o.children);
+    if(n%400===399)yield;
+  }
+  return into;
+}
+// Let a district go. Anything the scene still draws (a texture or material a module shares between districts) is kept.
+function* releaseSteps(c){
   if(!c)return;
+  if(c.group.parent)scene.remove(c.group);
   c.mirror?.dispose();
   c.buildings.dispose();
-  const assets=new Set();
-  c.group.traverse(o=>{
-    if(o.isInstancedMesh)assets.add(o);
-    if(o.geometry)assets.add(o.geometry);
-    if(o.material){
-      assets.add(o.material);
-      for(const v of Object.values(o.material)) if(v?.isTexture)assets.add(v);
-    }
-  });
-  for(const a of assets)a.dispose();
-  scene.remove(c.group);
+  yield;
+  const live=yield* assetsOf(scene);
+  if(next?.city&&next.city!==c)yield* assetsOf(next.city.group,live);
+  const mine=yield* assetsOf(c.group);
+  let n=0;
+  for(const a of mine) if(!live.has(a)){a.dispose();if(++n%200===0)yield;}
+  for(const t of [c.ao.contact,c.ao.bounce,c.ao.probes]) if(SURF_U.uAO.value!==t&&SURF_U.uIrradiance.value!==t&&SURF_U.uProbes.value!==t)t.dispose();
   renderer.renderLists.dispose();
 }
+const release=c=>finish(releaseSteps(c));
 const flat=()=>0;
 // Smooth local relief around the crown of Beacon Hill, relative to the flats. It eases to nothing
 // before the edge of the map (40-340 m in), so the flat neighbours meet it without a step.
@@ -223,10 +247,9 @@ function floodlit(key,data){
   if(dome&&(key==='common'||key==='beacon'))lights.push({x:dome[8][0],y:26,z:dome[8][1],r:95,rgb:[1,.78,.42],i:24});   // State House and its gilded dome
   for(const f of lights)addFlood(f);
 }
-async function district(key){
-  const data=await mapData(key);
-  release(city); city=null;
-  clearFloods();
+// A district, built a piece at a time (js/steps.js) and kept off screen: the one on screen keeps drawing meanwhile.
+// The order of the steps (and so every random draw and obstacle) is the same as when the district loaded in one go.
+function* districtSteps(key,data){
   const group=new T.Group();
   const height=key==='beacon'?hill:flat;
   const opts={mobile,district:key,elevation:height===hill?hill:null,sunDir:light.dir,
@@ -241,19 +264,22 @@ async function district(key){
   if(key==='common'||key==='beacon')preparePark(data);
   if(key==='zakim')prepareRamp(data);
   claim(data,key);
-  const world=createWorld(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(),water:light.water()}});
+  const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(),water:light.water()}});
   if(height===hill)drape(world.group,height);
   group.add(world.group);
   world.submerged=waterfront(world,data,group);
+  yield;
   const over=buildOverpasses(T,world,group,{mobile});
   if(over&&height===hill)drape(over.group,height);
-  const mirror=data.river.length?reflection(renderer,world,camera,light,mobile):null;
+  yield;
+  const mirror=data.river.length?reflection(renderer,world,camera,light,mobile,key):null;
   if(key==='zakim')zakim(group,world);
-  floodlit(key,data);
+  const floods=collectFloods(()=>floodlit(key,data));   // put up when the district comes on screen
   if(key==='common'||key==='beacon')parkland(group,world,data,height);
+  yield;
   const walls=[...world.buildings];
   if(key==='backbay'||key==='civic'){
-    const lm=createLandmarks(T,world,{monuments:data.monuments,mobile,replaced});
+    const lm=yield* landmarkSteps(T,world,{monuments:data.monuments,mobile,replaced});
     group.add(lm.group);
     for(const l of lm.landmarks)for(const ring of l.outline)walls.push({ring,h:20,style:'stone'});
   }
@@ -263,47 +289,202 @@ async function district(key){
   world.heroes=heroes;
   { const e=heroes.list.find(e=>e.h.name==='Christian Science Reflecting Pool'); if(e)world.poolCentre={x:e.x,z:e.z}; }
   for(const {h,rings} of heroes.list)for(const ring of rings)walls.push({ring,h:h.height,style:'stone'});
-  await tick();
+  yield;
   const buildings=createBuildings(T,world,opts);
-  const streets=createStreetscape(T,BGU,world,data,opts);
+  yield;
+  const streets=yield* streetscapeSteps(T,BGU,world,data,opts);
   streets.setCarsVisible(cars);
-  const props=createProps(T,BGU,world,{...opts,parked:streets.parked});
+  const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked});
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
-  statueObstacles(world,key);   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
+  floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
   group.add(buildings.group,streets.group,props.group);
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
-  await tick();
-  createGroundAO(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
+  yield;
+  const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
     size:mobile?1024:2048,sun:light.dir,anisotropy:renderer.capabilities.getMaxAnisotropy()});
   light.wire(group);
-  scene.add(group);
   world.beyond=(x,z)=>!!crossing(key,x,z);
-  return {key,world,height,buildings,heroes,streets,props,group,mirror,rotation:data.meta.rotationDeg};
+  town(key,world.buildings);
+  return {key,world,height,buildings,heroes,streets,props,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
 }
-// Walking, driving or flying past the edge of a district carries on in the next one: same spot, same heading.
-// On the ground a short loading screen covers the change; in the air the view just holds for a moment.
-async function cross(to){
-  ready=false;
-  const {alt,yaw,pitch}=state, ground=!state.fly;
+// Everything the first frames in a built district would otherwise do at once, done beforehand: the detailed buildings,
+// heroes, trees and props around the spot you will arrive at, the shader programs, and the buffers on the graphics card.
+function* readySteps(c,x,z,yaw,budget){
+  const eye=camera.clone();
+  eye.position.set(x,c.height(x,z)+c.world.pavementY(x,z)+1.68,z);
+  eye.rotation.set(0,-yaw,0,'YXZ');
+  eye.updateMatrixWorld();
+  // Detail as the first frames there will ask for it: driving loads farther out, centred ahead of the car (update() below).
+  const driving=state.drive&&session, ahead=driving?Math.max(0,Math.min(mobile?30:60,session.car.vx*1.6)):0;
+  c.buildings.setReach(driving?(mobile?1.9:1.6):1);c.streets.setReach(driving?1.7:1);
+  const lx=x+Math.sin(yaw)*ahead, lz=z-Math.cos(yaw)*ahead;
+  while(c.buildings.update(lx,lz)>0)yield;   // each call stops after its own few milliseconds
+  while(c.heroes.update(eye,renderer.domElement.height))yield;   // one hero a call
+  c.streets.update(x,z,true,false,eye);
+  yield;
+  c.props.update(clock,x,z,true,false,eye);
+  yield;
+  // The roads, coast and far blocks seen from the edge of the map (world.js), drawn now if you arrive within sight of them.
+  if(margin(MAPS[c.key],x,z)<(mobile?420:700))yield c.world.horizon?.(budget,()=>ready);
+  // Shader programs: compile, then link one at a time (the first draw with an unlinked program waits for it).
+  const parallel=renderer.extensions.has('KHR_parallel_shader_compile'), linked=new Set(), settled=patience();
+  // What is drawn besides the district (boats, race markers) may show there for the first time, and the river has its own scene.
+  // Not the car: compile() would count its headlights twice. It is on screen already.
+  const lit=o=>o.isLight||o.children.some(lit), others=scene.children.filter(o=>o!==city?.group&&o!==c.group&&!lit(o));
+  for(const o of [...pieces(c.group,mobile?300000:700000),...others,c.mirror]){
+    if(!o)continue;
+    if(o===c.mirror)o.compile();else post.compile(o);
+    yield;
+    // Every new program, not one a material: a material drawn several ways (instanced, with shadows) has several.
+    for(const program of [...renderer.info.programs]){
+      if(linked.has(program))continue;
+      linked.add(program);
+      if(parallel&&program.isReady()===false)yield settled(()=>program.isReady()!==false);   // null: let go meanwhile
+      if(!renderer.info.programs.includes(program))continue;
+      program.getUniforms();
+      yield;
+    }
+  }
+  // Buffers and textures: draw the district a piece at a time, from straight above, into a tiny target.
+  const {x0,x1,z0,z1}=c.world.bounds, w=x1-x0+600, d=z1-z0+600;
+  // Kept at street height in the middle, so the far horizon (world.js) is not asked for by this view.
+  const above=new T.OrthographicCamera(-w/2,w/2,d/2,-d/2,-5000,5000);
+  above.position.set((x0+x1)/2,c.height((x0+x1)/2,(z0+z1)/2)+1,(z0+z1)/2);
+  above.rotation.set(-Math.PI/2,0,0);
+  above.updateMatrixWorld();
+  // Only the piece being sent is on the probe view's layer; every light the real view sees is too, so the programs match.
+  const lights=[];
+  scene.traverseVisible(o=>{if(o.isLight&&o.layers.test(camera.layers)&&!o.layers.isEnabled(PROBE))lights.push(o);});
+  above.layers.set(PROBE);
+  for(const o of pieces(c.group)){
+    // The ground hides the far horizon for a view from inside the district (world.js): show it for its own upload.
+    const hidden=[], far=o.name==='Distant Boston';
+    if(!o.visible&&!far)continue;
+    for(let p=far?o:o.parent;p&&p!==c.group;p=p.parent)if(!p.visible){p.visible=true;hidden.push(p);}
+    o.traverse(x=>x.layers.enable(PROBE));
+    for(const l of lights)l.layers.enable(PROBE);
+    scene.add(c.group);
+    const done=post.upload(above);
+    scene.remove(c.group);
+    for(const p of hidden)p.visible=false;
+    for(const l of lights)l.layers.disable(PROBE);
+    o.traverse(x=>x.layers.disable(PROBE));
+    if(!done)break;
+    if(ready)yield drained(settled);   // or the pieces queue up on the card, and the view waits for all of them at once
+    else yield;
+  }
+}
+// Resolves once the graphics card has done everything sent to it so far.
+async function drained(settled){
+  const gl=renderer.getContext(), sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+  gl.flush();
+  if(sync)await settled(()=>gl.getSyncParameter(sync,gl.SYNC_STATUS)!==gl.UNSIGNALED);
+  gl.deleteSync(sync);
+}
+const PROBE=31;   // the camera layer readySteps draws on
+// A district cut into parts small enough to compile or upload in one step: whole subtrees of up to `most` vertices.
+function pieces(root,most=mobile?40000:90000){
+  const size=new Map(), count=o=>{let n=o.geometry?.attributes.position?.count||0;for(const k of o.children)n+=count(k);size.set(o,n);return n;};
+  count(root);
+  const out=[], split=o=>{if(size.get(o)<=most||!o.children.length||o.geometry)out.push(o);else for(const k of o.children)split(k);};
+  split(root);
+  return out.filter(o=>size.get(o)>0||o.material);
+}
+
+// One district is on screen (city). One more may be held aside (next): the neighbour you are heading for, built ahead of
+// time, or on a computer the district you just left. Either is let go once you are well clear of that edge and not
+// heading for it, and a phone lets the one it left go at once. Nothing new is built while a district is being let go,
+// so a phone never holds more than the district on screen and one other.
+// next: {key, city (when built), rush (the player is at the edge and waiting), failed, done (promise of the city),
+//        byCar (made ready for arriving by car: its headlights change every shader program; undefined: not made ready)}
+let next=null, releasing=0;
+function drop(c){
+  releasing++;
+  pace(releaseSteps(c),()=>SLICE).catch(fail).finally(()=>releasing--);
+}
+const SLICE=mobile?14:7, RUSH=mobile?45:28, LOADING=70;   // milliseconds of building a frame: walking along, waiting at the edge, behind the loading screen
+const byCar=()=>!!(state.drive&&session);
+// Start building `key` to arrive at (x, z) facing yaw, letting go of whatever was held aside first. One build at a time.
+// If `key` is the one held aside, it is only made ready again.
+function prepare(key,x,z,yaw){
+  if(next&&!next.city&&!next.failed||releasing&&ready)return;
+  const old=next, job={key,city:null,rush:false,failed:null,byCar:byCar()};
+  next=job;
+  const budget=()=>!ready?LOADING:job.rush?RUSH:SLICE;
+  job.done=(async()=>{
+    let c=old?.city;
+    if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=null;}
+    c??=await pace(districtSteps(key,await mapData(key)),budget);
+    await pace(readySteps(c,x,z,yaw,budget),budget);
+    return job.city=c;
+  })();
+  job.done.catch(e=>{job.failed=e;job.failedAt=performance.now();console.error(e);});
+}
+// Wait until the shader programs for `object` are linked (they link in the background where the browser can).
+async function compiled(object){
+  const materials=post.compile(object);
+  if(renderer.extensions.has('KHR_parallel_shader_compile'))
+    await patience()(()=>![...materials].some(m=>renderer.properties.get(m).currentProgram?.isReady()===false));
+}
+// Put district c on screen in place of the current one, all in this frame. The one it replaces is kept aside on a computer
+// and let go, a little at a time, on a phone.
+function show(c){
+  const old=city;
+  if(old)scene.remove(old.group);
+  scene.add(c.group);
+  useGround(c.ao);
+  setFloods(c.floods);
+  c.streets.setCarsVisible(cars);
+  city=c;
+  if(next?.city===c)next=null;
+  if(!old)return;
+  if(mobile)drop(old);
+  else{
+    const spare=next;
+    next={key:old.key,city:old,rush:false,failed:null,done:Promise.resolve(old)};
+    spare?.done.then(c=>c&&drop(c),()=>{});
+  }
+}
+// The neighbour you are heading into, if you will reach the edge soon: where you would come out in it, or null.
+let speed=0, lastX=0, lastZ=0;
+function heading(dt){
+  const {x,z}=player();
+  const moved=Math.hypot(x-lastX,z-lastZ);
+  if(dt>0)speed+=(Math.min(moved/dt,200)-speed)*Math.min(1,dt*3);
+  const dir=moved>.02&&!state.drive?Math.atan2(x-lastX,lastZ-z):state.drive&&session?session.car.heading:state.yaw;
+  lastX=x;lastZ=z;
+  const reach=Math.min(1600,Math.max(mobile?70:110,speed*(mobile?14:11)));
+  for(let d=0;d<=reach;d+=10){
+    const px=x+Math.sin(dir)*d, pz=z-Math.cos(dir)*d;
+    if(!within(MAPS[city.key],px,pz,40))return crossing(city.key,px,pz);
+  }
+  return null;
+}
+const player=()=>state.drive&&session?session.car:state;
+// Walking, driving or flying past the edge of a district carries on in the next one: same spot, same heading, no
+// loading screen. The district was built ahead; if it is not quite done, you carry on past the edge until it is.
+function cross(to){
+  if(next?.key!==to.key||!next.city||next.byCar!==byCar()){
+    if(next?.key!==to.key||next.city)prepare(to.key,to.x,to.z,state.yaw+to.turn);
+    if(next?.key===to.key)next.rush=true;
+    return;
+  }
+  const {alt,yaw,pitch}=state;
   const near=Object.entries(places).filter(([,p])=>p[2]===to.key)
     .sort(([,a],[,b])=>Math.hypot(a[3]-to.x,a[4]-to.z)-Math.hypot(b[3]-to.x,b[4]-to.z))[0];
   const [id,[label,street,,x,z,heading,tilt]]=near;
-  if(ground){$('load').classList.remove('done');$('progress').textContent=label;await tick();}
-  city=await district(to.key);
+  show(next.city);
   active=id;
   stitch.enter(to.key);
   small.enter(to.key);
   Object.assign(state,{x:to.x,z:to.z,yaw:yaw+to.turn,pitch,alt,takeoff:{x,z,yaw:heading*Math.PI/180,pitch:tilt}});
   if(state.drive&&session)session.adopt(state.x,state.z,state.yaw);
+  lastX=state.x;lastZ=state.z;
   $('district').textContent=label;
   $('street').textContent=street;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   history.replaceState(null,'','#'+id);
-  update(0,true);
-  await renderer.compileAsync(scene,camera);
-  if(ground){draw();await tick();$('load').classList.add('done');}
-  last=performance.now();
-  ready=true;
+  update(0,true,true);
 }
 async function go(id){
   if(active&&!ready)return;
@@ -313,7 +494,14 @@ async function go(id){
   $('progress').textContent=label;
   control.close();
   await tick();
-  if(city?.key!==key)city=await district(key);
+  if(city?.key!==key){
+    const [,,,x,z,heading]=places[id];
+    if(next&&!next.city&&!next.failed)await next.done.catch(()=>{});   // a district being built ahead finishes first
+    if(next?.key!==key||next.failed)prepare(key,x,z,heading*Math.PI/180);
+    const c=await next.done;
+    if(!c)throw next.failed||new Error('Could not build '+key);
+    show(c);
+  }
   stitch.enter(key);
   small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});
   small.enter(key);
@@ -334,9 +522,10 @@ async function go(id){
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   history.replaceState(null,'','#'+id);
   update(0,true);
-  await renderer.compileAsync(scene,camera);
+  await compiled(scene);
   draw();
   await tick();
+  lastX=player().x;lastZ=player().z;
   ready=true;
   $('load').classList.add('done');
 }
@@ -353,8 +542,10 @@ for(const [id,[label,street]] of Object.entries(places)){
   b.onclick=()=>go(id).catch(fail);
   document.querySelector('nav').append(b);
 }
-let lastHeading, lastLOD=Infinity, lastZ=Infinity, pending=true, overhead=false;
-function update(dt,force=false){
+let lastHeading, lastLOD=Infinity, lastLZ=Infinity, pending=true, overhead=false;
+// force: everything as on a fresh start. soft (with force, on a district change): the detail loads in its usual few
+// milliseconds a frame, since it was made ready around this spot beforehand.
+function update(dt,force=false,soft=false){
   const {world,buildings,streets,props,height}=city;
   let moved=0;
   if(state.drive&&session){
@@ -396,11 +587,14 @@ function update(dt,force=false){
   stitch.update(camera,renderer.domElement.height,camera.position.y-y,state.fly||f>.01,world.group.getObjectByName('Distant Boston')?.userData.outer);
   small?.update(camera,state.fly||f>.01);
   let changed=false;
-  if(refresh||pending||(x-lastLOD)**2+(z-lastZ)**2>9){
-    const n=buildings.update(lx,lz,force,high,high?camera.position.y-y:0);
-    pending=!force&&n>0;
-    changed=!pending&&n===0;
-    lastLOD=x;lastZ=z;
+  if(refresh||pending||(x-lastLOD)**2+(z-lastLZ)**2>9){
+    if(soft)pending=true;   // the arrival frame has enough to do: the detail streams in from the next one
+    else{
+      const n=buildings.update(lx,lz,force,high,high?camera.position.y-y:0);
+      pending=!force&&n>0;
+      changed=!pending&&n===0;
+    }
+    lastLOD=x;lastLZ=z;
     for(const m of world.buildingGroup.children){
       const s=m.geometry.boundingSphere;
       if(!m.userData.detailed){
@@ -409,7 +603,7 @@ function update(dt,force=false){
       }
     }
   } else if(high)buildings.settle();
-  if(city.heroes.update(camera,renderer.domElement.height,force))changed=true;
+  if(city.heroes.update(camera,renderer.domElement.height,force&&!soft))changed=true;
   streets.update(x,z,refresh,high,camera);
   props.update(clock,x,z,refresh,high,camera);
   light.position(x,y,z,high,refresh||changed);
@@ -429,24 +623,29 @@ function frame(now){
   clock+=dt;
   tod.update(dt);
   update(dt);
-  if(state.fly||!state.drive&&!state.overview){
-    const to=!within(MAPS[city.key],state.x,state.z,40)?crossing(city.key,state.x,state.z):null;
-    if(to)cross(to).catch(fail);
-  }else if(state.drive&&session){
-    const c=session.car;
-    const to=!within(MAPS[city.key],c.x,c.z,40)?crossing(city.key,c.x,c.z):null;
-    if(to){state.yaw=c.heading;cross(to).catch(fail);}
+  if(state.fly||!state.drive&&!state.overview||state.drive&&session){
+    const p=player();
+    if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
+    const to=!within(MAPS[city.key],p.x,p.z,40)?crossing(city.key,p.x,p.z):null;
+    if(to){if(state.drive)state.yaw=p.heading;cross(to);}
+    else{
+      const ahead=heading(dt);
+      if(ahead&&(next?.key!==ahead.key||next.city&&next.byCar!==byCar()))prepare(ahead.key,ahead.x,ahead.z,(state.drive?p.heading:state.yaw)+ahead.turn);
+      // No district is kept that you are not heading for once you are well clear of the edge.
+      if(next?.city&&!ahead&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
+    }
   }
   draw();
 }
 window.boston={state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,get ready(){return ready;},get city(){return city;},get active(){return active;},
+  get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},
   neighbor:(x,z)=>city?crossing(city.key,x,z):null,
   crossAt:(x,z)=>city&&!within(MAPS[city.key],x,z,40)?crossing(city.key,x,z):null};
 addEventListener('pagehide',e=>{
   if(e.persisted)return;
-  ready=false;release(city);disposeSurfaces();post.dispose();
+  ready=false;release(city);if(next?.city)release(next.city);disposeSurfaces();post.dispose();
   scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();o.shadow?.dispose();});
   renderer.dispose();
 });

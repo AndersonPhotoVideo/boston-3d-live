@@ -5,8 +5,11 @@ import { owner, corners, within, margin, storeys, MAPS } from './aerial/maps.js'
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
+import { finish, pace } from './steps.js';
 
-export function createWorld(THREE, BGU, B, opts = {}) {
+export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps(THREE, BGU, B, opts)); }
+// The same, a piece at a time (js/steps.js): walk.js builds the next district this way while you walk towards it.
+export function* worldSteps(THREE, BGU, B, opts = {}) {
   const SIDEWALK_Y = 0.15;
   const DRIVE = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary',
     'secondary_link', 'tertiary', 'residential', 'unclassified', 'living_street', 'service']);
@@ -171,6 +174,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   // Bridges over Storrow Drive stand on their own decks (overpasses.js). Every way stays in this network, so
   // junctions, parking and trees come out exactly as before; only the road surface under a deck is left out.
   const overpass = planOverpasses(B);
+  yield;
   B.roads.forEach(([t, w, ni, fl, flat], ri) => {
     if (fl & 12) return;
     const type = TYPES[t];
@@ -190,7 +194,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
     const near = (a, b, r) => Math.hypot(a[0] - b[0], a[1] - b[1]) < r;
     const box = w => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of w.line) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } return [x0 - 2, z0 - 2, x1 + 2, z1 + 2]; };
     const boxes = new Map(eligible.map(w => [w, box(w)]));
-    for (let ai = 0; ai < eligible.length; ai++) for (let bi = 0; bi < eligible.length; bi++) {
+    for (let ai = 0; ai < eligible.length; ai++, yield) for (let bi = 0; bi < eligible.length; bi++) {
       if (ai === bi) continue;
       const A = eligible[ai], Bw = eligible[bi], ba = boxes.get(A), bb = boxes.get(Bw);
       if (ba[0] > bb[2] || bb[0] > ba[2] || ba[1] > bb[3] || bb[1] > ba[3]) continue;
@@ -323,6 +327,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
     if (run.length > 1) kerb(gKerb, run, sign);
   }
   for (const pc of pieces) {
+    yield;
     const { t0, t1, line } = trimmed(pc);
     // joint continuation directions (two ways meeting end to end)
     const jointDir = (atStart) => {
@@ -386,6 +391,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   }
   const placed = []; // crossing mouths already drawn (Back Bay: nearby junctions on a short block must not stack theirs)
   for (const { J, list } of junctions) {
+    yield;
     const ring = [];
     const corner = e => { // C (clockwise side) and A (counter-clockwise side) of the arm mouth
       const P = add(J, mul(e.d, e.t)), n = perp(e.d), h = e.pc.w / 2;
@@ -462,6 +468,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
   const lawns = B.parks.map(p => pts(p[2]));
   for (const w of ways) if (w.path) {
+    yield;
     if (opts.district && !lawns.some(r => inside(w.line[Math.floor(w.line.length / 2)], r))) continue;
     const total = lengths(w.line).at(-1), lift = overpass && w.ri !== undefined ? overpass.lift(w.ri) : null; let s0 = null;
     for (let s = 0; ; s = Math.min(total, s + 0.75)) {
@@ -490,7 +497,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   if (opts.elevation) { const g = new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i));
     add3(g, ground.material, 'ground far', -7); }
-  if (opts.district) flightContext(THREE, B, opts, group, ground);
+  const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
   for (const r of B.river) polygon(gRiver, pts(r), -0.6);
   for (const [, , r] of B.parks) polygon(gPark, pts(r), SIDEWALK_Y);
@@ -528,6 +535,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
     concrete: [0.5, 0.49, 0.46], metal: [0.5, 0.54, 0.57], clapboard: [0.62, 0.6, 0.53], plaster: [0.64, 0.58, 0.48] };
   const tiles = new Map(), kept = [];
   for (const b of blds) {
+    yield;
     if (b.h === 0) { if (!b.skip) { rand(); rand(); } continue; }   // a hero stands here (aerial/index.js claim): keep the random sequence
     if (b.skip || b.ring.length < 4 || b.h <= 0.5) continue;
     const pick = rand();
@@ -570,6 +578,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   for (const [tk, gb] of tiles) {
     const m = new THREE.Mesh(gb.geo(), M.building); m.name = 'bld-' + tk; m.castShadow = m.receiveShadow = true;
     buildingGroup.add(m);
+    yield;
   }
   group.add(buildingGroup);
 
@@ -603,6 +612,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
     if (best) best.heading = Math.atan2(best.dir[0], -best.dir[1]);
     return best;
   }
+  yield;
   const EC = 20, edgeHash = new Map();
   kept.forEach(b => b.edges.forEach(e => {
     for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
@@ -613,6 +623,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   // Footprints by cell. The walker starts outside every solid and moveWalker keeps it there, but a spawn,
   // a district crossing or a teleport can set it down inside one. Wall faces point outward and are culled from
   // inside, so the view from there is windows, lintels and jambs hanging in the air with no wall behind them.
+  yield;
   const bldHash = new Map();
   for (const b of kept) {
     if (b.minH > 1.9) continue;   // overhangs and bridges: the walker passes under them
@@ -728,6 +739,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   // street-facing walls, for the facade pass (S3)
   const facades = [];
   for (const b of kept) for (const e of b.edges) {
+    yield;
     if (e.l < 3) continue;
     const mid = mul(add(e.p0, e.p1), 0.5);
     const r = nearestRoadPoint(mid[0] + e.out[0] * 2, mid[1] + e.out[1] * 2);
@@ -795,7 +807,7 @@ export function createWorld(THREE, BGU, B, opts = {}) {
   return {
     group, buildingGroup, bounds, materials: M,
     pieces, junctions, buildings: kept, facades,
-    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass,
+    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon,
     stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
   };
 }
@@ -831,23 +843,40 @@ function flightContext(T, B, opts, group, ground) {
     context.visible = sea.value > 0 || street.value > 0;
     for (const o of context.children) if (o.name !== 'Outer coast and roads') o.visible = lift.value > 0 || street.value > 0 && o.userData.open;
     if (!context.visible || requested) return;
+    horizon(() => 6);
+  };
+  // The roads, coast and far blocks are drawn a few milliseconds a frame (js/steps.js), so the frame that first needs
+  // them does not stall. walk.js starts this ahead, with its own budget, for a district it builds near the edge.
+  // moving(): is there a view on screen to keep smooth? Behind the loading screen the drawing goes to the card in one go,
+  // which is several times quicker.
+  let job;
+  function horizon(budget, moving = () => true) {
     requested = true;
-    horizonData ??= fetch(new URL('../data/horizon.bin', import.meta.url)).then(r => {
-      if (!r.ok) throw Error('Flight context: ' + r.status);
-      return r.arrayBuffer();
-    });
-    horizonData.then(bytes => { if (!released) build(bytes); }).catch(error => {
+    return job ??= pace((function* () {
+      horizonData ??= fetch(new URL('../data/horizon.bin', import.meta.url)).then(r => {
+        if (!r.ok) throw Error('Flight context: ' + r.status);
+        return r.arrayBuffer();
+      });
+      const bytes = yield horizonData;
+      if (!released) yield* build(bytes, moving);
+    })(), budget).catch(error => {
       horizonData = undefined;
       console.warn(error);
     });
-  };
+  }
+  return horizon;   // build() below is hoisted
 
-  function build(bytes) {
+  function* build(bytes, moving) {
     // Rasterise the roads and coast once. X/Z are rotated into the district's
     // own metre frame, including the Commonwealth Avenue grid in Back Bay.
     const canvas = document.createElement('canvas');
     const size = canvas.width = canvas.height = opts.mobile ? 1024 : 4096;
     const pen = canvas.getContext('2d'), span = opts.mobile ? 7800 : 21600;
+    // Copying a pixel of the canvas out makes the browser draw what is queued so far, and wait for it: the hundreds of
+    // thousands of shapes below then reach the graphics card a piece at a time, not in one stall that holds up the screen.
+    // The picture is the same to the last pixel (checked against a canvas drawn in one go).
+    const tap = document.createElement('canvas').getContext('2d'), flush = () => { if (!moving()) return; tap.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1); tap.getImageData(0, 0, 1, 1); };
+    tap.canvas.width = tap.canvas.height = 1;
     const extent=span*.5, boxReach=opts.mobile?3200:9800;
     pen.translate(size/2,size/2);
     pen.scale(size/span,size/span);
@@ -866,19 +895,23 @@ function flightContext(T, B, opts, group, ground) {
         path[j?'lineTo':'moveTo'](c*e-s*z,s*e+c*z);
       }
       if (kind < 3) path.closePath();
+      if (i % 100 === 99) yield;
     }
+    yield;
     // Open the atlas over the whole mapped district, feathered at the edge, so its own lit and
     // shadowed ground shows from the air.
     // Parks, then water over the parks that reach into it, then the islands in that water.
     for (const [kind,colour] of [[2,'#4b622e'],[0,'#175676'],[1,'#4b622e']]) {
       pen.fillStyle=colour;
       if (layers.has(kind)) pen.fill(layers.get(kind));
+      flush(); yield;
     }
     const area=(gap,path=new Path2D())=>{corners(opts.district,gap).forEach((p,i)=>path[i?'lineTo':'moveTo'](...p));path.closePath();return path;};
     pen.globalCompositeOperation = 'destination-out';
     for (let i=0;i<12;i++) {
       pen.globalAlpha=i===11?1:.2;
       pen.fill(area(70-i*6));
+      flush(); yield;
     }
     pen.globalAlpha=1;
     pen.globalCompositeOperation='source-over';
@@ -887,9 +920,12 @@ function flightContext(T, B, opts, group, ground) {
     pen.save(); pen.clip(outside,'evenodd');
     for (const [width,lines] of layers) if (width >= 3) {
       pen.lineWidth = width+4; pen.strokeStyle = '#918d80'; pen.stroke(lines);
+      flush(); yield;
       pen.lineWidth = width; pen.strokeStyle = '#4a4b4c'; pen.stroke(lines);
+      flush(); yield;
     }
     pen.restore();
+    yield;
     const boxes=new Map(), matrix=new T.Matrix4();
     // A building across the map's edge is built in full here, so its far block must not stand around it.
     const edge=MAPS[opts.district], across=edge?B.buildings.map(b=>b[8]).filter(f=>{
@@ -902,7 +938,9 @@ function flightContext(T, B, opts, group, ground) {
       }
       return hit||Math.hypot(u-x,v-z)<Math.max(8,long*.12);
     });
-    for (; k<bytes.byteLength; k+=8) {
+    for (let n=0; k<bytes.byteLength; k+=8) {
+      if (++n % 25 === 0) { if (n % 1500 === 0) flush(); yield; }
+      if (released) return;
       const e=view.getInt16(k,true)-dx, south=view.getInt16(k+2,true)-dz;
       const x=c*e-s*south,z=s*e+c*south;
       if (within(MAPS[opts.district],x,z,-6)) continue;
@@ -925,6 +963,7 @@ function flightContext(T, B, opts, group, ground) {
       const home=owner(opts.district,x,z);
       (boxes.get(home)||boxes.set(home,[]).get(home)).push([x,z,w,d,h,a]);
     }
+    flush(); yield;
     const map = new T.CanvasTexture(canvas);
     map.flipY = false;
     map.anisotropy=opts.mobile?1:4;

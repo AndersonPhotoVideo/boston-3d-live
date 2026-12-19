@@ -39,9 +39,10 @@ function hash(a, b, c) {
 const seedAt = (district, c) => hash(Math.round(c[0]), Math.round(c[1]), KEYS.indexOf(district) + 1) % 1000003 + 1;
 
 // ---------- records and the spatial index ----------
-// Neighbours come from the district's own building list when the page exposes it (window.boston.city),
-// otherwise from the records this file has been shown so far.
-const indexes = new Map();
+// Neighbours come from the district's own building list once walk.js has handed it over (town), which is before any of it
+// is drawn: a district is made ready while another is still on screen. Otherwise from the records this file has been shown so far.
+const indexes = new Map(), towns = new Map();
+export const town = (district, buildings) => { towns.set(district, buildings); };
 const CELL = 60;
 const cellKey = (i, j) => i * 4096 + j;
 function recordOf(b) {
@@ -65,8 +66,7 @@ function addRecord(ix, b) {
   return R;
 }
 function indexFor(district) {
-  const city = globalThis.boston?.city;
-  const list = city && city.key === district ? city.world?.buildings : null;
+  const list = towns.get(district);
   let ix = indexes.get(district);
   if (!ix || (list && ix.src !== list)) {
     ix = { src: list || null, cells: new Map(), recs: new Map() };

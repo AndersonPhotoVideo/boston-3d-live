@@ -52,6 +52,7 @@ export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
 export const dress = fabric.dress;
+export const town = fabric.town;
 // The flat top of a building buildings.js drew itself: true when fabric.js drew it, plant and all.
 export const roofTop = (b, P, k, district, ring, y) => !!fabric.roofTop?.(b, P, k, district, ring, y);
 
@@ -60,7 +61,12 @@ const spot = h => { const pts = h.outline.flat(), xs = pts.map(p => p[0]), zs = 
 const here = key => HEROES.filter(h => h.home === key || within(MAPS[key], ...convert(h.home, key, ...spot(h)), -4));
 const moved = (h, key) => h.home === key ? h.outline : h.outline.map(r => r.map(p => convert(h.home, key, ...p)));
 // The distant boxes standing where a hero marked `clear` is built: world.js leaves them out of the horizon layer.
-export const horizonCleared = (home, x, z) => here(home).some(h => h.clear && moved(h, home).some(r => inside([x, z], r)));
+// world.js asks this for every horizon box, so each district's cleared outlines are worked out once.
+const clearRings = new Map();
+export const horizonCleared = (home, x, z) => {
+  if (!clearRings.has(home)) clearRings.set(home, here(home).filter(h => h.clear).flatMap(h => moved(h, home)));
+  return clearRings.get(home).some(r => inside([x, z], r));
+};
 
 const middle = f => { let x = 0, z = 0; const n = f.length / 2 - 1; for (let i = 0; i < n; i++) { x += f[2 * i]; z += f[2 * i + 1]; } return [x / n, z / n]; };
 

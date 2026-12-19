@@ -187,7 +187,7 @@ export function waterfront(world,data,group){
 // Project a cached mirror of the real skyline onto the ripples. The proxy
 // shares immutable footprint buffers with the district and owns only its
 // unlit material. No second full-detail city or recursive water rendering.
-export function reflection(renderer,world,camera,light,mobile){
+export function reflection(renderer,world,camera,light,mobile,key=''){
   const scene=new T.Scene(),mirror=new T.PerspectiveCamera();
   const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,color:0xa6b6c9});
   // By night the skyline in the water is dark with lit windows (the same cell pattern as the low-detail tiles in world.js).
@@ -215,7 +215,7 @@ export function reflection(renderer,world,camera,light,mobile){
       }`);
   };
   mat.customProgramCacheKey=()=>'boston-mirror-night';
-  onTod('mirror',cur=>{dark.value=cur.night;});
+  onTod('mirror'+(key&&':'+key),cur=>{dark.value=cur.night;});   // one hook per district: a district held aside keeps its own
   const blocks=world.buildingGroup.children.map(mesh=>{
     const proxy=new T.Mesh(mesh.geometry,mat);
     scene.add(proxy);
@@ -248,6 +248,15 @@ export function reflection(renderer,world,camera,light,mobile){
       proxy.matrix.copy(m.matrixWorld);proxy.matrixWorldNeedsUpdate=true;
     });
   }
+  const size=mobile?256:512;
+  // The shader programs the mirror draws with, so they can be linked before the frame that first needs them (walk.js).
+  function compile(){
+    mirrorHeroes();
+    target??=new T.WebGLRenderTarget(size,size);
+    const was=renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    try{return renderer.compile(scene,mirror);}finally{renderer.setRenderTarget(was);}
+  }
   function refresh(active){
     world.updateWater(camera.position,mobile);
     const centre=world.gardenCentre;
@@ -258,11 +267,8 @@ export function reflection(renderer,world,camera,light,mobile){
     camera.getWorldDirection(dir);
     const built=world.heroes?world.heroes.triangles:0,fresh=built!==lastBuilt;lastBuilt=built;
     if(!fresh&&from.distanceToSquared(camera.position)<4&&last.dot(dir)>.996&&mirror.aspect===camera.aspect)return;
-    if(!target){
-      const n=mobile?256:512;
-      target=new T.WebGLRenderTarget(n,n);
-      u.mirrorMap.value=target.texture;
-    }
+    target??=new T.WebGLRenderTarget(size,size);
+    u.mirrorMap.value=target.texture;   // a district kept aside and shown again takes the water back from the one it replaced
     last.copy(dir);from.copy(camera.position);
     mirror.copy(camera);
     mirror.position.y=(garden||pool ? -.6 : -1.2)-camera.position.y;
@@ -283,5 +289,6 @@ export function reflection(renderer,world,camera,light,mobile){
     renderer.setClearColor(0,1);
     renderer.shadowMap.needsUpdate=shadows;
   }
-  return {refresh,dispose(){target?.dispose();mat.dispose();heroMat.dispose();skyGeo.dispose();skyMat.dispose();shore.dispose();scene.clear();u.mirrorMap.value=null;u.hasMirror.value=false;}};
+  // A district is let go after the next one is on screen (walk.js): only take the mirror off the water if it is still this one's.
+  return {refresh,compile,dispose(){if(target&&u.mirrorMap.value===target.texture){u.mirrorMap.value=null;u.hasMirror.value=false;}target?.dispose();mat.dispose();heroMat.dispose();skyGeo.dispose();skyMat.dispose();shore.dispose();scene.clear();}};
 }

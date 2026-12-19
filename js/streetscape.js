@@ -6,8 +6,11 @@ import { onTod } from './night.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { foliageAtlas, growTree } from './canopy.js';
 import { plantLawns } from './lawns.js';
+import { finish } from './steps.js';
 
-export function createStreetscape(THREE, BGU, world, B, opts = {}) {
+export function createStreetscape(THREE, BGU, world, B, opts = {}) { return finish(streetscapeSteps(THREE, BGU, world, B, opts)); }
+// The same, a piece at a time (js/steps.js).
+export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const mobile = !!opts.mobile;
   const SY = 0.15;
   let NEAR_TREE = opts.nearTree ?? (mobile ? 52 : 83), FAR_TREE = opts.farTree ?? (mobile ? 275 : 480);
@@ -282,6 +285,7 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
   } : ({
     near: makeTree(sp, i * 101 + 5, 0), far: makeTree(sp, i * 101 + 5, 1),
   }));
+  yield;
   const keep = opts.keepClear || [], elevation = opts.elevation || (() => 0);
   const clear = (x, z, pad) => !keep.some(k => Math.hypot(k.x - x, k.z - z) < pad + k.r);
   const trees = [], lamps = [];
@@ -318,10 +322,12 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
   for (let i = 0; i < (B.trees?.length || 0); i += 2) {
     const x = B.trees[i], z = B.trees[i + 1];
     plant(x, z, world.nearestRoadPoint(x, z));
+    yield;
   }
   for (let i = 0; i < (B.lamps?.length || 0); i += 2) {
     const x = B.lamps[i], z = B.lamps[i + 1];
     lamp(x, z, world.nearestRoadPoint(x, z));
+    yield;
   }
   // District extracts can omit OSM nodes. Fill sparse areas from the kerb
   // geometry, keeping mapped trees and lamps authoritative.
@@ -330,6 +336,7 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
   const span = streets.reduce((sum, p) => sum + p.L, 0);
   const addTrees = trees.length < span / 50, addLamps = lamps.length < span / 90;
   if (addTrees || addLamps) for (const pc of streets) {
+    yield;
     const line = pc.drawn;
     for (const side of [-1, 1]) {
       let s = 5 + 5 * r();
@@ -382,6 +389,7 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     return Math.hypot(x - a[0] - abx * t, z - a[1] - abz * t) < h;
   });
   for (const pc of world.pieces) {
+    yield;
     if (pc.service || pc.bridge || !pc.name || NO_PARK_TYPES.has(pc.type) || NO_PARK_NAMES.test(pc.name)) continue;
     const lanes = pc.oneway ? 3.4 : 6.4, sides = Math.min(2, Math.floor((pc.w - lanes) / 2.2));
     if (sides <= 0) continue;
@@ -419,11 +427,13 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     }
   }
 
+  yield;
   for (const o of ghosts) o.minH = 99;
   // Trees that heroes ask for (the Prado, Copp's Hill): the same elms and maples, planted last with their own dice.
   { const own = rng(9001); for (let i = 0; i < (B.heroTrees?.length || 0); i += 2) plant(B.heroTrees[i], B.heroTrees[i + 1], null, false, own); }
 
   // ---------- instanced meshes ----------
+  yield;
   const WHITE = new THREE.Color(1, 1, 1);
   const mk = (geo, mat, n, shadow = true, tinted = false) => {
     const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true;
@@ -473,7 +483,9 @@ export function createStreetscape(THREE, BGU, world, B, opts = {}) {
     generatedTrees: trees.filter(t => t.generated).length, generatedLamps: lamps.filter(t => t.generated).length,
     nearTrees: 0, farTrees: 0, cars: 0, lampsShown: 0 };
   let carsVisible = true, lastView = null;
+  yield;
   const lawns=opts.district ? plantLawns(world,mobile) : null;
+  yield;
   const base = [NEAR_TREE, FAR_TREE, NEAR_LAMP, NEAR_CAR];
   const setReach = k => { [NEAR_TREE, FAR_TREE, NEAR_LAMP, NEAR_CAR] = base.map((d, i) => d*(i ? k : Math.min(k, 1.15))); };
   function update(x, z, force = false, overview = false, camera) {

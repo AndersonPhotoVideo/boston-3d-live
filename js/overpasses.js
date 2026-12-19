@@ -215,6 +215,9 @@ export function planOverpasses(B) {
     }
   }
   const rings = (B.buildings || []).map(b => ({ h: b[0], minH: b[1], r: b[8] })).filter(b => b.r && b.minH < 1 && b.h > 3.5);
+  for (const b of rings) { b.x0 = b.z0 = Infinity; b.x1 = b.z1 = -Infinity; for (let i = 0; i < b.r.length; i += 2) { b.x0 = Math.min(b.x0, b.r[i]); b.x1 = Math.max(b.x1, b.r[i]); b.z0 = Math.min(b.z0, b.r[i + 1]); b.z1 = Math.max(b.z1, b.r[i + 1]); } }
+  // A point clearly outside a footprint's box is outside the footprint: skip the full test (the answer is the same, much sooner).
+  const outBox = (x, z, b) => x < b.x0 - 1e-6 || x > b.x1 + 1e-6 || z < b.z0 - 1e-6 || z > b.z1 + 1e-6;
   const inRing = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; i += 2) { const xi = r[i], zi = r[i + 1], xj = r[j], zj = r[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; j = i; } return c; };
   function overBuilding(comp) {
     for (const id of comp.nodes) {
@@ -224,7 +227,7 @@ export function planOverpasses(B) {
       const hw = (comp.road ? n.hw + 0.6 : n.hw) , near = rings;
       for (const o of [-hw, -hw / 2, 0, hw / 2, hw]) {
         const qx = n.x + px * o, qz = n.z + pz * o;
-        for (const b of near) if (inRing(qx, qz, b.r)) return true;
+        for (const b of near) if (!outBox(qx, qz, b) && inRing(qx, qz, b.r)) return true;
       }
     }
     return false;

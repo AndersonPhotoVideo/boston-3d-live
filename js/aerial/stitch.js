@@ -6,7 +6,8 @@
 // Shells are kept when the district changes. Phones keep the horizon boxes, but can cross.
 import { Kit, SURF, tidy, area, inside, rng } from './kit.js';
 import { claim, replaced, createHeroes, createMaterials, createHighways, createCanopyFar, dress } from './index.js';
-import { stripLandmarks, createLandmarks } from '../landmarks.js';
+import { stripLandmarks, landmarkSteps } from '../landmarks.js';
+import { pace } from '../steps.js';
 import { prepareCivic } from '../civic.js';
 import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
@@ -243,7 +244,7 @@ void main() {
     root.add(group);
     made.set(key, entry);
     for (const e of made.values()) place(e);
-    if (entry.landmarks && key !== 'backbay') await landmarks(entry);   // Back Bay's take a third of a second: they wait for the first flight
+    if (entry.landmarks && key !== 'backbay') await landmarks(entry);   // Back Bay's are the most work: they wait for the first flight
   }
   function attach(entry, tile, mask) {
     if (!tile.children.length) return;
@@ -260,7 +261,7 @@ void main() {
     const { data } = await prep(e.key), nowhere = { addObstacle() {} }, special = new T.Group();
     await breathe();
     if (e.key === 'zakim') zakim(special, nowhere);
-    else special.add(createLandmarks(T, nowhere, { monuments: data.monuments, mobile, replaced }).group);
+    else special.add((await pace(landmarkSteps(T, nowhere, { monuments: data.monuments, mobile, replaced }))).group);
     for (const c of special.children.flatMap(c => c.isMesh ? [c] : [...c.children])) attach(e, new T.Group().add(c), 0);
     place(e);
   }

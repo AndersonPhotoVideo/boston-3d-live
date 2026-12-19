@@ -2,8 +2,11 @@
 // parking meters, manholes and storm drains. Placed from world.junctions / world.pieces / parked cars.
 // update(t, x, z, force, overview, camera) also accepts the driving sim's update(t).
 import { streetView, uploadInstances } from './furniture.js';
+import { finish } from './steps.js';
 
-export function createProps(THREE, BGU, world, opts = {}) {
+export function createProps(THREE, BGU, world, opts = {}) { return finish(propsSteps(THREE, BGU, world, opts)); }
+// The same, a piece at a time (js/steps.js).
+export function* propsSteps(THREE, BGU, world, opts = {}) {
   const SY = 0.15, group = new THREE.Group(); group.name = 'BackBayProps';
   const rng = seed => { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const r = rng(4242);
@@ -72,6 +75,7 @@ export function createProps(THREE, BGU, world, opts = {}) {
   const corners = [];                                // {J, x, z, out:[x,z], arms}
   const signalArms = [];
   for (const j of world.junctions) {
+    yield;
     const J = j.J, arms = j.list, n = arms.length;
     const major = arms.filter(e => !e.pc.service && e.pc.name);
     if (major.length < 2) continue;
@@ -98,6 +102,7 @@ export function createProps(THREE, BGU, world, opts = {}) {
     .replace(/\bPlace\b/, 'Pl').replace(/\bSquare\b/, 'Sq').replace(/\bDrive\b/, 'Dr').replace(/\bTerrace\b/, 'Ter').replace(/\bCourt\b/, 'Ct');
   const signPosts = [], usedJ = new Set();
   for (const c of corners) {
+    yield;
     if (usedJ.has(c.j) || !clear(c.x, c.z, 0.29)) continue;
     const names = [...new Map(c.j.list.filter(e => e.pc.name && !e.pc.service).map(e => [e.pc.name, e])).values()].slice(0, 2);
     if (names.length < 2) continue;
@@ -238,6 +243,7 @@ export function createProps(THREE, BGU, world, opts = {}) {
   // ---------- hydrants and Big Belly bins on the remaining corners ----------
   const hyd = [], bins = [];
   for (const c of corners) {
+    yield;
     if (c.used) continue;
     const roll = r();
     const side = perp(c.out), sh = (r() - 0.5) * 2.5;
@@ -262,15 +268,16 @@ export function createProps(THREE, BGU, world, opts = {}) {
 
   // ---------- parking meters along the parked-car lanes (every other bay) ----------
   const meters = [];
-  (opts.parked || []).forEach((p, i) => {
-    if (i % 2) return;
-    const q = world.nearestRoadPoint(p.x, p.z); if (!q) return;
+  for (const [i, p] of (opts.parked || []).entries()) {
+    if (i % 2) continue;
+    yield;
+    const q = world.nearestRoadPoint(p.x, p.z); if (!q) continue;
     const out = norm([p.x - q.x, p.z - q.z]), fwd = [Math.sin(p.h), -Math.cos(p.h)];
     const x = p.x + out[0] * 1.62 + fwd[0] * 2.1, z = p.z + out[1] * 1.62 + fwd[1] * 2.1;
-    if (!clear(x, z, 0.25)) return;
+    if (!clear(x, z, 0.25)) continue;
     meters.push({ x, z, rot: Math.atan2(out[0], out[1]) });
     obstacle(x, z, 0.08);
-  });
+  }
   const MET = [0.2, 0.21, 0.22], MHEAD = [0.32, 0.33, 0.34];
   inst(merge([
     cyl(0.035, 0.03, 1.17, -0.01, 6, MET), box(0.2, 0.32, 0.16, 0, 1.3, 0, MHEAD),
@@ -281,6 +288,7 @@ export function createProps(THREE, BGU, world, opts = {}) {
   // ---------- manholes on centrelines, storm drains at kerbs ----------
   const holes = [], drains = [];
   for (const pc of world.pieces) {
+    yield;
     if (pc.service || !pc.drawn || pc.w < 6) continue;
     const L = pc.drawn; let acc = r() * 30;
     for (let i = 0; i < L.length - 1; i++) {
@@ -294,6 +302,7 @@ export function createProps(THREE, BGU, world, opts = {}) {
       acc = Math.max(0, acc - seg);
     }
   }
+  yield;
   const holeTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
     g.fillStyle = '#aaa'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();

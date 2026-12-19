@@ -1,6 +1,7 @@
 // MeshStandardMaterial extension. Surface UVs are metres, except bark whose
 // first coordinate spans a full revolution. All colour work is in linear RGB.
-import { bakeDistrict, mineralTexture } from './materials.js';
+import { bakeSteps, mineralTexture } from './materials.js';
+import { finish } from './steps.js';
 
 export const SURF = {
   NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
@@ -820,19 +821,29 @@ export function applySurface(THREE, mat, kind) {
 }
 
 export function createGroundAO(THREE, options) {
+  const ao = finish(groundSteps(THREE, options));
+  SURF_U.uProbes.value?.dispose();
+  SURF_U.uAO.value?.dispose();
+  SURF_U.uIrradiance.value?.dispose();
+  useGround(ao);
+  return ao.contact;
+}
+// The ground bake of a district, a piece at a time (js/steps.js), kept off screen until useGround(ao) puts it on.
+// The district that owns it disposes it (walk.js), so two districts can each hold their own.
+export function* groundSteps(THREE, options) {
   init(THREE);
   const { x0, x1, z0, z1 } = options.bounds;
   if (!(x1 > x0 && z1 > z0)) throw new Error('Expected non-empty district bounds');
-  const { contact, bounce, probes } = bakeDistrict(THREE, options);
-  for (const map of [contact,bounce,SURF_U.uMineral.value])map.anisotropy=options.anisotropy||1;
-  SURF_U.uProbes.value?.dispose();
-  SURF_U.uProbes.value=probes;
-  SURF_U.uAO.value?.dispose();
-  SURF_U.uIrradiance.value?.dispose();
-  SURF_U.uAO.value = contact;
-  SURF_U.uIrradiance.value = bounce;
-  SURF_U.uAOBox.value.set(x0, z0, x1 - x0, z1 - z0);
-  return contact;
+  const { contact, bounce, probes } = yield* bakeSteps(THREE, options);
+  for (const map of [contact,bounce])map.anisotropy=options.anisotropy||1;
+  return { contact, bounce, probes, box: [x0, z0, x1 - x0, z1 - z0], anisotropy: options.anisotropy || 1 };
+}
+export function useGround(ao) {
+  SURF_U.uMineral.value.anisotropy = ao.anisotropy;
+  SURF_U.uProbes.value = ao.probes;
+  SURF_U.uAO.value = ao.contact;
+  SURF_U.uIrradiance.value = ao.bounce;
+  SURF_U.uAOBox.value.set(...ao.box);
 }
 
 export function disposeSurfaces() {

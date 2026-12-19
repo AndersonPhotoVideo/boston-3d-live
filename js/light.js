@@ -379,5 +379,26 @@ export function composite(renderer,scene,camera,mobile) {
       renderer.render(screen,ortho);
     }
   }
-  return {resize,render,hdr,uniforms:u,dispose(){target?.dispose();quad.geometry.dispose();quad.material.dispose();}};
+  // The shader programs `object` needs, made the way render() will use them: drawn into the HDR target when there is one,
+  // lit by the scene's lights. Returns the materials (renderer.compile); their programs finish linking in the background.
+  function compile(object) {
+    const was=renderer.getRenderTarget();
+    if(target) renderer.setRenderTarget(target);
+    try { return renderer.compile(object,camera,scene); } finally { renderer.setRenderTarget(was); }
+  }
+  // Draws the scene once from `view` into a tiny target of the same kind, shadows left as they are: the buffers and textures
+  // of whatever is visible go up to the graphics card now, not on the frame that first shows them (walk.js hides the rest).
+  let probe;
+  function upload(view) {
+    if(!target) return false;
+    probe??=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType});
+    const was=renderer.getRenderTarget(), shadows=renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.needsUpdate=false;
+    renderer.setRenderTarget(probe);
+    renderer.render(scene,view);
+    renderer.setRenderTarget(was);
+    renderer.shadowMap.needsUpdate=shadows;
+    return true;
+  }
+  return {resize,render,compile,upload,hdr,uniforms:u,dispose(){target?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();}};
 }

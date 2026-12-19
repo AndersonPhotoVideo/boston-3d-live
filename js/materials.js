@@ -1,3 +1,4 @@
+import { finish } from './steps.js';
 // Linear data textures, rebuilt from the current district. No network or image codecs.
 function texture(THREE, data, w, h, format, repeat = false) {
   const t = new THREE.DataTexture(data, w, h, format, THREE.UnsignedByteType);
@@ -58,13 +59,15 @@ function footprint(ctx, b) {
 // Ground lightmap and trilinear probe grid. Rasterize the footprints once,
 // then solve diffuse transfer in horizontal slices. The height field gives
 // both the projected area of each sender and occlusion toward the baked sun.
-function irradiance(T, bounds, buildings, size, sun) {
+function* irradiance(T, bounds, buildings, size, sun) {
   const n = size >= 2048 ? 1024 : 512, dim = n / 4, layers = 8;
   const dx = (bounds.x1 - bounds.x0) / n, dz = (bounds.z1 - bounds.z0) / n;
   const ctx = canvas(n, n);
   ctx.setTransform(1/dx,0,0,1/dz,-bounds.x0/dx,-bounds.z0/dz);
   const colors = {brick:[100,38],brownstone:[89,51],limestone:[150,142],glass:[36,46],stone:[123,114],concrete:[118,108],metal:[130,120],clapboard:[150,138],plaster:[146,128]};
+  let m=0;
   for(const b of buildings){
+    if(++m%150===0){ctx.getImageData(0,0,1,1);yield;}   // draws what is queued (a software canvas), a piece at a time
     if(b.minH>3 || !b.ring.length)continue;
     footprint(ctx,b);
     const [r,g]=colors[b.style]||colors.stone;
@@ -76,7 +79,7 @@ function irradiance(T, bounds, buildings, size, sun) {
   const volume=new Uint8Array(dim*dim*layers*4);
   // Linear outgoing light is stored at 1/1.5 scale, leaving headroom for
   // sunlit stone. Alpha retains physical height for reflected skylines.
-  function solve(width,levels){
+  function* solve(width,levels){
     const stride=n/width, count=width*width, size=count*4;
     const source=new Uint8Array(size), result=new Uint8ClampedArray(size);
     const tmp=new Uint8ClampedArray(size),sky=new Float32Array(count);
@@ -99,6 +102,7 @@ function irradiance(T, bounds, buildings, size, sun) {
     for(let level=0;level<levels;level++){
       const y=level*4;
       for(let i=0;i<count;i++){
+        if((i&4095)===4095)yield;
         const x=i%width,j=i*4;
         let blocked=0;
         if(x>=sx&&x<width-sx&&i>=width*sz&&i<count-width*sz){
@@ -123,6 +127,7 @@ function irradiance(T, bounds, buildings, size, sun) {
       for(let pass=0;pass<2;pass++){
         const from=pass?tmp:result,to=pass?result:tmp;
         for(let i=0;i<count;i++){
+          if((i&4095)===4095)yield;
           let r=sky[i],g=r,b=r;
           // Open sky stays neutral. In a canyon the cool sky competes with
           // the reflected warm masonry instead of inheriting its colour.
@@ -144,8 +149,8 @@ function irradiance(T, bounds, buildings, size, sun) {
     }
     return new Uint8Array(result.buffer);
   }
-  const bounce=texture(T,solve(n,1),n,n,T.RGBAFormat);
-  solve(dim,layers);
+  const bounce=texture(T,yield* solve(n,1),n,n,T.RGBAFormat);
+  yield* solve(dim,layers);
   const probes=new T.Data3DTexture(volume,dim,dim,layers);
   probes.format=T.RGBAFormat;
   probes.minFilter=probes.magFilter=T.LinearFilter;
@@ -156,19 +161,26 @@ function irradiance(T, bounds, buildings, size, sun) {
 
 // R contact/canopy occlusion and G lamp light. Use soft stamps and outlines
 // instead of depending on canvas filter support or allocating full-size blurs.
-export function bakeDistrict(THREE, { bounds, buildings = [], trees = [], parked = [], lamps = [], size = 1024, sun = {x:-.86,y:.42,z:.29} }) {
+export function bakeDistrict(THREE, options) { return finish(bakeSteps(THREE, options)); }
+// The same, a piece at a time (js/steps.js).
+export function* bakeSteps(THREE, { bounds, buildings = [], trees = [], parked = [], lamps = [], size = 1024, sun = {x:-.86,y:.42,z:.29} }) {
   const w = bounds.x1 - bounds.x0, h = bounds.z1 - bounds.z0;
   const scale = Math.min(2048, Math.max(1, size)) / Math.max(w, h);
   const dim = m => 2 ** Math.floor(Math.log2(Math.max(1, m * scale)));
   const cw = dim(w), ch = dim(h);
-  const {bounce,probes} = irradiance(THREE, bounds, buildings, size, sun);
+  const {bounce,probes} = yield* irradiance(THREE, bounds, buildings, size, sun);
+  yield;
   const a = canvas(cw, ch);
   a.fillStyle = '#f00';
   a.fillRect(0, 0, cw, ch);
   a.setTransform(cw / w, 0, 0, ch / h, -bounds.x0 * cw / w, -bounds.z0 * ch / h);
   a.lineJoin = 'round';
   a.fillStyle = '#000';
+  // This canvas draws in software: reading a pixel draws what is queued, so the work is spread over the yields below.
+  const drawn = () => a.getImageData(0, 0, 1, 1);
+  let n = 0;
   for (const b of buildings) {
+    if (++n % 150 === 0) { drawn(); yield; }
     if (b.minH > 3 || !b.ring.length) continue;
     footprint(a, b);
     a.lineWidth = 4;
@@ -191,11 +203,13 @@ export function bakeDistrict(THREE, { bounds, buildings = [], trees = [], parked
   }
   gradient('0,0,0', 0.56);
   for (const t of trees) {
+    if (++n % 400 === 0) { drawn(); yield; }
     const r = 5 * (t.s || 1);
     a.drawImage(stamp.canvas, t.x - r, t.z - r, 2 * r, 2 * r);
   }
   a.globalAlpha = 0.85;
   for (const p of parked) {
+    if (++n % 400 === 0) { drawn(); yield; }
     a.save();
     a.translate(p.x, p.z);
     a.rotate(p.h);
@@ -205,10 +219,15 @@ export function bakeDistrict(THREE, { bounds, buildings = [], trees = [], parked
   a.globalAlpha = 1;
   a.globalCompositeOperation = 'lighter';
   gradient('0,255,0', 0.92);
-  for (const p of lamps) a.drawImage(stamp.canvas, p.x - 7, p.z - 7, 14, 14);
+  for (const p of lamps) {
+    if (++n % 400 === 0) { drawn(); yield; }
+    a.drawImage(stamp.canvas, p.x - 7, p.z - 7, 14, 14);
+  }
+  drawn(); yield;
   const rg = new Uint8Array(cw * ch * 2);
   for (let y = 0, j = 0; y < ch; y += 128) {
     const strip = a.getImageData(0, y, cw, Math.min(128, ch - y)).data;
+    yield;
     for (let i = 0; i < strip.length; i += 4) {
       rg[j++] = strip[i];
       rg[j++] = strip[i + 1];

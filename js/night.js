@@ -20,3 +20,14 @@ export function addFlood(f) {
   tod.refloods?.();
 }
 export function clearFloods() { floods.length = 0; }
+// Runs fn with the list emptied and returns the floods fn added; the list on screen is put back. walk.js builds the
+// next district while the current one's floodlights still burn, then hands the new list to setFloods when it swaps.
+export function collectFloods(fn) {
+  const shown = floods.splice(0);
+  try { fn(); return floods.splice(0); }
+  finally { floods.push(...shown); tod.refloods?.(); }
+}
+export function setFloods(list) {
+  floods.splice(0, floods.length, ...list);
+  tod.refloods?.();
+}

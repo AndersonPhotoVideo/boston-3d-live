@@ -2,6 +2,7 @@ import { chapels } from './chapels.js';
 import { buildCivic } from './civic.js';
 import { sculpt } from './relief.js';
 import { detailTrinity } from './trinity.js';
+import { finish } from './steps.js';
 // Back Bay landmarks: hand-checked massing for the skyline and Copley Square buildings.
 // Data (OSM footprints + researched heights/colours) lives in landmarks-data.js; facts and sources in _landmarks/LANDMARKS.md.
 // stripLandmarks(BACKBAY)  : call BEFORE createWorld. Removes the generic OSM records inside each landmark outline,
@@ -41,7 +42,9 @@ export function stripLandmarks(B) {
   return { before, removed: removed.length, removedRecords: removed };
 }
 
-export function createLandmarks(THREE, world, opts = {}) {
+export function createLandmarks(THREE, world, opts = {}) { return finish(landmarkSteps(THREE, world, opts)); }
+// The same, a piece at a time (js/steps.js).
+export function* landmarkSteps(THREE, world, opts = {}) {
   const lin = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };   // sRGB hex -> linear (ColorManagement)
   class GB {
     constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.i = []; }
@@ -357,23 +360,27 @@ export function createLandmarks(THREE, world, opts = {}) {
   const selected = opts.monuments ? [] : LANDMARKS.filter(l => !opts.replaced?.has(l.slug));
   const stats = { landmarks: 0, parts: 0, obstacles: 0 };
   for (const lm of selected) {
+    yield;
     stats.landmarks++;
     for (const p of lm.parts) { const v=revised(p,lm); if(v){emitPart(v,lm); stats.parts++;} }
     if (world && world.addObstacle) for (const p of lm.parts) if ((p.minH || 0) < 2.5) { world.addObstacle(open(p.ring)); stats.obstacles++; }
   }
   // features need OSM ids for part selection
-  for (const lm of selected) { lm._ids = lm.parts.map(p => p.id); if(lm.slug!=='trinity-church')features(lm); }
+  for (const lm of selected) { yield; lm._ids = lm.parts.map(p => p.id); if(lm.slug!=='trinity-church')features(lm); }
+  yield;
   const tools=sculpt({g:gbFor(body),lin,cyl,THREE,extra,landmarks:!opts.monuments,crossing,replaced:opts.replaced});
   if(opts.monuments){
     buildCivic(tools,{world,g:gbFor(body),lin,cyl,dome,monuments:opts.monuments});
     stats.landmarks=2;
   }else{
     chapels(tools,{lin,cyl,g:gbFor(body),dome});
+    yield;
     // A separate, tightly bounded buffer keeps this detail out of other views.
     const trim=new GB();
     detailTrinity(sculpt({g:trim,lin,cyl,THREE,extra,landmarks:false}),{
       lin,cyl,g:trim,mobile:opts.mobile,parts:LANDMARKS.find(m=>m.slug==='trinity-church').parts
     });
+    yield;
     const ornament=new THREE.Mesh(trim.geo(),body);
     ornament.name='Trinity · carved masonry and glazing';
     ornament.castShadow=ornament.receiveShadow=true;
@@ -388,7 +395,8 @@ export function createLandmarks(THREE, world, opts = {}) {
     }
   }
   const group = new THREE.Group(); group.name = 'BackBayLandmarks';
-  for (const [m, gb] of groups) { if (gb.empty) continue; const mesh = new THREE.Mesh(gb.geo(), m); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); }
+  yield;
+  for (const [m, gb] of groups) { yield; if (gb.empty) continue; const mesh = new THREE.Mesh(gb.geo(), m); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); }
   for (const m of extra) group.add(m);
   return { group, stats, landmarks: selected };
 }
