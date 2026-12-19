@@ -52,9 +52,10 @@ export function pop(seed) {
 
 export function createEngineSound(ctx, out, chance = Math.random) {
   const buffer = data => { const b = ctx.createBuffer(1, data.length, RATE); b.getChannelData(0).set(data); return b; };
-  const tone = ctx.createBiquadFilter(), level = ctx.createGain(), start = ctx.currentTime + .03;
+  const tone = ctx.createBiquadFilter(), bite = ctx.createBiquadFilter(), level = ctx.createGain(), start = ctx.currentTime + .03;
   tone.type = 'lowpass'; tone.frequency.value = 500; tone.Q.value = .5; level.gain.value = 0;
-  tone.connect(level); level.connect(out);
+  bite.type = 'highshelf'; bite.frequency.value = 650; bite.gain.value = 3;   // a little edge on the gurgle
+  tone.connect(bite); bite.connect(level); level.connect(out);
   const loops = SPEEDS.map(rpm => {
     const src = ctx.createBufferSource(), gain = ctx.createGain();
     src.buffer = buffer(engineLoop(rpm)); src.loop = true; gain.gain.value = 0;
@@ -80,8 +81,10 @@ export function createEngineSound(ctx, out, chance = Math.random) {
         l.src.playbackRate.setTargetAtTime(rpm / l.rpm, now, .025);
         l.gain.gain.setTargetAtTime(i === k ? 1 - mix : i === k + 1 ? mix : 0, now, .025);   // in step, so the shares add up to one
       });
-      tone.frequency.setTargetAtTime(750 + gas * 1500 + revs * 1000, now, .05);
-      level.gain.setTargetAtTime((.42 + gas * .36 + revs * .1) * (shift ? .55 : 1), now, .04);
+      const top = Math.max(0, (revs - .5) * 2) ** 1.5;   // the upper half of the rev counter: sharper, and a little louder
+      tone.frequency.setTargetAtTime(750 + gas * 1500 + revs * 1000 + top * 1600, now, .05);
+      bite.gain.setTargetAtTime(3 + top * 4, now, .05);
+      level.gain.setTargetAtTime((.42 + gas * .36 + revs * .1 + top * .12) * (shift ? .55 : 1), now, .04);
       // Crackle as the throttle closes, dying away within a second or so, and one bark on a hard upshift.
       if (throttle > .5 && revs > .4) hot = 1;
       else if (throttle < .08) {
