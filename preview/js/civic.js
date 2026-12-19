@@ -96,7 +96,7 @@ export function buildCivic({facade,limestone,dark,glass,red,pale,copper}, {world
   // City Hall's brick plaza, recessed ribbon windows, cantilevered chambers
   // and precast fins use one shared batch of stone, concrete and glazing.
   for(let j=0;j<4;j++){
-    const a=j*Math.PI/2-.122,nx=Math.sin(a),nz=Math.cos(a);
+    const a=j*Math.PI/2+.122,nx=Math.sin(a),nz=Math.cos(a);
     // Measured on the 2025 aerial photo: 77 m by 98 m, around an open court set north of the middle.
     const d=j%2?38.5:49,w=j%2?98:77,n=j%2?4:3,wing=[43,21,23,21][j];
     const f=facade(-92.5+nx*d,-57+nz*d,nx,nz);
