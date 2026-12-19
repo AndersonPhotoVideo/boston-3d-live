@@ -1,7 +1,8 @@
 // Back Bay world built from window.BACKBAY (OpenStreetMap, see backbay-data.js / SHAPE_SPEC.md section 1).
 // createWorld(THREE, BufferGeometryUtils, BACKBAY, { materials, seed }) -> world (see the return block at the end).
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
-import { owner, corners, within, margin, storeys, MAPS } from './aerial/maps.js';
+import { owner, corners, within, margin, storeys, MAPS, convert } from './aerial/maps.js';
+import { builtOf } from './aerial/northend-data.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
@@ -534,12 +535,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const PALETTE = { brick: [0.42, 0.2, 0.15], brownstone: [0.33, 0.22, 0.17], limestone: [0.62, 0.58, 0.5], glass: [0.33, 0.4, 0.48], stone: [0.55, 0.53, 0.5],
     concrete: [0.5, 0.49, 0.46], metal: [0.5, 0.54, 0.57], clapboard: [0.62, 0.6, 0.53], plaster: [0.64, 0.58, 0.48] };
   const tiles = new Map(), kept = [];
+  const known = MAPS[opts.district] ? builtOf(opts.district, convert) : [];
   for (const b of blds) {
     yield;
     if (b.h === 0) { if (!b.skip) { rand(); rand(); } continue; }   // a hero stands here (aerial/index.js claim): keep the random sequence
     if (b.skip || b.ring.length < 4 || b.h <= 0.5) continue;
     const pick = rand();
     b.style = b.h > 60 ? 'glass' : b.h > 25 ? 'stone' : pick < 0.5 ? 'brick' : pick < 0.85 ? 'brownstone' : 'limestone';
+    for (const [p, style, brick] of known) if (inside(p, b.ring)) Object.assign(b, { style, brick });      // North End shops whose brick or stone is known from photographs
     if (FACADES && facadeKept(opts.district || 'backbay', b.id)) {   // ?facades=data, or a kept cluster: the wall from the map's material and colour tags (js/facade-data.js). The two draws above and below stay, so nothing else moves.
       const key = opts.district || 'backbay', want = facadeFrom(b, key, Math.abs(area(b.ring)), b.style);
       b.styleDice = b.style;
