@@ -6,6 +6,7 @@
 import { applySurface, SURF } from './surfaces.js';
 import { dress, roofTop, Kit, createMaterials } from './aerial/index.js';
 import { createBlocks } from './aerial/blocks.js';
+import { crossfade } from './dissolve.js';
 import { createNewbury } from './newbury.js';
 import { frontage } from './chinatown.js';
 import { claims, claimed } from './aerial/northend-data.js';
@@ -1125,20 +1126,32 @@ export function createBuildings(THREE, world, opts = {}) {
     const dx = Math.max(x0 - x, 0, x - (x0 + TILE)), dz = Math.max(z0 - z, 0, z - (z0 + TILE));
     return Math.hypot(dx, dz);
   }
-  function apply(t, lod, buffers) {
-    if (t.obj) {
-      blocks?.leave(t);
-      group.remove(t.obj);
-      for (const mesh of t.obj.children) {
-        stats.tris -= mesh.geometry.index.count / 3;
-        mesh.geometry.dispose();
-      }
-      t.obj = null;
-    }
+  // With `soft` the old version stays until the new one has dissolved in over it.
+  function apply(t, lod, buffers, soft = false) {
+    t.settle?.();
+    const old = t.obj, was = t.plain?.visible;
+    if (old && t.lod === 1) blocks?.leave(t);
+    t.obj = null;
     if (lod < 2) { t.obj = buildTile(t, lod, buffers); group.add(t.obj); }
     t.lod = lod;
-    if (lod === 1) blocks?.enter(t);
+    const obj = t.obj;
     if (t.plain) { t.plain.userData.detailed = lod !== 2; t.plain.visible = lod === 2; }
+    const finish = () => {
+      t.settle = null;
+      if (old) {
+        group.remove(old);
+        for (const mesh of old.children) {
+          stats.tris -= mesh.geometry.index.count / 3;
+          mesh.geometry.dispose();
+        }
+      }
+      if (t.plain) t.plain.visible = t.lod === 2;
+      if (lod === 1 && t.obj === obj) blocks?.enter(t);
+    };
+    const from = old || (was ? t.plain : null), to = obj || t.plain;
+    if (!soft || !from || !to || from === to) return finish();
+    from.visible = true;
+    t.settle = crossfade(from, to, finish);
   }
   function priority(a, b) {
     // Retire stale geometry before requesting new buffers on a teleport.
@@ -1148,7 +1161,9 @@ export function createBuildings(THREE, world, opts = {}) {
   // each tile stays on to FLIGHT metres, so roofs, bays and dormers no longer fall back to boxes.
   const FLIGHT = mobile ? 420 : 2600;
   const NEAR0 = NEAR, MID0 = MID, setReach = k => { if (k !== reach) { reach = k; NEAR = NEAR0*k; MID = MID0*k; BUDGET = (opts.budgetMs ?? 5)*(k > 1 ? 1.5 : 1); } };
-  function update(x, z, force = false, overview = false, height = 0) {
+  // soft: swaps dissolve (the district on screen). rush: metres a second, so the queue favours what is still plain.
+  function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0) {
+    const late = Math.min(120, Math.max(0, rush - 15)*4);
     queue.length = 0;
     for (let i = 0; i < all.length; i++) {
       const t = all[i], d = overview ? Math.hypot(tileDist(t, x, z), height) : tileDist(t, x, z);
@@ -1157,7 +1172,7 @@ export function createBuildings(THREE, world, opts = {}) {
       if (t.lod === 0 && want === 1 && d < NEAR + 12) want = 0;
       if (t.lod === 1 && want === 2 && d < far + 20) want = 1;
       t.want = want;
-      t.dist = d;
+      t.dist = d + (t.lod === 1 && want === 0 ? late : 0);
       if (want !== t.lod) queue.push(t);
     }
     if (pending && pending.tile.want !== pending.lod) pending = null;
@@ -1171,14 +1186,14 @@ export function createBuildings(THREE, world, opts = {}) {
       queue[i] = queue[0]; queue[0] = pending.tile;
     }
     for (const t of queue) {
-      if (t.want === 2) { apply(t, 2); continue; }
+      if (t.want === 2) { apply(t, 2, null, soft); continue; }
       if (!pending) pending = { tile: t, lod: t.want, next: 0, body: new GB(true), glass: new GB(), iron: new GB(), shop: new GB(), sign: new GB(), kit: new Kit(THREE, t.want, mobile) };
       while (pending.next < t.list.length) {
         emit(t.list[pending.next++], t.want, pending);
         if (!force && performance.now() - t0 > BUDGET) break;
       }
       if (pending.next < t.list.length) break;
-      apply(t, t.want, pending);
+      apply(t, t.want, pending, soft);
       pending = null;
       if (!force && performance.now() - t0 > BUDGET) break;
     }
@@ -1189,7 +1204,7 @@ export function createBuildings(THREE, world, opts = {}) {
   function dispose() {
     pending = null;
     blocks?.dispose();
-    for (const t of all) if (t.obj) apply(t,2);
+    for (const t of all) { t.settle?.(); if (t.obj) apply(t,2); }
     railTex.dispose(); nb.dispose();
     for (const k of Object.keys(M)) if (!opts.materials?.[k]) M[k].dispose();
   }

@@ -3,6 +3,7 @@
 // update(t, x, z, force, overview, camera) also accepts the driving sim's update(t).
 import { streetView, uploadInstances } from './furniture.js';
 import { finish } from './steps.js';
+import { soften, reach } from './dissolve.js';
 
 export function createProps(THREE, BGU, world, opts = {}) { return finish(propsSteps(THREE, BGU, world, opts)); }
 // The same, a piece at a time (js/steps.js).
@@ -43,6 +44,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   };
   const batches = [];
   const inst = (geo, mat, list, shadow = true, distance = 110, radius = 4, slope = false) => {
+    soften(mat);
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), p = new V3();
     const normal = new V3(), tilt = new THREE.Quaternion();
@@ -64,7 +66,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     // individual anchors explicitly instead of testing a district-sized sphere.
     mesh.frustumCulled = false;
     group.add(mesh);
-    const batch = { mesh, list, transforms, radius, dist2: (distance * (mobile ? 0.74 : 1))**2,
+    const batch = { mesh, list, transforms, radius, distance: distance * (mobile ? 0.74 : 1),
       active: mat === M.lens ? new Uint32Array(list.length) : null };
     batches.push(batch);
     return batch;
@@ -204,16 +206,20 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     return axis === 0 ? g0 : g1;
   };
   let lastPhaseT = -1;
-  function update(t, x = 0, z = 0, force = false, overview = false, camera) {
-    const all = arguments.length === 1;
+  let reachNow = 1, reachTo = 1, bandsFor = 0;
+  const setReach = (k, now) => { reachTo = k; if (now) reachNow = k; };
+  function update(t, x = 0, z = 0, force = false, overview = false, camera, above = 0) {
+    const all = arguments.length === 1, slack = overview ? 13 : 4;
+    if (reachNow !== reachTo) { reachNow = Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.02; force = true; }
+    if (!all && bandsFor !== reachNow) { bandsFor = reachNow; for (const b of batches) reach(b.mesh.geometry, 0, 1, b.distance*reachNow, b.distance*reachNow*.28); }
     const changed = view.refresh(x, z, force, overview, camera);
     if (changed) {
       stats.shown = 0;
       for (let k = 0; k < batches.length; k++) {
-        const {mesh, list, transforms, active, dist2, radius} = batches[k];
+        const {mesh, list, transforms, active, distance, radius} = batches[k], dist2 = (distance*reachNow + slack)**2 - above*above;
         const cell = mesh.geometry.attributes.cellOrigin;
         mesh.count = 0;
-        if (!overview) for (let i=0; i<list.length; i++) {
+        if (all || dist2 > 0) for (let i=0; i<list.length; i++) {
           const it = list[i], anchor = it.anchor || it;
           const d2 = (anchor.x-x)**2 + (anchor.z-z)**2;
           if (!all && (d2 > dist2 || !view.visible(anchor, d2, radius))) continue;
@@ -227,7 +233,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
         stats.shown += mesh.count;
       }
     }
-    if (overview || (!changed && Math.abs(t - lastPhaseT) < 0.25)) return changed;
+    if (above > 200 || (!changed && Math.abs(t - lastPhaseT) < 0.25)) return changed;
     lastPhaseT = t;
     for (let k = 0; k < 3; k++) {
       const {mesh, active, list} = lensMesh[k];
@@ -329,5 +335,5 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   update(0);
   // Every signalled arm of every junction, for js/life: lamp(clock) is 0 red, 1 amber, 2 green, the same as the lens shows.
   const signals = signalArms.map(s => ({ J: s.j.J, piece: s.e.pc, d: s.e.d, t: s.e.t, lamp: t => lampOf(s.axis, t + s.off) }));
-  return { group, update, stats, signals };
+  return { group, update, setReach, stats, signals };
 }

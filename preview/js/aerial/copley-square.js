@@ -10,12 +10,12 @@ import { lawnCuts } from '../lawns.js';
 //   fountain   the long granite wall of chutes with its two obelisks, behind the pool the map already draws
 // Plan positions: OpenStreetMap footprints and the MassGIS 2025 overhead photo. Looks: Commons photographs, used as reference only.
 // Everything is `ghost`: trees, lamps and parked cars keep their places.
-const metre = (c, t) => ({ c, u: [Math.cos(t), Math.sin(t)], n: [-Math.sin(t), Math.cos(t)], t });
-const at = (f, s, d) => [f.c[0] + f.u[0] * s + f.n[0] * d, f.c[1] + f.u[1] * s + f.n[1] * d];
-const xyz = (f, s, d, y) => { const p = at(f, s, d); return [p[0], y, p[1]]; };
-const block = (f, s0, s1, d0, d1) => [at(f, s0, d0), at(f, s1, d0), at(f, s1, d1), at(f, s0, d1)];
-const solid = (k, f, s0, s1, d0, d1, y0, y1, colour, o = {}) => { const p = at(f, (s0 + s1) / 2, (d0 + d1) / 2); k.box(p[0], p[1], s1 - s0, d1 - d0, y0, y1, colour, { rot: f.t, bottom: y0 > .3, ...o }); };
-const closed = r => [...r, r[0]];
+export const metre = (c, t) => ({ c, u: [Math.cos(t), Math.sin(t)], n: [-Math.sin(t), Math.cos(t)], t });
+export const at = (f, s, d) => [f.c[0] + f.u[0] * s + f.n[0] * d, f.c[1] + f.u[1] * s + f.n[1] * d];
+export const xyz = (f, s, d, y) => { const p = at(f, s, d); return [p[0], y, p[1]]; };
+export const block = (f, s0, s1, d0, d1) => [at(f, s0, d0), at(f, s1, d0), at(f, s1, d1), at(f, s0, d1)];
+export const solid = (k, f, s0, s1, d0, d1, y0, y1, colour, o = {}) => { const p = at(f, (s0 + s1) / 2, (d0 + d1) / 2); k.box(p[0], p[1], s1 - s0, d1 - d0, y0, y1, colour, { rot: f.t, bottom: y0 > .3, ...o }); };
+export const closed = r => [...r, r[0]];
 const STEEL = { metal: true }, BLACK = '#1b1e22';
 
 // ---------- printed matter: one sheet of signs and posters for everything here ----------
@@ -196,8 +196,10 @@ const iron = {
 };
 
 // ========== glass elevators and entrances of 2010 ==========
+// street-blocks.js builds other stations from these parts, with its own printed signs as `ink`.
+const COPLEY = { print, sheet: prints };
 // f.u runs along the door side; the doors face +n. w along u, d deep.
-function elevator(k, f, w, d, words) {
+export function elevator(k, f, w, d, words, ink = COPLEY) {
   const near = k.lod === 0, RAIL = 3.15, TOP = 5.35, a = w / 2, b = d / 2;
   if (k.lod > 1) { k.prism(block(f, -a, a, -b, b), 0, TOP, '#3d4d50', '#2b2f33'); return; }
   const G = new Glasshouse(k, 1), L = new Sheet(), C = block(f, -a, a, -b, b);
@@ -215,13 +217,13 @@ function elevator(k, f, w, d, words) {
   solid(k, f, -a + .25, a - .25, b - .1, b + .03, .34, 2.5, '#55595d', STEEL);
   for (const p of [-.56, .02]) k.poly([xyz(f, p, b + .05, .4), xyz(f, p + .54, b + .05, .4), xyz(f, p + .54, b + .05, 2.4), xyz(f, p, b + .05, 2.4)], '#a9a69c', 0, [f.n[0], 0, f.n[1]], true);
   solid(k, f, -a + .22, a - .22, b - .02, b + .1, 2.5, 3.04, BLACK, STEEL);
-  for (const [s, o, n, l] of [[0, b + .12, f.n, w - .6], [a + .06, 0, f.u, d - .7], [-a - .06, 0, f.u.map(v => -v), d - .7]]) { const p = at(f, s, o), m = Math.min(l, 2.5); print(L, words, p[0], 2.77, p[1], m, m * .205, n); }
+  for (const [s, o, n, l] of [[0, b + .12, f.n, w - .6], [a + .06, 0, f.u, d - .7], [-a - .06, 0, f.u.map(v => -v), d - .7]]) { const p = at(f, s, o), m = Math.min(l, 2.5); ink.print(L, words, p[0], 2.77, p[1], m, m * .205, n); }
   G.pane([xyz(f, -a + .1, b, 3.5), xyz(f, a - .1, b, 3.5), xyz(f, a - .1, b + 1.5, 3.5), xyz(f, -a + .1, b + 1.5, 3.5)], 'roof');
   for (const s of [-a + .3, 0, a - .3]) beam(k, xyz(f, s, b, 3.42), xyz(f, s, b + 1.4, 3.42), near ? .1 : .12, BLACK, STEEL);
-  k.extras.push(L.mesh(k.T, prints(k.T))); G.finish();
+  k.extras.push(L.mesh(k.T, ink.sheet(k.T))); G.finish();
 }
 // A stair and escalator house: a long glass box, doors on the +n end, a glass roof that rises toward the doors. w wide, l long.
-function entrance(k, f, w, l, words) {
+export function entrance(k, f, w, l, words, ink = COPLEY) {
   const near = k.lod === 0, a = w / 2, b = l / 2, WALL = 2.75, lift = d => 3.2 + .55 * (d + b) / l;
   if (k.lod > 1) { k.prism(block(f, -a, a, -b, b), 0, 3.3, '#4a5c60', '#8fa5a8'); return; }
   const G = new Glasshouse(k, 1.1), L = new Sheet(), bays = Math.round(l / 2.45), granite = { finish: SURF.GRANITE }, DOOR = '#8d8779';
@@ -252,13 +254,13 @@ function entrance(k, f, w, l, words) {
     if (near) beam(k, xyz(f, s1 - .16, b + .08, .85), xyz(f, s1 - .16, b + .08, 1.35), .04, '#c8c9c6', STEEL);
   }
   const bw = Math.min(2.7, w * .62), p = at(f, 0, b + .22);
-  solid(k, f, -bw / 2 - .05, bw / 2 + .05, b + .1, b + .2, 2.84, 2.94 + bw * .205, BLACK, STEEL); print(L, words, p[0], 2.89 + bw * .1025, p[1], bw, bw * .205, f.n);
+  solid(k, f, -bw / 2 - .05, bw / 2 + .05, b + .1, b + .2, 2.84, 2.94 + bw * .205, BLACK, STEEL); ink.print(L, words, p[0], 2.89 + bw * .1025, p[1], bw, bw * .205, f.n);
   // inside: a pale floor by the doors, the dark well with its stairs and escalator rails, light under the roof
   G.room([xyz(f, -a, b, .04), xyz(f, a, b, .04), xyz(f, a, b - 2, .04), xyz(f, -a, b - 2, .04)], [.5, .49, .46]); G.room([xyz(f, -a + .1, b - 2, .05), xyz(f, a - .1, b - 2, .05), xyz(f, a - .1, -b + .1, .05), xyz(f, -a + .1, -b + .1, .05)], [.05, .055, .06]);
   for (const s of [-a + .4, -.1, a - .5]) { beam(k, xyz(f, s, b - 1.9, .95), xyz(f, s, -b + .8, .5), .1, '#15171a', STEEL); beam(k, xyz(f, s, b - 1.9, .5), xyz(f, s, -b + .8, .1), .34, '#8f9498', STEEL); }
   G.crate(...at(f, 0, -b + .35), w - .5, .1, .05, 2.4, [.55, .54, .5], { rot: f.t });
   for (let d = b - 1; d > -b + 1; d -= 2.4) G.crate(...at(f, 0, d), 1.3, .14, WALL - .08, WALL, [1.7, 1.65, 1.5], { rot: f.t });
-  k.extras.push(L.mesh(k.T, prints(k.T))); G.finish();
+  k.extras.push(L.mesh(k.T, ink.sheet(k.T))); G.finish();
 }
 const house = (name, f, w, d, height, build) => ({ name, home: 'backbay', wide: true, ghost: true, open: true, height, outline: [block(f, -w / 2 - .5, w / 2 + .5, -d / 2 - .5, d / 2 + .5)], walls: [closed(block(f, -w / 2, w / 2, -d / 2, d / 2))], error: [.07, .45, 1.8], build });
 const INLIFT = metre([-32.4, 42.75], -Math.PI / 2 - .0535);          // inbound elevator: doors toward the iron stair house
@@ -267,7 +269,7 @@ const WESTDOOR = metre([26.65, 1.35], -.065), EASTDOOR = metre([44.95, -6.45], -
 
 // ========== bus shelters ==========
 // f.u along the bench, +n toward the street.
-function shelter(k, f, l, d) {
+export function shelter(k, f, l, d) {
   const a = l / 2, b = d / 2, TOP = 2.55;
   if (k.lod > 1) { solid(k, f, -a, a, -b, b, TOP - .1, TOP + .05, '#70787c'); solid(k, f, -a, a, -b, -b + .06, .1, TOP, '#5e6c70'); return; }
   const G = new Glasshouse(k, 1), L = new Sheet(), back = -b + .08, end = -a + .06;

@@ -375,7 +375,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     u.ownRange.value.set(head.trees[me][0], head.trees[me][0] + head.trees[me][1]); lampU.ownRange.value.set(head.lamps[me][0], head.lamps[me][0] + head.lamps[me][1]);
   }
   // Once a frame. y: height above the ground; high: the district is drawn whole, however far (walk.js).
-  function update(camera, y, high, driving) {
+  function update(camera, y, high, driving, trees) {
     if (state !== 'ready' || !current) return;
     const n = u.uNight.value, smooth = T.MathUtils.smoothstep, p = camera.position;
     vec(u.sunCol, sun.color, sun.intensity); vec(u.hemiSky, fill.color, fill.intensity); vec(u.hemiGround, fill.groundColor, fill.intensity);
@@ -386,7 +386,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     u.sea.value = smooth(y, 2.6, 5); u.lift.value = Math.max(smooth(y, 5, 36), away * u.sea.value);    // as world.js flightContext()
     // Near the eye the district draws its own low buildings (walk.js hides its far tiles past about the same distance).
     u.ownFrom.value = high ? 1e6 : driving ? 700 : mobile ? 230 : 400;
-    u.ownFrom2.value = high ? (mobile ? 500 : 880) : (mobile ? 255 : 460) * (driving ? 1.7 : 1);
+    u.ownFrom2.value = trees ?? (high ? (mobile ? 500 : 880) : (mobile ? 255 : 460) * (driving ? 1.7 : 1));   // where the district's own trees start to dissolve
     parts.lamps.visible = n > .05;
   }
   return {

@@ -56,7 +56,9 @@ import { cityhallSteps } from './cityhall-steps.js';
 import { samadams } from './samadams.js';
 import { copleySquare } from './copley-square.js';
 import { boylstonStores } from './boylston-stores.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores];
+import { crossfade } from '../dissolve.js';
+import { streetBlocks } from './street-blocks.js';
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -122,7 +124,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     if (world && h.walls) for (const l of h.walls) solid(h.home === home ? l : l.map(q => convert(h.home, home, ...q)));
     return { h, rings, holder, x, z, half: Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - z))), error: h.error || [.15, .8, 3], made: [], lod: -1 };
   });
-  function show(e, lod) {
+  function show(e, lod, soft) {
     if (!e.made[lod]) {
       const k = new Kit(T, lod, mobile);
       e.h.build(k, world ? home : null, world);
@@ -142,12 +144,16 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
       } else wire(e.made[lod]);
       e.holder.add(e.made[lod]);
     }
-    e.made.forEach((m, i) => { if (m) m.visible = i === lod; });
+    e.settle?.();
+    const from = e.made[e.lod], to = e.made[lod];
+    const finish = () => { e.settle = null; e.made.forEach((m, i) => { if (m) m.visible = i === e.lod; }); };
     e.lod = lod;
+    finish();
+    if (soft && from && from !== to) { from.visible = true; e.settle = crossfade(from, to, finish); }
   }
   const local = new T.Vector3();
   // Returns true when something changed, so shadows can refresh. `all` makes every swap at once.
-  function update(camera, pixels, all = false) {
+  function update(camera, pixels, all = false, soft = false) {
     local.copy(camera.position);
     group.worldToLocal(local);
     const scale = pixels / (2 * Math.tan(camera.fov * Math.PI / 360)), limit = mobile ? 2 : 1.1;
@@ -159,7 +165,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
       while (want > 0 && e.error[want] * scale / d > limit * (want === e.lod ? 1.15 : 1)) want--;
       if (mobile && want === 0 && d > 45) want = 1;
       if (want === e.lod) continue;
-      show(e, want);
+      show(e, want, soft);
       changed = true;
       if (!all) break;      // one build a frame keeps flight smooth
     }
