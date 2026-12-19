@@ -812,7 +812,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   return {
     group, buildingGroup, bounds, materials: M,
     pieces, junctions, buildings: kept, facades,
-    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon,
+    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
     stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
   };
 }
