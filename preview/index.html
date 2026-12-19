@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#142328">
+<title>Boston • City Walk</title>
+<link rel="icon" href="skyline.svg">
+<link rel="stylesheet" href="walk.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script>
+  // Preserve the simulator's existing camera links and screenshot scripts.
+  if (new URLSearchParams(location.search).has('shot')) location.replace('drive.html'+location.search)
+</script>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="walk" viewBox="0 0 24 24"><circle cx="14" cy="4" r="1.7"/><path d="m5 13 2-4 5-2 3 5 4 1m-7-6-2 8-5 6m5-7 5 2 2 5"/></symbol>
+<symbol id="overview" viewBox="0 0 24 24"><path d="m2 9 10-6 10 6-10 6Zm0 4 10 6 10-6M2 17l10 6 10-6"/></symbol>
+<symbol id="fly" viewBox="0 0 24 24"><path d="M22 2 2 10l7 4 4 7ZM9 14 22 2"/></symbol>
+<symbol id="car" viewBox="0 0 24 24"><path d="M3 14 4.6 9.2A2 2 0 0 1 6.5 8h11a2 2 0 0 1 1.9 1.2L21 14M5 17.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm14 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM3 14h18"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+<symbol id="cam" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.3 2.3m11.4 11.4L20 20M4 20l2.3-2.3M17.7 6.3 20 4"/></symbol>
+<symbol id="sunset" viewBox="0 0 24 24"><path d="M2 18h20M6.5 18a5.5 5.5 0 0 1 11 0M12 5v3M4.2 9.5l2 2M19.8 9.5l-2 2"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5.5 1.6c-1 1.4-2.5 1-2.5 3.4m0 3v.1"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M4 9a9 9 0 1 1 1 9"/></symbol>
+<symbol id="mouse" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></symbol>
+</defs></svg>
+<main id="viewport" aria-label="Boston in 3D"></main>
+<header>
+  <button class="glass place" id="places" aria-label="Choose a destination" aria-controls="destinations" aria-expanded="false">
+    <img src="skyline.svg" width="52" height="42" alt="">
+    <span><small>Boston</small><strong id="district">Back Bay</strong></span>
+    <svg><use href="#down"/></svg>
+  </button>
+  <div class="glass modes" role="group" aria-label="View">
+    <button id="walking" aria-pressed="true"><svg><use href="#walk"/></svg>Walk</button>
+    <button id="flying" aria-pressed="false"><svg><use href="#fly"/></svg>Fly</button>
+    <button id="driving" aria-pressed="false"><svg><use href="#car"/></svg>Drive</button>
+    <button id="aerial" aria-pressed="false"><svg><use href="#overview"/></svg>Overview</button>
+  </div>
+  <div class="utilities">
+    <button class="glass circle" id="light" title="Light and exposure" aria-label="Light and exposure" aria-controls="lighting" aria-expanded="false"><svg><use href="#sun"/></svg></button>
+    <button class="glass circle" id="tips" aria-label="Controls and credits" title="Controls and credits" aria-controls="controls" aria-expanded="false"><svg><use href="#help"/></svg></button>
+  </div>
+</header>
+<section class="glass panel" id="destinations" hidden><small>Explore Boston</small><nav></nav></section>
+<section class="glass panel" id="lighting" hidden>
+  <small>Light &amp; weather</small>
+  <div class="tod" role="group" aria-label="Time of day">
+    <button id="todDay" type="button" aria-pressed="false"><svg><use href="#sun"/></svg>Day</button>
+    <button id="todSunset" type="button" aria-pressed="false"><svg><use href="#sunset"/></svg>Sunset</button>
+    <button id="todNight" type="button" aria-pressed="false"><svg><use href="#moon"/></svg>Night</button>
+  </div>
+  <label>Sun elevation <output id="angleVal"></output><input id="angle" type="range" min="6" max="62" value="21"></label>
+  <label>Exposure <output id="exposureVal"></output><input id="exposure" type="range" min="50" max="155" value="100"></label>
+  <label>Wet pavement <output id="wetVal"></output><input id="wet" type="range" min="0" max="100" value="42"></label>
+  <button id="golden"><svg><use href="#reset"/></svg>Restore golden hour</button>
+  <button id="cars" title="Show or hide the parked cars (V)">Street cars: off</button>
+</section>
+<section class="glass panel" id="controls" hidden>
+  <small>Getting around</small>
+  <p class="keys">Drag to look. Walk with <b>W A S D</b> or the arrow keys. Hold <b>Shift</b> to move faster.</p>
+  <p class="keys">On touchscreens, use the thumbstick to move and drag elsewhere to look.</p>
+  <p class="touchOnly"><b>Walk:</b> left thumb on the stick to move, push it to the rim to hurry. Drag anywhere else to look around.</p>
+  <p class="touchOnly"><b>Fly:</b> the stick flies where you look. Hold <b>Up</b> or <b>Down</b> on the right to climb or sink. Tap Fly again to land.</p>
+  <p class="touchOnly"><b>Drive:</b> the left circle steers, <b>Gas</b> and <b>Brake</b> are on the right, hold <b>Hand brake</b> to slide. <b>Camera</b> changes the view, <b>Road</b> puts the car back on the street, <b>Walk</b> gets you out.</p>
+  <p class="touchOnly"><b>Overview:</b> drag to turn the city, pinch to zoom. Tap the compass to return to the starting view. Street cars are in the sun menu.</p>
+  <button id="clean" type="button">Hide controls (tap to bring them back)</button>
+  <p class="keys">Press <b>F</b> to fly. <b>W A S D</b> moves where you look, <b>E</b> climbs and <b>Q</b> descends. Press <b>F</b> again to land where you took off.</p>
+  <p class="keys">Press <b>G</b> to drive. The car starts on the nearest road. <b>W A S D</b> or the arrows drive it, <b>Space</b> is the handbrake, <b>C</b> changes camera and <b>R</b> puts it back on the road. On a phone, use the steer buttons and the gas and brake pedals.</p>
+  <p class="keys">Press <b>O</b> for overview. Drag to orbit and pinch or scroll to zoom. Choose Walk to return to your spot.</p>
+  <p class="keys">Press <b>R</b> or tap the compass to return to the starting view. Press <b>H</b> to hide or show controls, or <b>V</b> to show or hide the parked cars (they start hidden).</p>
+
+</section>
+<footer>
+  <div class="location"><button id="compass" class="glass circle" title="Reset view" aria-label="Return to starting view"><span id="dial"><b>N</b><i></i></span></button>
+    <div><span id="street"></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+  </div>
+  <div id="hint"><span id="walkKeys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <span id="lift" hidden><kbd>Q</kbd><kbd>E</kbd> Down / Up</span> <svg><use href="#mouse"/></svg> Drag to look</span><span id="driveKeys" hidden><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive <kbd>Space</kbd> Handbrake <kbd>C</kbd> Camera <kbd>R</kbd> Road <kbd>N</kbd> Radio <kbd>G</kbd> Walk</span></div>
+</footer>
+<div id="driveHud" class="glass" hidden><b id="driveSpeed">0</b><small>km/h</small><b id="driveGear">N</b><small>gear</small><b id="driveRpm">950</b><small>rpm</small><small id="driveCam">Chase</small><button id="driveRadio" type="button" aria-label="Next radio station">Radio</button></div>
+<div id="raceHud" class="glass" hidden><span id="raceClock">LAP —</span><span id="raceBest">BEST —</span><span id="raceCp">START</span></div>
+<div id="driveTouch">
+  <div id="steerPad" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div></div></div>
+  <div id="driveTools">
+    <button id="camBtn" type="button" aria-label="Change camera"><svg><use href="#cam"/></svg>Camera</button>
+    <button id="roadBtn" type="button" aria-label="Put the car back on the road"><svg><use href="#reset"/></svg>Road</button>
+    <button id="exitBtn" type="button" aria-label="Get out and walk"><svg><use href="#walk"/></svg>Walk</button>
+  </div>
+  <div id="pedals">
+    <button id="pedalHand" type="button" aria-label="Hand brake">Hand brake</button>
+    <button id="pedalBrake" type="button" aria-label="Brake">Brake</button>
+    <button id="pedalGas" type="button" aria-label="Gas">Gas</button>
+  </div>
+</div>
+<div id="stick" aria-label="Movement joystick"><div></div></div>
+<div id="flyTouch"><button id="flyUp" type="button" aria-label="Fly up"><svg><use href="#up"/></svg>Up</button><button id="flyDown" type="button" aria-label="Fly down"><svg><use href="#down"/></svg>Down</button></div>
+<div id="touchHint" class="glass" role="status" hidden><span></span></div>
+<div id="load" role="status"><img src="skyline.svg" width="96" alt=""><strong>Boston</strong><small id="progress">Preparing the streets</small><button hidden onclick="location.reload()">Try again</button></div>
+<script type="module" src="js/walk.js"></script>
+</body>
+</html>
+

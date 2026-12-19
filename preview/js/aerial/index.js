@@ -1,0 +1,167 @@
+// Detail for the city seen from the air. Two jobs:
+//   heroes   named buildings modelled by hand. Each has three versions; the one shown is the
+//            coarsest whose error stays under about one pixel, so a swap cannot be seen (the Nanite rule).
+//   dress    better towers, blocks and roofs for everything else (called from buildings.js, per tile).
+// A hero file exports an array of
+//   { name, home:'civic', outline:[ring,...], height, build(k) {...}, error:[.15,.8,3], open:false }
+//   outline  footprints that replace the map's plain buildings (any whose middle falls inside)
+//   build    draws with a Kit (kit.js) in home-district metres; k.lod is 0, 1 or 2
+//   open     true when people can walk through it (arches, pergolas): no collision walls
+//   ghost    true: streets, lamps and parked cars are planned as if this hero were not there and the buildings it replaces still stood;
+//            its collision walls arrive afterwards (heroes.settle()), so no neighbouring tree, lamp or car changes
+//   ghostObstacles  with `ghost`: flat [x, z, x, z, ...] stoop, bay and fence rings that buildings.js planned for the buildings it replaces,
+//            so cars, trees and lamps next to them keep their places (the footprints alone leave those obstacles out)
+//   trees    [[x, z], ...] park trees, grown by streetscape.js like the street trees
+//   walls    open or closed polylines that stop the walker even when `open` (a fence with a gate left out of it)
+//   replaces slug in landmarks-data.js whose older model this one takes over, e.g. 'prudential-tower'
+import { Kit, createMaterials, inside, tidy } from './kit.js';
+import { harbour } from './harbour.js';
+import { prudential } from './prudential.js';
+import * as fabric from './fabric.js';
+import { KEYS, MAPS, convert, within } from './maps.js';
+
+import { statehouse } from './statehouse.js';
+import { garden } from './garden.js';
+import { hub } from './hub.js';
+import { fenway } from './fenway.js';
+import { southstation } from './southstation.js';
+import { mit } from './mit.js';
+import { constitution } from './constitution.js';
+import { bunkerhill } from './bunkerhill.js';
+import { science } from './science.js';
+import { plaza, adminBuilding, reflectingPool, pavers } from './plaza.js';
+import { sundaySchool } from './sunday-school.js';
+import { motherChurch } from './mother-church.js';
+import { postoffice } from './postoffice.js';
+import { oldstatehouse } from './oldstatehouse.js';
+import { faneuilhall } from './faneuilhall.js';
+import { newbury } from './newbury.js';
+import { theatres } from './theatres.js';
+import { parkstreet } from './parkstreet.js';
+import { downtown } from './downtown.js';
+import { statuesEast } from './statues-east.js';
+import { chinatown } from './chinatown.js';
+import { signs } from './signs.js';
+import { seaport } from './seaport.js';
+import { northend } from './northend.js';
+import { statuesWest } from './statues-west.js';
+import { symphony } from './symphony.js';
+import { postofficeSquare } from './postofficesq.js';
+export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare];
+export { Kit, createMaterials };
+export { createHighways } from './highways.js';
+export { createCanopyFar } from './canopy-far.js';
+export const dress = fabric.dress;
+export const town = fabric.town;
+// The flat top of a building buildings.js drew itself: true when fabric.js drew it, plant and all.
+export const roofTop = (b, P, k, district, ring, y) => !!fabric.roofTop?.(b, P, k, district, ring, y);
+
+// A building is written once, in its home district. Every district whose map covers it shows it too.
+const spot = h => { const pts = h.outline.flat(), xs = pts.map(p => p[0]), zs = pts.map(p => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]; };
+const here = key => HEROES.filter(h => h.home === key || within(MAPS[key], ...convert(h.home, key, ...spot(h)), -4));
+const moved = (h, key) => h.home === key ? h.outline : h.outline.map(r => r.map(p => convert(h.home, key, ...p)));
+// The distant boxes standing where a hero marked `clear` is built: world.js leaves them out of the horizon layer.
+// world.js asks this for every horizon box, so each district's cleared outlines are worked out once.
+const clearRings = new Map();
+export const horizonCleared = (home, x, z) => {
+  if (!clearRings.has(home)) clearRings.set(home, here(home).filter(h => h.clear).flatMap(h => moved(h, home)));
+  return clearRings.get(home).some(r => inside([x, z], r));
+};
+
+const middle = f => { let x = 0, z = 0; const n = f.length / 2 - 1; for (let i = 0; i < n; i++) { x += f[2 * i]; z += f[2 * i + 1]; } return [x / n, z / n]; };
+
+export const replaced = new Set(HEROES.map(h => h.replaces).filter(Boolean));
+const size = f => { let a = 0; for (let i = 0; i < f.length - 2; i += 2) a += f[i] * f[i + 3] - f[i + 2] * f[i + 1]; return Math.abs(a) / 2; };
+
+const slim = f => { let l = 0; for (let i = 0; i < f.length - 2; i += 2) l += Math.hypot(f[i + 2] - f[i], f[i + 3] - f[i + 1]); return 2 * size(f) / l; };   // about the width of a long shed
+
+// Call before createWorld: takes the plain versions out of the map data.
+export function claim(data, home) {
+  // Kiosks, sheds and stair heads carry no height in OpenStreetMap, so each was given the
+  // district's usual height and stood up as a 22 m pillar. One storey is right for these.
+  const heights = new Map();
+  for (const b of data.buildings) if (!b[4] && !b[7]) heights.set(b[0], (heights.get(b[0]) || 0) + 1);
+  const guess = [...heights].sort((a, b) => b[1] - a[1])[0]?.[0];
+  for (const b of data.buildings) if (b[0] === guess && !b[4] && !b[7] && (size(b[8]) < 60 || slim(b[8]) < 3.2)) { b[0] = 3.6; b[4] = 1; b[2] = b[3] = 0; }
+  // A map file also holds buildings just past its own edge, so a hero marked `wide` is cleared from every map.
+  // Those records stay in the list with height 0 and the old height in minH (world.js skips them but still spends their share of the
+  // random numbers), so every other building keeps the id, style and colour it had before the hero was added.
+  // Park trees a hero asks for (`trees`, points in its home map) go to the street planter, which grows them like any other.
+  data.heroTrees = here(home).flatMap(h => (h.trees || []).flatMap(p => h.home === home ? p : convert(h.home, home, ...p)));
+  const mine = here(home).filter(h => !h.wide && !h.bare), wide = HEROES.filter(h => h.wide);
+  const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home)), ghosts = wide.filter(h => h.ghost).flatMap(h => moved(h, home));
+  const hit = (c, set) => set.some(r => inside(c, r));
+  data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
+  for (const h of wide) if (h.ghost && h.home === home) for (const f of h.ghostObstacles || []) data.ghosts.push(f);   // plus the stoops and bays those buildings planned (see pos-obstacles.js)
+  if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
+}
+
+export function createHeroes(T, world, home, { mobile = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
+  const group = new T.Group();
+  group.name = 'Aerial heroes';
+  // Without a world this is a neighbour drawn from afar: the first district that covers a building shows it.
+  const mine = world ? here(home) : here(home).filter(h => !KEYS.slice(0, KEYS.indexOf(home)).some(k => here(k).includes(h)));
+  const late = [];   // collision walls of `ghost` heroes, added by settle() once the streets are planned
+  const list = mine.map(h => {
+    const rings = moved(h, home), pts = rings.flat(), [x, z] = spot({ outline: rings });
+    const holder = new T.Group();
+    holder.name = h.name;
+    if (h.home !== home) { const [a, b] = convert(h.home, home, 0, 0); holder.position.set(a, 0, b); holder.rotation.y = MAPS[h.home].angle - MAPS[home].angle; }
+    group.add(holder);
+    const solid = r => h.ghost ? late.push(r) : world.addObstacle(r);
+    if (world && !h.open) for (const r of rings) solid(tidy(r));
+    if (world && h.walls) for (const l of h.walls) solid(h.home === home ? l : l.map(q => convert(h.home, home, ...q)));
+    return { h, rings, holder, x, z, half: Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - z))), error: h.error || [.15, .8, 3], made: [], lod: -1 };
+  });
+  function show(e, lod) {
+    if (!e.made[lod]) {
+      const k = new Kit(T, lod, mobile);
+      e.h.build(k, world ? home : null, world);
+      e.made[lod] = k.build(materials);
+      e.made[lod].userData.triangles = k.triangles;
+      // Beacon's tile callback drapes raw vertices, before district transforms.
+      // Sample the ground at the base instead so the landmark stays level.
+      if (world && home === 'beacon' && e.h.home !== home) {
+        const [x,z] = e.h.anchor ? convert(e.h.home, home, ...e.h.anchor) : [e.x,e.z];
+        const probes = new T.Group();
+        e.made[lod].traverse(m => {
+          if (m.material) probes.add(new T.Mesh(new T.BufferGeometry().setFromPoints([new T.Vector3(x,0,z)]), m.material));
+        });
+        wire(probes);
+        e.holder.position.y = probes.children[0]?.geometry.attributes.position.getY(0) || 0;
+        for (const p of probes.children) p.geometry.dispose();
+      } else wire(e.made[lod]);
+      e.holder.add(e.made[lod]);
+    }
+    e.made.forEach((m, i) => { if (m) m.visible = i === lod; });
+    e.lod = lod;
+  }
+  const local = new T.Vector3();
+  // Returns true when something changed, so shadows can refresh. `all` makes every swap at once.
+  function update(camera, pixels, all = false) {
+    local.copy(camera.position);
+    group.worldToLocal(local);
+    const scale = pixels / (2 * Math.tan(camera.fov * Math.PI / 360)), limit = mobile ? 2 : 1.1;
+    let changed = false;
+    for (const e of list) {
+      const flat = Math.max(0, Math.hypot(local.x - e.x, local.z - e.z) - e.half);
+      const d = Math.max(1, Math.hypot(flat, Math.max(0, local.y - e.h.height)));
+      let want = 2;
+      while (want > 0 && e.error[want] * scale / d > limit * (want === e.lod ? 1.15 : 1)) want--;
+      if (mobile && want === 0 && d > 45) want = 1;
+      if (want === e.lod) continue;
+      show(e, want);
+      changed = true;
+      if (!all) break;      // one build a frame keeps flight smooth
+    }
+    return changed;
+  }
+  // A hero's `after(world, streets, to)` runs here too: the lamps and trees are planted, so it may take one out without moving the others.
+  // `to(x, z)` turns the hero's home-district metres into this district's.
+  const settle = streets => {
+    if (!world) return;
+    for (const r of late.splice(0)) world.addObstacle(r);
+    for (const e of list) e.h.after?.(world, streets, (x, z) => e.h.home === home ? [x, z] : convert(e.h.home, home, x, z));
+  };
+  return { group, update, list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
+}

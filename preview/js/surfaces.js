@@ -1,0 +1,855 @@
+// MeshStandardMaterial extension. Surface UVs are metres, except bark whose
+// first coordinate spans a full revolution. All colour work is in linear RGB.
+import { bakeSteps, mineralTexture } from './materials.js';
+import { finish } from './steps.js';
+
+export const SURF = {
+  NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
+  WINDOW: 11, SHOP: 12, FLEMISH: 13, CLAPBOARD: 14, RUSTIC: 15, CONCRETE: 16, SHUTTER: 17, OFFICE: 18,
+  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25,
+};
+
+// Look tuning, read once from the URL so one build can render A/B with no code change.
+// Every default reproduces the shipped look exactly (x1 relief, x1 scale, no gleam).
+//   ?relief=<x>       relief depth of brick AND stone/concrete (1 = today)
+//   ?reliefBrick=<x>  brick only              ?reliefStone=<x>  ashlar, brownstone, rustic, concrete only
+//   ?texScale=<x>     size of bricks and stone/concrete panels (1.15 = 15% larger units)
+//   ?gleam=<0..3>     Fresnel sky reflection on glass (0 = today). Desktop only: phones ignore it.
+const QUERY = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const knob = (name, fallback, lo, hi) => {
+  const v = parseFloat(QUERY.get(name));
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+};
+// Same phone test as walk.js, so the lighter path stays in step.
+const PHONE = typeof matchMedia === 'undefined' ? false : QUERY.get('q') === 'low' ||
+  (QUERY.get('q') !== 'high' && (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1 && innerWidth < 1024));
+const RELIEF = knob('relief', 1, 0, 4);
+export const TUNING = {
+  reliefBrick: knob('reliefBrick', RELIEF, 0, 4), reliefStone: knob('reliefStone', RELIEF, 0, 4),
+  texScale: knob('texScale', 1, 0.5, 2), gleam: PHONE ? 0 : knob('gleam', 0, 0, 3),
+};
+
+export const SURF_U = {
+  uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null },
+  uMineral: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
+  uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
+  uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
+};
+
+const VARYINGS = /* glsl */`
+varying vec2 vMUv;
+varying vec3 vSWorld;
+`;
+
+const GLSL = /* glsl */`
+uniform sampler2D uAO, uIrradiance, uMineral;
+#if __VERSION__ >= 300
+uniform highp sampler3D uProbes;
+#endif
+uniform vec4 uAOBox;
+uniform float uNight, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
+
+float sHash(vec2 p) {
+  p = fract(p * vec2(0.1031, 0.11369));
+  p += dot(p, p.yx + 33.33);
+  return fract((p.x + p.y) * p.x);
+}
+
+// Newbury Street boutiques seen through the glass. h = metres across / up inside the shop, type 0 clothes, 1 books and
+// bottles, 2 cafe, 3 jewellery. Returns rgb (emissive scale, may exceed 1) and alpha = 1 where a fixture covers the ray.
+vec4 shopFix(float type, vec3 h, float seed, vec3 accent, float runH, float plane) {
+  float sl = 1.25 + 0.4 * fract(seed * 3.7);
+  float slot = floor(h.x / sl);
+  float s = sHash(vec2(slot + plane * 7.0, seed * 19.0));
+  float fx = (fract(h.x / sl) - 0.5) * sl;
+  float y = h.y;
+  if (s < 0.28) return vec4(0.0);
+  float kind = fract(s * 9.1);
+  vec3 pal = 0.5 + 0.5 * cos(6.2831 * (fract(s * 5.0 + seed) + vec3(0.0, 0.33, 0.67)));
+  pal = mix(vec3(0.55), pal, 0.75) * vec3(0.9, 0.8, 0.7);
+  if (type < 0.5) {
+    if (kind < 0.42) {
+      float bar = step(abs(y - 1.52), 0.018) * step(abs(fx), 0.46);
+      float post = step(abs(abs(fx) - 0.46), 0.014) * step(y, 1.55);
+      float g = step(abs(fx), 0.44) * step(0.88, y) * step(y, 1.5) * step(0.22, fract(h.x * 7.0));
+      vec3 gc = mix(pal, vec3(0.1, 0.1, 0.12), step(0.7, sHash(vec2(floor(h.x * 7.0), slot))));
+      if (g > 0.5) return vec4(gc * (0.65 + 0.35 * fract(y * 2.3)), 1.0);
+      if (bar + post > 0.5) return vec4(vec3(0.08), 1.0);
+    } else if (kind < 0.78) {
+      float w = 0.17 + 0.05 * sin((y - 0.95) * 6.0);
+      float torso = step(abs(fx), w) * step(0.98, y) * step(y, 1.55);
+      float neck = step(abs(fx), 0.045) * step(1.55, y) * step(y, 1.64);
+      float head = step(length(vec2(fx, y - 1.74)), 0.1);
+      float pole = step(abs(fx), 0.015) * step(y, 0.98);
+      float base = step(abs(fx), 0.2) * step(y, 0.035);
+      float legs = step(abs(abs(fx) - 0.07), 0.05) * step(0.5, y) * step(y, 0.98) * step(0.5, fract(s * 3.0));
+      if (torso + legs > 0.5) return vec4(mix(pal, vec3(0.88, 0.85, 0.8), step(0.5, fract(s * 2.0))), 1.0);
+      if (neck + head > 0.5) return vec4(vec3(0.74, 0.7, 0.64), 1.0);
+      if (pole + base > 0.5) return vec4(vec3(0.07), 1.0);
+    } else {
+      float top = step(abs(fx), 0.42) * step(abs(y - 0.76), 0.025);
+      float legs = step(abs(abs(fx) - 0.38), 0.02) * step(y, 0.76);
+      float stk = step(abs(fx), 0.4) * step(0.78, y) * step(y, 0.78 + 0.07 * (1.0 + floor(fract(h.x * 5.0) * 4.0))) * step(0.12, fract(h.x * 2.5));
+      if (stk > 0.5) return vec4(mix(pal, vec3(0.85, 0.82, 0.78), step(0.5, fract(floor(h.x * 2.5) * 0.37 + s))), 1.0);
+      if (top + legs > 0.5) return vec4(vec3(0.12, 0.08, 0.05), 1.0);
+    }
+  } else if (type < 1.5) {
+    float top = step(abs(fx), 0.45) * step(abs(y - 0.8), 0.03);
+    float legs = step(abs(abs(fx) - 0.41), 0.022) * step(y, 0.8);
+    float bk = step(abs(fx), 0.42) * step(0.83, y) * step(y, 0.83 + 0.06 + 0.2 * fract(floor(h.x * 6.0) * 0.31 + s)) * step(0.2, fract(h.x * 6.0));
+    if (bk > 0.5) return vec4(pal * (0.6 + 0.5 * fract(h.x * 6.0)), 1.0);
+    if (top + legs > 0.5) return vec4(vec3(0.15, 0.1, 0.06), 1.0);
+  } else if (type < 2.5) {
+    float tt = step(abs(fx), 0.31) * step(abs(y - 0.74), 0.022);
+    float stem = step(abs(fx), 0.018) * step(y, 0.74);
+    float foot = step(abs(fx), 0.16) * step(y, 0.025);
+    float seat = step(abs(abs(fx) - 0.5), 0.12) * step(abs(y - 0.46), 0.022);
+    float back = step(abs(abs(fx) - 0.6), 0.014) * step(0.46, y) * step(y, 0.92);
+    float leg = step(abs(abs(fx) - 0.5), 0.012) * step(y, 0.46);
+    if (tt > 0.5) return vec4(vec3(0.62, 0.58, 0.5), 1.0);
+    if (stem + foot + seat + back + leg > 0.5) return vec4(vec3(0.09, 0.07, 0.05), 1.0);
+  } else {
+    float body = step(abs(fx), 0.5) * step(y, 0.76);
+    float glass = step(abs(fx), 0.48) * step(0.76, y) * step(y, 1.02);
+    float frame = step(abs(fx), 0.5) * step(abs(y - 1.03), 0.018) + step(abs(abs(fx) - 0.49), 0.012) * step(0.76, y) * step(y, 1.03);
+    if (glass > 0.5) {
+      float gl = step(0.985, sHash(floor(h.xy * 44.0) + seed));
+      return vec4(vec3(1.25, 1.0, 0.68) + 4.0 * gl, 1.0);
+    }
+    if (frame > 0.5) return vec4(vec3(0.7, 0.55, 0.28), 1.0);
+    if (body > 0.5) return vec4(vec3(0.07, 0.045, 0.03), 1.0);
+  }
+  return vec4(0.0);
+}
+
+// back or side wall of a boutique: lit wall and the wares on it
+vec3 shopWall(float type, float along, float y, float seed, vec3 accent, vec3 wallTone, float runH) {
+  vec3 w = wallTone;
+  if (type < 0.5) {
+    float bay = floor(along / 0.9);
+    float bs = sHash(vec2(bay, seed * 7.0));
+    float row = floor((y - 0.35) / 0.42);
+    float inRow = step(0.0, y - 0.35) * step(row, 3.0);
+    float fr = fract((y - 0.35) / 0.42);
+    float shelf = step(fr, 0.07);
+    float stack = step(0.35, bs) * step(0.1, fr) * step(fr, 0.4) * step(0.1, fract(along / 0.9)) * step(fract(along / 0.9), 0.9);
+    vec3 pal = 0.5 + 0.5 * cos(6.2831 * (fract(bs * 3.1 + row * 0.17 + seed) + vec3(0.0, 0.33, 0.67)));
+    w = mix(w * 1.1, mix(pal * 0.8, vec3(0.88, 0.85, 0.8), step(0.6, fract(bs * 9.0 + row * 0.3))), stack * inRow);
+    w = mix(w, vec3(0.12, 0.08, 0.05), shelf * inRow);
+  } else if (type < 1.5) {
+    float row = floor((y - 0.3) / 0.4);
+    float fr = fract((y - 0.3) / 0.4);
+    float inRow = step(0.0, y - 0.3) * step(row, 4.0);
+    float col = floor(along / 0.05);
+    float h = 0.55 + 0.4 * sHash(vec2(col, row + seed * 9.0));
+    float item = step(fr, 0.08 + 0.78 * h) * step(0.1, fr) * step(0.15, fract(along / 0.05)) * step(0.15, sHash(vec2(col * 1.7, row)));
+    vec3 pal = 0.5 + 0.5 * cos(6.2831 * (fract(sHash(vec2(col, row)) * 2.0 + seed) + vec3(0.0, 0.33, 0.67)));
+    vec3 ic = mix(pal * vec3(0.75, 0.6, 0.5), vec3(0.2, 0.55, 0.5) * (0.6 + 0.8 * fract(h * 7.0)), step(0.8, fract(seed * 3.0 + row * 0.4)));
+    w = mix(w * 1.15, ic, item * inRow);
+    w = mix(w, vec3(0.11, 0.07, 0.04), step(fr, 0.05) * inRow);
+  } else if (type < 2.5) {
+    float board = step(abs(along - 1.3 - fract(seed * 2.0)), 0.9) * step(1.55, y) * step(y, 2.3);
+    float lines = step(0.55, fract(y * 9.0)) * step(0.3, fract(along * 3.1 + seed)) * step(fract(along * 2.0), 0.8);
+    w = mix(w, vec3(0.05, 0.06, 0.05) + vec3(0.9, 0.85, 0.7) * lines * 0.8, board);
+    float bot = step(0.9, y) * step(y, 1.4) * step(0.3, fract(along / 0.14)) * step(0.3, sHash(vec2(floor(along / 0.14), seed)));
+    w = mix(w, vec3(0.25, 0.5, 0.4) * (0.5 + fract(along * 11.0)), bot * (1.0 - board));
+  } else {
+    w = wallTone * 0.22;
+    vec2 pc = vec2(fract(along / 0.95) - 0.5, y - 1.45);
+    float pool = smoothstep(0.42, 0.0, length(pc * vec2(1.0, 0.85)));
+    w += vec3(1.2, 0.95, 0.6) * pool * 0.55;
+    float dt = step(length(pc - vec2(0.0, -0.08)), 0.05);
+    w = mix(w, vec3(1.8, 1.5, 1.0), dt * step(0.4, sHash(vec2(floor(along / 0.95), seed))));
+  }
+  return mix(w, w * 0.3, step(y, 0.14));
+}
+
+// Integrate a strip of mortar across the pixel footprint. For Flemish bond
+// a stretcher/header pair spans 12 inches. A half-pair shift in the next
+// course centres each short header on the stretcher below.
+vec4 sBond(vec2 p, vec2 fw, vec2 unit, float joint, float stagger, bool flemish) {
+  float row = floor(p.y / unit.y);
+  float period = flemish ? 1.5 * unit.x : unit.x;
+  float x = p.x / period + stagger * mod(row, 2.0);
+  float u = fract(x) * period;
+  bool header = flemish && u >= unit.x;
+  float cell = floor(x);
+  if (flemish) cell = 2.0 * cell + (header ? 1.0 : 0.0);
+  if (header) u -= unit.x;
+  vec2 extent = vec2(header ? 0.5 * unit.x : unit.x, unit.y);
+  vec2 f = vec2(u, mod(p.y, unit.y));
+  vec2 d = min(f, extent - f);
+  vec2 width = fw + 0.0015;
+  vec2 cover = clamp((0.5 * (width + joint) - d) / width, vec2(0.0), min(vec2(1.0), joint / width));
+  float fade = 1.0 - smoothstep(0.4, 1.2, max(fw.x / unit.x, fw.y / unit.y));
+  float id = sHash(vec2(cell, row) + 0.73);
+  return vec4(cover.x + cover.y - cover.x * cover.y, header ? id * 0.78 : id, f.y / unit.y, fade);
+}
+`;
+
+// Fresnel reflection of the shared analytic sky (js/light.js) on glass. Schlick term with a glass-like
+// F0, weighted by the same skyline test the glass already uses: where a building blocks the reflected
+// ray the glass shows sunlit masonry across the street instead of sky. Added to indirect specular only.
+const GLEAM_FN = /* glsl */`
+#ifdef BOSTON_GLEAM
+uniform float uGleam;
+vec3 sGleamLight(vec3 viewDir, vec3 n, vec3 world, vec2 mapUV, float inside, float strength) {
+  float c = clamp(dot(n, viewDir), 0.0, 1.0);
+  float fres = 0.14 + 0.86 * pow(1.0 - c, 4.0);
+  vec3 ray = inverseTransformDirection(reflect(-viewDir, n), viewMatrix);
+  vec2 stepA = ray.xz * 9.0 / uAOBox.zw, stepB = ray.xz * 21.0 / uAOBox.zw;
+  #if __VERSION__ >= 300
+    float hA = textureLod(uIrradiance, mapUV + stepA, 0.0).a, hB = textureLod(uIrradiance, mapUV + stepB, 0.0).a;
+  #else
+    float hA = texture2D(uIrradiance, mapUV + stepA).a, hB = texture2D(uIrradiance, mapUV + stepB).a;
+  #endif
+  float wall = max(hA * 63.75 - ray.y * 9.0, hB * 63.75 - ray.y * 21.0);
+  float open = 1.0 - inside * smoothstep(-0.7, 1.4, wall - world.y);
+  vec3 env = mix(vec3(0.30, 0.275, 0.25), atmosphere(ray, 0.12), open);
+  return env * fres * strength * (1.0 - 0.85 * uNight);
+}
+#endif
+`;
+
+const COMMON = /* glsl */`
+  float sRough = roughness, sMetal = metalness, sHeight = 0.0;
+  vec2 sSlope = vec2(0.0);
+  vec3 sEmit = vec3(0.0);
+  float sContact = 1.0;
+  float sGloss = 1.0;
+  float sRelief = 1.0;
+  float sGleam = 0.0;
+  vec2 sMapUV = (vSWorld.xz - uAOBox.xy) / uAOBox.zw;
+  vec2 sMargin = min(sMapUV, 1.0 - sMapUV) * uAOBox.zw;
+  float sInside = smoothstep(0.0, 5.0, min(sMargin.x, sMargin.y));
+  vec4 sMap = texture2D(uIrradiance, sMapUV);
+  vec3 sLight = sMap.rgb;
+  #if __VERSION__ >= 300
+    float probeLayer = (clamp(vSWorld.y, 0., 28.) / 4. + .5) / 8.;
+    vec3 sampleLight = texture(uProbes,vec3(sMapUV,probeLayer)).rgb;
+    sLight = mix(sLight,sampleLight,smoothstep(.3,5.,vSWorld.y));
+  #endif
+  vec3 sBounce = mix(vec3(1.0), mix(sLight,vec3(dot(sLight,vec3(.21,.72,.07))),.25)*1.5, sInside * (1.-smoothstep(26.,42.,vSWorld.y)));
+  vec2 sUV = (k == 5 || k == 6 || k == 9 || k == 10) ? vSWorld.xz : vMUv;
+  {
+    vec2 p = sUV;
+    // Decouple mineral grain from repeating local UVs and repeated bays.
+    vec2 worldGrain = vec2(vSWorld.x*.793-vSWorld.z*.609,
+      vSWorld.y + dot(vSWorld.xz,vec2(.181,.247)));
+    vec2 fw = max(fwidth(p), vec2(0.00001));
+    float footprint = max(fw.x, fw.y);
+    vec3 c = diffuseColor.rgb;
+    // Pools fade at the city edge and never light a clamped border texel.
+    vec2 occlusion = mix(vec2(1.0, 0.0), texture2D(uAO, sMapUV).rg, sInside);
+    float lamp = occlusion.g * uNight;
+    vec4 mineral = texture2D(uMineral, p*.68 + worldGrain*.19);
+    vec4 fleck = texture2D(uMineral, p*1.93 - worldGrain*.72);
+    mineral = mix(mineral, fleck, .29);
+    vec2 vein = texture2D(uMineral, mat2(0.21, -0.16, 0.16, 0.21) * p + worldGrain*.064).rg;
+    float grain = mineral.g - 0.5;
+    float mottle = vein.x - 0.5;
+    vec2 slope = mineral.ba - 0.5;
+`;
+
+const WALL = /* glsl */`
+    if (k == 1 || k == 13) {
+      // Weathered clay loses the orange cast, with broad changes in firing
+      // and exposure that survive the loss of individual courses.
+      float age=texture2D(uMineral,worldGrain*.0073+vec2(.31,.79)).r;
+      float grey=dot(c,vec3(.25,.65,.10));
+      c=mix(c,vec3(grey),.22+age*.27)*mix(vec3(.73,.79,.87),vec3(1.17,1.23,1.31),age);
+      // Fired clay, chipped edges, pale lime mortar with dark recessed beds.
+      vec2 warp = 0.003 * (mineral.rg - 0.5) + 0.002 * (vein - 0.5);
+      // texScale grows the whole brick pattern (units, joints, repair campaigns) about the origin.
+      vec2 bp = p / uTexScale, bfw = fw / uTexScale;
+      vec4 b = sBond(bp + warp, bfw, vec2(0.2032, 0.0677), 0.0095, 0.5, k == 13);
+      vec3 clay = c * mix(vec3(0.64, 0.54, 0.55), vec3(1.27, 1.4, 1.53), b.y);
+      clay *= 1.0 - 0.28 * step(0.925, b.y);
+      clay *= 0.92 + 0.16 * mineral.r + 0.42 * grain;
+      vec3 mortar = vec3(0.275, 0.232, 0.192) * (0.82 + 0.30 * vein.y);
+      // Repairs stop on actual courses. Adjacent bricks share a campaign
+      // of replacement but retain their own fired colour.
+      float row=floor(bp.y/.0677);
+      vec2 block=vec2(floor(bp.x/.2032+.5*mod(row,2.)),row);
+      float repairZone=sHash(floor((block+vec2(1.,3.))/vec2(5.,7.)));
+      float repoint=smoothstep(.77,.97,repairZone+.1*(b.y-.5));
+      clay*=mix(vec3(1.),vec3(1.17,1.33,1.28),repoint);
+      mortar=mix(mortar,vec3(.39,.349,.302),repoint);
+      vec3 units = mix(clay, mortar, b.x) * (1.0 - 0.16 * b.x);
+      c = mix(mix(c*.96,vec3(.268,.25,.238),.17),units,b.w);
+      sHeight = uTexScale * b.w * (0.0009 * b.y - (0.0042-.0021*repoint)*b.x);
+      sSlope = slope * .15;
+      sRough = .74 + (.15*b.x + .12*(b.y-.5))*b.w + .2*grain;
+      // Deeper relief also deepens the shadowed bed joints, in proportion.
+      sRelief = uReliefBrick;
+      sContact *= 1.-min(.6,.21*uReliefBrick)*b.x*b.w;
+    }
+    if (k == 24) {
+      // Heat-welded 1.5 m rolls. Use building height to offset the seams,
+      // and world space for pooled dirt that crosses them.
+      vec2 sheet=p+vSWorld.y*vec2(1.41,.36);
+      vec4 seam=sBond(sheet,fw,vec2(9.,1.5),.038,.5,false);
+      float pool=texture2D(uMineral,p*.0093+vein*.018).r;
+      c*=(.84+.24*pool+.23*mottle+.22*grain)*
+         (1.+((seam.y-.5)*.115-.29*seam.x)*seam.w);
+      sHeight=seam.x*seam.w*.003;
+      sSlope=slope*.12;
+      sRough=.8+.12*grain;
+    }
+    if (k == 2 || k == 3 || k == 15 || k == 16) {
+      bool quarry = k == 15;
+      bool concrete = k == 16;
+      vec2 size = concrete ? vec2(2.44, 1.22) : k == 3 ? vec2(1.05, 0.48) : vec2(.94, .38);
+      vec2 sp = p / uTexScale, sfw = fw / uTexScale;
+      vec4 b = sBond(sp, sfw, size, quarry ? 0.032 : 0.01, concrete ? 0.0 : 0.5, false);
+      float layer = texture2D(uMineral, p * vec2(0.065, 1.1)).r - 0.5;
+      float stone = (mineral.r + vein.y - 1.0) * (quarry ? 0.46 : 0.17);
+      float strata=texture2D(uMineral,p*vec2(.15,2.4)+.018*mineral.r).r-.5;
+      c *= (1.0 + stone + .38 * grain + (k == 2 ? 0.25 : 0.09) * layer + .17*strata);
+      c *= mix(vec3(.9,.82,.78),vec3(1.1,1.18,1.19),b.y*b.w+.5*(1.-b.w));
+      c *= 1.0 + ((b.y - 0.5) * 0.21 - (quarry ? 0.54 : 0.32) * b.x) * b.w;
+      sHeight = uTexScale * b.w * ((quarry ? -0.009 : -0.004) * b.x + (quarry ? 0.004 : 0.002) * stone);
+      sSlope = slope * (quarry ? 0.45 : 0.15);
+      sRough = .74 + .21*grain + .14*(b.y-.5)*b.w;
+      sRelief = uReliefStone;
+      sContact *= 1.-min(.8,.32*uReliefStone)*b.x*b.w;
+      if (concrete) {
+        // Form ties and board grain on exposed cast surfaces.
+        vec2 hole = mod(sp, vec2(1.22, 0.61)) - vec2(0.61, 0.305);
+        float tie = (1.0 - smoothstep(0.012, 0.019 + footprint, length(hole))) * (1.0 - smoothstep(0.01, 0.055, footprint));
+        c *= 1.0 - 0.58 * tie;
+        sHeight -= 0.009 * tie;
+      }
+    }
+    if (k == 4) {
+      vec4 b = sBond(p, fw, vec2(0.30, 0.16), 0.012, 0.5, false);
+      float edge = smoothstep(0.0, 0.25, b.z);
+      c *= mix(0.87, (0.79 + 0.42 * b.y) * mix(0.53, 1.0, edge) * (1.0 - 0.63 * b.x), b.w);
+      sRough = 0.54 + 0.19 * b.y;
+      sHeight = (0.007 * (1.0 - b.z) - 0.003 * b.x) * b.w;
+    }
+    if (k == 18) {
+      vec2 cell = p/vec2(2.49,3.72);
+      vec2 d = abs(fract(cell)-.5);
+      vec2 aa = max(fwidth(cell)*.55,vec2(.004));
+      vec2 inside = 1.-smoothstep(vec2(.235,.301)-aa,vec2(.235,.301)+aa,d);
+      float pane=inside.x*inside.y;
+      c = mix(c*(.82+.27*mottle),vec3(.045,.062,.071)*(.7+sHash(floor(cell))*.64),pane);
+      sRough=mix(.81,.28,pane);
+      sHeight=-.12*pane;
+    }
+    if (k == 14 || k == 17) {
+      float pitch = k == 14 ? 0.124 : 0.049;
+      float course = (p.y - 0.15) / pitch;
+      float vis = 1.0 - smoothstep(0.19, 0.92, fw.y / pitch);
+      float lip = smoothstep(0.0, 0.24, fract(course));
+      float wood = texture2D(uMineral, p * vec2(0.14, 2.45)).r - 0.5;
+      c *= 0.90 + vis * (0.11 - (k == 14 ? 0.46 : 0.64) * (1.0 - lip)
+        + 0.11 * (sHash(vec2(floor(course), 7.4)) - 0.5) + 0.13 * wood);
+      sHeight = vis * (k == 14 ? 0.012 : 0.009) * (lip - fract(course));
+      sRough = 0.56 + 0.16 * wood;
+    }
+    if(k==23){
+      // Overlapping leaf clusters projected in world space. Use the same
+      // position on each side of a silhouette triangle.
+      vec2 q=vec2(vSWorld.x+.72*vSWorld.z,vSWorld.y-.58*vSWorld.z)*vec2(26.,31.);
+      float cover=0.;
+      for(int i=0;i<3;i++){
+        float seed=sHash(floor(q));
+        vec2 p0=fract(q)-.5;
+        p0.x+=(seed-.5)*p0.y;
+        float leaf=1.-smoothstep(.28,.43,length(p0*vec2(1.32,.91)));
+        cover=max(cover,leaf*(.5+.5*seed));
+        q=mat2(.72,-.67,.67,.72)*q+5.37;
+      }
+      float fade=1.-smoothstep(.15,1.,length(fwidth(q)));
+      cover=mix(.5,cover,fade);
+      c*=vec3(.23,.35,.16)+vec3(1.14,1.02,.61)*cover;
+      sHeight=.0024*cover;
+      sRough=.57+.21*grain;
+    }
+    if(k==19){
+      float grainLine=texture2D(uMineral,p*vec2(2.1,.065)+worldGrain*.019).r-.5;
+      c *= 1.+.17*grainLine+.055*grain;
+      sHeight=.00046*grainLine;
+      sRough=.325+.11*grainLine+.064*grain;
+    }
+    if(k>=20 && k<=22){
+      sMetal=k==20?.93:k==22?.68:.59;
+      sRough=(k==20?.208:k==22?.38:.433)+.12*grain+.15*mottle;
+      sSlope=slope*.056;
+      c*=.98+.11*mineral.r+.093*grain;
+    }
+    if (k != 11 && k != 12 && k<19) {
+      // Runoff and uneven evaporation near the foundation.
+      float runoff = texture2D(uMineral, p * vec2(0.46, 0.033)).r;
+      float damp = 1.0 - smoothstep(0.07, 0.63 + runoff * 0.92, vSWorld.y - 0.15);
+      float streaks = smoothstep(0.55, 0.85, runoff + mottle * 0.3);
+      #ifdef BOSTON_TRIM
+        if(vWeather.w>.01&&vWeather.w<.8){
+          float edge=vWeather.x*2., drop=vWeather.y*4., cornice=vWeather.z*4.;
+          float flow=texture2D(uMineral,vec2(p.x*1.24+.045*mottle,p.y*.054)).r;
+          float track=1.-smoothstep(.043,.25+fw.x,abs(edge-.063+.054*mottle));
+          float rainline=track*smoothstep(.08,.22,drop)*(1.-smoothstep(.23,1.29+flow,drop));
+          float soot=.3*exp(-drop*6.)+.28*exp(-cornice*2.7);
+          float wash=.14*smoothstep(.47,.73,flow+.16*mottle)*(1.-track);
+          float streak=rainline*(.19+.37*smoothstep(.32,.66,flow));
+          float visible=1.-smoothstep(.035,.11,footprint);
+          c*=1.+visible*(wash-streak-soot*(.72+.65*runoff));
+          sRough+=visible*(.12*soot-.1*streak);
+        }
+      #endif
+      c *= (0.98 + 0.23 * mottle - 0.13 * streaks) * (1.0 - damp * (0.19 + 0.24 * uWetness));
+      sContact *= 0.98 - 0.27 * damp;
+      sRough -= 0.22 * uWetness * damp;
+      sEmit += c * vec3(1.0, 0.67, 0.32) * lamp * lamp * (0.05 + 0.1 * uLampGain) * (1.0 - smoothstep(0.0, 5.0, vSWorld.y));
+    }
+`;
+
+const GROUND = /* glsl */`
+    vec2 drift=texture2D(uMineral,mat2(.0043,.0031,-.0031,.0043)*p).rg-.5;
+    vec2 wide = texture2D(uMineral, p*.036+.34+(k == 6 ? drift.xx * vec2(1.0, 0.6) : drift)*.15).rg;
+    // ROOT CAUSE of the grainy white glare on wet roads: drift is built from the mineral texture's R and G channels, and
+    // G is white noise. Warping the wetness lookup by drift.g threw it by up to 2 m between neighbouring texels, so the
+    // wet/dry mask (and with it roughness) flipped texel to texel and the sun lit the glossy texels as salt-and-pepper.
+    // Asphalt warps by the smooth R channel only, and leaves the grain term out of the mask.
+    float rain = smoothstep(0.52, 0.75, wide.r + mottle * 0.45 + (k == 6 ? 0.0 : grain * 0.05));
+    float wet = clamp(uWetness * (0.23 + 1.61 * rain), 0.0, 1.0);
+    if (k == 5) {
+      // Irregular paver lips and recessed joints with moss in darker crevices.
+      vec4 b = sBond(p.yx + 0.002 * (mineral.rg - 0.5), fw.yx, vec2(0.2, 0.1), 0.007, 0.5, false);
+      float grime = smoothstep(0.48, 0.76, wide.g + mottle * 0.8);
+      vec3 unit = c * mix(vec3(0.72, 0.63, 0.6), vec3(1.29, 1.38, 1.4), b.y);
+      vec3 joint = mix(vec3(0.155, 0.129, 0.103), vec3(0.032, 0.043, 0.019), grime);
+      c = mix(c, mix(unit, joint * 0.83, b.x), b.w) * (1.0 + 0.42 * grain + 0.35 * mottle);
+      float verge=(1.-smoothstep(.35,.96,occlusion.r))*smoothstep(.18,.73,wide.r+mottle);
+      c*=mix(vec3(1.),vec3(.55,.60,.51),verge);
+      wet=min(1.,wet+.18*verge);
+      wet *= 0.73 - 0.35 * b.x * b.w;
+      sRough = .75 + .23*grain + .13*(b.y-.5);
+      sHeight = (0.003 * b.y - 0.007 * b.x) * b.w;
+      sSlope = 0.26 * slope;
+    }
+    if (k == 6) {
+      // Use continuous world coordinates on ribbons and intersection fans.
+      // A narrow level set forms branching tar repairs without tile seams.
+      float ridge = texture2D(uMineral, p * 0.051 + vec2(0.17, 0.61)).r - 0.5 + mottle * 0.09; // smooth R field; the G channel is white noise and made the tar a scatter of dots
+      float width = max(0.002, fwidth(ridge));
+      float tar = (1.0 - smoothstep(0.003, 0.012 + width, abs(ridge)))
+        * smoothstep(0.47, 0.58, wide.r) * (1.0 - smoothstep(0.008, 0.055, footprint));
+      float repair = smoothstep(0.56, 0.60, wide.r + 0.09 * mottle);
+      float chip = smoothstep(0.15, 0.37, grain);
+      // Wet patches read as smooth glossy puddles with soft edges: the per-texel aggregate (grain, chips, slopes) only
+      // shows where the road is dry. Roughness carries smooth terms only (0.84 +- 0.12 of texel grain changed the GGX
+      // peak about 3x from texel to texel in a glare).
+      float puddle = smoothstep(0.10, 0.58, wet);
+      wet = puddle * 0.92;
+      chip *= 1.0 - puddle;
+      c *= vec3(.91,.99,1.08)*(1.+.46*drift.x)*(0.97 + 0.62 * grain * (1.0 - 0.8 * puddle) + 0.76 * chip + 0.23 * mottle) * (1.0 - 0.24 * repair) * (1.0 - 0.53 * tar);
+      sRough = 0.84 + 0.16 * mottle - 0.11 * repair - 0.31 * tar;
+      sHeight = 0.0024 * tar + 0.0014 * mottle;
+      sSlope = slope * 0.28 * (1.0 - smoothstep(0.0, 0.5, puddle));
+    }
+    if (k == 7) {
+      vec4 b = sBond(p + vec2(0.0, 1.0), fw, vec2(1.8, 10.0), 0.008, 0.0, false);
+      c *= (0.94 + 0.73 * grain + 0.18 * mottle + 0.55 * smoothstep(0.23, 0.4, grain))
+        * (1.0 - 0.51 * b.x * b.w) * smoothstep(-0.13, 0.11, vSWorld.y);
+      sHeight = -0.006 * b.x * b.w;
+      sSlope = 0.36 * slope;
+      #ifdef BOSTON_TRIM
+        if(vWeather.w>.8){
+          float path=1.-smoothstep(.08,.45,abs(vWeather.x-.5+.085*mottle));
+          float polish=path*smoothstep(.05,.73,vWeather.y+.18*grain);
+          c*=.80+.37*polish+.19*mineral.r-.18*(1.-smoothstep(.0,.28,vWeather.y));
+          sRough=mix(sRough,.32+.1*grain,polish);
+          sSlope*=1.-polish*.65;
+          sHeight-=.0038*polish;
+        }
+      #endif
+    }
+    if (k == 9 || k == 10) {
+      if (k == 9) {
+        float dry = smoothstep(0.56, 0.81, wide.r + 0.21 * mottle);
+        c = mix(c, c * vec3(1.68, 1.2, 0.76), dry) * (1.0 + 0.82 * mottle + 0.61 * grain);
+      } else {
+        c *= (0.98 + 0.68 * grain + 0.34 * mottle) * (0.83 + 0.31 * wide.r);
+      }
+      sHeight = 0.004 * (vein.y - 0.5);
+      sSlope = 0.54 * slope;
+      wet *= 0.20;
+    }
+    c *= 1.0 - 0.36 * wet;
+    sRough = mix(sRough, k==7?.17:.225, wet);
+    sSlope *= 1.0 - 0.89 * wet;
+    sContact = mix(0.36, 1.0, occlusion.r);
+    sEmit += c * vec3(1.0, 0.68, 0.34) * lamp * 1.55 * uLampGain + vec3(1.0, 0.66, 0.32) * lamp * uLampFlat
+      + c * vec3(0.55, 0.62, 0.9) * uSkyGlow;   // night: the glow of the city sky keeps streets and lawns readable
+`;
+
+const BARK = /* glsl */`
+    float warp = texture2D(uMineral, p * vec2(1.9, 0.57)).r;
+    float rind = texture2D(uMineral, vec2(p.x * 3.0 + 0.38 * warp, p.y * 0.58)).r;
+    float barkGrain=texture2D(uMineral,p*vec2(7.5,1.1)+.25*warp).g;
+    float fissure = 1.0 - smoothstep(0.22, 0.46, rind);
+    c *= (0.84 + 0.42 * mottle + 0.34 * grain + .52*barkGrain) * (1.0 - 0.43 * fissure);
+    c = mix(c,c*vec3(.94,1.31,.91),smoothstep(.64,.87,barkGrain+.22*warp)*.63);
+    sHeight = 0.008 * (rind - fissure);
+    sSlope = slope * 0.30;
+    sContact = 0.70 + 0.30 * smoothstep(0.15, 0.72, vSWorld.y);
+`;
+
+const GLASS = /* glsl */`
+    if (k == 11 || k == 12) {
+      // A constant per-opening colour seed avoids flicker as the camera moves.
+      float id = sHash(floor(c.rg * 128.0 + 0.5) + 0.33);
+      float id2 = fract(id * 91.7 + 0.13);
+      // js/buildings.js winCol puts a per-building number in blue: it picks how many windows are lit,
+      // their colour, and a lean per floor. Nothing here shows by day (every use is times uNight).
+      float bld = clamp((c.b - 0.2) / 0.3, 0.0, 1.0);
+      float floorN = floor(vSWorld.y / 3.2);
+      float occ = mix(0.30, 0.66, bld) + 0.18 * (sHash(vec2(floorN, bld * 91.0 + 2.3)) - 0.5);
+      float warmth = sHash(vec2(bld * 53.1, 7.7));
+      float tall = smoothstep(18.0, 46.0, vSWorld.y) * step(0.45, warmth);
+      vec3 lampCol = mix(mix(vec3(1.0, 0.58, 0.26), vec3(1.0, 0.76, 0.48), warmth), vec3(0.88, 0.95, 1.0), tall);
+      lampCol = mix(lampCol, vec3(0.5, 0.68, 1.0), step(0.955, sHash(vec2(id * 37.0, bld))));   // a television
+      // Sample behind the pane along the viewing ray. Shift the recessed
+      // blinds more than the sheer curtains, keeping the glass fixed.
+      vec3 eyeRay = normalize(vSWorld-cameraPosition);
+      vec3 planeN = normalize(cross(dFdx(vSWorld),dFdy(vSWorld))+vec3(1e-7));
+      vec3 offset = eyeRay*(id<.26?.145:.31)/max(.24,abs(dot(eyeRay,planeN)));
+      p += vec2(dot(offset.xz,vec2(planeN.z,-planeN.x)), offset.y);
+      float slat = mix(0.51, smoothstep(0.23, 0.49, abs(fract(p.y * 16.0 + id) - 0.5)),
+        1.0 - smoothstep(0.012, 0.05, fw.y));
+      float drape = mix(0.5, 0.5 + 0.5 * sin(p.x * 38.0 + 1.9 * vein.r),
+        1.0 - smoothstep(0.024, 0.094, fw.x));
+      vec3 lit = lampCol * (0.54 + 0.46 * vein.r);
+      if (k == 12) {
+        vec3 interior = mix(vec3(0.22, 0.16, 0.09), vec3(0.09, 0.12, 0.16), id);
+        c = interior * (0.52 + 0.75 * vein.r) * (0.81 + 0.34 * mineral.r);
+        sEmit = c * (0.46 + 0.7 * uNight)
+          + uNight * uShopGain * vec3(1.0, 0.66, 0.34) * (0.17 + 0.13 * vein.r) * step(0.16, id2);
+      } else {
+        if (id < 0.26) {
+          c = vec3(0.23, 0.201, 0.171) * (0.54 + 0.46 * slat);
+          lit *= 0.42 + 0.32 * slat;
+        } else if (id < 0.62) {
+          vec3 cloth = id < 0.33 ? vec3(0.23, 0.13, 0.073) : vec3(0.25, 0.24, 0.216);
+          c = cloth * (0.43 + 0.57 * drape);
+          lit *= c * 2.5;
+        } else {
+          float recess = smoothstep(.0,.18,abs(fract(p.x*.41+id)-.5));
+          c = mix(vec3(.042,.030,.021),vec3(.009,.015,.023),recess)*(.57+.94*vein.r);
+        }
+        sEmit = lit * uNight * 0.62 * step(1.0 - occ, id2);
+      }
+      sMetal = 0.08;
+      sRough = 0.075 + 0.048 * id + 0.059 * mottle;
+      sHeight = 0.00085 * mottle;
+      #ifdef BOSTON_GLEAM
+        // Old sash glass is wavy and half hidden behind curtains: about half a plate-glass shopfront.
+        sGleam = k == 12 ? 0.9 : 0.5 * (0.6 + 0.8 * vein.x);
+      #endif
+    }
+    if (k == 25) {
+      // Shop window (Newbury Street): a boutique behind the pane. Vertex uv is the metres from the lower-left of the
+      // glazed run, colour is [theme, width / 16, height / 8]. The eye ray is traced into a box of that width and height.
+      float theme = c.r, runW = max(c.g * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);
+      vec3 eye = normalize(vSWorld - cameraPosition);
+      vec3 nW = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));
+      if (dot(nW, eye) > 0.0) nW = -nW;
+      vec3 tW = normalize(vec3(-nW.z, 0.0, nW.x));
+      vec3 dir = vec3(dot(eye, tW), eye.y, max(-dot(eye, nW), 0.02));
+      float depth = 3.4 + 2.6 * fract(theme * 13.7);
+      float type = floor(fract(theme * 7.3) * 4.0);
+      vec3 org = vec3(p.x, p.y, 0.0);
+      float tx = dir.x > 1e-4 ? (runW - org.x) / dir.x : dir.x < -1e-4 ? -org.x / dir.x : 1e9;
+      float ty = dir.y > 1e-4 ? (runH - org.y) / dir.y : dir.y < -1e-4 ? -org.y / dir.y : 1e9;
+      float tz = depth / dir.z;
+      float tHit = min(tz, min(tx, ty));
+      vec3 hit = org + dir * tHit;
+      vec3 accent = mix(vec3(0.5), 0.5 + 0.5 * cos(6.2831 * (theme * 3.7 + vec3(0.0, 0.33, 0.67))), 0.6) * vec3(0.8, 0.72, 0.66);
+      vec3 wallTone = mix(vec3(0.62, 0.5, 0.38), vec3(0.5, 0.5, 0.52), step(0.7, fract(theme * 5.1))) * mix(vec3(1.0), accent * 1.6, 0.25);
+      vec3 room = vec3(0.0);
+      bool done = false;
+      for (int pl = 0; pl < 2; pl++) {
+        float zf = depth * (pl == 0 ? 0.22 + 0.1 * fract(theme * 3.3) : 0.5 + 0.08 * fract(theme * 5.9));
+        float tf = zf / dir.z;
+        if (!done && tf < tHit && (pl == 0 || type != 3.0 || fract(theme * 11.0) > 0.4)) {
+          vec3 hf = org + dir * tf;
+          if (hf.x > 0.0 && hf.x < runW && hf.y > 0.0 && hf.y < runH) {
+            vec4 fxv = shopFix(type, hf, theme, accent, runH, float(pl));
+            if (fxv.a > 0.5) { room = fxv.rgb * (pl == 0 ? 0.85 : 0.55); done = true; }
+          }
+        }
+      }
+      if (!done && (type == 2.0 || fract(theme * 17.0) > 0.6)) {
+        float zl = depth * 0.38, tl = zl / dir.z;
+        if (tl < tHit) {
+          vec3 hl = org + dir * tl;
+          float slot = floor(hl.x / 1.4);
+          float lx = hl.x - (slot + 0.5) * 1.4, ly = hl.y - (runH - 0.75);
+          float bulb = step(length(vec2(lx, ly)), 0.1);
+          float cord = step(abs(lx), 0.008) * step(0.0, ly) * step(ly, 0.75);
+          if (bulb > 0.5) { room = vec3(2.6, 2.1, 1.4); done = true; }
+          else if (cord > 0.5) { room = vec3(0.05); done = true; }
+        }
+      }
+      if (!done) {
+        if (tHit == tz) {
+          room = shopWall(type, hit.x, hit.y, theme, accent, wallTone, runH) * 1.7;
+          room *= 0.7 + 0.5 * smoothstep(runH, 0.3, hit.y);
+        } else if (tHit == tx) {
+          room = shopWall(type, hit.z, hit.y, theme + 0.37, accent, wallTone, runH) * 0.55;
+          room *= mix(1.0, 0.35, smoothstep(0.0, depth, hit.z));
+        } else if (tHit == ty && dir.y > 0.0) {
+          room = vec3(0.1, 0.085, 0.07);
+          vec2 sp = vec2(fract(hit.x / 1.3 + theme) - 0.5, fract(hit.z / 1.5) - 0.5);
+          room = mix(room, vec3(3.0, 2.4, 1.6), step(length(sp * vec2(1.3, 1.5)), 0.09));
+          room *= mix(1.0, 0.5, smoothstep(0.0, depth, hit.z));
+        } else {
+          float board = 0.85 + 0.15 * step(0.5, fract(hit.x * 5.0 + floor(hit.z * 2.0) * 0.37));
+          room = vec3(0.16, 0.1, 0.06) * board;
+          room += vec3(0.5, 0.38, 0.24) * 0.35 * smoothstep(0.9, 0.0, abs(fract(hit.z / 1.5) - 0.5) * 1.5) * smoothstep(depth, 0.5, hit.z);
+        }
+      }
+      // sky and the buildings opposite, reflected in the glass over the room
+      vec3 R = reflect(eye, nW);
+      float az = atan(R.x, R.z);
+      vec3 skyc = mix(vec3(0.78, 0.82, 0.86), vec3(0.3, 0.5, 0.95), clamp(R.y * 1.6, 0.0, 1.0));
+      float bld = smoothstep(0.0, 0.05, R.y + 0.03) * (1.0 - smoothstep(0.35, 0.55, R.y));
+      float win = step(0.45, sHash(floor(vec2(az * 9.0, R.y * 11.0)))) * step(0.3, fract(R.y * 11.0)) * step(0.25, fract(az * 9.0));
+      vec3 brick = mix(vec3(0.34, 0.2, 0.15), vec3(0.08, 0.1, 0.14), win);
+      vec3 refl = R.y < -0.03 ? vec3(0.22, 0.2, 0.19) : mix(skyc, brick, bld);
+      float fres = 0.18 + 0.6 * pow(1.0 - clamp(-dot(eye, nW), 0.0, 1.0), 3.0);
+      float streak = 0.82 + 0.18 * smoothstep(0.0, 0.25, abs(fract((p.x + p.y * 0.7) * 0.37) - 0.5));
+      float dayK = 0.95 - 0.8 * uNight;
+      c = vec3(0.02);
+      sEmit = room * (0.38 + 2.2 * uNight) * (1.0 - fres) + refl * fres * streak * dayK;
+      sMetal = 0.02;
+      sRough = 0.05 + 0.05 * mottle;
+      sHeight = 0.0006 * mottle;
+    }
+    if (k == 26) {
+      // Areaway (Newbury Street): a stone well below the pavement with steps down to a garden-level door and window.
+      // The quad lies at pavement level; uv is [metres along the facade from the lower end, metres out from the wall],
+      // colour is [facade normal angle, width / 8, theme]. The eye ray is marched through the well.
+      float ang = c.r * 6.2831853 - 3.1415927;
+      vec3 nF = vec3(cos(ang), 0.0, sin(ang));
+      vec3 tF = vec3(-nF.z, 0.0, nF.x);
+      float wellW = max(c.g * 8.0, 1.0), theme = c.b;
+      const float wellD = 1.5, wellH = 1.35;
+      vec3 eye = normalize(vSWorld - cameraPosition);
+      vec3 dir = vec3(dot(eye, tF), eye.y, dot(eye, nF));
+      vec3 org = vec3(p.x, 0.0, p.y);
+      bool flipSteps = fract(theme * 3.1) > 0.5;
+      float t0 = 0.0, t1 = 0.0;
+      int what = 0;
+      for (int i = 0; i < 64; i++) {
+        t1 = t0 + 0.05;
+        vec3 q = org + dir * t1;
+        float xs = flipSteps ? wellW - q.x : q.x;
+        float fy = -min(wellH, 0.225 * (floor(max(xs, 0.0) / 0.21) + 1.0));
+        if (q.z < 0.0) { what = 1; break; }
+        if (q.x < 0.0 || q.x > wellW || q.z > wellD) { what = 2; break; }
+        if (q.y < fy) { what = 3; break; }
+        t0 = t1;
+      }
+      for (int j = 0; j < 4; j++) {
+        float tm = 0.5 * (t0 + t1);
+        vec3 q = org + dir * tm;
+        float xs = flipSteps ? wellW - q.x : q.x;
+        float fy = -min(wellH, 0.225 * (floor(max(xs, 0.0) / 0.21) + 1.0));
+        if (q.z < 0.0 || q.x < 0.0 || q.x > wellW || q.z > wellD || q.y < fy) t1 = tm; else t0 = tm;
+      }
+      vec3 hp = org + dir * t1;
+      float depthShade = mix(1.0, 0.3, clamp(-hp.y / wellH, 0.0, 1.0));
+      vec3 stone = mix(vec3(0.34, 0.28, 0.23), vec3(0.3, 0.3, 0.3), step(0.5, fract(theme * 7.7)));
+      vec3 col = stone;
+      vec3 glow = vec3(0.0);
+      if (what == 1) {
+        // facade below grade: one window per 2.2 m of well, and a door at the foot of the steps
+        float n = max(1.0, floor(wellW / 2.2 + 0.5)), cw = wellW / n;
+        float cx = mod(hp.x, cw) - cw * 0.5;
+        float win = step(abs(cx), 0.42) * step(-wellH + 0.34, hp.y) * step(hp.y, 0.02);
+        float xs = flipSteps ? wellW - hp.x : hp.x;
+        float door = step(1.5, xs) * step(xs, 2.55) * step(-wellH, hp.y) * step(hp.y, 0.05);
+        if (n * cw > 3.2 && xs < 2.7) win = 0.0;
+        vec2 mc = vec2(floor(hp.x / 0.7), floor(hp.y / 0.22));
+        col = stone * (0.82 + 0.3 * sHash(mc + 4.0)) * mix(0.7, 1.0, step(0.04, fract(hp.y / 0.22)) * step(0.04, fract(hp.x / 0.7 + 0.5 * mod(mc.y, 2.0))));
+        col = mix(col, vec3(0.03, 0.035, 0.04), win * 0.9);
+        glow = vec3(1.0, 0.72, 0.4) * (0.42 + 0.3 * sHash(mc * 0.37 + theme)) * win;
+        col = mix(col, mix(vec3(0.05, 0.09, 0.07), vec3(0.05), step(0.5, fract(theme * 5.3))), door);
+        glow += vec3(0.75, 0.55, 0.32) * 0.18 * door * step(0.35, fract(hp.y * 2.3 + 0.3));
+      } else if (what == 2) {
+        vec2 mc = vec2(floor((hp.x + hp.z) / 0.7), floor(hp.y / 0.22));
+        col = stone * (0.82 + 0.3 * sHash(mc)) * 0.9;
+      } else {
+        vec2 sc = floor(vec2(hp.x, hp.z) / 0.35);
+        col = vec3(0.3, 0.29, 0.28) * (0.85 + 0.25 * sHash(sc));
+        depthShade *= 0.8;
+      }
+      float shade = depthShade * (0.55 - 0.35 * uNight);
+      c = col * shade;
+      sEmit = glow * depthShade * (0.45 + 1.8 * uNight);
+      sMetal = 0.0;
+      sRough = 0.85;
+      sHeight = 0.0;
+    }
+`;
+
+// Curtain-wall glass (no wall finish on the vertex): modern, already tinted and metallic, so a lighter top-up.
+const GLASS_WALL = /* glsl */`
+    #ifdef BOSTON_GLEAM
+      if (k != 11 && k != 12) sGleam = 0.7;
+    #endif
+    if (k != 11 && k != 12 && uNight > 0.0 && c.g > 0.15) {
+      // Office floors at night: whole floors lit or dark, most bays of a lit floor on, cool white with an odd warm lamp.
+      vec3 pn = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));
+      float along = dot(vSWorld.xz, vec2(pn.z, -pn.x));
+      float tower = sHash(vec2(floor(c.r * 4096.0), 3.1));
+      float fl = floor(vSWorld.y / 3.9);
+      float floorOn = step(1.0 - mix(0.4, 0.78, tower), sHash(vec2(fl, tower * 77.0)));
+      float bayOn = step(0.2, sHash(vec2(floor(along / 1.5), fl + tower * 13.0)));
+      vec3 cool = mix(vec3(0.84, 0.93, 1.0), vec3(1.0, 0.86, 0.62), step(0.8, sHash(vec2(fl * 3.0, floor(along / 6.0)))));
+      float vis = 1.0 - smoothstep(0.4, 1.5, max(fw.x, fw.y));   // far away the pattern would shimmer: show its average
+      sEmit = cool * uNight * 0.3 * mix(mix(0.4, 0.78, tower) * 0.8, floorOn * bayOn, vis);
+    }
+`;
+
+// Approximate the skyline occluding the sky probe. Sample the real footprint
+// heights at two points along the reflected ray, with a soft rooftop horizon.
+const GLASS_VISIBILITY = /* glsl */`
+  {
+    vec3 ray = reflect(normalize(vSWorld - cameraPosition), inverseTransformDirection(normal, viewMatrix));
+    vec4 nearBlock = texture2D(uIrradiance, sMapUV + ray.xz * 9.0 / uAOBox.zw);
+    vec4 farBlock = texture2D(uIrradiance, sMapUV + ray.xz * 21.0 / uAOBox.zw);
+    float wall = max(nearBlock.a * 63.75 - ray.y * 9.0, farBlock.a * 63.75 - ray.y * 21.0);
+    sGloss *= mix(1.0, 0.32, sInside * smoothstep(-0.7, 1.4, wall - vSWorld.y));
+  }
+`;
+
+const NORMAL = /* glsl */`
+#include <normal_fragment_maps>
+  {
+    // Mikkelsen derivative frame. Add the packed micro-normal slopes to the
+    // metre-scale bevels. Normalization is conditioned for close-up glances.
+    vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+    vec3 r1 = cross(dy, normal), r2 = cross(normal, dx);
+    float det = dot(dx, r1);
+    float hx = dFdx(sHeight) + dot(sSlope, dFdx(sUV));
+    float hy = dFdy(sHeight) + dot(sSlope, dFdy(sUV));
+    float resolve=1.-smoothstep(.06,.64,max(length(dx),length(dy)));
+    vec3 gradient = (hx * r1 + hy * r2) * (resolve*sign(det) / max(1e-10, abs(det)));
+    normal = normalize(normal - gradient * uBump * sRelief);
+  }
+`;
+
+const INDIRECT = /* glsl */`
+#include <aomap_fragment>
+  reflectedLight.indirectDiffuse *= sBounce * sContact;
+  reflectedLight.indirectSpecular *= sGloss * mix(0.4, 1.0, sContact);
+  reflectedLight.directDiffuse *= mix(0.37, 1.0, sContact);
+  #ifdef BOSTON_GLEAM
+    if (sGleam > 0.0) reflectedLight.indirectSpecular += sGleamLight(geometryViewDir, geometryNormal, vSWorld, sMapUV, sInside, sGleam * uGleam);
+  #endif
+`;
+
+// Compile only the relevant family per material. In particular the large
+// ground plane and every street ribbon never evaluate facade or window code.
+function pattern(kind) {
+  if (kind === 'attr'||kind==='masonry') return `
+    if (k == 8) { ${BARK} }
+    else if (k >= 5 && k <= 10) { ${GROUND} }
+    else if (k == 11 || k == 12) { ${GLASS} }
+    else { ${WALL} }
+  `;
+  if (kind === 'glass' || kind === SURF.WINDOW || kind === SURF.SHOP) return GLASS + GLASS_WALL;
+  if (kind === SURF.BARK) return BARK;
+  if (kind >= SURF.PAVING && kind <= SURF.GRAVEL) return GROUND;
+  return WALL;
+}
+
+function init(THREE) {
+  if (!SURF_U.uMineral.value) SURF_U.uMineral.value = mineralTexture(THREE);
+  if (!SURF_U.uAOBox.value) SURF_U.uAOBox.value = new THREE.Vector4(0, 0, 1, 1);
+}
+
+// 'attr' accepts arbitrary per-vertex SURF values. For specialized batches
+// 'glass' accepts NONE/WINDOW/SHOP and 'facade' accepts wall finishes.
+export function applySurface(THREE, mat, kind) {
+  init(THREE);
+  const attr = typeof kind === 'string';
+  const masonry=kind==='masonry';
+  const varyings = VARYINGS + (attr ? 'varying float vSurf;\n' : '')
+    +(masonry?'#define BOSTON_TRIM\nvarying vec4 vWeather;\n':'');
+  const shading = pattern(kind);
+  const k = attr ? 'int(vSurf + 0.5)' : kind;
+  // Gleam needs the sky probe from light.js. Compile it out entirely when off (the default) or on phones.
+  const gleamOn = () => TUNING.gleam > 0 && THREE.ShaderChunk.envmap_physical_pars_fragment.includes('uniform vec3 sunset');
+  mat.onBeforeCompile = sh => {
+    const gleam = gleamOn() ? '#define BOSTON_GLEAM\n' : '';
+    Object.assign(sh.uniforms, SURF_U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + varyings + (attr ? 'attribute float surf;\n' : '')+(masonry?'attribute vec4 weather;\n':''))
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${attr ? 'vSurf = surf;' : ''}
+        ${masonry ? 'vWeather = weather;' : ''}
+        vMUv = uv;
+        vec4 surfacePos = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          surfacePos = instanceMatrix * surfacePos;
+        #endif
+        vSWorld = (modelMatrix * surfacePos).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + gleam + varyings + GLSL)
+      .replace('#include <envmap_physical_pars_fragment>', '#include <envmap_physical_pars_fragment>\n' + GLEAM_FN)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        int k = ${k};
+        ${COMMON}
+        ${shading}
+        diffuseColor.rgb = c;
+      }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + sRough - roughness, 0.045, 1.0);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = clamp(metalnessFactor + sMetal - metalness, 0.0, 1.0);')
+      .replace('#include <normal_fragment_maps>', NORMAL + (shading === GLASS + GLASS_WALL ? GLASS_VISIBILITY : ''))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += sEmit;')
+      .replace('#include <aomap_fragment>', INDIRECT);
+  };
+  mat.customProgramCacheKey = () => 'boston-surface-3-' + kind + (gleamOn() ? '-g' : '');
+  mat.needsUpdate = true;
+  return mat;
+}
+
+export function createGroundAO(THREE, options) {
+  const ao = finish(groundSteps(THREE, options));
+  SURF_U.uProbes.value?.dispose();
+  SURF_U.uAO.value?.dispose();
+  SURF_U.uIrradiance.value?.dispose();
+  useGround(ao);
+  return ao.contact;
+}
+// The ground bake of a district, a piece at a time (js/steps.js), kept off screen until useGround(ao) puts it on.
+// The district that owns it disposes it (walk.js), so two districts can each hold their own.
+export function* groundSteps(THREE, options) {
+  init(THREE);
+  const { x0, x1, z0, z1 } = options.bounds;
+  if (!(x1 > x0 && z1 > z0)) throw new Error('Expected non-empty district bounds');
+  const { contact, bounce, probes } = yield* bakeSteps(THREE, options);
+  for (const map of [contact,bounce])map.anisotropy=options.anisotropy||1;
+  return { contact, bounce, probes, box: [x0, z0, x1 - x0, z1 - z0], anisotropy: options.anisotropy || 1 };
+}
+export function useGround(ao) {
+  SURF_U.uMineral.value.anisotropy = ao.anisotropy;
+  SURF_U.uProbes.value = ao.probes;
+  SURF_U.uAO.value = ao.contact;
+  SURF_U.uIrradiance.value = ao.bounce;
+  SURF_U.uAOBox.value.set(...ao.box);
+}
+
+export function disposeSurfaces() {
+  for (const u of [SURF_U.uProbes, SURF_U.uAO, SURF_U.uIrradiance, SURF_U.uMineral]) {
+    u.value?.dispose();
+    u.value = null;
+  }
+  SURF_U.uAOBox.value = null;
+}
