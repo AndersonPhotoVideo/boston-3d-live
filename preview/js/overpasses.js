@@ -40,7 +40,8 @@ function segDist(px, pz, a, b) {
   return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
 }
 
-export function planOverpasses(B) {
+// held(x, z): height of a deck built elsewhere (aerial/decks.js) or null; a structure that runs on to it stays up and stops there.
+export function planOverpasses(B, held = null) {
   const T = B.meta.roadTypes, under = [], ways = [], ground = [];
   B.roads.forEach(([t, w, ni, fl, flat], index) => {
     const type = T[t], name = B.names[ni], line = pts(flat);
@@ -271,6 +272,7 @@ export function planOverpasses(B) {
       n.h = best.h; n.dz = best.dz; n.R = best.R;
     }
   }
+  if (held) for (const comp of crossing) for (const id of comp.nodes) { const n = nodes[id], h = held(n.x, n.z); if (h !== null) { n.was = n.h; n.h = h; n.own = true; } }
   const planned = crossing.flatMap(c => c.ways.map(w => (w.pts = w.ids.map(id => nodes[id]), w.absorbed = !!w.absorbed, w)));
   // widths: a road deck reaches out to the sidewalks beside it
   const absorbedNodes = planned.filter(w => w.absorbed).flatMap(w => w.pts);
@@ -315,10 +317,12 @@ export function planOverpasses(B) {
   // Is this way's own surface lifted off the ground at (x, z)? Returns null for a way that was never lifted.
   // The ground network keeps every way (so junctions, parking and trees are exactly as before) and only
   // asks this to leave out the road, kerb, markings and cars where a deck now stands over them.
+  // before: as it was without the decks built elsewhere, for the parked cars, whose dice must not change (streetscape.js).
   const lifts = new Map();
-  function lift(index) {
-    if (lifts.has(index)) return lifts.get(index);
-    const way = byIndex.get(index), raised = way?.pts.filter(p => p.h > GROUND);
+  function lift(index, before = false) {
+    const name = before ? ~index : index, tall = p => before ? p.was ?? p.h : p.h;
+    if (lifts.has(name)) return lifts.get(name);
+    const way = byIndex.get(index), raised = way?.pts.filter(p => tall(p) > GROUND);
     let fn = null;
     if (raised?.length) {
       const C = 8, cells = new Map();
@@ -327,11 +331,11 @@ export function planOverpasses(B) {
         let best = 0;
         for (let i = Math.floor(x / C) - 1; i <= Math.floor(x / C) + 1; i++)
           for (let j = Math.floor(z / C) - 1; j <= Math.floor(z / C) + 1; j++)
-            for (const p of cells.get(i * 65536 + j) || []) if (Math.hypot(p.x - x, p.z - z) <= 1.6) best = Math.max(best, p.h);
+            for (const p of cells.get(i * 65536 + j) || []) if (Math.hypot(p.x - x, p.z - z) <= 1.6) best = Math.max(best, tall(p));
         return best;
       };
     }
-    lifts.set(index, fn);
+    lifts.set(name, fn);
     return fn;
   }
   const report = () => crossing.map(c => {
@@ -357,7 +361,7 @@ export function planOverpasses(B) {
         if (run < next) continue;
         const p = P[i], d = way.dir[i], hw = side > 0 ? p.hwL : p.hwR;
         next = run + 28;
-        if (p.h < 3) continue;
+        if (p.h < 3 || p.own) continue;
         if (hw - 0.7 < cw + 0.35) { side = -side; continue; }          // no sidewalk on this side (a link ramp): no lamp
         const o = hw - 0.7;
         out.push({ x: p.x - d[1] * o * side, z: p.z + d[0] * o * side, h: p.h, rot: Math.atan2(-d[1], d[0]) });
@@ -426,7 +430,7 @@ class Acc {
 
 export function buildOverpasses(THREE, world, group, opts = {}) {
   const plan = world.overpass;
-  if (!plan) return null;
+  if (!plan?.ways.length) return null;
   const M = world.materials;
   const concrete = applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x9a978f, roughness: 0.92 }), SURF.CONCRETE);
   const iron = new THREE.MeshStandardMaterial({ color: 0x314347, roughness: 0.54, metalness: 0.47 });
@@ -468,7 +472,7 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
     let lastPier = -1e9;
     for (let i = 0; i < n - 1; i++) {
       const a = P[i], b = P[i + 1];
-      if (a.h <= plan.ground && b.h <= plan.ground) continue;
+      if (a.h <= plan.ground && b.h <= plan.ground || a.own && b.own) continue;
       // keep the deck level under the first and last metres where it meets the ground road
       const ya = Math.max(a.h, 0.03), yb2 = Math.max(b.h, 0.03);
       const cw = way.w / 2;
@@ -548,7 +552,7 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
       }
       addDeck({ a: { x: a.x, z: a.z, hwL: a.hwL, hwR: a.hwR }, b: { x: b.x, z: b.z, hwL: b.hwL, hwR: b.hwR }, ha: a.h, hb: b.h, ya: info[i].yb, yb: info[i + 1].yb });
       // piers: wall piers under road decks, columns under footbridges, clear of the carriageway
-      if (info[i].yb >= 2 && a.dz >= 5 && arc[i] - lastPier >= 20) {
+      if (info[i].yb >= 2 && !a.own && a.dz >= 5 && arc[i] - lastPier >= 20) {
         lastPier = arc[i];
         const d = way.dir[i], bot = -1.2;
         if (way.path) A.concrete.block(a.x, a.z, d[0], d[1], 1.0, 1.0, bot, info[i].yb + 0.02);

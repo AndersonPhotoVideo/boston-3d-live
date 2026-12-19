@@ -1,0 +1,397 @@
+// The far city: everything past the streets around you, to the horizon, in every district, at every height, on phones too.
+//   data/far.bin.gz (_tools/far_bake.mjs) holds every building of the mapped districts (outline, height, colours, windows,
+//   roof), the heroes and landmarks, the Zakim, plain blocks beyond the maps, the coast, parks, trees and lamps, once, in
+//   shared metres (maps.js out()). enter(key) turns the whole layer into the frame of the district on screen.
+// It stands behind the real thing: the same walls in the same places, set a little deeper, so the detailed buildings and the
+// neighbour shells (stitch.js) always win and nothing jumps when they come or go. What the district on screen draws itself
+// is left out near the eye (`show` below).
+// Depth: reserve() keeps the last tenth of the depth buffer for things past the camera's far plane, so the far city reaches
+// 14 km and the precision near the eye does not change. light.js composite() divides by DEPTH to get the old depth back.
+// Haze: only here, from HAZE_FROM metres on, for the far city and (the veil) for ground that far away. Nearer ground is not
+// drawn over at all.
+import { growTree, foliageAtlas } from '../canopy.js';
+import { SURF_U } from '../surfaces.js';
+import { atmosphere, DEPTH } from '../light.js';
+import { MAPS, KEYS, convert, margin, out } from './maps.js';
+
+const HAZE_FROM = 450, END = 10400, AWAY = 'gl_Position = vec4(2., 2., 2., 1.)';
+
+// The near scene keeps the first DEPTH of the depth range.
+export function reserve(camera) {
+  const plain = camera.updateProjectionMatrix;
+  camera.updateProjectionMatrix = function () {
+    plain.call(this);
+    const e = this.projectionMatrix.elements;
+    e[10] = DEPTH * e[10] + 1 - DEPTH; e[14] *= DEPTH;
+    this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
+  };
+  camera.updateProjectionMatrix();
+}
+
+// For near things spread over the whole map (highways.js): stop at the camera's far plane, as everything did before reserve().
+export function stopAtFar(root) {
+  root.traverse(o => {
+    const m = o.material; if (!m || m.userData.stops) return;
+    const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.userData.stops = true;
+    m.onBeforeCompile = function (sh, r) { compile.call(this, sh, r); sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n if (gl_Position.z > ${(2 * DEPTH - 1).toFixed(2)} * gl_Position.w) gl_Position.z = 1.2 * gl_Position.w;`); };
+    m.customProgramCacheKey = () => key + '-stop';
+  });
+}
+// Depth as the near scene has it (a little deeper by `push`), and past its far plane a range of its own, in even steps.
+const DEEP = `
+float farDepth(float w){ return ${(DEPTH + .0005).toFixed(4)} + ${(1 - DEPTH - .0015).toFixed(4)} * min(1., (w - farLimit) / 14000.); }
+`;
+export const VERT = `
+uniform float farLimit;
+${DEEP}
+void setDepth(inout vec4 p, float push){
+  float w = p.w, b = w + push * (.5 + w * w * 1.5e-6);
+  if (w < .5) return;
+  p.z = b < farLimit ? (projectionMatrix[3][2] - projectionMatrix[2][2] * b) / b * w : (2. * farDepth(b) - 1.) * w;
+}
+`;
+export const COMMON = atmosphere + `
+uniform vec3 sunCol, hemiSky, hemiGround, uHazeCol;
+uniform float uHaze, uHazeSlow, uNight, uSkyGlow, farLimit, farHaze;
+uniform vec4 farFlood[8]; uniform vec3 farFloodCol[8];
+float hash1(vec2 p){ vec3 a = fract(p.xyx * .1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
+// How much of what is r metres away the air hides, and what it puts there: the sky just over the horizon.
+float hazeAt(float r){ return max(1. - exp(-max(0., r - ${HAZE_FROM}.) * farHaze), smoothstep(${END - 3200}., ${END}., r)); }
+vec3 hazeSky(vec3 d){ return atmosphere(normalize(vec3(d.x, 0., d.z)), 0.); }
+vec3 hazed(vec3 c, vec3 w){
+  vec3 d = w - cameraPosition; float r = length(d), z = 1. / gl_FragCoord.w;
+  // Past the far plane composite() cannot see the distance: the evening and night air it adds goes on here.
+  if (z > farLimit) c = mix(c, uHazeCol, 1. - exp(-(450. + (z - 450.) * uHazeSlow) * uHaze));
+  return mix(c, hazeSky(d), hazeAt(r));
+}
+vec3 lightOn(vec3 n, vec3 w){
+  vec3 e = sunCol * max(dot(n, sunset), 0.) + mix(hemiGround, hemiSky, n.y * .5 + .5);
+  if (uNight > 0.) for (int i = 0; i < 8; i++) {
+    float r = farFlood[i].w; vec3 d = w - farFlood[i].xyz; float l = length(d);
+    if (l < r) { float k = 1. - smoothstep(0., r, l); e += farFloodCol[i] * (uNight * k * k * (.3 + .7 * clamp(dot(n, d / max(l, .01)), 0., 1.))); }
+  }
+  return e / 3.14159265;
+}
+`;
+// Windows as facade.js lays them out (an exact average over the pixel), without the rooms behind them. At night single
+// windows give way to groups of windows as they shrink below a pixel, so a tower a mile off still sparkles.
+const FACE_VARY = `
+flat varying vec4 vCell, vGlaze; flat varying vec3 vMisc, vColour, vNormal0;
+varying vec2 vAt; varying vec3 vWorld;
+`;
+const FACE = COMMON + FACE_VARY + `
+vec3 litWindows(vec2 q, vec2 px){
+  float seed = vMisc.x, bs = hash1(vec2(seed, .37)), tall = smoothstep(22., 60., vWorld.y);
+  float l = max(0., log2(max(px.x, px.y) * 2.2)), f = fract(l); l -= f;
+  vec2 a = floor(q * exp2(-l)), b = floor(q * exp2(-l - 1.));
+  float glass = vGlaze.a, shop = 1. - smoothstep(3.2, 6., vWorld.y);
+  float occ = mix(.32, .66, bs) * (1. - .45 * smoothstep(.45, .9, glass)); occ = mix(occ, .9, shop);
+  float ha = hash1(a + seed * 3.7 + l * 5.), hb = hash1(b + seed * 3.7 + (l + 1.) * 5.);
+  // One window is on or off; a group of them is brighter or dimmer.
+  float on = mix(mix(step(1. - occ, ha), occ * (.15 + 2.6 * ha * ha), min(1., l + f)), occ * (.15 + 2.6 * hb * hb), f);
+  float office = clamp(smoothstep(.12, .5, glass) * .7 + tall * .6 + (bs - .5) * .4, 0., 1.);
+  vec3 lamp = mix(mix(vec3(1., .58, .27), vec3(1., .77, .5), hash1(vec2(seed, 5.1))), vec3(.86, .94, 1.), office);
+  lamp = mix(lamp, vec3(1., .82, .58), shop);
+  lamp = mix(lamp, vec3(1., .76, .45), .6 * smoothstep(500., 1800., distance(vWorld, cameraPosition)));      // a skyline glows warmer than a window close by
+  return lamp * (.62 - .25 * office) * (1. + .9 * shop) * on;
+}
+vec3 face(){
+  vec3 n = normalize(vNormal0), v = normalize(cameraPosition - vWorld), e = lightOn(n, vWorld);
+  vec3 c = vColour * e * mix(.74, 1., smoothstep(0., 14., vWorld.y));       // the street shades the lower floors
+  if (vCell.x > 0.) {
+    vec2 q = vAt / vCell.xy, px = max(fwidth(q), vec2(1e-5)), hw = vCell.zw * .5, a = q - px * .5, b = q + px * .5;
+    vec2 A = floor(a) * 2. * hw + clamp(fract(a) - .5 + hw, vec2(0.), 2. * hw), B = floor(b) * 2. * hw + clamp(fract(b) - .5 + hw, vec2(0.), 2. * hw);
+    vec2 cover = clamp((B - A) / px, 0., 1.); float pane = cover.x * cover.y, near = 1. - smoothstep(.1, .42, max(px.x, px.y));
+    float refl = vGlaze.a, h = hash1(floor(q) + vMisc.x * 7.31);
+    vec3 r = reflect(-v, n), tint = mix(vGlaze.rgb, sqrt(vGlaze.rgb), refl * .75) * mix(1., .78 + .44 * h, near);
+    float fres = .04 + .96 * pow(1. - clamp(dot(n, v), 0., 1.), 5.), edge = .02 + .13 * hash1(vec2(floor(atan(r.z, r.x) * 15.), 4.7));
+    vec3 sky = atmosphere(r, .12) * mix(1., mix(.6, 1., smoothstep(edge - .02, edge + .05, r.y)), .9);
+    vec3 glass = tint * (1. - .92 * refl) * e * .8 + sky * mix(vec3(fres), mix(tint, vec3(1.), fres), .92 * refl);
+    glass += vec3(1., .83, .61) * pow(clamp(dot(r, sunset), 0., 1.), 260.) * refl * 1.4 * (1. - uNight);
+    c = mix(c, glass, pane);
+    if (uNight > 0.) c += litWindows(q, px) * uNight * pane;
+  }
+  return c;
+}
+void main(){ gl_FragColor = vec4(hazed(face(), vWorld), 1.); }
+`;
+
+const WALL = VERT + FACE_VARY + `
+attribute vec4 span; attribute vec2 rise; attribute vec4 look, cell, glaze, deep;
+uniform vec4 show[32]; uniform float ownFrom;
+void main(){
+  vec2 a = span.xy * .125, b = span.zw * .125; float y0 = rise.x * .01, y1 = rise.y * .01, L = distance(a, b);
+  int s = int(look.a * 255. + .5); float mode = show[s / 4][s % 4];
+  vec3 mid = (modelMatrix * vec4((a.x + b.x) * .5, y1, (a.y + b.y) * .5, 1.)).xyz;
+  float d = distance(mid.xz, cameraPosition.xz);
+  if (mode > 1.5 || mode > .5 && d < ownFrom || max(L, y1 - y0) < d * .0007 || d > ${END}.) { ${AWAY}; return; }
+  vec4 w = modelMatrix * vec4(mix(a.x, b.x, position.x), mix(y0, y1, position.y), mix(a.y, b.y, position.x), 1.);
+  vWorld = w.xyz; vNormal0 = mat3(modelMatrix) * vec3(a.y - b.y, 0., b.x - a.x);
+  vAt = vec2(position.x * L, position.y * (y1 - y0));
+  vCell = vec4(cell.xy * 255. / 20., cell.zw); vGlaze = glaze; vMisc = vec3(deep.y * 255., deep.x * 255., deep.z); vColour = look.rgb;
+  gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, 1.);
+}`;
+// Past the maps: plain blocks with the same windows. The corner of a unit box, turned and stretched.
+const BLOCK = VERT + FACE_VARY + `
+attribute vec2 at; attribute vec4 size;
+void main(){
+  vec3 m = (modelMatrix * vec4(at.x, 0., at.y, 1.)).xyz; float d = distance(m.xz, cameraPosition.xz), h = size.z * 255.;
+  if (h < d * .0012 || d > ${END}.) { ${AWAY}; return; }
+  float t = size.w * 3.14159265, c = cos(t), s = sin(t), seed = fract(dot(at, vec2(.285, .721)));
+  vec2 p = position.xz * size.xy * 255., n = normal.xz;
+  vec4 w = modelMatrix * vec4(at.x + c * p.x - s * p.y, position.y * h, at.y + s * p.x + c * p.y, 1.);
+  vWorld = w.xyz; vNormal0 = mat3(modelMatrix) * vec3(c * n.x - s * n.y, normal.y, s * n.x + c * n.y);
+  float big = step(26., h), pick = floor(seed * 6.);
+  vColour = normal.y > .5 ? mix(vec3(.09, .085, .08), vec3(.3, .29, .28), fract(seed * 9.1)) : pick < 1. ? vec3(.254, .089, .058) : pick < 2. ? vec3(.366, .332, .279)
+    : pick < 3. ? vec3(.296, .117, .074) : pick < 4. ? vec3(.456, .418, .352) : pick < 5. ? vec3(.275, .254, .223) : vec3(.202, .061, .039);
+  vAt = vec2(dot(p, vec2(abs(n.y), abs(n.x))), vWorld.y);
+  vCell = normal.y > .5 ? vec4(0.) : mix(vec4(2.6, 3.4, .42, .55), vec4(3., 3.6, .6, .55), big);
+  vGlaze = vec4(.027, .039, .051, .25); vMisc = vec3(floor(seed * 97.), 0., 0.);
+  gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, 1.);
+}`;
+const SOLID_V = VERT + `
+attribute vec4 at, turn, look;
+uniform vec4 show[32]; uniform float ownFrom;
+varying vec3 vWorld, vNormal0, vColour; varying float vKind, vOwn;
+void main(){
+  int s = int(at.w + .5); float mode = show[s / 4][s % 4];
+  vec4 w = modelMatrix * vec4(at.x * .125, at.y / 64., at.z * .125, 1.);
+  if (mode > 1.5) { ${AWAY}; return; }
+  vOwn = mode > .5 ? ownFrom : 0.;
+  vWorld = w.xyz; vNormal0 = mat3(modelMatrix) * turn.xyz; vColour = look.rgb; vKind = look.a;
+  gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, 1.);
+}`;
+const SOLID_F = COMMON + `
+varying vec3 vWorld, vNormal0, vColour; varying float vKind, vOwn;
+void main(){
+  if (distance(vWorld.xz, cameraPosition.xz) < vOwn) discard;      // by the pixel: long pieces reach across the line
+  vec3 n = normalize(vNormal0), c = vColour * lightOn(n, vWorld);
+  if (vKind > .9) c = c * .35 + vColour * atmosphere(reflect(normalize(vWorld - cameraPosition), n), .35) * .75;      // metal
+  else if (vKind > .3) c += vec3(.03, .10, .30) * uNight;                                                             // the Zakim's stays
+  gl_FragColor = vec4(hazed(c, vWorld), 1.);
+}`;
+// Trees: one upright card each, turned to the eye, with the street tree's own crown on it and a round crown's light.
+const TREE_V = VERT + `
+attribute vec2 at; attribute vec4 look;
+uniform float ownFrom2; uniform vec2 ownRange; uniform vec4 cutBox;
+varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot;
+void main(){
+  vec3 o = (modelMatrix * vec4(at.x * .125, 0., at.y * .125, 1.)).xyz; vec2 f = o.xz - cameraPosition.xz; float d = length(f), id = float(gl_InstanceID);
+  vec2 q = at * .125;                                                        // a neighbour's tree on this district's ground counts as its own
+  bool own = id >= ownRange.x && id < ownRange.y || all(greaterThan(q, cutBox.xy)) && all(lessThan(q, cutBox.zw));
+  if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
+  float size = look.x * 2.55; vSide = vec3(-f.y, 0., f.x) / max(d, .01);
+  if (own) size *= smoothstep(ownFrom2, ownFrom2 + 25., d);                 // past the near crowns' reach they grow in, so none appears at once
+  vWorld = o + vSide * position.x * 6.5 * size + vec3(0., (position.y * 13. - .2) * size, 0.);
+  vAt = vec2(position.x * .5 + .5, position.y); vSlot = look.y * 255.; vTint = vec3(look.z, look.w, look.z) * 255. / 180.;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); setDepth(gl_Position, 1.);
+}`;
+const TREE_F = COMMON + `
+uniform sampler2D crowns;
+varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot;
+void main(){
+  vec4 t = texture2D(crowns, vec2((vSlot + clamp(vAt.x, .01, .99)) / 4., vAt.y));
+  if (t.a < .42) discard;
+  vec2 p = vec2(vAt.x * 2. - 1., (vAt.y - .62) * 2.4);
+  vec3 back = normalize(vec3(vSide.z, 0., -vSide.x)), n = normalize(vSide * p.x + vec3(0., p.y + .45, 0.) + back * .55);
+  gl_FragColor = vec4(hazed(t.rgb / max(t.a, .05) * vTint * lightOn(n, vWorld) * (1.05 - .6 * uNight), vWorld), 1.);
+}`;
+const LAMP_V = VERT + `
+attribute vec2 at; uniform float lampFrom, pixels; uniform vec2 ownRange; uniform vec4 cutBox; varying float vGlow; varying vec3 vWorld;
+void main(){
+  vec4 w = modelMatrix * vec4(at.x * .125, 4.3, at.y * .125, 1.); float d = distance(w.xyz, cameraPosition), id = float(gl_VertexID);
+  gl_PointSize = 1.; ${AWAY}; vGlow = 0.; vWorld = w.xyz;
+  bool own = id >= ownRange.x && id < ownRange.y || all(greaterThan(at * .125, cutBox.xy)) && all(lessThan(at * .125, cutBox.zw));     // a neighbour's list reaches in here too
+  if (own && d < lampFrom || d > 5200.) return;
+  gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, .2);
+  float s = 1.7 * pixels / gl_Position.w; gl_PointSize = clamp(s, 2., 24.); vGlow = min(1., s * s / 4. + .16);
+}`;
+const LAMP_F = COMMON + `
+varying float vGlow; varying vec3 vWorld;
+void main(){
+  float k = max(0., 1. - length(gl_PointCoord - .5) * 2.);
+  gl_FragColor = vec4(vec3(1., .66, .34) * (3.4 * uNight * vGlow * k * k * (1. - hazeAt(distance(vWorld, cameraPosition)) * .7)), 1.);
+}`;
+// Flat ground outside the district on screen: the last of the land, parks, water and islands.
+const FLAT_V = VERT + `
+uniform float level; attribute vec2 at; varying vec3 vWorld; varying vec2 vShared;
+void main(){ vShared = at; vWorld = (modelMatrix * vec4(at.x, 0., at.y, 1.)).xyz; vWorld.y = level; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); setDepth(gl_Position, 0.); }`;
+const CUT = `
+uniform vec4 cutBox; uniform float picture, sea, lift;
+varying vec2 vShared;
+bool mine(){ return all(greaterThan(vShared, cutBox.xy)) && all(lessThan(vShared, cutBox.zw)); }
+// The drawn picture of roads and coast (world.js) covers the middle once you are up in the air.
+float rim(vec3 w){ return smoothstep(.40, .435, length(w.xz) / picture); }
+`;
+// Its inner edge lies HAZE_FROM from the eye, not from the spot below it, or from high up the haze starts with a step.
+const VEIL_V = 'varying vec3 vWorld; void main(){ vec2 q = position.xz; if (dot(q, q) < ' + (HAZE_FROM + 1) ** 2 + '.) q *= sqrt(max(1., ' + HAZE_FROM ** 2 + '. - cameraPosition.y * cameraPosition.y)) / ' + HAZE_FROM + '.; vWorld = vec3(cameraPosition.x + q.x, .3, cameraPosition.z + q.y); gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }';
+const QUAD = [0, 1, 2, 0, 2, 3];
+
+export function createFar(T, scene, { mobile, light, post, renderer }) {
+  const root = new T.Group();
+  root.name = 'Far city';
+  scene.add(root);
+  const url = new URL('../../data/far.bin.gz', import.meta.url);
+  let state = 'idle', job, head, current = null;
+  const flood = Array.from({ length: 8 }, () => new T.Vector4()), floodCol = Array.from({ length: 8 }, () => new T.Vector3());
+  // Floodlit by night wherever you see them from (walk.js floodlit() lights them in their own district).
+  const FLOODS = [['backbay', 184, 20, 76, 62, [1, .8, .5], 20], ['backbay', 183, 205, 171, 105, [.5, .68, 1], 10], ['backbay', -462, 196, 213, 105, [1, .84, .58], 10], ['backbay', 331, 130, 156, 80, [.5, .65, 1], 7],
+    ['zakim', -73, 70, -86, 130, [.12, .4, 1], 22], ['zakim', 73, 64, 86, 130, [.12, .4, 1], 22],
+    ['common', 136.9, 26, -312.4, 95, [1, .78, .42], 24]];
+  const u = { ...light.uniforms, uNight: SURF_U.uNight, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
+    sunCol: { value: new T.Vector3() }, hemiSky: { value: new T.Vector3() }, hemiGround: { value: new T.Vector3() }, farLimit: { value: 2250 }, farHaze: { value: 1 / 9000 },
+    farFlood: { value: flood }, farFloodCol: { value: floodCol }, show: { value: Array.from({ length: 32 }, () => new T.Vector4()) }, ownFrom: { value: 400 }, ownFrom2: { value: 450 }, lampFrom: { value: 120 },
+    ownRange: { value: new T.Vector2() }, pixels: { value: 900 }, crowns: { value: null }, cutBox: { value: new T.Vector4() }, picture: { value: mobile ? 7800 : 21600 }, sea: { value: 0 }, lift: { value: 0 }, level: { value: 0 } };
+  const lampU = { ...u, ownRange: { value: new T.Vector2() } };
+  const shader = (vertexShader, fragmentShader, more = {}, uniforms = u) => new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...more });
+  const mirror = new T.Group();     // the same far shore for the reflection in the river (waterfront.js)
+  const parts = { walls: [], solids: [], blocks: [], flats: [], trees: null, lamps: null };
+
+  // A phone gives its own copy of the numbers back once the graphics card has them.
+  const freed = g => { if (mobile) for (const a of [...Object.values(g.attributes), g.index]) (a?.isInterleavedBufferAttribute ? a.data : a)?.onUpload(function () { this.array = null; }); return g; };
+  const bounded = (g, [a, b, c, d, h]) => { g.boundingSphere = new T.Sphere(new T.Vector3((a + c) / 2, h / 2, (b + d) / 2), Math.hypot(c - a, d - b, h) / 2 + 2); return g; };
+  function add(list, g, m, order = 0) { g.boundingSphere ??= new T.Sphere(new T.Vector3(), 6e4); const o = new T.Mesh(freed(g), m); o.renderOrder = order; list?.push(o); root.add(o); return o; }
+  const rest = () => new Promise(requestAnimationFrame);
+
+  async function build() {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('Could not load data/far.bin.gz');
+    const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(bytes).getUint32(0, true);
+    head = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n)));
+    const part = (name, Kind) => { const [at, size] = head.parts[name]; return new Kind(bytes, 4 + n + at, size / Kind.BYTES_PER_ELEMENT); };
+    const inst = (a, size, unit = false) => new T.InstancedBufferAttribute(a, size, unit);
+    const pos = part('wallPos', Int16Array), ys = part('wallY', Uint16Array), look = part('wallLook', Uint8Array);
+    const wallM = shader(WALL, FACE);
+    for (const [from, count, ...box] of head.walls) {
+      const to = from + count, g = new T.InstancedBufferGeometry(), mix = new T.InstancedInterleavedBuffer(look.slice(from * 16, to * 16), 16);
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex(QUAD); g.instanceCount = count;
+      g.setAttribute('span', inst(pos.slice(from * 4, to * 4), 4)); g.setAttribute('rise', inst(ys.slice(from * 2, to * 2), 2));
+      ['look', 'cell', 'glaze', 'deep'].forEach((name, i) => g.setAttribute(name, new T.InterleavedBufferAttribute(mix, 4, i * 4, true)));
+      add(parts.walls, bounded(g, box), wallM);
+    }
+    await rest();
+    const tp = part('triPos', Int16Array), tl = part('triLook', Uint8Array), ti = part('triIndex', Uint16Array), solidM = shader(SOLID_V, SOLID_F, { side: T.DoubleSide });
+    for (const [from, count, base, verts, ...box] of head.tris) {
+      const to = base + verts, g = new T.BufferGeometry(), raw = tl.slice(base * 8, to * 8), look = new Uint8Array(verts * 4), turn = new Int8Array(raw.buffer), side = new Int8Array(verts * 4);
+      for (let i = 0; i < verts; i++) for (let j = 0; j < 4; j++) { side[i * 4 + j] = turn[i * 8 + j]; look[i * 4 + j] = raw[i * 8 + 4 + j]; }
+      const at = new T.BufferAttribute(tp.slice(base * 4, to * 4), 4);
+      g.setAttribute('at', at); g.setAttribute('position', at); g.setAttribute('turn', new T.BufferAttribute(side, 4, true)); g.setAttribute('look', new T.BufferAttribute(look, 4, true));
+      g.setIndex(new T.BufferAttribute(ti.slice(from, from + count), 1));
+      add(parts.solids, bounded(g, box), solidM);
+    }
+    await rest();
+    const op = part('outerPos', Int16Array), os = part('outerSize', Uint8Array), unit = new T.BoxGeometry().translate(0, .5, 0), blockM = shader(BLOCK, FACE);
+    const faces = Array.from(unit.index.array).filter((v, i) => Math.floor(i / 6) !== 3);     // no floor
+    for (const [from, count, ...box] of head.outer) {
+      const g = new T.InstancedBufferGeometry(); g.setIndex(faces); g.instanceCount = count;
+      g.setAttribute('position', unit.attributes.position.clone()); g.setAttribute('normal', unit.attributes.normal.clone());
+      g.setAttribute('at', inst(op.slice(from * 2, (from + count) * 2), 2)); g.setAttribute('size', inst(os.slice(from * 4, (from + count) * 4), 4, true));
+      add(parts.blocks, bounded(g, box), blockM);
+    }
+    await rest();
+    near = part('reach', Uint8Array).slice(); open = { f: head.open, data: part('open', Uint8Array).slice() };
+    ground(part);
+    plants(part);
+    for (const o of [...parts.walls, ...parts.solids, parts.trees]) { const c = new T.Mesh(o.geometry, o.material); c.frustumCulled = o.frustumCulled; mirror.add(c); }
+    const l = new T.Points(parts.lamps.geometry, parts.lamps.material); l.frustumCulled = false; mirror.add(l);
+    state = 'ready';
+    if (current) enter(current);
+  }
+
+  function ground(part) {
+    const at = new T.BufferAttribute(part('flatPos', Int16Array).slice(), 2), all = part('flatIndex', Uint32Array);
+    const sheet = (kind, m, order) => {
+      const [from, count] = head.flats[kind], g = new T.BufferGeometry();
+      g.setAttribute('at', at); g.setAttribute('position', at); g.setIndex(new T.BufferAttribute(all.slice(from, from + count), 1));
+      const o = add(parts.flats, g, m, order); o.frustumCulled = false; return o;
+    };
+    const blend = { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, depthFunc: T.AlwaysDepth, depthWrite: false, side: T.DoubleSide };
+    const land = (alpha, colour) => shader(FLAT_V, COMMON + CUT + `varying vec3 vWorld;
+      void main(){ float r = distance(vWorld.xz, cameraPosition.xz), a = max((1. - lift) * ${alpha}, rim(vWorld)); if (a < .004 || mine()) discard;
+        vec3 c; ${colour} gl_FragColor = vec4(c * lightOn(vec3(0., 1., 0.), vWorld), a); }`, blend);
+    const grass = land('1.', 'c = vec3(.058, .1, .027) * (.86 + .28 * hash1(floor(vShared / 23.)));');
+    // Beyond the sheet and the picture a district brings, all the way out.
+    const last = new T.BufferGeometry(); last.setAttribute('at', new T.BufferAttribute(new Float32Array([-6e4, -6e4, 6e4, -6e4, 6e4, 6e4, -6e4, 6e4]), 2)); last.setAttribute('position', last.attributes.at); last.setIndex(QUAD);
+    add(parts.flats, last, land('smoothstep(1500., 2600., r)', `vec2 g = floor(vShared / 90.); float k = hash1(g);
+      c = k > .72 ? vec3(.085, .11, .05) : mix(vec3(.17, .165, .16), vec3(.27, .25, .235), hash1(g + 7.)); c = mix(c, vec3(.19, .185, .165), smoothstep(2500., 6000., r));`), -5.39).frustumCulled = false;
+    sheet(2, grass, -5.36);
+    // The same water as the district's own river and harbour (light.js), so one runs into the other.
+    const river = light.water(), water = { ...river.uniforms, river: basin, level: { value: -.6 } };
+    for (const k of ['cutBox', 'picture', 'sea', 'lift', 'farLimit']) water[k] = u[k];
+    sheet(0, shader(FLAT_V.replace('varying vec3 vWorld;', 'varying vec3 vWorld, p;').replace('gl_Position =', 'p = vWorld; gl_Position ='),
+      '#define main farWater\n' + river.fragmentShader + '\n#undef main\n' + CUT + 'void main(){ float a = max(1. - sea, rim(p)); if (a < .004 || mine()) discard; farWater(); gl_FragColor.a = a; }', blend, water), -5.35);
+    sheet(1, grass, -5.34);
+    // The veil: the haze over ground that far away, and its depth, which the sheets above do not keep past the far plane.
+    for (const past of [false, true]) {
+      const o = add(null, new T.RingGeometry(past ? 900 : HAZE_FROM, past ? 3e5 : 5200, 64, 1).rotateX(-Math.PI / 2), shader(VEIL_V, COMMON + DEEP + `varying vec3 vWorld;
+        void main(){ float z = 1. / gl_FragCoord.w; if (z ${past ? '<' : '>='} farLimit) discard;
+          vec3 d = vWorld - cameraPosition; gl_FragColor = vec4(hazeSky(d), hazeAt(length(d))); ${past ? 'gl_FragDepth = farDepth(z + 12.);' : ''} }`,
+      { ...blend, depthFunc: past ? T.AlwaysDepth : T.LessEqualDepth, depthWrite: past }), past ? -.59 : -.6);
+      o.frustumCulled = false;
+    }
+  }
+
+  function plants(part) {
+    // The three street trees, seen level from the side, on one small picture.
+    const W = 4 * (mobile ? 64 : 128), H = mobile ? 128 : 256, target = new T.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+    const stage = new T.Scene(), eye = new T.OrthographicCamera(0, 4 * 13, 12.8, -.2, -20, 20), map = foliageAtlas(T), made = [map];
+    const leaf = new T.MeshBasicMaterial({ map, vertexColors: true, alphaTest: .4, side: T.DoubleSide }), bark = new T.MeshBasicMaterial({ vertexColors: true }); made.push(leaf, bark);
+    for (let i = 0; i < 3; i++) { const t = growTree(T, i, true, mobile); for (const [g, m] of [[t.leaves, leaf], [t.wood, bark]]) { const o = new T.Mesh(g, m); o.position.x = 13 * (i + .5); stage.add(o); made.push(g); } }
+    const was = renderer.getRenderTarget(), clear = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
+    renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(stage, eye); renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha);
+    for (const g of made) g.dispose();
+    u.crowns.value = target.texture;
+    const p = part('treePos', Int16Array), g = new T.InstancedBufferGeometry(); g.setIndex(QUAD); g.instanceCount = p.length / 2;
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+    g.setAttribute('at', new T.InstancedBufferAttribute(p.slice(), 2)); g.setAttribute('look', new T.InstancedBufferAttribute(part('treeLook', Uint8Array).slice(), 4, true));
+    parts.trees = add(null, g, shader(TREE_V, TREE_F, { side: T.DoubleSide })); parts.trees.frustumCulled = false;
+    const q = new T.BufferGeometry(), spots = new T.BufferAttribute(part('lampPos', Int16Array).slice(), 2); q.setAttribute('at', spots); q.setAttribute('position', spots); q.boundingSphere = new T.Sphere(new T.Vector3(), 6e4);
+    parts.lamps = new T.Points(q, shader(LAMP_V, LAMP_F, { blending: T.AdditiveBlending, transparent: true, depthWrite: false }, lampU)); parts.lamps.frustumCulled = false; root.add(parts.lamps);
+  }
+
+  // Metres from a spot on the current map to the water of the Charles.
+  let near, open = null;
+  const basin = { value: new T.Vector3() };
+  function toRiver(x, z) {
+    if (!head) return 1e4;
+    const [e, s] = out(MAPS[current], x, z), g = head.reach, i = Math.round((e - g.e0) / g.d), j = Math.round((s - g.s0) / g.d);
+    return i < 0 || j < 0 || i >= g.n || j >= g.m ? 1e4 : near[j * g.n + i] * 4;
+  }
+  const sun = scene.children.find(o => o.isDirectionalLight && o.castShadow), fill = scene.children.find(o => o.isHemisphereLight);
+  const vec = (v, c, k) => v.value.set(c.r * k, c.g * k, c.b * k);
+
+  function enter(key) {
+    current = key;
+    const m = MAPS[key], [x, z] = convert('common', key, 0, 0);
+    for (const g of [root, mirror]) { g.position.set(x, 0, z); g.rotation.y = -m.angle; g.scale.set(1 / m.k, 1, 1); g.updateMatrixWorld(true); }
+    const [p] = out(m, 0, 0), [px] = out(m, 1, 0), [pz] = out(m, 0, 1);
+    basin.value.set(p - px, p - pz, 700 - p).multiplyScalar(1 / 200);                                // the Charles as far as the locks, then the harbour
+    const [a, b, c, d] = m.box; u.cutBox.value.set(a + m.e, b + m.s, c + m.e, d + m.s);
+    if (!head) return;
+    FLOODS.forEach(([k, px, y, pz, r, rgb, i], n) => { const p = k === key ? [px, pz] : convert(k, key, px, pz); flood[n].set(p[0], y, p[1], r); floodCol[n].fromArray(rgb).multiplyScalar(i); });
+    const me = KEYS.indexOf(key);
+    head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask >> me & 1 ? kind ? 2 : 1 : 0));
+    u.ownRange.value.set(head.trees[me][0], head.trees[me][0] + head.trees[me][1]); lampU.ownRange.value.set(head.lamps[me][0], head.lamps[me][0] + head.lamps[me][1]);
+  }
+  // Once a frame. y: height above the ground; high: the district is drawn whole, however far (walk.js).
+  function update(camera, y, high, driving) {
+    if (state !== 'ready' || !current) return;
+    const n = u.uNight.value, smooth = T.MathUtils.smoothstep, p = camera.position;
+    vec(u.sunCol, sun.color, sun.intensity); vec(u.hemiSky, fill.color, fill.intensity); vec(u.hemiGround, fill.groundColor, fill.intensity);
+    u.farHaze.value = n > .5 ? 1 / 16000 : n > 0 ? 1 / 12000 : 1 / 9000;
+    u.farLimit.value = camera.far;
+    u.pixels.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2;
+    const away = 1 - smooth(margin(MAPS[current], p.x, p.z), 0, 80);
+    u.sea.value = smooth(y, 2.6, 5); u.lift.value = Math.max(smooth(y, 5, 36), away * u.sea.value);    // as world.js flightContext()
+    // Near the eye the district draws its own low buildings (walk.js hides its far tiles past about the same distance).
+    u.ownFrom.value = high ? 1e6 : driving ? 700 : mobile ? 230 : 400;
+    u.ownFrom2.value = high ? (mobile ? 500 : 880) : (mobile ? 255 : 460) * (driving ? 1.7 : 1);
+    parts.lamps.visible = n > .05;
+  }
+  return {
+    root, mirror, uniforms: u, parts, enter, update, toRiver,
+    get ready() { return state === 'ready'; }, get failed() { return state === 'failed'; }, get head() { return head; }, get open() { return open; },        // open: metres of free water, for the boats
+    load() { if (state === 'idle' || state === 'failed') { state = 'loading'; job = build().catch(e => { state = 'failed'; console.error(e); }); } return job; },
+  };
+}

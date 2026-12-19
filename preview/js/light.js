@@ -1,8 +1,11 @@
 import * as T from 'three';
 
+// The share of the depth range the near scene keeps; the rest is for the far city (js/aerial/far.js reserve()).
+export const DEPTH = .9;
+
 // An analytic sky probe shared by the sky, wet surfaces and glass. Sampling the
 // blurred horizon directly avoids allocating a separate packed CubeUV texture.
-const atmosphere = `
+export const atmosphere = `
 uniform vec3 sunset;
 // Time of day (js/tod.js). The defaults are the golden-hour constants this probe always had.
 uniform vec3 skyZenith, skyHorizon, skyHaze, skyGround, skyTint, skyBand;
@@ -130,7 +133,9 @@ export function lightCity(scene, renderer, mobile) {
   sky.renderOrder=-100;
   scene.add(sky);
   const reflection={mirrorMap:{value:null},mirrorVP:{value:new T.Matrix4()},hasMirror:{value:false}};
-  function water() {
+  // river: where this water is the Charles, whose wide water shows the sky in its ripples: river[0]*x+river[1]*z+river[2],
+  // from 0 to 1. Nothing given leaves ponds and the harbour as they are.
+  function water(river=[0,0,0]) {
     // Heights in metres. Gravity disperses the longer waves more slowly in
     // time, while short ripples vanish once a pixel spans most of a cycle.
     const waves=`
@@ -149,7 +154,7 @@ export function lightCity(scene, renderer, mobile) {
           +wave(x,vec2(-.41,3.41),.005,5.2,pixel));
       }`;
     return new T.ShaderMaterial({
-      uniforms:{...uniforms,...reflection,strength:{value:1},contact:{value:null},contactBox:{value:new T.Vector4()}},
+      uniforms:{...uniforms,...reflection,strength:{value:1},river:{value:new T.Vector3(...river)},contact:{value:null},contactBox:{value:new T.Vector4()}},
       vertexShader:noise+waves+`varying vec3 p;
       void main(){
         p=position;
@@ -160,6 +165,7 @@ export function lightCity(scene, renderer, mobile) {
       fragmentShader:atmosphere+noise+waves+`
       varying vec3 p;
       uniform float waterDark, mirrorGain;
+      uniform vec3 river;
       uniform vec3 glintTint;
       uniform sampler2D contact;
       uniform vec4 contactBox;
@@ -168,6 +174,7 @@ export function lightCity(scene, renderer, mobile) {
       uniform bool hasMirror;
       void main(){
         vec3 v=normalize(cameraPosition-p);
+        float basin=clamp(dot(river.xy,p.xz)+river.z,0.,1.);
         vec2 footprint=fwidth(p.xz);
         vec3 longWaves=swell(p.xz,footprint);
         vec2 wind=vec2(.09,.24)*time;
@@ -193,11 +200,27 @@ export function lightCity(scene, renderer, mobile) {
         vec3 sky=atmosphere(r,.09)*mix(.135,.42,smoothstep(.58,.94,r.y));
         // Toward the sun the warm haze turned the far river into a flat brown sheet. Keep its brightness, cool its colour.
         sky=mix(vec3(.34,.52,.86)*dot(sky,vec3(.2126,.7152,.0722)),sky,smoothstep(.58,.94,r.y));
+        if(basin>0.){
+          // Ripples too small to see still lean toward the sky, so far water shows it from well above the horizon: blue by
+          // day, warm at sunset. Gusts draw long darker and lighter lanes across it.
+          float off=length(cameraPosition-p), spread=smoothstep(6.,160.,off);
+          float lane=.62*field(p.xz*vec2(.0065,.021)-time*vec2(.004,.011))+.38*field(p.xz*vec2(.03,.085)-time*vec2(.012,.04));
+          vec3 up=normalize(vec3(r.x,max(r.y,0.)+mix(.07,.23,spread)+.1*(lane-.5),r.z));
+          vec3 open=atmosphere(up,.1)*mix(.47,.83,lane);
+          sky=mix(sky,open,basin);
+          depths=mix(depths,vec3(.010,.036,.056)*(.7+.6*gust+3.4*longWaves.x-.9*dot(slope,sunset.xz))*waterDark,basin);
+          f=mix(f,min(f,.78),basin);
+        }
         if(hasMirror){
           vec4 clip=mirrorVP*vec4(p,1.);
           vec3 ripple=mat3(viewMatrix)*vec3(slope.x,0.,slope.y);
           vec2 q=clip.xy/max(.00001,clip.w)*.5+.5+vec2(ripple.x*.082,ripple.z*.31);
           vec4 city=texture2D(mirrorMap,clamp(q,0.,1.));
+          if(basin>0.){
+            // Broken water draws every light out into a tall streak.
+            for(int i=1;i<5;i++){float k=float(i)*.016;city+=texture2D(mirrorMap,clamp(q+vec2(ripple.x*.03,k),0.,1.))+texture2D(mirrorMap,clamp(q-vec2(ripple.x*.03,k),0.,1.));}
+            city/=9.;
+          }
           float edge=1.-smoothstep(.488,.5,max(abs(q.x-.5),abs(q.y-.5)));
           if(clip.w>0.)sky=mix(sky,city.rgb*mirrorGain,edge*city.a*.91);
         }
@@ -275,7 +298,7 @@ export function composite(renderer,scene,camera,mobile) {
   const u={ tColor:{value:null}, tDepth:{value:null}, scale:{value:new T.Vector2()}, texel:{value:new T.Vector2()},
             clip:{value:new T.Vector2(camera.near,camera.far)},
             // Time of day (js/tod.js). Defaults reproduce the golden-hour grade exactly.
-            uHaze:{value:0}, uHazeCol:{value:new T.Vector3(.6,.7,.85)}, uSat:{value:.935},
+            uHaze:{value:0}, uHazeSlow:{value:1}, uHazeCol:{value:new T.Vector3(.6,.7,.85)}, uSat:{value:.935},
             uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1} };   // kept in step with the camera in render()
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -286,12 +309,12 @@ export function composite(renderer,scene,camera,mobile) {
     #define WIDE_N ${mobile?4:8}
     uniform sampler2D tColor, tDepth;
     uniform vec2 scale, texel, clip;
-    uniform float uHaze, uSat, uGlowAt, uGlowGain, uWide, uWideAt;
+    uniform float uHaze, uHazeSlow, uSat, uGlowAt, uGlowGain, uWide, uWideAt;
     uniform vec3 uHazeCol;
     varying vec2 p;
     vec2 bound(vec2 q){return clamp(q,.5*texel,scale-.5*texel);}
     float z(vec2 q) {
-      float d=texture2D(tDepth,bound(q)).x;
+      float d=min(1.,texture2D(tDepth,bound(q)).x/${DEPTH});
       return clip.x*clip.y / (clip.y - d*(clip.y-clip.x));
     }
     vec3 rgb(vec2 q){return texture2D(tColor,bound(q)).rgb;}
@@ -334,7 +357,7 @@ export function composite(renderer,scene,camera,mobile) {
         c+=g*(uWide/float(WIDE_N));
       }
       c*=1.-ao*.112;
-      if(uHaze>0.&&depth<clip.y*.99)c=mix(c,uHazeCol,1.-exp(-depth*uHaze));
+      if(uHaze>0.&&depth<clip.y*.99)c=mix(c,uHazeCol,1.-exp(-(depth<450.?depth:450.+(depth-450.)*uHazeSlow)*uHaze));   // thinner far off in the evening and at night, or the skyline drowns
       vec2 v=p/scale-.5;
       // Print-like shoulder above diffuse white. Preserve sky hue at the horizon.
       c*=1.09-.27*dot(v,v);

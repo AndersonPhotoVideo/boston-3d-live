@@ -6,6 +6,7 @@ import { builtOf } from './aerial/northend-data.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
+import { carry, bridged } from './aerial/decks.js';
 import { finish, pace } from './steps.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps(THREE, BGU, B, opts)); }
@@ -174,7 +175,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const ways = [];
   // Bridges over Storrow Drive stand on their own decks (overpasses.js). Every way stays in this network, so
   // junctions, parking and trees come out exactly as before; only the road surface under a deck is left out.
-  const overpass = planOverpasses(B);
+  // The bridges over the Charles (aerial/decks.js) count as decks too.
+  const overpass = carry(B, opts.district, held => planOverpasses(B, held));
   yield;
   B.roads.forEach(([t, w, ni, fl, flat], ri) => {
     if (fl & 12) return;
@@ -893,8 +895,16 @@ function flightContext(T, B, opts, group, ground) {
       k += 4;
       if (!layers.has(kind)) layers.set(kind,new Path2D());
       const path = layers.get(kind);
-      for (let j=0; j<n; ++j,k+=4) {
-        const e = view.getInt16(k,true)-dx, z = view.getInt16(k+2,true)-dz;
+      for (let j=0,u,v; j<n; ++j,k+=4) {
+        const E = view.getInt16(k,true), S = view.getInt16(k+2,true), e = E-dx, z = S-dz;
+        // The bridges stand as bridges (aerial/bridges.js): no road on the water under them.
+        if (j && kind >= 3) for (let m=Math.ceil(Math.hypot(E-u,S-v)/10), i=1, up=false; i<=m; i++) {
+          const a=u+(E-u)*i/m, b=v+(S-v)*i/m, on=bridged(a,b);
+          if (on || up) path.moveTo(c*(a-dx)-s*(b-dz),s*(a-dx)+c*(b-dz));
+          else if (i<m && bridged(u+(E-u)*(i+1)/m,v+(S-v)*(i+1)/m)) path.lineTo(c*(a-dx)-s*(b-dz),s*(a-dx)+c*(b-dz));
+          up=on;
+        }
+        u=E; v=S;
         path[j?'lineTo':'moveTo'](c*e-s*z,s*e+c*z);
       }
       if (kind < 3) path.closePath();
@@ -961,7 +971,7 @@ function flightContext(T, B, opts, group, ground) {
       pen.fillStyle=h>19?'#b5b6b6':(k&8)?'#979a9e':'#75777c';
       pen.fillRect(-w*.5,-d*.5,w,d);
       pen.restore();
-      if (r2>boxReach*boxReach) continue;
+      if (r2>boxReach*boxReach || opts.far?.()) continue;   // the far city (js/aerial/far.js) stands there instead
       if (opts.mobile ? w*d<125 && r2>1350**2 : r2>3600**2 && h<24 && w*d<.034*Math.sqrt(r2)) continue;
       const home=owner(opts.district,x,z);
       (boxes.get(home)||boxes.set(home,[]).get(home)).push([x,z,w,d,h,a]);
@@ -977,7 +987,7 @@ function flightContext(T, B, opts, group, ground) {
     const level=!opts.elevation;
     const plane = new T.Mesh(new T.PlaneGeometry(96000,96000).rotateX(-Math.PI/2),
       new T.ShaderMaterial({
-        uniforms:{...river.uniforms,atlas:{value:map},atlasSpan:{value:span},lift,sea},depthWrite:level,depthTest:level,depthFunc:T.AlwaysDepth,
+        uniforms:{...river.uniforms,atlas:{value:map},atlasSpan:{value:span},lift,sea,uNight:SURF_U.uNight},depthWrite:level,depthTest:level,depthFunc:T.AlwaysDepth,
         defines:level?{LEVEL:1}:{},
         blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
         vertexShader:`varying vec3 p; varying vec2 far;
@@ -985,7 +995,7 @@ function flightContext(T, B, opts, group, ground) {
         fragmentShader:`#define main distantWater
           ${river.fragmentShader}
           #undef main
-          uniform sampler2D atlas; uniform float atlasSpan; uniform float lift; uniform float sea; varying vec2 far;
+          uniform sampler2D atlas; uniform float atlasSpan; uniform float lift; uniform float sea; uniform float uNight; varying vec2 far;
           void main(){
             vec2 xz=p.xz;
             // No radial warp: roads and shorelines stay aligned with the
@@ -995,7 +1005,8 @@ function flightContext(T, B, opts, group, ground) {
             float rim=smoothstep(.435,.499,radius);
             vec3 ground=tile.rgb*tile.rgb*.83;
             vec3 edge=vec3(.167,.209,.258);
-            gl_FragColor=vec4(mix(ground,edge,rim),1.);
+            // The picture holds daylight colours; by night only the moon and the sky light it.
+            gl_FragColor=vec4(mix(ground,edge,rim)*mix(vec3(1.),vec3(.085,.11,.19),uNight),1.);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
             bool wet=tile.b-tile.r>.10;

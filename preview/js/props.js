@@ -327,5 +327,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
 
   const stats = { signs: signPosts.length, names: names.length, signals: sigPole.length, heads: sigHead.length, hydrants: hyd.length, bins: bins.length, meters: meters.length, manholes: holes.length, drains: drains.length };
   update(0);
-  return { group, update, stats };
+  // Every signalled arm of every junction, for js/life: lamp(clock) is 0 red, 1 amber, 2 green, the same as the lens shows.
+  const signals = signalArms.map(s => ({ J: s.j.J, piece: s.e.pc, d: s.e.d, t: s.e.t, lamp: t => lampOf(s.axis, t + s.off) }));
+  return { group, update, stats, signals };
 }

@@ -13,10 +13,15 @@ import {lightCity,composite} from './light.js';
 import {createTimeOfDay} from './tod.js';
 import {addFlood,collectFloods,setFloods} from './night.js';
 import {pace,finish} from './steps.js';
+import {lifeSteps} from './life/index.js';
 import {prepareCivic} from './civic.js';
 import {installControls} from './navigation.js';
 import {claim,replaced,createHeroes,createMaterials,horizonCleared,town} from './aerial/index.js';
 import {createStitch,crossing,mapData} from './aerial/stitch.js';
+import {createFar,reserve} from './aerial/far.js';
+import {createBridges} from './aerial/bridges.js';
+import {createBoats} from './aerial/boats.js';
+import {stand,clearDecks} from './aerial/decks.js';
 import {createSmall} from './aerial/small.js';
 import {statueObstacles} from './aerial/statues-west.js';
 import {MAPS,within,margin} from './aerial/maps.js';
@@ -71,9 +76,14 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.11,2250);
 const renderer=new T.WebGLRenderer({powerPreference:mobile?'low-power':'high-performance'});
 renderer.info.autoReset=false;
 $('viewport').append(renderer.domElement);
+reserve(camera);   // keeps room in the depth buffer for the far city
 const light=lightCity(scene,renderer,mobile), post=composite(renderer,scene,camera,mobile);
 const tod=createTimeOfDay({light,post,renderer,mobile});   // Day / Sunset / Night (?tod=), golden hour by default
 const stitch=createStitch(T,scene,{mobile,wire:g=>light.wire(g)});
+const far=createFar(T,scene,{mobile,light,post,renderer});   // the rest of the city, to the horizon
+far.load();
+const bridges=createBridges(T,{mobile,light}),fleet=createBoats(T,{mobile,light});   // over and on the Charles
+scene.add(bridges.root,fleet.root);far.mirror.add(bridges.mirror,fleet.mirror);
 let small;   // docks, boats and canopies for the whole city
 post.resize();
 addEventListener('resize',post.resize);
@@ -209,6 +219,7 @@ function* releaseSteps(c){
   if(c.group.parent)scene.remove(c.group);
   c.mirror?.dispose();
   c.buildings.dispose();
+  c.life?.dispose();
   yield;
   const live=yield* assetsOf(scene);
   if(next?.city&&next.city!==c)yield* assetsOf(next.city.group,live);
@@ -220,6 +231,7 @@ function* releaseSteps(c){
 }
 const release=c=>finish(releaseSteps(c));
 const flat=()=>0;
+const CHARLES=new Set(['backbay','beacon','kendall','eastcambridge','zakim','fenway']);   // districts on the river basin
 // Smooth local relief around the crown of Beacon Hill, relative to the flats. It eases to nothing
 // before the edge of the map (40-340 m in), so the flat neighbours meet it without a step.
 const hill=(x,z)=>{
@@ -252,7 +264,7 @@ function floodlit(key,data){
 function* districtSteps(key,data){
   const group=new T.Group();
   const height=key==='beacon'?hill:flat;
-  const opts={mobile,district:key,elevation:height===hill?hill:null,sunDir:light.dir,
+  const opts={mobile,district:key,far:()=>!far.failed,elevation:height===hill?hill:null,sunDir:light.dir,
     keepClear:Object.values(places).filter(p=>p[2]===key).map(p=>({x:p[3],z:p[4],r:6})),
     onTile(g){if(height===hill)drape(g,height); light.wire(g);}};
   if(key==='backbay')stripLandmarks(data);
@@ -264,7 +276,7 @@ function* districtSteps(key,data){
   if(key==='common'||key==='beacon')preparePark(data);
   if(key==='zakim')prepareRamp(data);
   claim(data,key);
-  const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(),water:light.water()}});
+  const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water([0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
   if(height===hill)drape(world.group,height);
   group.add(world.group);
   world.submerged=waterfront(world,data,group);
@@ -272,7 +284,7 @@ function* districtSteps(key,data){
   const over=buildOverpasses(T,world,group,{mobile});
   if(over&&height===hill)drape(over.group,height);
   yield;
-  const mirror=data.river.length?reflection(renderer,world,camera,light,mobile,key):null;
+  const mirror=data.river.length?reflection(renderer,world,camera,light,mobile,key,CHARLES.has(key)?far.mirror:null):null;
   if(key==='zakim')zakim(group,world);
   const floods=collectFloods(()=>floodlit(key,data));   // put up when the district comes on screen
   if(key==='common'||key==='beacon')parkland(group,world,data,height);
@@ -297,7 +309,10 @@ function* districtSteps(key,data){
   const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked});
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
+  clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key);
   group.add(buildings.group,streets.group,props.group);
+  const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
+  if(life)group.add(life.group);
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   yield;
   const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
@@ -305,7 +320,7 @@ function* districtSteps(key,data){
   light.wire(group);
   world.beyond=(x,z)=>!!crossing(key,x,z);
   town(key,world.buildings);
-  return {key,world,height,buildings,heroes,streets,props,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
+  return {key,world,height,buildings,heroes,streets,props,life,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
 }
 // Everything the first frames in a built district would otherwise do at once, done beforehand: the detailed buildings,
 // heroes, trees and props around the spot you will arrive at, the shader programs, and the buffers on the graphics card.
@@ -476,6 +491,7 @@ function cross(to){
   show(next.city);
   active=id;
   stitch.enter(to.key);
+  far.enter(to.key);bridges.enter(to.key);fleet.enter(to.key);
   small.enter(to.key);
   Object.assign(state,{x:to.x,z:to.z,yaw:yaw+to.turn,pitch,alt,takeoff:{x,z,yaw:heading*Math.PI/180,pitch:tilt}});
   if(state.drive&&session)session.adopt(state.x,state.z,state.yaw);
@@ -503,6 +519,8 @@ async function go(id){
     show(c);
   }
   stitch.enter(key);
+  far.enter(key);bridges.enter(key);fleet.enter(key);
+  await far.load();
   small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});
   small.enter(key);
   const detail=!active&&id==='trinity'&&params.get('detail');
@@ -542,6 +560,7 @@ for(const [id,[label,street]] of Object.entries(places)){
   b.onclick=()=>go(id).catch(fail);
   document.querySelector('nav').append(b);
 }
+const who={x:0,z:0,yaw:0,speed:0,car:false,hl:2.3,hw:1}, sight={player:who};   // what js/life sees of you, reused every frame
 let lastHeading, lastLOD=Infinity, lastLZ=Infinity, pending=true, overhead=false;
 // force: everything as on a fresh start. soft (with force, on a district change): the detail loads in its usual few
 // milliseconds a frame, since it was made ready around this spot beforehand.
@@ -581,11 +600,15 @@ function update(dt,force=false,soft=false){
   const high=f>.6||state.fly&&(state.alt-y>(overhead?40:50)||margin(MAPS[city.key],x,z)<0);   // above the rooftops or out on the water, draw the whole district
   const refresh=force||high!==overhead;
   // See to the horizon from the air. The nearer plane moves out with it, which keeps depth precise.
-  if(refresh&&!mobile&&!state.drive){camera.near=high?.6:.11;camera.far=high?4600:2250;camera.updateProjectionMatrix();}
+  if(refresh&&!state.drive){camera.near=high?.6:.11;camera.far=high?4600:2250;camera.updateProjectionMatrix();}
   // Puddles belong to the street. From above they would glitter across the whole district.
   SURF_U.uWetness.value=$('wet').value/100*(state.fly||f>.01?1-.85*T.MathUtils.smoothstep(camera.position.y-y,8,45):1);
   stitch.update(camera,renderer.domElement.height,camera.position.y-y,state.fly||f>.01,world.group.getObjectByName('Distant Boston')?.userData.outer);
   small?.update(camera,state.fly||f>.01);
+  far.update(camera,camera.position.y-y,high,driving);
+  const toRiver=far.toRiver(x,z);
+  bridges.update(camera,clock,toRiver,far.uniforms.pixels.value);
+  fleet.ready(far.open);fleet.update(clock,toRiver,far.uniforms.pixels.value);
   let changed=false;
   if(refresh||pending||(x-lastLOD)**2+(z-lastLZ)**2>9){
     if(soft)pending=true;   // the arrival frame has enough to do: the detail streams in from the next one
@@ -606,13 +629,20 @@ function update(dt,force=false,soft=false){
   if(city.heroes.update(camera,renderer.domElement.height,force&&!soft))changed=true;
   streets.update(x,z,refresh,high,camera);
   props.update(clock,x,z,refresh,high,camera);
+  if(city.life){
+    const car=driving?session.car:null;
+    Object.assign(who,{x,z,yaw,speed:car?car.vx:moved/(dt||1),car:!!car});
+    Object.assign(sight,{clock,x,z,camera,high});
+    city.life.update(dt,sight);
+  }
   light.position(x,y,z,high,refresh||changed);
   light.time.value=clock;
   overhead=high;
 }
 function draw(){
   renderer.info.reset();
-  city.mirror?.refresh(!state.overview && !overhead && (city.key==='backbay'?state.z< -425:city.key==='zakim'||state.x>365));
+  const banks=far.toRiver(camera.position.x,camera.position.z)<140;   // beside or over the Charles: the boats and the far shore move in it
+  city.mirror?.refresh(!state.overview && !overhead && (banks||(city.key==='backbay'?state.z< -425:city.key==='zakim'||state.x>365)),banks);
   post.render();
 }
 function frame(now){
@@ -638,7 +668,7 @@ function frame(now){
   draw();
 }
 window.boston={state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
-  stitch,get ready(){return ready;},get city(){return city;},get active(){return active;},
+  stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},
   neighbor:(x,z)=>city?crossing(city.key,x,z):null,

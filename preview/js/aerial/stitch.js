@@ -11,6 +11,7 @@ import { pace } from '../steps.js';
 import { prepareCivic } from '../civic.js';
 import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
+import { stopAtFar } from './far.js';
 import { MAPS, KEYS, out, within, margin, convert, crossing, storeys } from './maps.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from '../facade-data.js';
 
@@ -70,7 +71,7 @@ const WALLS = { brick: ['#8a5344', '#7c4638', '#94604d', '#80503f'], brownstone:
 const TAR = ['#57534e', '#6b665f', '#7d7870', '#8d8980', '#4c4a48'];
 
 // Outline, colour, windows and roof shape: what is left of a house from half a kilometre away.
-function shell(k, b) {
+export function shell(k, b) {
   const r = rng(b.id + 7), pick = list => list[Math.floor(r() * list.length)];
   const wall = b.colour?.startsWith('#') && b.h > 25 ? b.colour : pick(WALLS[b.style] || ['#a39c90', '#b4ada0', '#8f8a82', '#a08d7b']);
   const tall = b.h > 60, mid = b.h > 25;
@@ -141,7 +142,7 @@ const box = k => { const m = MAPS[k], [a, b, c, d] = m.box; return [a + m.e, b +
 export const gap = (k, e, s) => { const [a, b, c, d] = box(k); return Math.hypot(Math.max(a - e, 0, e - c), Math.max(b - s, 0, s - d)); };
 const touching = k => { const [a, b, c, d] = box(k); return KEYS.filter(o => { if (o === k) return false; const [p, q, r, t] = box(o); return p < c + 400 && r > a - 400 && q < d + 400 && t > b - 400; }); };
 // Bits of the other maps that hold the same building: middles within 2 m, or each middle inside the other.
-function holders(key, b, others) {
+export function holders(key, b, others) {
   let mask = 0;
   const x = Math.floor(b.s[0] / CELL), z = Math.floor(b.s[1] / CELL);
   for (const [o, p] of others) {
@@ -157,7 +158,7 @@ const ROADS = 12;   // motorway .. service; footways and plazas stay pavement
 function flats(k, data, keep) {
   const P = f => { const r = []; for (let i = 0; i < f.length; i += 2) r.push([f[i], f[i + 1]]); return r; };
   const sheet = (f, y, colour, finish) => { const r = P(f); if (r.length > 2 && keep(r)) k.cap(r, y, colour, finish); };
-  for (const f of data.river) sheet(f, -.75, '#2c4152', SURF.NONE);
+  // The river is left to far.js, which draws all the water there is with the river's own shader.
   for (const f of data.water) sheet(f, -.45, '#33484f', SURF.NONE);
   for (const [, , f] of data.parks) sheet(f, 0, '#435a2c', SURF.GRASS);
   for (const [type, width, , flags, f] of data.roads) {
@@ -304,6 +305,7 @@ void main() {
     createCanopyFar(T, scene, { mobile, wire }),
   ]).then(([hw, cp]) => {
     air = [hw, cp];
+    for (const a of air) stopAtFar(a.root);
     if (airAt) for (const a of air) a.enter(airAt);
     return air;
   }).catch(e => { airing = null; throw e; });
