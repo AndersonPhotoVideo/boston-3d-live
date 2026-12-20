@@ -550,7 +550,7 @@ const GLASS = /* glsl */`
         sGleam = k == 12 ? 0.9 : 0.5 * (0.6 + 0.8 * vein.x);
       #endif
     }
-    if (k == 25) {
+    if (k == 25 || (k >= 27 && k <= 30)) {
       // Shop window (Newbury Street): a boutique behind the pane. Vertex uv is the metres from the lower-left of the
       // glazed run, colour is [theme, width / 16, height / 8]. The eye ray is traced into a box of that width and height.
       float theme = c.r, runW = max(c.g * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);
@@ -560,7 +560,7 @@ const GLASS = /* glsl */`
       vec3 tW = normalize(vec3(-nW.z, 0.0, nW.x));
       vec3 dir = vec3(dot(eye, tW), eye.y, max(-dot(eye, nW), 0.02));
       float depth = 3.4 + 2.6 * fract(theme * 13.7);
-      float type = floor(fract(theme * 7.3) * 4.0);
+      float type = k == 25 ? floor(fract(theme * 7.3) * 4.0) : float(k - 27);
       vec3 org = vec3(p.x, p.y, 0.0);
       float tx = dir.x > 1e-4 ? (runW - org.x) / dir.x : dir.x < -1e-4 ? -org.x / dir.x : 1e9;
       float ty = dir.y > 1e-4 ? (runH - org.y) / dir.y : dir.y < -1e-4 ? -org.y / dir.y : 1e9;
@@ -612,6 +612,8 @@ const GLASS = /* glsl */`
           room += vec3(0.5, 0.38, 0.24) * 0.35 * smoothstep(0.9, 0.0, abs(fract(hit.z / 1.5) - 0.5) * 1.5) * smoothstep(depth, 0.5, hit.z);
         }
       }
+      // Ordinary bookshops only: subdued cloth bindings, leaving Newbury (25) alone.
+      if (k == 28) room = mix(room, vec3(dot(room, vec3(.3, .59, .11))) * vec3(1.04, .92, .8), .64);
       // sky and the buildings opposite, reflected in the glass over the room
       vec3 R = reflect(eye, nW);
       float az = atan(R.x, R.z);
