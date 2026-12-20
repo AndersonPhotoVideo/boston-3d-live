@@ -256,7 +256,9 @@ function floodlit(key,data){
     backbay:[{x:184,y:20,z:76,r:62,rgb:[1,.8,.5],i:20},      // Trinity Church
       {x:183,y:205,z:171,r:105,rgb:[.5,.68,1],i:10},          // John Hancock Tower crown
       {x:-462,y:224,z:213,r:62,rgb:[1,.84,.58],i:4.5},       // Prudential Tower: the set-back crown, not the shaft
-      {x:331,y:130,z:156,r:80,rgb:[.5,.65,1],i:7}],          // Berkeley Building
+      {x:331,y:130,z:156,r:80,rgb:[.5,.65,1],i:7},           // Berkeley Building
+      {x:401,y:9,z:-62,r:44,rgb:[1,.72,.42],i:7},            // RH in the old Museum of Natural History, from its Berkeley and Newbury corner
+      {x:-146,y:40,z:42,r:40,rgb:[1,.88,.66],i:5}],          // the Lenox Hotel's cornice (phones take the first three only)
     zakim:[{x:-73,y:70,z:-86,r:130,rgb:[.12,.4,1],i:16},{x:73,y:64,z:86,r:130,rgb:[.12,.4,1],i:16}],   // blue cable lighting on both pylons
   }[key]||[];
   const dome=data.stateDome;
