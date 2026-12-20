@@ -574,5 +574,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     haloMat.uniforms.uGain.value = .75 * cur.night;
     if (lastView) update(...lastView);
   });
+  // Original stoops kept their places in the collision grid through the last tree, lamp and car.
+  for (const o of world.shopObstacles || []) o.minH = 99;
   return { group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible };
 }

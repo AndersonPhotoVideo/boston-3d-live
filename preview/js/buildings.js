@@ -430,6 +430,8 @@ export function createBuildings(THREE, world, opts = {}) {
   const shopAt = (f, u) => shopWalls.length > 0 && claimed(shopWalls, f.P0[0] + f.U[0] * u, f.P0[1] + f.U[1] * u);
 
   let ghostPlan = false, chinaEdge = false;   // ghostPlan: plan a building as if it were not a Chinatown shopfront (see the obstacles below)
+  // Edge starts are the original ring points, shared by the obstacle plan and both detail levels.
+  const stores = new WeakMap(), retired = new Set();
   function plan(b) {
     chinaEdge = false;
     const r = rng(b.id * 2654435761 + 977);
@@ -546,15 +548,23 @@ export function createBuildings(THREE, world, opts = {}) {
       if (M.bay) P.obstacles.push(baySpine(M.bay).map(point));
       if (M.door) {
         const { u, end } = M.door;
+        M.step = P.obstacles.length;
         P.obstacles.push([[u - .95, 0], [u + .95, 0], [u + .95, end], [u - .95, end]].map(point));
       }
       if (M.nb?.pit) { const { u0, u1, D } = M.nb.pit; P.obstacles.push([[u0 - .2, 0], [u1 + .2, 0], [u1 + .2, D + .2], [u0 - .2, D + .2]].map(point)); }
     }
     for (const e of edges) if (e.fac && e.fac.garden >= 1.2 && P.kind === 'row' && !e.fac.nb) {
       const g = e.fac.garden;
+      e.fac.fences = [];
       walkFence(e.fac.mods, e.l, (a, b) => {
+        e.fac.fences.push(P.obstacles.length);
         P.obstacles.push([[a, g - .1], [b, g - .1], [b, g + .1], [a, g + .1]].map(([uu, dd]) => { const p = W(e.f, uu, dd, 0); return [p[0], p[2]]; }));
       });
+    }
+    for (const e of edges) {
+      const shops = stores.get(e.p0);
+      if (shops && e.fac) e.fac.stores = shops;
+      else if (shops) e.ped = shops;
     }
     P.chinaEdge = chinaEdge;
     return P;
@@ -610,10 +620,18 @@ export function createBuildings(THREE, world, opts = {}) {
       } else if ((!e.fac && !(P.kind === 'tower' && e.l > 4)) || P.kind === 'plain') {
         const prev = edges[(i - 1 + n) % n], next = edges[(i + 1) % n];
         const h0 = P.mansard && prev.fac ? Hw : H, h1 = P.mansard && next.fac ? Hw : H;
-        const hb = T.kit && !e.fac && openWall(b, e) ? Math.min(h0, h1) : y0;   // rear and free side walls get windows
-        if (hb > y0) {
+        if (e.ped) {
+          // Keep the free wall above the new ground floor, including its original roof line.
+          const n = Math.max(1, Math.round(e.l / 7.6));
+          const mods = Array.from({ length: n }, (_, i) => ({ m0: e.l * i / n, m1: e.l * (i + 1) / n, cols: [] }));
+          const fac = { mods, garden: 0, stores: e.ped };
+          emitRowFacade({ ...P, Hw: y0 + 3.9 }, { ...e, fac }, lod, T, rng(P.seed));
+        }
+        const base = e.ped ? y0 + 3.9 : y0;
+        const hb = T.kit && !e.fac && (e.ped || openWall(b, e)) ? Math.min(h0, h1) : base;   // rear and free side walls get windows
+        if (hb > base) {
           const turn = -e.U[1] * e.N[0] + e.U[0] * e.N[1] < 0, [u, v] = turn ? [e.p1, e.p0] : [e.p0, e.p1];
-          T.kit.wall(u, v, y0 - SY, hb - SY, { wall: col, finish: col.k || 0, glass: '#39434a', refl: .22, bay: 2.9, floor: P.fh || 3.3, win: [.36, .52], recess: .14, bars: [0, 1], seed: P.seed % 17 });
+          T.kit.wall(u, v, base - SY, hb - SY, { wall: col, finish: col.k || 0, glass: '#39434a', refl: .22, bay: 2.9, floor: P.fh || 3.3, win: [.36, .52], recess: .14, bars: [0, 1], seed: P.seed % 17 });
           if (h0 === hb && h1 === hb) return;
         }
         const pts = [[e.p0[0], hb, e.p0[1]], [e.p1[0], hb, e.p1[1]], [e.p1[0], h1, e.p1[1]]];
@@ -634,9 +652,110 @@ export function createBuildings(THREE, world, opts = {}) {
     if (!lod && P.kind === 'row' && (P.wood || opts.district === 'civic' || opts.district === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
   }
 
+  // No shop tags in the district exports. Estimated retail stretches, in the named map's
+  // metres so the same blocks agree across seams. Keep projecting bays and residential yards.
+  const shoppingBlocks = {
+    'Hanover Street':    ['civic', 1, -641, -302],
+    'Salem Street':      ['civic', 1, -596, -344],
+    'Tremont Street':    ['common', 1, -132, 317],
+    'Washington Street': ['common', 1, -168, 178],
+    'Winter Street':     ['common', 0, 258, 402],
+    'Summer Street':     ['common', 0, 402, 558],
+    'Cambridge Street':  ['beacon', 0, -186, 362],
+  };
+  // These three pedestrian runs are missing from world.facades. Match the mapped centreline,
+  // outward normal and pavement distance, not every wall inside a shopping-area rectangle.
+  const pedestrian = [
+    ['Winter Street', 258.3, -95.6, 401.9, -5.9],
+    ['Washington Street', 342.9, 66.2, 547.9, -177.2],
+    ['Summer Street', 401.9, -5.9, 462.6, 49.6],
+  ];
+  function pedestrianRoad(e) {
+    if (e.l < 4 || !['common', 'civic', 'beacon'].includes(opts.district)) return;
+    const [x, z] = convert(opts.district, 'common', (e.p0[0] + e.p1[0]) / 2, (e.p0[1] + e.p1[1]) / 2);
+    if (x < 245 || x > 562 || z < -193 || z > 83) return;
+    for (const [name, a, b, c, d] of pedestrian) {
+      const dx = c - a, dz = d - b, l = Math.hypot(dx, dz);
+      const t = ((x - a) * dx + (z - b) * dz) / (l * l);
+      if (t < 0 || t > 1 || Math.abs(dx * e.N[0] + dz * e.N[1]) > .35 * l) continue;
+      const gap = (a + t * dx - x) * e.N[0] + (b + t * dz - z) * e.N[1];
+      if (gap > 3 && gap < 13) return name;
+    }
+  }
+  function shopFront(e, F) {
+    const [x, z] = e.p0;
+    if (opts.district === 'civic' && x > 65 && x < 280 && z > -112 && z < 32) return false;
+    if (F.shop) return true;
+    const block = shoppingBlocks[F.road];
+    if (!block || F.garden >= 1.2 || e.l < 4 || !MAPS[opts.district]) return false;
+    const [map, axis, lo, hi] = block;
+    const p = convert(opts.district, map, (x + e.p1[0]) / 2, (z + e.p1[1]) / 2);
+    // Exclude streets of the same name in Cambridge, Charlestown and the South End.
+    if (map === 'beacon' && (p[1] > -280 || p[1] < -370 || e.N[1] > 0)) return false;
+    if (map === 'civic' && (p[0] < 30 || p[0] > 346)) return false;
+    if (map === 'common' && (p[0] < 55 || p[0] > 570 || p[1] < -190 || p[1] > 330)) return false;
+    if (F.road === 'Tremont Street' && e.N[0] > -.4) return false;
+    return p[axis] >= lo && p[axis] <= hi;
+  }
+
+  // Choose once in map order, never in camera/tile order. Keep the same room behind every pane.
+  const neighbours = new Map(), totals = new Map();
+  const paints = [...DOORS, [.025, .065, .12], [.18, .14, .09], [.09, .12, .135], [.28, .22, .16],
+    [.06, .14, .15], [.16, .09, .06], [.35, .31, .23], [.08, .06, .12], [.14, .16, .08],
+    [.21, .09, .09], [.14, .18, .2], [.03, .085, .075]];
+  function fascia(x, z, room, pick) {
+    const a = Math.floor(x / 12), b = Math.floor(z / 12), key = a * 65536 + b;
+    const used = new Set();
+    for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) {
+      for (const q of neighbours.get(i * 65536 + j) || [])
+        if (q.room === room && Math.hypot(q.x - x, q.z - z) < 12) used.add(q.paint);
+    }
+    let paint = Math.floor(pick() * 8); // reserve the second set for densely packed rows
+    for (let i = 0; i < paints.length && used.has(paint); i++) paint = (paint + 1) % paints.length;
+    if (!neighbours.has(key)) neighbours.set(key, []);
+    neighbours.get(key).push({ x, z, room, paint });
+    return paint;
+  }
+  function planStores(P, e) {
+    if (P.kind !== 'row' || P.chinaEdge || (e.wrapNb && !e.fac) || P.Hw - P.y0 < 3.9) return;
+    let F = e.fac;
+    const road = !F?.road && pedestrianRoad(e);
+    if (!F && road) {
+      const n = Math.max(1, Math.round(e.l / 7.6));
+      F = { road, garden: 0, mods: Array.from({ length: n }, (_, i) => ({ m0: e.l * i / n, m1: e.l * (i + 1) / n })) };
+    }
+    if (!F?.mods || F.nb || !shopFront(e, F) || F.mods.some(m => m.bay)) return;
+    if (shopAt(e.f, 0) || shopAt(e.f, e.l) ||
+        shopWalls.some(([a, b]) => claimed([[e.p0, e.p1]], ...a) || claimed([[e.p0, e.p1]], ...b))) return;
+    for (const index of F.fences || []) retired.add(P.obstacles[index]);
+    const street = road || F.road;
+    const list = [];
+    for (const m of F.mods) {
+      if (m.step !== undefined) retired.add(P.obstacles[m.step]);
+      const parts = m.m1 - m.m0 > 9 ? 2 : 1;
+      for (let i = 0; i < parts; i++) {
+        const u = m.m0 + (i + .5) * (m.m1 - m.m0) / parts;
+        const [x, , z] = W(e.f, u, 0, 0);
+        const pick = rng(P.seed * 3571 + Math.round(10 * (x + z * 37)));
+        const food = street === 'Hanover Street' || street === 'Salem Street';
+        const count = (totals.get(street) || 0) + 1;
+        totals.set(street, count);
+        let room = count % 12 === 0 ? 1 : food || pick() < .38 ? 2 : pick() < .55 ? 0 : 3;
+        // Adjacent display bays on a long frontage should not show the same fixtures.
+        if (!food && list.at(-1)?.room === room) room = room === 3 ? 2 : room === 2 ? 0 : 3;
+        const paint = fascia(x, z, room, pick);
+        list.push({ street, room, paint, side: pick() < .5 ? -1 : 1, style: Math.floor(pick() * 6),
+          theme: pick() * .39, kind: room === 2 ? 'cafe' : 'shop' });
+      }
+    }
+    stores.set(e.p0, list);
+  }
+
   function emitRowFacade(P, e, lod, T, r) {
     const F = e.fac, f = e.f, { y0, Hw } = P, col = P.wallCol;
-    const ornate = victorian && !F.shop && !P.wood;
+    const openShop = !!F.stores;
+    let storeIndex = 0;
+    const ornate = victorian && !F.shop && !openShop && !P.wood;
     T.baseHeight = ornate ? Math.min(P.fl1, y0 + 1.5) : F.nb ? y0 + (F.mods.some(M => M.nb?.kind === 'stoop') ? 1.0 : .45) : 0;
     const ops = [], outline = [[0, 0]];
     for (const M of F.mods) {
@@ -659,15 +778,29 @@ export function createBuildings(THREE, world, opts = {}) {
         // Newbury: own shopfronts. Same number of draws from r as the generic shop path, so roofs and dormers stay as they were.
         if (M.m1 - M.m0 >= 2) nb.burnShop(r, M.m1 - M.m0 > 9 ? 2 : 1);
         nb.shopOps(P, M, ops, winCol, rng(P.seed * 3571 + Math.round(M.m0 * 10)));
-      } else if (F.shop) {
-        const spans = M.bay ? [[M.m0, M.m1]] : [[M.m0, M.m1]];
-        for (const [a, c] of spans) {
-          const w = c - a; if (w < 2) continue;
-          const parts = w > 9 ? 2 : 1;
-          for (let k = 0; k < parts; k++) {
-            const s0 = a + 0.45 + (w - 0.9) * k / parts + (k ? 0.25 : 0), s1 = a + 0.45 + (w - 0.9) * (k + 1) / parts - (k < parts - 1 ? 0.25 : 0);
-            ops.push({ u0: s0, u1: s1, v0: y0 + 0.12, v1: y0 + 3.1, depth: 0.3, kind: 'shop', col: shopCol(r) });
+      } else if (F.shop || openShop) {
+        const a = M.m0, c = M.m1;
+        const w = c - a; if (w < 2) continue;
+        const parts = w > 9 ? 2 : 1;
+        for (let k = 0; k < parts; k++) {
+          const s0 = a + 0.45 + (w - 0.9) * k / parts + (k ? 0.25 : 0), s1 = a + 0.45 + (w - 0.9) * (k + 1) / parts - (k < parts - 1 ? 0.25 : 0);
+          const col = F.shop ? shopCol(r) : null;
+          const opening = { u0: s0, u1: s1, v0: y0 + .12, v1: y0 + 3.1, depth: .3 };
+          if (!openShop) { ops.push({ ...opening, kind: 'shop', col }); continue; }
+          const store = F.stores[storeIndex++], doorW = 1.22;
+          // The hand-built Newbury return stands proud of these panes. Leave its own fascia clear.
+          const wrapped = F.wrap && s0 < F.wrap.u1 && s1 > F.wrap.u0;
+          const doorU = (s0 + s1) / 2 + store.side * (s1 - s0 - doorW) / 2;
+          ops.push({ ...opening, kind: 'sf', part: { doorU, doorW }, nb: store });
+          if (wrapped) continue;
+          // Blank painted fascia, with a projecting cap and a narrow lower rail.
+          const paint = paints[store.paint];
+          if (lod) {
+            rect(T.body, f, s0 - .16, s1 + .16, y0 + 3.12, y0 + 3.74, .07, paint);
+            continue;
           }
+          box(T.body, f, s0 - .16, s1 + .16, y0 + 3.12, y0 + 3.74, 0, .12, paint, true);
+          for (const h of [3.12, 3.7]) box(T.body, f, s0 - .2, s1 + .2, y0 + h, y0 + h + .06, 0, .18, P.trim, true);
         }
       }
       if (M.bay) {
@@ -689,8 +822,13 @@ export function createBuildings(THREE, world, opts = {}) {
       }
     }
     outline.push([e.l, 0]);
-    if (shopWalls.length) for (let i = ops.length - 1; i >= 0; i--) {
-      const o = ops[i]; if (o.kind !== 'door' && o.kind !== 'base' || !shopAt(f, (o.u0 + o.u1) / 2)) continue;
+    // On a converted house front only, the shop takes the place of the ground-floor sash row.
+    // Build the original openings first so the upper storeys keep their random colours.
+    if (openShop && P.fl1 < y0 + 3.1) {
+      for (let i = ops.length - 1; i >= 0; i--)
+        if (ops[i].kind !== 'sf' && ops[i].v0 < y0 + 3.8) ops.splice(i, 1);
+    } else if (openShop || shopWalls.length) for (let i = ops.length - 1; i >= 0; i--) {
+      const o = ops[i]; if (o.kind !== 'door' && o.kind !== 'base' || (!openShop && !shopAt(f, (o.u0 + o.u1) / 2))) continue;
       const w = o.kind === 'door' && ops.find(q => q.kind === 'win' && Math.abs(q.v0 - P.floors[0] - .45) < .01);      // the door's bay gets the same window above the shop as its neighbours
       if (w) { const u = (o.u0 + o.u1) / 2; ops[i] = { ...w, u0: u - .6, u1: u + .6 }; } else ops.splice(i, 1);
     }
@@ -708,8 +846,9 @@ export function createBuildings(THREE, world, opts = {}) {
       ornament(P, e, T);
     }
     if (F.nb) { jit([0.12, 0.12, 0.13], r, 0.5); nb.fasciaAndAwnings(P, e, T, lod); }
+    else if (openShop) { if (F.shop) r(); } // original sign-band jitter
     else if (F.shop) box(T.body, f, 0, e.l, y0 + 3.15, y0 + 3.75, 0, 0.12, jit([0.12, 0.12, 0.13], r, 0.5), true);
-    if (lod === 0) emitStreetEdge(P, e, T, r);
+    if (lod === 0) emitStreetEdge(P, e, T, r, openShop);
   }
   function baySpine(B) {
     const { u0, u1, p } = B;
@@ -889,14 +1028,14 @@ export function createBuildings(THREE, world, opts = {}) {
   }
 
   // stoops, railings, garden, fence (LOD 0 only)
-  function emitStreetEdge(P, e, T, r) {
+  function emitStreetEdge(P, e, T, r, openShop) {
     const F = e.fac, f = e.f, y0 = P.y0, g = F.garden;
     const stone = P.style === 'brick' ? jit([0.36, 0.26, 0.2], r, 0.08) : P.trim.slice();
     if (!P.wood) K(stone,SURF.GRANITE);
     for (const M of F.mods) {
       if (!M.door) continue;
       const { u, floor: top, rise: risers, landing: land, end } = M.door;
-      if (shopAt(f, u)) continue;
+      if (openShop || shopAt(f, u)) continue;
       const rise = (top - y0) / risers, steps = risers - 1, tread = .28;
       box(T.body, f, u - 0.95, u + 0.95, y0, top, 0, land, stone);
       sweep(T.body,f,[[u-.958,land],[u+.958,land]],top+.006,P_NOSE,stone);
@@ -934,6 +1073,11 @@ export function createBuildings(THREE, world, opts = {}) {
         rail(0,land,top,top);
         rail(land,end,top,y0+rise);
       }
+    }
+    if (openShop) {
+      nb.burnGarden(r, F, e, g);
+      if (F.wrap) nb.wrapGround(P, e, T, g, F.wrap);
+      return;
     }
     if (F.nb) { nb.burnGarden(r, F, e, g); nb.forecourt(P, e, T, g); return; }
     if (g < 1.2) return;
@@ -1091,8 +1235,12 @@ export function createBuildings(THREE, world, opts = {}) {
   // the walker does not (moveWalker), so the street furniture lands exactly where it does by default.
   const dataGhosts = [];
   const ghosts = [];   // Chinatown: the stoop, bay and fence footprints the shopfronts no longer have
-  for (const b of world.buildings) if (facadesOf.has(b.id)) {
+  for (const b of world.buildings) {
+    const mapped = facadesOf.has(b.id);
+    if (!mapped && !['civic', 'northend', 'common', 'beacon'].includes(opts.district)) continue;
     const P = plan(b);
+    for (const e of P.edges) planStores(P, e);
+    if (!mapped) continue; // roadless edges never supplied obstacles
     obstacles.push(...P.obstacles);
     if (b.styleDice !== undefined && b.facadeTag !== undefined) {
       const now = { style: b.style, kit: b.kit, fam: b.fam, wood: b.wood, tint: b.tint };
@@ -1107,7 +1255,17 @@ export function createBuildings(THREE, world, opts = {}) {
     ghostPlan = true; const old = new Set(P.obstacles.map(o => JSON.stringify(o))); const G = plan(b); ghostPlan = false;
     for (const o of G.obstacles) if (!old.has(JSON.stringify(o))) ghosts.push(o);
   }
-  if (world.addObstacle) { for (const o of obstacles) world.addObstacle(o); world.ghostObstacles = ghosts.map(o => world.addObstacle(o)); for (const o of dataGhosts) world.addObstacle(o).ghost = true; }
+  neighbours.clear();
+  if (world.addObstacle) {
+    world.shopObstacles = [];
+    for (const o of obstacles) {
+      const solid = world.addObstacle(o);
+      if (retired.has(o)) world.shopObstacles.push(solid);
+    }
+    retired.clear();
+    world.ghostObstacles = ghosts.map(o => world.addObstacle(o));
+    for (const o of dataGhosts) world.addObstacle(o).ghost = true;
+  }
 
   function buildTile(t, lod, T) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + lod;

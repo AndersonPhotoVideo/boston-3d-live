@@ -92,8 +92,8 @@ export function createNewbury(THREE, h) {
     gb.tri(i[0], i[1], i[2], ...n); gb.tri(i[0], i[2], i[3], ...n);
   };
   // interior-mapped pane: local uv in metres from the run's lower-left, colour = [theme, width/16, height/8]
-  const pane = (gb, f, ua, ub, ya, yb, d, runU0, runY0, runW, runH, theme, sgn) => {
-    const col = [theme, runW / 16, runH / 8]; col.k = 25;
+  const pane = (gb, f, ua, ub, ya, yb, d, runU0, runY0, runW, runH, theme, sgn, room) => {
+    const col = [theme, runW / 16, runH / 8]; col.k = room === undefined ? 25 : 27 + room;
     const lx = u => sgn > 0 ? u - runU0 : runU0 - u;           // runU0 is the u edge where local x == 0
     const pts = [[ua, ya], [ub, ya], [ub, yb], [ua, yb]];
     const n = vN(f), idx = pts.map(([u, y]) => { const p = W(f, u, d, y); return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], lx(u), y - runY0, col); });
@@ -175,8 +175,8 @@ export function createNewbury(THREE, h) {
       box(T.body, f, a, b, vg - .05, vg, dg - .02, dg + .1, fr, true);
       // glass: one room behind the whole run
       const rw = b - a, left = sgn > 0 ? a : b;
-      pane(T.shop, f, a, b, vg, vt, dg, left, vg, rw, vt - vg, theme + (a === u0 ? 0 : .31), sgn);
-      pane(T.shop, f, a, b, vt + .08, v1 - .06, dg, left, vt + .08, rw, v1 - .06 - vt - .08, theme + .15, sgn);
+      pane(T.shop, f, a, b, vg, vt, dg, left, vg, rw, vt - vg, theme + (a === u0 ? 0 : .31), sgn, nb.room);
+      pane(T.shop, f, a, b, vt + .08, v1 - .06, dg, left, vt + .08, rw, v1 - .06 - vt - .08, theme + .15, sgn, nb.room);
       // mullions
       const n = Math.max(1, Math.round(rw / 1.65));
       for (let k = 0; k <= n; k++) {
@@ -200,11 +200,11 @@ export function createNewbury(THREE, h) {
       poly(T.body, [W(f, dc - hw, dg, v0), W(f, dc + hw, dg, v0), W(f, dc + hw, dd, v0), W(f, dc - hw, dd, v0)], UP, GRANITE);
       poly(T.body, [W(f, dc - hw, dg, top), W(f, dc + hw, dg, top), W(f, dc + hw, dd, top), W(f, dc - hw, dd, top)], [0, -1, 0], fr);
       const dw = hw - .02;
-      pane(T.shop, f, dc - dw, dc + dw, v0 + .3, top - .14, dd, sgn > 0 ? dc - dw : dc + dw, v0 + .3, dw * 2, top - .14 - v0 - .3, theme + .6, sgn);
+      pane(T.shop, f, dc - dw, dc + dw, v0 + .3, top - .14, dd, sgn > 0 ? dc - dw : dc + dw, v0 + .3, dw * 2, top - .14 - v0 - .3, theme + .6, sgn, nb.room);
       for (const s of [-1, 1]) box(T.body, f, dc + s * dw - (s > 0 ? .05 : 0), dc + s * dw + (s < 0 ? .05 : 0), v0, top, dd, dd + .06, fr);
       box(T.body, f, dc - dw, dc + dw, v0, v0 + .3, dd, dd + .05, fr, true);
       box(T.body, f, dc - dw, dc + dw, top - .14, top, dd, dd + .06, fr, true);
-      pane(T.shop, f, dc - hw, dc + hw, top + .08, v1 - .06, dg, sgn > 0 ? dc - hw : dc + hw, top + .08, hw * 2, v1 - .06 - top - .08, theme + .2, sgn);
+      pane(T.shop, f, dc - hw, dc + hw, top + .08, v1 - .06, dg, sgn > 0 ? dc - hw : dc + hw, top + .08, hw * 2, v1 - .06 - top - .08, theme + .2, sgn, nb.room);
       const hx = dc + (nb.side < 0 ? -1 : 1) * (dw - .12);
       box(T.body, f, hx - .015, hx + .015, v0 + .85, v0 + 1.3, dd + .06, dd + .1, BRASS, true);
     }
@@ -214,8 +214,13 @@ export function createNewbury(THREE, h) {
   function flat(T, f, o) {
     const nb = o.nb, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1, fr = frames[nb.style];
     const vg = o.v0 + .55, left = sgn > 0 ? o.u0 : o.u1;
+    if (nb.room !== undefined) {
+      // Single quad in the existing glass batch, just in front of the uncut middle-distance wall.
+      pane(T.glass, f, o.u0, o.u1, o.v0, o.v1, .03, left, o.v0, o.u1 - o.u0, o.v1 - o.v0, nb.theme, sgn, nb.room);
+      return;
+    }
     rect(T.body, f, o.u0, o.u1, o.v0, vg, .02, DARK_GRANITE);
-    pane(T.shop, f, o.u0, o.u1, vg, o.v1, -.1, left, vg, o.u1 - o.u0, o.v1 - vg, nb.theme, sgn);
+    pane(T.shop, f, o.u0, o.u1, vg, o.v1, -.1, left, vg, o.u1 - o.u0, o.v1 - vg, nb.theme, sgn, nb.room);
     box(T.body, f, o.u0, o.u1, o.v1 - .08, o.v1, -.1, .02, fr);
   }
 
