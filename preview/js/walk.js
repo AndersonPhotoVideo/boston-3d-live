@@ -12,6 +12,7 @@ import {stripLandmarks,landmarkSteps} from './landmarks.js';
 import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite} from './light.js';
 import {createTimeOfDay} from './tod.js';
+import {createGuns} from './guns.js';
 import {addFlood,collectFloods,setFloods} from './night.js';
 import {pace,finish} from './steps.js';
 import {lifeSteps} from './life/index.js';
@@ -700,6 +701,7 @@ function frame(now){
   clock+=dt;
   tod.update(dt);
   update(dt);
+  guns.update(dt);
   if(state.fly||!state.drive&&!state.overview||state.drive&&session){
     const p=player();
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
@@ -714,7 +716,8 @@ function frame(now){
   }
   draw();
 }
-window.boston={state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
+const guns=createGuns(T,{scene,camera,state,wire:g=>light.wire(g),getCity:()=>city,reduced});
+window.boston={guns,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},

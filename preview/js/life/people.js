@@ -275,15 +275,25 @@ export function* peopleSteps(T, ctx) {
   function overlaps(a, m) { const dx = a.x - car.mx, dz = a.z - car.mz, f = spot.f = dx * car.fx + dz * car.fz; spot.l = dx * -car.fz + dz * car.fx; return abs(spot.l) < car.hw + m && f < car.hl + m + max(0, -car.gone) && f > -car.hl - m - max(0, car.gone); }
   function slide(a, dx, dz) { free.x = a.x; free.z = a.z; world.moveWalker(free, dx, dz, .24); a.x = free.x; a.z = free.z; }
   const env = { floor: floorAt, slide(p, dx, dz, r) { const x = p.x + dx, z = p.z + dz; if (ctx.world.submerged?.(x, z) && !ctx.world.submerged(p.x, p.z)) return; world.moveWalker(p, dx, dz, r); }, car }, blow = { vx: 0, vz: 0, fx: 0, fz: 0, off: 0, side: 0, light: false };
+  // Off their feet, as `blow` says.
+  function floorThem(a) {
+    if (!a.warm) { a.warm = true; feet(a, a.B, floorAt); }
+    a.body = launch(a, a.B, blow); a.does = DOWN; a.hold = a.waited = a.v = a.gv = a.wh = a.crouch = a.flinch = a.fear = a.hurt = 0; a.fall = 1; a.r = .7; if (a.item !== PACK) a.item = 0;
+    if (a.mate) { if (a.mate.mate === a) { a.mate.mate = null; a.mate.talk = 0; } a.mate = null; a.talk = 0; }
+  }
+  // js/guns.js: someone is hit from the direction (dx, dz), push in m/s. True when they went down.
+  function shot(a, dx, dz, push) {
+    if (a.does === DOWN || !a.B) return false;
+    const h = hypot(dx, dz) || 1; blow.fx = dx / h; blow.fz = dz / h; blow.vx = blow.fx * push; blow.vz = blow.fz * push; blow.off = 0; blow.side = 0; blow.light = true;
+    floorThem(a); stats.hits++; alarm(a); return true;
+  }
   // The car touches someone on their feet. Hard enough, and they fly; or they are only pushed aside. True when they went down.
   function meet(a, dt) {
     const way = Math.sign(car.v || 1), { f, l } = spot, front = f * way > car.hl - .75 - abs(car.gone), vx = car.fx * car.v - car.fz * car.vy, vz = car.fz * car.v + car.fx * car.vy, into = front ? abs(car.v) : max(0, car.vy * Math.sign(l));
     const deep = abs(l) < car.hw - .06 && abs(f) < car.hl - .12;   // held there by a wall
     if (into > CRAWL || deep && abs(car.v) > .4) {
-      if (!a.warm) { a.warm = true; feet(a, a.B, floorAt); }
       blow.vx = vx; blow.vz = vz; blow.fx = car.fx; blow.fz = car.fz; blow.off = max(-1, min(1, l * way / car.hw)); blow.light = car.hw < .6; blow.side = !front || abs(l) > car.hw * .86 ? Math.sign(l * way) || 1 : 0;
-      a.body = launch(a, a.B, blow); a.does = DOWN; a.hold = a.waited = a.v = a.gv = a.wh = a.crouch = a.flinch = a.fear = a.hurt = 0; a.fall = 1; a.r = .7; if (a.item !== PACK) a.item = 0;
-      if (a.mate) { if (a.mate.mate === a) { a.mate.mate = null; a.mate.talk = 0; } a.mate = null; a.talk = 0; }
+      floorThem(a);
       const part = blow.side ? .5 : 1; car.lost = 1 - (1 - car.lost) * (1 - (blow.light ? .2 : .045) * part * min(1, into / 9)); car.thump = max(car.thump, part * min(1, .25 + into / 22)); stats.hits++; alarm(a);
       return true;
     }
@@ -452,7 +462,7 @@ export function* peopleSteps(T, ctx) {
     for (let l = 0; l < 3; l++) for (let r = first[l] + used[l]; r < first[l] + most[l]; r++) data[r * ROW + 3] = 0;
     D.flush(used); I.update(all, act, nActive, data); stats.active = nActive; stats.drawn = drawn; stats.ms = performance.now() - t0;
   }
-  return { group: D.group, list, update, stats, all, graph: G, data, bodies,
+  return { group: D.group, list, update, stats, shot, bang(x, z) { alarm({ x, z }); }, all, graph: G, data, bodies,
     // js/drive/session.js, each frame at the wheel: c its car, me { hl, hw, mid, top } its outside. Hitting someone costs a little speed. Returns how loud the thump is, 0 for none.
     struck(c, me) { const n = car.thump; mine.c = c; mine.frame = frame; mine.hl = me.hl; mine.hw = me.hw; mine.mid = me.mid; mine.top = me.top; if (n) { c.vx *= 1 - min(.12, car.lost); car.thump = car.lost = 0; } return n; },
     hit(x, z, r) { for (let i = 0; i < nActive; i++) { const a = all[act[i]], q = r + a.r; if (a.does !== DOWN && (a.x - x) ** 2 + (a.z - z) ** 2 < q * q) return a; } return null; },

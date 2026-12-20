@@ -159,3 +159,11 @@ body.drive .radioHud{top:calc(var(--top) + 92px)!important}
 #touchHint:after{content:"Tap to close";display:block;margin-top:3px;color:var(--gold);font-size:9px;font-weight:650;letter-spacing:.16em;text-transform:uppercase}
 @keyframes tipIn{from{opacity:0}}
 @media(min-width:801px){#touchHint{top:calc(var(--top) + 84px)}}
+/* Guns on foot (js/guns.js) */
+#aim{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fffdf3;box-shadow:0 0 0 1.5px #0007;pointer-events:none;z-index:2}
+#gunHud{position:fixed;left:50%;bottom:calc(var(--base) + 78px);transform:translateX(-50%);padding:8px 14px;font-size:13px;font-weight:650;white-space:pre;pointer-events:none;z-index:2}
+#gunTouch{display:none;position:fixed;right:var(--right);bottom:calc(var(--base) + 78px);flex-direction:column-reverse;gap:12px;z-index:2}
+#gunTouch button{width:58px;height:58px;border-radius:50%;justify-content:center;font-size:12px;font-weight:650;color:var(--cream);background:#11202866;border:1px solid #fff8;touch-action:none;user-select:none;-webkit-user-select:none}
+#fireBtn{display:none}body.armed #fireBtn{display:flex;width:74px;height:74px;margin-left:-16px;background:#a3302acc}#gunBtn[aria-pressed=true]{border-color:var(--gold)}
+@media(any-pointer:coarse){#gunTouch{display:flex;align-items:flex-end}body:is(.drive,.fly,.orbit,.clean) #gunTouch{display:none}}
+body.clean #gunHud{display:none!important}
