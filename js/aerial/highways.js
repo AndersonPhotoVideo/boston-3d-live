@@ -6,7 +6,7 @@ import { rng } from './kit.js';
 import { RAMP, toST } from '../zakim-ramp.js';
 
 const DECK = .28;
-const ASPHALT = '#4a4b4c', EDGE = '#3a3a3c', MARK = '#d8d4c8', PIER = '#8a8782';
+const ASPHALT = '#4a4b4c', MARK = '#d8d4c8', PIER = '#8a8782', GIRDER = '#86847d';
 
 function rgb(T, hex) {
   const k = new T.Color(hex);
@@ -25,25 +25,30 @@ function GB(T) {
     i.push(A, B, D, A, D, E);
   };
   return {
-    ribbon(line, y0, y1, half, colour) {
-      if (line.length < 2) return;
-      for (let t = 0; t < line.length - 1; t++) {
-        const a = line[t], b = line[t + 1], dx = b[0] - a[0], dz = b[1] - a[1];
-        const nx = -dz / (Math.hypot(dx, dz) || 1) * half, nz = dx / (Math.hypot(dx, dz) || 1) * half;
-        quad([a[0] - nx, y0, a[1] - nz], [a[0] + nx, y0, a[1] + nz], [b[0] - nx, y1, b[1] - nz], [b[0] + nx, y1, b[1] + nz], -dz, 0, dx, colour);
-      }
+    stripe(line, ys, lift, half, colour) {
+      const off = offsets(line), P = (i, s) => [line[i][0] + off[i][0] * half * s, ys[i] + lift, line[i][1] + off[i][1] * half * s];
+      for (let i = 0; i < line.length - 1; i++) quad(P(i, 1), P(i + 1, 1), P(i + 1, -1), P(i, -1), 0, 1, 0, colour);
     },
-    barrier(line, y, half, side, colour) {
-      if (line.length < 2) return;
-      const h = .42;
-      for (let t = 0; t < line.length - 1; t++) {
-        const a = line[t], b = line[t + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
-        const ox = -dz / L * half * side, oz = dx / L * half * side;
-        quad([a[0] + ox, y, a[1] + oz], [b[0] + ox, y, b[1] + oz], [b[0] + ox, y + h, b[1] + oz], [a[0] + ox, y + h, a[1] + oz], -dz, 0, dx, colour);
+    // A deck with a real height at every point: road, girder sides, underside and kerb walls, mitred at the bends.
+    deck(line, ys, half, colour, side) {
+      const off = offsets(line), P = (i, s, y) => [line[i][0] + off[i][0] * half * s, ys[i] + y, line[i][1] + off[i][1] * half * s];
+      const face = (a, b, d, e, N, col) => {           // wound so that it faces N
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+        const dot = (u[1] * v[2] - u[2] * v[1]) * N[0] + (u[2] * v[0] - u[0] * v[2]) * N[1] + (u[0] * v[1] - u[1] * v[0]) * N[2];
+        dot < 0 ? quad(a, e, d, b, ...N, col) : quad(a, b, d, e, ...N, col);
+      };
+      for (let i = 0; i < line.length - 1; i++) {
+        const j = i + 1, low = Math.max(ys[i], ys[j]) > 1.6 ? -1.3 : -.1, n = off[i];
+        face(P(i, -1, DECK), P(i, 1, DECK), P(j, 1, DECK), P(j, -1, DECK), [0, 1, 0], colour);
+        if (low < -1) face(P(i, -1, low), P(i, 1, low), P(j, 1, low), P(j, -1, low), [0, -1, 0], side);
+        for (const s of [-1, 1]) {
+          face(P(i, s, low), P(j, s, low), P(j, s, DECK + .8), P(i, s, DECK + .8), [n[0] * s, 0, n[1] * s], side);
+          face(P(i, s, DECK), P(j, s, DECK), P(j, s, DECK + .8), P(i, s, DECK + .8), [-n[0] * s, 0, -n[1] * s], side);
+        }
       }
     },
     column(x, z, yTop, colour) {
-      const r = .28, y0 = 0, ring = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+      const r = yTop > 9 ? .28 + (yTop - 9) * .035 : .28, y0 = 0, ring = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
       for (let k = 0; k < 4; k++) {
         const a = ring[k], b = ring[(k + 1) % 4];
         quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], yTop, b[1]], [a[0], yTop, a[1]], b[0] - a[0], 0, b[1] - a[1], colour);
@@ -118,14 +123,14 @@ function offsets(line) {
   return o;
 }
 
-function lanes(T, gb, line, y, w, oneway) {
+function lanes(T, gb, line, ys, w, oneway) {
   const off = offsets(line);
   const lanesN = oneway ? Math.max(2, Math.round(w / 3.4)) : Math.max(3, Math.round(w / 3.2));
   const step = w / lanesN, mark = rgb(T, MARK);
   for (let lane = 1; lane < lanesN; lane++) {
     const d = -w / 2 + lane * step;
     const pts = line.map((p, i) => [p[0] + off[i][0] * d, p[1] + off[i][1] * d]);
-    gb.ribbon(pts, y + .02, y + .02, .05, mark);
+    gb.stripe(pts, ys, DECK + .03, .09, mark);
   }
 }
 
@@ -135,7 +140,7 @@ export async function createHighways(T, scene, { mobile, wire }) {
   root.name = 'Highways';
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
   const deckG = GB(T), markG = GB(T), pierG = GB(T);
-  const asphalt = rgb(T, ASPHALT), edge = rgb(T, EDGE), pier = rgb(T, PIER);
+  const asphalt = rgb(T, ASPHALT), girder = rgb(T, GIRDER), pier = rgb(T, PIER);
   const rand = rng(5291);
   const dropped = [];   // above-ground decks left out around the Zakim approach, with their half widths
   for (const [yDeck, w, , fl, flat] of data.segs) {
@@ -148,11 +153,10 @@ export async function createHighways(T, scene, { mobile, wire }) {
       pieces = outside(whole);
     }
     for (const line of pieces) {
-      const top = yDeck + DECK;
-      deckG.ribbon(line, yDeck, top, w / 2, asphalt);
-      deckG.barrier(line, top, w / 2, 1, edge);
-      deckG.barrier(line, top, w / 2, -1, edge);
-      if (!mobile && w > 9) lanes(T, markG, line, top, w, !!(fl & 1));
+      // one height, or a real profile with a height at every point (_tools/highway_profiles.py); only tunnels are ever cut
+      const ys = Array.isArray(yDeck) ? yDeck : line.map(() => yDeck);
+      deckG.deck(line, ys, w / 2, asphalt, girder);
+      if (!mobile && w > 9) lanes(T, markG, line, ys, w, !!(fl & 1));
     }
   }
   const nearDropped = (x, z) => dropped.some(([line, r]) => line.some((p, i) => {
