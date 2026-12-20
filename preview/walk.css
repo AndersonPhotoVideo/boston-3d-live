@@ -57,8 +57,9 @@ footer:before{content:"";position:absolute;z-index:-1;inset:-64px calc(0px - var
 #hint svg{margin-left:18px}
 kbd{border:1px solid #fff9;background:#101e265c;font:600 11px/16px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-align:center;padding:3px 5px;border-radius:5px;min-width:23px}
 kbd:last-of-type{margin-right:4px}
-#stick{display:none;position:fixed;left:var(--left);bottom:calc(var(--base) + 78px);width:106px;height:106px;border:1px solid #fffa;background:#11202844;border-radius:50%;touch-action:none}
-#stick div{background:#fffdf3d9;width:43px;height:43px;border-radius:50%;position:absolute;top:31px;left:31px;box-shadow:0 1px 12px #0002}
+#stick,#look{display:none;position:fixed;bottom:calc(var(--base) + 78px);width:106px;height:106px;border:1px solid #fffa;background:#11202844;border-radius:50%;touch-action:none}
+#stick{left:var(--left)}#look{right:var(--right)}
+#stick div,#look div{background:#fffdf3d9;width:43px;height:43px;border-radius:50%;position:absolute;top:31px;left:31px;box-shadow:0 1px 12px #0002}
 #load{display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at top,#30434b,#111d22);z-index:5;transition:opacity .32s}
 #load strong{font-size:52px;margin:8px auto 20px}
 #bar{width:min(300px,64vw);height:6px;margin-bottom:14px;border-radius:3px;background:#ffffff24;overflow:hidden}
@@ -66,8 +67,8 @@ kbd:last-of-type{margin-right:4px}
 #load small{max-width:85%;text-align:center}
 #load.done{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .32s,visibility 0s .32s}
 #load button{margin-top:18px;text-decoration:underline}
-[hidden],body.clean :is(header,footer,#stick,.panel,#flyTouch,#touchHint){display:none!important}
-@media(any-pointer:coarse){#hint{display:none}#stick{display:block}body.orbit #stick{display:none}}
+[hidden],body.clean :is(header,footer,#stick,#look,.panel,#flyTouch,#touchHint){display:none!important}
+@media(any-pointer:coarse){#hint{display:none}#stick,#look{display:block}body.orbit :is(#stick,#look){display:none}}
 @media(max-width:900px),(max-height:520px){
 :root{--left:max(14px,env(safe-area-inset-left));--right:max(14px,env(safe-area-inset-right));--top:max(14px,env(safe-area-inset-top));--base:max(14px,env(safe-area-inset-bottom))}
 .place{padding:9px 12px;gap:10px;border-radius:14px}.place img{width:37px;height:32px}.place strong{font-size:20px}.place svg{margin-left:0}
@@ -76,7 +77,7 @@ small{font-size:9px}.circle{width:44px;height:44px}.utilities{gap:7px}.modes but
 #destinations{top:calc(var(--top) + 68px);max-height:calc(100dvh - var(--top) - var(--base) - 70px)}
 }
 @media(max-width:800px){.modes{position:fixed;left:var(--left);top:calc(var(--top) + 68px);transform:none}.modes button{height:36px}.place img{width:32px}}
-@media(max-height:430px){#stick{width:90px;height:90px;bottom:calc(var(--base) + 58px)}#stick div{top:23px;left:23px}}
+@media(max-height:430px){#stick,#look{width:90px;height:90px;bottom:calc(var(--base) + 58px)}#stick div,#look div{top:23px;left:23px}}
 
 
 @media(max-width:440px){
@@ -98,7 +99,7 @@ small{font-size:9px}.circle{width:44px;height:44px}.utilities{gap:7px}.modes but
 #steerPad button,#pedals button{width:84px;height:84px;border-radius:18px;background:rgba(15,25,30,.82);border:1px solid #fff3;color:var(--cream);font-weight:700;touch-action:none;backdrop-filter:blur(10px)}
 #pedalGas{background:rgba(22,58,40,.9)}
 #pedalBrake{background:rgba(68,28,28,.9)}
-body.drive #stick{display:none!important}
+body.drive :is(#stick,#look){display:none!important}
 body.drive #driveTouch{display:block}
 body.clean :is(#driveTouch,#driveHud,#raceHud){display:none!important}
 @media (any-pointer:fine) and (min-width:521px){body.drive #driveTouch{display:none}}
@@ -139,12 +140,13 @@ body.drive .radioHud{transform:translateX(-50%) scale(.75)!important}
 #clean{margin:15px auto 0;color:var(--gold)}
 @media(any-pointer:coarse){.touchOnly{display:block}#clean{display:flex}header .modes button{height:44px}body.fly #flyTouch{display:flex}#golden,#cars,#clean,.tod button{min-height:44px}}
 @media not all and (any-pointer:fine){.keys{display:none}}
-#stick.run{border-color:var(--gold)}#stick.run div{background:var(--gold)}
-#flyTouch{display:none;position:fixed;right:var(--right);bottom:calc(var(--base) + 78px);flex-direction:column;gap:12px;z-index:2}
+body:not(.looking) #lookOn,body.looking #lookFree{display:none}
+:is(#stick,#look).run{border-color:var(--gold)}:is(#stick,#look).run div{background:var(--gold)}
+#flyTouch{display:none;position:fixed;right:calc(var(--right) + 24px);bottom:calc(var(--base) + 198px);flex-direction:column;gap:12px;z-index:2}
 #flyTouch button,#driveTools button{width:58px;height:58px;border-radius:50%;flex-direction:column;gap:0;font-size:10px;font-weight:650;letter-spacing:.04em;color:var(--cream);background:#11202866;border:1px solid #fffa;touch-action:none;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 #flyTouch svg{width:22px;height:22px}
 #flyTouch .on,#driveTools .on,#pedals #pedalHand.on{background:var(--cream);color:#182325}
-@media(max-height:430px){#flyTouch{bottom:calc(var(--base) + 58px);gap:8px}#flyTouch button{width:52px;height:52px}}
+@media(max-height:430px){#flyTouch{right:calc(var(--right) + 102px);bottom:calc(var(--base) + 47px);gap:8px}#flyTouch button{width:52px;height:52px}}
 #driveTools{position:absolute;right:var(--right);bottom:calc(var(--base) + 176px);display:flex;flex-direction:column;gap:8px;pointer-events:auto}
 #driveTools button{width:48px;height:48px;font-size:8px;touch-action:manipulation}
 #driveTools svg{width:17px;height:17px}
@@ -162,8 +164,9 @@ body.drive .radioHud{top:calc(var(--top) + 92px)!important}
 /* Guns on foot (js/guns.js) */
 #aim{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fffdf3;box-shadow:0 0 0 1.5px #0007;pointer-events:none;z-index:2}
 #gunHud{position:fixed;left:50%;bottom:calc(var(--base) + 78px);transform:translateX(-50%);padding:8px 14px;font-size:13px;font-weight:650;white-space:pre;pointer-events:none;z-index:2}
-#gunTouch{display:none;position:fixed;right:var(--right);bottom:calc(var(--base) + 78px);flex-direction:column-reverse;gap:12px;z-index:2}
+#gunTouch{display:none;position:fixed;right:calc(var(--right) + 16px);bottom:calc(var(--base) + 198px);flex-direction:column-reverse;gap:12px;z-index:2}
 #gunTouch button{width:58px;height:58px;border-radius:50%;justify-content:center;font-size:12px;font-weight:650;color:var(--cream);background:#11202866;border:1px solid #fff8;touch-action:none;user-select:none;-webkit-user-select:none}
 #fireBtn{display:none}body.armed #fireBtn{display:flex;width:74px;height:74px;margin-left:-16px;background:#a3302acc}#gunBtn[aria-pressed=true]{border-color:var(--gold)}
 @media(any-pointer:coarse){#gunTouch{display:flex;align-items:flex-end}body:is(.drive,.fly,.orbit,.clean) #gunTouch{display:none}}
+@media(max-height:430px){#gunTouch{right:calc(var(--right) + 102px);bottom:calc(var(--base) + 34px);gap:8px}}
 body.clean #gunHud{display:none!important}
