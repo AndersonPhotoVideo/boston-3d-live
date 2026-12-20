@@ -72,7 +72,7 @@ export function lightCity(scene, renderer, mobile) {
   wide.shadow.normalBias = mobile ? .7 : .5;
   scene.add(sun,sun.target,fill,wide,wide.target);
   const dir = new T.Vector3(), time = {value:0};
-  const FLOOD = mobile ? 3 : 6;
+  const FLOOD = mobile ? 3 : 8;
   const flood = {a:Array.from({length:FLOOD},()=>new T.Vector4()), b:Array.from({length:FLOOD},()=>new T.Vector4())};
   // Every default below is the golden-hour value the shaders used to hard-code, so nothing moves until js/tod.js changes it.
   const uniforms = { sunset:{value:dir}, time,
