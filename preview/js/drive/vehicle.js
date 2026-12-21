@@ -326,9 +326,9 @@ export function createVehicle(env, tuning) {
     let steerMax = Math.min(steerK / (1 + steerFade * spd + steerQuad * spd * spd), V.L * steerGrip / Math.max(1, spd * spd) + 0.035);
     const beta = spd > 3 ? Math.atan2(car.vy, Math.abs(car.vx)) : 0;   // body slip: + = sliding to the left
     const lowGear = driftAssist && car.gear >= 1 && car.gear <= 2;
-    // Donut mode: in 1st/2nd, full lock plus full throttle tells the car you mean it. Stability control stops
-    // catching the slide and traction control lets the rear tyres spin, so the car can rotate all the way round.
-    const donut = lowGear && Math.abs(input.steerCmd) > 0.85 && input.throttle > 0.85;
+    // Power mode: in 1st/2nd, full throttle means it. Stability control stops catching the slide and traction
+    // control lets the rear tyres spin, so the tail steps out on the gas and full lock turns it into a donut.
+    const donut = lowGear && input.throttle > 0.85;
     // Sliding, the wheel can countersteer as far as the slide needs (a fixed-lock car, not the grip-limited road lock).
     if (lowGear && Math.abs(beta) > 0.08) steerMax = Math.max(steerMax, Math.min(steerK, Math.abs(beta) + 0.12));
     const settle = spd > 6 && !input.handbrake ? (1 - Math.min(1, Math.abs(input.steerCmd) * 3)) * clamp(car.yawRate * 0.12, -0.06, 0.06) : 0;
@@ -405,6 +405,12 @@ export function createVehicle(env, tuning) {
       escMz *= V.escGain;
       escCut = 1 - (1 - escCut) * V.escGain;
     }
+    // While the rear tyres spin on the gas, the tail wags a little (about 1.6 Hz) for the driver to catch.
+    if (donut && spd > 2) {
+      const spin = clamp((Math.abs(car.tw[2].kappa) + Math.abs(car.tw[3].kappa)) * 0.5 - 0.25, 0, 0.6) / 0.6;
+      car.fishT = (car.fishT || 0) + dt;
+      escMz += Math.sin(car.fishT * 10) * 6500 * spin;
+    }
     const thr = Math.pow(clamp(input.throttle, 0, 1), thrExp) * escCut;
     let Ten;
     if (thr > 0.03 && car.gear !== 0 && car.shiftT <= 0) Ten = interpTable(V.torqueTable, car.rpm) * thr * (car.gear < 0 ? clamp((V.reverseMax + car.vx) / 1.5, 0, 0.6) : 1);
@@ -454,7 +460,7 @@ export function createVehicle(env, tuning) {
       if (car.gear < 0) { /* R: one ratio */ }
       else if (car.gear === 0) { if (input.throttle > 0.05) { car.gear = 1; car.shiftT = 0; } }
       // Sideways in the drift window with the throttle in, hold the gear (as a PDK does) and ride the limiter.
-      else if (car.rpm > V.shiftUpRpm && car.gear < V.gears.length && !(lowGear && Math.abs(beta) > 0.08 && input.throttle > 0.3)) startShift(+1);
+      else if (car.rpm > V.shiftUpRpm && car.gear < V.gears.length && !(lowGear && (Math.abs(beta) > 0.08 || car.speedMs < gearMaxSpeed(car.gear) * 0.7) && input.throttle > 0.3)) startShift(+1);
       else if (car.rpm < (V.shiftDownRpm ?? 2750) && car.gear > 1 && car.speedMs < gearMaxSpeed(car.gear - 1) * 0.92) startShift(-1);
     }
     if (keys['KeyE'] || keys['Period']) { keys['KeyE'] = false; keys['Period'] = false; requestShift(+1); }
@@ -492,7 +498,7 @@ export function createVehicle(env, tuning) {
     let tcScale = 1;
     if (cfg.tc && thr > 0.1) {
       const tcIx = rearShare >= 0.999 ? [2, 3] : rearShare <= 0.001 ? [0, 1] : [0, 1, 2, 3];
-      const kTc = donut ? 4 : lowGear ? 0.8 : 0.15;   // low gears: enough wheelspin to step the tail out, never a free-spinning tyre
+      const kTc = donut ? (Math.abs(input.steerCmd) > 0.85 ? 4 : 1.4) : lowGear ? 0.8 : 0.15;   // power: lots of spin, full lock: free   // low gears: enough wheelspin to step the tail out, never a free-spinning tyre
       for (const i of tcIx) if (forces[i].kappa > kTc) tcScale = Math.min(tcScale, Math.max(0.25, 1 - (forces[i].kappa - kTc) * 6));
     }
     for (let i = 0; i < 4; i++) {
