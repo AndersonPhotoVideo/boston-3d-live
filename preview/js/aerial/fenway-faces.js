@@ -342,6 +342,31 @@ export function monster(k) {
   k.wall([X1, zL(X1) - .03], [X0, zL(X0) - .03], 0, 1.2, { wall: brick, finish: SURF.BRICK, blank: true });
   k.fins([X1, zL(X1) - .02], [X0, zL(X0) - .02], 1.2, 12.4, { every: 2.4, w: .22, out: .1, colour: greenDk });
   k.sweep([[X1, zL(X1) - .04], [X0, zL(X0) - .04]], 1.2, PROFILE.band, '#cfd6cf', { closed: false });
+  // Street-side cross bracing, catwalk, and the opening under the seats.
+  for (let i=0;i<12;i++) {
+    const x=X0+i*6, at=(s,h)=>[x+s,h,zL(x+s)-.42];
+    k.box(x,zL(x)-.28,.34,.62,0,13.5,greenDk);
+    for (const h of [4.4,8.5,12.5]) {
+      beam(k,at(0,h),at(6,h),.24,greenDk);
+      if(h<12) for(const s of [0,6]) beam(k,at(s,h),at(6-s,h+4),.15,'#43816d');
+    }
+  }
+  for(const h of [12.93,13.52])beam(k,[-24,h,-347.1],[49,h,-348.1],.085,greenDk);
+  for (const [x,z,w,label,col] of [[36,-347.8,11,'BLEACHER BAR',greenDk],[22,-360.3,23,'HOUSE OF BLUES',navy],[-44,-359.6,15,'LANSDOWNE PUB',greenDk]]) {
+    const s=x===36?-1:1;
+    k.box(x,z,w,.78,0,4.7,col);
+    const bays=Math.round(w/2.5);
+    for(let i=0;i<bays;i++){
+      const u=x+w*((i+.5)/bays-.5);
+      k.box(u,z+s*.41,w/bays-.23,.13,.24,3.05,glass);
+      k.box(u,z+s*.49,w/bays-.23,.09,2.36,2.45,cream);
+    }
+    k.box(x,z+s*.76,w+.45,1.75,3.1,3.32,col);
+    k.sign(x,3.99,z+s*.43,w-.4,1.17,[0,s],(g,W,H)=>{
+      g.fillStyle=col;g.fillRect(0,0,W,H);g.fillStyle=white;g.textAlign='center';
+      g.font='bold '+H*.84+'px Georgia';g.fillText(label,W/2,H*.81,W*.94);
+    },{glow:.65,px:768});
+  }
   // field side: the hand-worked scoreboard, white seam lines and the advertising panels
   const board = (g, W, H) => {
     // the hand-worked line score: white numbers in a ruled grid on the dark-green wall

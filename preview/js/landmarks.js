@@ -1,4 +1,4 @@
-import { chapels } from './chapels.js';
+import { chapels, southTrim } from './chapels.js';
 import { buildCivic } from './civic.js';
 import { sculpt } from './relief.js';
 import { detailTrinity } from './trinity.js';
@@ -377,6 +377,16 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     stats.landmarks=2;
   }else{
     chapels(tools,{lin,cyl,g:gbFor(body),dome});
+    const masonry=new GB();
+    southTrim(sculpt({g:masonry,lin,cyl,THREE,extra,landmarks:false}),lin);
+    const south=new THREE.LOD(), close=new THREE.Mesh(masonry.geo(),body);
+    south.name='Old South ? porch and tower trim';
+    south.position.set(-14,0,6);
+    close.position.copy(south.position).negate();
+    close.receiveShadow=true;
+    south.addLevel(close,0);
+    south.addLevel(new THREE.Group(),100,.08);
+    extra.push(south);
     yield;
     // A separate, tightly bounded buffer keeps this detail out of other views.
     const trim=new GB();

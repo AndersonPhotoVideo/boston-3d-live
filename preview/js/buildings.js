@@ -5,6 +5,7 @@
 // LOD 2 (far):  the plain world tiles (world.buildingGroup).
 import { applySurface, SURF } from './surfaces.js';
 import { dress, roofTop, Kit, createMaterials } from './aerial/index.js';
+import { frontages } from './aerial/frontages.js';
 import { createBlocks } from './aerial/blocks.js';
 import { crossfade } from './dissolve.js';
 import { createNewbury } from './newbury.js';
@@ -600,6 +601,7 @@ export function createBuildings(THREE, world, opts = {}) {
     T.base = P.base; T.baseHeight = 0;
     const { y0, H, Hw, edges } = P, col = P.wallCol;
     const top = topRing(P), n = P.ring.length;
+    if (T.kit) frontages(T.kit, P, opts.district, shopAt);
     if (T.kit && dress(b, P, T.kit, opts.district)) {   // towers, blocks and roofs: js/aerial/fabric.js
       if (P.kind !== 'row' && lod < 2) for (const e of edges) if (e.fac?.nb) nb.blockBase(P, e, T, lod);
       return;
@@ -759,17 +761,30 @@ export function createBuildings(THREE, world, opts = {}) {
     T.baseHeight = ornate ? Math.min(P.fl1, y0 + 1.5) : F.nb ? y0 + (F.mods.some(M => M.nb?.kind === 'stoop') ? 1.0 : .45) : 0;
     const ops = [], outline = [[0, 0]];
     for (const M of F.mods) {
+      // Vary individual houses within a single mapped row without moving a
+      // landing or consuming any draws from the building's random stream.
+      const chestnut = federal && F.road === 'Chestnut Street';
+      const house = (P.seed + Math.round(M.m0 / (M.m1-M.m0))) % 5;
+      if (chestnut && !lod && M.door) {
+        const u = M.door.u, y = M.door.floor + 2.88;
+        box(T.body,f,u-.96,u+.96,y,y+.15,0,.18,P.trim);
+        if (house%2) for (const s of [-1,1]) {
+          const t = u+s*.85;
+          box(T.body,f,t-.073,t+.073,M.door.floor,y,0,.12,P.trim);
+        }
+        box(T.body,f,M.m0,M.m1,Hw-.43,Hw-.29,0,.16+house*.05,house%2 ? P.trim : IRON);
+      }
       // flat-part openings
       for (const u of M.cols) {
         const isDoor = !F.nb && M.door && Math.abs(M.door.u - u) < 1e-6;      // Newbury stoop doors come from nb.shopOps
         P.floors.forEach((fy, k) => {
-          const sill = fy + (k === 0 ? 0.45 : 0.75), topY = fy + P.fh - (k === 0 ? 0.3 : 0.55), w = k === 0 ? 0.6 : 0.55;
+          const sill = fy + (k === 0 ? 0.45 : 0.75), topY = fy + P.fh - (k === 0 ? 0.3 : 0.55), w = chestnut ? .47 + house*.036 : k === 0 ? 0.6 : 0.55;
           if (isDoor && (k === 0 || M.door.porch)) {
             const bottom = k === 0 ? M.door.floor : fy;
-            const arch = (federal || (ornate && P.seed % 3 === 1)) && k === 0;
+            const arch = (chestnut ? house!==1 && house!==3 : federal || (ornate && P.seed % 3 === 1)) && k === 0;
             const wd = arch ? .79 : .64;
-            ops.push({ u0: u - wd, u1: u + wd, v0: bottom, v1: Math.min(bottom + 2.88, fy + P.fh - .15), depth: P.wood ? .16 : federal ? .32 : .41, kind: 'door', arch, col: P.door });
-          } else ops.push({ u0: u - w, u1: u + w, v0: sill, v1: Math.max(sill + 1.12, topY), depth: P.wood ? .11 : .2, kind: 'win', col: winCol(r), ornate, shutters: federal && (k > 0 || !F.shop) });
+            ops.push({ u0: u - wd, u1: u + wd, v0: bottom, v1: Math.min(bottom + 2.88, fy + P.fh - .15), depth: P.wood ? .16 : federal ? .32 : .41, kind: 'door', arch, col: chestnut ? DOORS[house%4] : P.door });
+          } else ops.push({ u0: u - w, u1: u + w, v0: sill, v1: Math.max(sill + 1.12, topY), depth: P.wood ? .11 : .2, kind: 'win', col: winCol(r), ornate, shutters: federal && (k > 0 || !F.shop) && (!chestnut || house===0 || house===2 && k>0 || house===4 && k<2) });
         });
         if (F.shop) continue;
         if (!isDoor && P.fl1 - y0 > 1.2) ops.push({ u0: u - 0.45, u1: u + 0.45, v0: y0 + 0.35, v1: Math.min(P.fl1 - .3, y0 + 1.18), depth: 0.18, kind: 'base', col: winCol(r) });
@@ -1039,6 +1054,23 @@ export function createBuildings(THREE, world, opts = {}) {
       const rise = (top - y0) / risers, steps = risers - 1, tread = .28;
       box(T.body, f, u - 0.95, u + 0.95, y0, top, 0, land, stone);
       sweep(T.body,f,[[u-.958,land],[u+.958,land]],top+.006,P_NOSE,stone);
+      if (opts.district==='backbay' && !F.shop && !F.nb &&
+          /^(Beacon Street|Marlborough Street|Commonwealth Avenue)$/.test(F.road)) {
+        const variant = (P.seed + Math.round(M.m0/(M.m1-M.m0))) % 4;
+        const trim = variant%2 ? P.trim : stone, y = top + Math.min(P.fh-.18,2.92);
+        for (const s of [-1,1]) {
+          const post=u+s*.84;
+          if (variant!==2) box(T.body,f,post-.096,post+.096,top,y,0,.19,trim);
+          box(T.body,f,post-.14,post+.14,top,top+.43,land-.34,land,trim);
+          if (variant===1 || variant===3) {
+            turned(T.body,f,post,land-.17,top+.43,[[0,.14],[.14,.19],[.26,.21],[.32,.23]],stone,8);
+            turned(T.body,f,post,land-.17,top+.74,[[0,.22],[.16,.26],[.36,.12],[.42,.02]],[.052,.113,.032],8);
+          }
+        }
+        box(T.body,f,u-1.04,u+1.04,y,y+.18,0,.27+variant*.09,trim);
+        if (variant===0) for(let j=0;j<5;j++)
+          box(T.body,f,u-.91+j*.16,u+.91-j*.16,y+.18+j*.095,y+.28+j*.095,0,.28,stone);
+      }
       if (M.door.porch) porch(P,T,f,M.door);
       if (!steps) continue;
       for (let k = 0; k < steps; k++) {

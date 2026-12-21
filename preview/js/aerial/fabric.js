@@ -18,6 +18,7 @@
 //   mirror    Millennium Tower                                blue-green mirror unitised curtain wall
 //   unitised  One Post Office Square, Winthrop Center         clear unitised glass with dark shadow-box spandrels
 //   brown     One Beacon Street                               brown precast with dark window ribbons
+import { districtStyle } from './frontages.js';
 import { SURF, PROFILE, inset, obb, rect, circle, rng, area, tidy, inside } from './kit.js';
 
 // ---------- colour ----------
@@ -452,7 +453,10 @@ function block(k, R, F, seed, ctx, y0, P) {
   const noBase = y0 > R.minH + .5 || R.minH > 1;
   const baseH = noBase || H < 11 || F.noBase ? 0 : 4.6;
   const nf = Math.max(1, Math.round((H - baseH) / F.floor));
-  const yA = y1 - nf * F.floor;
+  // Fit the upper storeys between the shop lintel and cornice. Rounding
+  // down from the roof otherwise draws two sets of windows over each other.
+  const yA = F.streetFit ? y0 + baseH : y1 - nf * F.floor;
+  if (F.streetFit) F = { ...F, floor: (y1-yA)/nf };
   if (lod > 1) { k.prism(ring, y0, y1, { ...F, floor: H / Math.max(1, Math.round(H / F.floor)) }, false); k.cap(ring,y1,membrane(rng(seed+41),'block'),SURF.MEMBRANE); return; }
   const fac = i => !P?.edges || P.edges.some(e => e.fac && Math.hypot((e.p0[0] + e.p1[0]) / 2 - (ring[i][0] + ring[(i + 1) % n][0]) / 2, (e.p0[1] + e.p1[1]) / 2 - (ring[i][1] + ring[(i + 1) % n][1]) / 2) < .3) || !P.edges.some(e => e.fac);
   if (baseH) k.prism(ring, y0, y0 + baseH, (i, p, q) => (len(sub(q, p)) > 6 && fac(i) ? (F.lit ? { ...shop(F, r), glass: blend(F.glass, '#8fa5b2', .4), refl: .42 } : shop(F, r)) : { ...F, floor: baseH, win: [.34, .6], bay: F.bay }), false);
@@ -550,6 +554,15 @@ export function dress(b, P, k, district) {
   } else {
     const name = fam && BLOCK[fam] ? fam : pickBlock(A, r);
     const F0 = BLOCK[name](rng(seed + 5));
+    const style = P.edges?.map(e=>districtStyle(district,...R.c,e.fac?.road)).find(Boolean);
+    if (style) {
+      const variant = Math.abs(seed%4);
+      Object.assign(F0,{streetFit:true,win:[.54+variant*.04,.69],bay:3.1+variant*.23,recess:.52,bars:[1,1],sills:true,noBase:false});
+      if (style==='bulfinch') Object.assign(F0,{finish:SURF.BRICK,wall:['#985943','#784735','#b39371','#854738'][variant],win:[.65,.72],bars:[variant%2+1,1],bay:2.85+.24*variant});
+      if (style==='leather') Object.assign(F0,{finish:SURF.BRICK,wall:['#854730','#714034','#9d654d','#8c5841'][variant],win:[.68,.73],bars:[2,2],bay:3.45+variant*.19,recess:.67,trim:'#c1ad8f'});
+      if (style==='fort') Object.assign(F0,{finish:SURF.BRICK,wall:['#8b4938','#a85b3c','#94603d','#77483a'][variant],win:[.71,.7],bars:[2,2],bay:3.65+variant*.16,floor:4.05,recess:.74,trim:'#c4ac8c'});
+      if (style==='common') Object.assign(F0,{floor:3.6+variant*.18,trim:'#c8bba3',cornice:true});
+    }
     block(k, R, fam ? vary(tinted(F0, name, A.b.tint || R.b.tint), seed) : A.b.facadeVary ? vary(F0, seed) : F0, seed, ctx, y0, P);   // ?facades=data only: facadeVary / fam
     globalThis.__facadeLog?.push([district, b.id, name]);
   }

@@ -295,8 +295,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   // Kerbs must not run across another street's carriageway (streets that overlap or cross: overlapping arms of a
   // junction, a bridge drawn flat over the street it spans). Index every street's drawn centreline to test kerb points.
   const KC = 24, laneGrid = new Map();
-  if (opts.district === 'backbay') for (const pc of pieces) {
-    if (pc.service) continue;
+  // Index drawn geometry only. Splitting the routing graph here would move
+  // the parking and planting samples. Grade-separated decks never clip paint.
+  // Back Bay already has intersections split at map import, including
+  // bridges projected onto the ground. Retain its existing kerb sampling.
+  const splitNetwork = opts.district === 'backbay';
+  const deck = pc => !splitNetwork && !!(B.roads[pc.ri][3] & 2);
+  for (const pc of pieces) {
+    if (pc.service || deck(pc)) continue;
     const line = trimmed(pc).line, h = pc.w / 2;
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i], b = line[i + 1], seg = [pc, a, b, h];
@@ -309,25 +315,52 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const joined = new Map(); // street pieces that meet end to end (no junction): their edges are one kerb
   for (const [k, list] of ends) if (!isJunction(k)) for (const e of list) for (const f of list) if (e !== f) (joined.get(e.pc) || joined.set(e.pc, new Set()).get(e.pc)).add(f.pc);
   const inOtherRoad = (p, pc) => (laneGrid.get(Math.floor(p[0] / KC) * 65536 + Math.floor(p[1] / KC)) || []).some(([o, a, b, h]) => {
-    if (o === pc || joined.get(pc)?.has(o)) return false;
+    if (o === pc || deck(pc) || joined.get(pc)?.has(o)) return false;
     const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / (dot(ab, ab) || 1)));
     return len(sub(p, add(a, mul(ab, t)))) < h - 0.3;
   });
-  // kerb runs of `line` (a street's kerb line, sign = outward side) that lie outside every other carriageway
-  function streetKerb(pc, line, sign, ro) {
-    if (!laneGrid.size) return kerb(gKerb, line, sign, ro);
+  // Clip kerbs and centre stripes to the same boundary. Bisect the
+  // transition so a sample spacing of one metre doesn't leave metre gaps.
+  function outsideRuns(pc, line, paint=false) {
+    if (paint && splitNetwork) return [line];
+    if (!laneGrid.size || deck(pc)) return [line];
     const fine = [];
     for (let i = 0; i < line.length - 1; i++) {
       const n = Math.max(1, Math.ceil(len(sub(line[i + 1], line[i])) / 1));
       for (let j = 0; j < n; j++) fine.push(add(line[i], mul(sub(line[i + 1], line[i]), j / n)));
     }
     fine.push(line.at(-1));
-    if (!fine.some(p => inOtherRoad(p, pc))) return kerb(gKerb, line, sign, ro);
-    let run = [];
-    for (const p of fine) {
-      if (inOtherRoad(p, pc)) { if (run.length > 1) kerb(gKerb, run, sign); run = []; } else run.push(p);
+    const inside = fine.map(p => inOtherRoad(p, pc));
+    if (!inside.some(Boolean)) return [line];
+    if (splitNetwork) {
+      const runs = [];
+      let run = [];
+      for (let i=0;i<fine.length;i++) {
+        if (!inside[i]) run.push(fine[i]);
+        else { if (run.length>1) runs.push(run); run=[]; }
+      }
+      if (run.length>1) runs.push(run);
+      return runs;
     }
-    if (run.length > 1) kerb(gKerb, run, sign);
+    const runs = [];
+    let run = inside[0] ? [] : [fine[0]];
+    for (let i=1;i<fine.length;i++) {
+      if (inside[i] !== inside[i-1]) {
+        let a = fine[i-1], b = fine[i];
+        for(let j=0;j<7;j++) {
+          const mid = mul(add(a,b),.5);
+          if (inOtherRoad(mid,pc) === inside[i]) b=mid; else a=mid;
+        }
+        run.push(mul(add(a,b),.5));
+        if (inside[i]) { runs.push(run); run=[]; }
+      }
+      if (!inside[i]) run.push(fine[i]);
+    }
+    if (run.length>1) runs.push(run);
+    return runs;
+  }
+  function streetKerb(pc,line,sign,ro) {
+    for (const run of outsideRuns(pc,line)) kerb(gKerb,run,sign,run===line ? ro : {});
   }
   for (const pc of pieces) {
     yield;
@@ -353,12 +386,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         // markings stop short of crosswalks
         const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
         if (Lm - ms - me > 2 && pc.w >= 7) {
-          const ml = cut(line, ms, Lm - me);
-          if (!pc.oneway) {
-            ribbon(gYellow, ml, 0.06, 0.18, 0.005, ro);
-            ribbon(gYellow, ml, -0.18, -0.06, 0.005, ro);
-            if (pc.w >= 14) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
-          } else if (pc.w >= 10) dashes(gWhite, ml, 0);
+          for (const ml of outsideRuns(pc,cut(line, ms, Lm - me),true)) {
+            if (lengths(ml).at(-1)<2) continue;
+            if (!pc.oneway) {
+              ribbon(gYellow, ml, 0.06, 0.18, 0.005, ro);
+              ribbon(gYellow, ml, -0.18, -0.06, 0.005, ro);
+              if (pc.w >= 14) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
+            } else if (pc.w >= 10) dashes(gWhite, ml, 0);
+          }
         }
       }
     };
@@ -392,13 +427,21 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const L = lengths(line).at(-1);
     for (let s = 1.5; s + 3 < L; s += 12) ribbon(gb, cut(line, s, s + 3), o - 0.06, o + 0.06, 0.005);
   }
-  const placed = []; // crossing mouths already drawn (Back Bay: nearby junctions on a short block must not stack theirs)
+  // A zebra and its stop bar occupy the first five metres beyond the mouth.
+  // Reserve both ends on short links so opposite sets never overlap.
+  const placed = [], placedArms = new Set();
   for (const { J, list } of junctions) {
     yield;
     const ring = [];
     const corner = e => { // C (clockwise side) and A (counter-clockwise side) of the arm mouth
-      const P = add(J, mul(e.d, e.t)), n = perp(e.d), h = e.pc.w / 2;
-      return { P, C: add(P, mul(n, -h)), A: add(P, mul(n, h)) };
+      // Join a curved arm where the trimmed ribbon actually ends, instead
+      // of projecting its first eight metres through the bend.
+      const path = e.pc.drawn, i = e.atStart ? 0 : path.length-1;
+      const predicted = add(J,mul(e.d,e.t)), tangent = norm(sub(path[i+(e.atStart?1:-1)],path[i]));
+      const h = e.pc.w / 2;
+      const stepped = !splitNetwork && (len(sub(predicted,path[i])) + h*len(sub(tangent,e.d)) > .5);
+      const P = stepped ? path[i] : predicted, d = stepped ? tangent : e.d, n = perp(d);
+      return { P, d, C: add(P, mul(n, -h)), A: add(P, mul(n, h)) };
     };
     const cs = list.map(corner);
     for (let i = 0; i < list.length; i++) {
@@ -407,12 +450,12 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       let gap = Math.atan2(b.d[1], b.d[0]) - Math.atan2(a.d[1], a.d[0]);
       if (gap <= 0) gap += Math.PI * 2;
       // fillet: quadratic Bezier through the intersection of the two kerb lines
-      const p0 = ca.A, p2 = cb.C, u = mul(a.d, -1), v = mul(b.d, -1);
+      const p0 = ca.A, p2 = cb.C, u = mul(ca.d, -1), v = mul(cb.d, -1);
       const den = u[0] * v[1] - u[1] * v[0];
       let curve = [p0, p2];
       // Two arms at a small angle overlap near the junction: the corner of `a` lies past the corner of `b`, so the chord
       // runs across both carriageways. There is no pavement corner there, so no fillet and no kerb (the road edges beyond carry their own).
-      const overlap = opts.district === 'backbay' && dot(sub(p2, p0), perp(a.d)) < 0.3 && gap < Math.PI * 0.5;
+      const overlap = dot(sub(p2, p0), perp(a.d)) < 0.3 && gap < Math.PI * 0.5;
       if (gap < Math.PI * 0.9 && Math.abs(den) > 1e-3 && !overlap) {
         const w = sub(p2, p0), s = (w[0] * v[1] - w[1] * v[0]) / den;
         const X = add(p0, mul(u, s));
@@ -436,15 +479,15 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       const shadowed = laneGrid.size && (laneGrid.get(Math.floor(ca.P[0] / KC) * 65536 + Math.floor(ca.P[1] / KC)) || [])
         .some(([o, p0_, p1_, h]) => { if (o === a.pc || o.w < a.pc.w) return false; const ab = sub(p1_, p0_), t = Math.max(0, Math.min(1, dot(sub(ca.P, p0_), ab) / (dot(ab, ab) || 1))); return len(sub(ca.P, add(p0_, mul(ab, t)))) < h - 0.3; });
       // mouths that nearly coincide (arms at a narrow gap, or two junctions on a very short block) would stack their crossings: keep the first
-      const stacked = opts.district === 'backbay' && placed.some(q => Math.hypot(q[0] - ca.P[0], q[1] - ca.P[1]) < 4.5);
-      if (a.cross && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); }
+      const stacked = placed.some(q => Math.hypot(q[0] - ca.P[0], q[1] - ca.P[1]) < 4.5);
+      if (a.cross && (splitNetwork || lengths(a.pc.drawn).at(-1) >= (placedArms.has(a.pc) ? 10 : 5)) && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); placedArms.add(a.pc); }
     }
     const c = gRoad.v(J[0], 0, J[1], 0, 1, 0, J[0], J[1]);
     const idx = ring.map(p => gRoad.v(p[0], 0, p[1], 0, 1, 0, p[0], p[1]));
     for (let i = 0; i < idx.length; i++) gRoad.tri(c, idx[i], idx[(i + 1) % idx.length], 0, 1, 0);
   }
   function crosswalk(e, c) {
-    const d = e.d, n = perp(d), h = e.pc.w / 2;
+    const d = c.d, n = perp(d), h = e.pc.w / 2;
     for (let o = -h + 0.5; o + 0.45 <= h - 0.3; o += 1.0) {
       const a = add(c.P, add(mul(d, 0.6), mul(n, o))), b = add(c.P, add(mul(d, 3.4), mul(n, o)));
       ribbon(gWhite, [a, b], 0, 0.45, 0.006);
