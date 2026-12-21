@@ -464,6 +464,30 @@ function block(k, R, F, seed, ctx, y0, P) {
   if (yA > y0 + baseH + .01) k.prism(ring, y0 + baseH, yA, { ...F, win: [.34, .6] }, false);
   k.prism(ring, yA, y1, F, false);
   const stone = F.trim ? blend(F.wall, F.trim, .55) : tone(F.wall, 1.12);   // trim: brick blocks (data mode) get a cream stone band and cornice, not a brighter red
+  // Match the actual fitted window grid, including short end bays. The
+  // middle-distance shader already carries the recesses and divided lights.
+  if (P.detail && !lod && !noBase && !k.mobile) {
+    const trim = P.detail.trim;
+    for(let i=0;i<n;i++) {
+      const a=ring[i], b=ring[(i+1)%n], w=len(sub(b,a));
+      if(w<2.45 || !fac(i)) continue;
+      const pitch=w/Math.max(1,Math.round(w/F.bay)), dx=(b[0]-a[0])/w, dz=(b[1]-a[1])/w;
+      const point=(u,d)=>[a[0]+dx*u-dz*d,a[1]+dz*u+dx*d];
+      const h=(y1-yA)/nf, off=h*(1-F.win[1])*.5;
+      for(let u=pitch/2;u<w;u+=pitch) {
+        const r=pitch*F.win[0]*.5+.13;
+        for(let j=0;j<Math.min(nf,8);j++) {
+          const y=yA+j*h;
+          for(const v of [y+off-.17,y+h-off])
+            k.wall(point(u-r,.13),point(u+r,.13),v,v+.18,trim);
+        }
+        if (P.detail.loft && u>pitch && u+pitch<w && baseH) {
+          const [x,z]=point(u-pitch/2,.12);
+          k.box(x,z,.34,.32,yA,y1-.44,tone(F.wall,.76),{rot:Math.atan2(dz,dx)});
+        }
+      }
+    }
+  }
   if (F.sills && k.lod === 0 && !k.mobile && n < 22) {          // a sill course under every row of windows, so each opening has an edge
     const h = (y1 - yA) / nf, off = h * (1 - F.win[1]) / 2;
     for (let f = 0; f < nf; f++) k.sweep(ring, yA + f * h + off, PROFILE.band, blend(F.wall, '#b9b0a2', .5));
@@ -562,6 +586,15 @@ export function dress(b, P, k, district) {
       if (style==='leather') Object.assign(F0,{finish:SURF.BRICK,wall:['#854730','#714034','#9d654d','#8c5841'][variant],win:[.68,.73],bars:[2,2],bay:3.45+variant*.19,recess:.67,trim:'#c1ad8f'});
       if (style==='fort') Object.assign(F0,{finish:SURF.BRICK,wall:['#8b4938','#a85b3c','#94603d','#77483a'][variant],win:[.71,.7],bars:[2,2],bay:3.65+variant*.16,floor:4.05,recess:.74,trim:'#c4ac8c'});
       if (style==='common') Object.assign(F0,{floor:3.6+variant*.18,trim:'#c8bba3',cornice:true});
+    }
+    if (!y0) P.decorate?.();
+    if (P.detail) {
+      const {seed:s,loft,north,trim}=P.detail;
+      Object.assign(F0,{streetFit:true, noBase:false, floor:loft?4:3.6,
+        bay:(loft?3.2:2.57)+(s%7)*.16, bars:[loft?2:s%2,1], recess:.62,
+        win:[(loft?.67:.49)+(s%5)*.04,.62+(s%4)*.04], trim, cornice:false, sills:false});
+      if (loft || north) Object.assign(F0,{finish:SURF.BRICK,wall:['#864236','#9e5942','#764536','#a8664d','#743832'][s%5]});
+      F0.wall=tone(F0.wall,.86+(s%29)*.01);
     }
     block(k, R, fam ? vary(tinted(F0, name, A.b.tint || R.b.tint), seed) : A.b.facadeVary ? vary(F0, seed) : F0, seed, ctx, y0, P);   // ?facades=data only: facadeVary / fam
     globalThis.__facadeLog?.push([district, b.id, name]);

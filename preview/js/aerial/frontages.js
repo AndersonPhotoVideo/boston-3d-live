@@ -20,7 +20,7 @@ function tenement(k, f, P, seed, corner) {
     slab(k,f,.15,w-.15,.95,1.05,3.03,3.26,trim);
   }
   for (let s=.32; s<w-.2; s+=.64) slab(k,f,s,s+.14,.21,.4,top-.31,top+.02,trim);
-  if (w<5 || top<9 || seed%3===0) return;
+  if (P.detail || P.kind!=='row' || P.H>25.2 || P.wood || w<5 || top<9 || seed%3===0) return;
   const a = Math.min(w-3.8, w*(seed%2 ? .18 : .48)), b = a+3.35;
   const floors = P.floors || [];
   for (let j=0;j<floors.length;j++) {

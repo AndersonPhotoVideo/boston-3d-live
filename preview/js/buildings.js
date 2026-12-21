@@ -6,6 +6,9 @@
 import { applySurface, SURF } from './surfaces.js';
 import { dress, roofTop, Kit, createMaterials } from './aerial/index.js';
 import { frontages } from './aerial/frontages.js';
+import { elevation, relief } from './elevations.js';
+import { finishCrossings } from './crossings.js';
+import { groundParts } from './grounding.js';
 import { createBlocks } from './aerial/blocks.js';
 import { crossfade } from './dissolve.js';
 import { createNewbury } from './newbury.js';
@@ -16,7 +19,7 @@ import { MAPS, convert } from './aerial/maps.js';
 export function createBuildings(THREE, world, opts = {}) {
   const mobile = !!opts.mobile;
   let reach = 1;   // how much farther detail loads while driving
-  let NEAR = opts.near ?? (mobile ? 38 : 95), MID = opts.mid ?? (mobile ? 155 : 350), BUDGET = opts.budgetMs ?? 5;
+  let NEAR = opts.near ?? (mobile ? 38 : 95), MID = opts.mid ?? (mobile ? 132 : 350), BUDGET = opts.budgetMs ?? 5;
   const federal = opts.district === 'beacon', decker = opts.district === 'dorchester';
   const victorian = !opts.district || opts.district === 'backbay' || opts.district === 'southend';
   const SY = 0.15, TILE = 100;
@@ -595,7 +598,15 @@ export function createBuildings(THREE, world, opts = {}) {
 
   // ---------- emit one building ----------
   function emit(b, lod, T) {
+    if (b.detached) return;
     const P = plan(b), r = rng(P.seed * 7919 + 13);
+    elevation(b,P,opts.district);
+    // Only apply relief after the fabric builder accepts a wall. Upper
+    // parts, suppressed duplicates and setback shafts don't own a street base.
+    if (T.kit && P.detail) {
+      if (P.kind==='tower') P.decorate=()=>relief(T.kit,P,e=>openWall(b,e),shopAt);
+      else relief(T.kit,P,e=>openWall(b,e),shopAt);
+    }
     bldNight = rng(P.seed * 40503 + 29)();
     T.trim = P.trim; T.frame = P.frame; T.transom = [.052, .081, .101];
     T.base = P.base; T.baseHeight = 0;
@@ -630,10 +641,10 @@ export function createBuildings(THREE, world, opts = {}) {
           emitRowFacade({ ...P, Hw: y0 + 3.9 }, { ...e, fac }, lod, T, rng(P.seed));
         }
         const base = e.ped ? y0 + 3.9 : y0;
-        const hb = T.kit && !e.fac && (e.ped || openWall(b, e)) ? Math.min(h0, h1) : base;   // rear and free side walls get windows
+        const hb = T.kit && (!e.fac || P.kind==='plain') && (e.ped || P.detail && e.fac || openWall(b, e)) ? Math.min(h0, h1) : base;   // rear and free side walls get windows
         if (hb > base) {
           const turn = -e.U[1] * e.N[0] + e.U[0] * e.N[1] < 0, [u, v] = turn ? [e.p1, e.p0] : [e.p0, e.p1];
-          T.kit.wall(u, v, base - SY, hb - SY, { wall: col, finish: col.k || 0, glass: '#39434a', refl: .22, bay: 2.9, floor: P.fh || 3.3, win: [.36, .52], recess: .14, bars: [0, 1], seed: P.seed % 17 });
+          T.kit.wall(u, v, base - SY, hb - SY, { wall: col, finish: col.k || 0, glass: '#39434a', refl: .22, bay: P.detail ? 2.48+P.seed%6*.2 : 2.9, floor: P.fh || 3.3, win: P.detail ? [.54, .65] : [.36, .52], recess: P.detail ? .47 : .14, bars: [0, 1], seed: P.seed % 17 });
           if (h0 === hb && h1 === hb) return;
         }
         const pts = [[e.p0[0], hb, e.p0[1]], [e.p1[0], hb, e.p1[1]], [e.p1[0], h1, e.p1[1]]];
@@ -778,7 +789,7 @@ export function createBuildings(THREE, world, opts = {}) {
       for (const u of M.cols) {
         const isDoor = !F.nb && M.door && Math.abs(M.door.u - u) < 1e-6;      // Newbury stoop doors come from nb.shopOps
         P.floors.forEach((fy, k) => {
-          const sill = fy + (k === 0 ? 0.45 : 0.75), topY = fy + P.fh - (k === 0 ? 0.3 : 0.55), w = chestnut ? .47 + house*.036 : k === 0 ? 0.6 : 0.55;
+          const sill = fy + (k === 0 ? 0.45 : 0.75), topY = fy + P.fh + (k===0 ? P.detail?.lift||0 : 0) - (k === 0 ? 0.3 : 0.55), w = P.detail ? .48 + (house%5)*.052 : chestnut ? .47 + house*.036 : k === 0 ? 0.6 : 0.55;
           if (isDoor && (k === 0 || M.door.porch)) {
             const bottom = k === 0 ? M.door.floor : fy;
             const arch = (chestnut ? house!==1 && house!==3 : federal || (ornate && P.seed % 3 === 1)) && k === 0;
@@ -832,6 +843,8 @@ export function createBuildings(THREE, world, opts = {}) {
             if (B.y0 <= y0 + 0.01 && P.fl1 - y0 > 1.2) bops.push({ u0: um - Math.min(0.42, w), u1: um + Math.min(0.42, w), v0: y0 + 0.35, v1: P.fl1 - 0.3, depth: 0.16, kind: 'base', col: winCol(r) });
           }
           wall(T, ff, 0, l, B.y0, Hw, bops, col, lod);
+          if (P.detail && !lod) for (const fy of P.floors.slice(1))
+            box(T.body,ff,0,l,fy-.22,fy+.11,0,.14,P.trim,true);
         }
         poly(T.body, pts.map(p => W(f, p[0], p[1], Hw + .012)), UP, SLATE);
       }
@@ -846,6 +859,25 @@ export function createBuildings(THREE, world, opts = {}) {
       const o = ops[i]; if (o.kind !== 'door' && o.kind !== 'base' || (!openShop && !shopAt(f, (o.u0 + o.u1) / 2))) continue;
       const w = o.kind === 'door' && ops.find(q => q.kind === 'win' && Math.abs(q.v0 - P.floors[0] - .45) < .01);      // the door's bay gets the same window above the shop as its neighbours
       if (w) { const u = (o.u0 + o.u1) / 2; ops[i] = { ...w, u0: u - .6, u1: u + .6 }; } else ops.splice(i, 1);
+    }
+    // Size projecting surrounds to the openings after shops have claimed their bays.
+    if (P.detail && !lod && F.mods.length && Hw===P.Hw) {
+      const accent = P.detail.seed%3 ? [.68,.56,.4] : [.46,.42,.37];
+      for (const o of ops) {
+        if (!['win','door','shop'].includes(o.kind) || (openShop || P.chinaEdge) && o.v0<4 || shopAt(f,(o.u0+o.u1)/2)) continue;
+        const a=o.u0, b=o.u1, y=o.v1;
+        if (o.kind==='win') {
+          if (mobile) rect(T.body,f,a-.1,b+.1,y,y+.21,.12,accent);
+          else {
+            box(T.body,f,a-.13,b+.13,y,y+.23,0,.2,accent,true);
+            box(T.body,f,a-.17,b+.17,o.v0-.17,o.v0,0,.27,accent,true);
+            if (P.detail.seed%2) box(T.body,f,(a+b)/2-.12,(a+b)/2+.12,y-.04,y+.32,.15,.24,P.trim,true);
+          }
+        } else {
+          for(const u of [a-.11,b+.11])box(T.body,f,u-.1,u+.1,o.v0,y,0,.23,accent);
+          box(T.body,f,a-.31,b+.31,y,y+.23,0,.42,accent,true);
+        }
+      }
     }
     // flat walls between bays
     let u = 0;
@@ -1352,7 +1384,9 @@ export function createBuildings(THREE, world, opts = {}) {
   const FLIGHT = mobile ? 420 : 2600;
   const NEAR0 = NEAR, MID0 = MID, setReach = k => { if (k !== reach) { reach = k; NEAR = NEAR0*k; MID = MID0*k; BUDGET = (opts.budgetMs ?? 5)*(k > 1 ? 1.5 : 1); } };
   // soft: swaps dissolve (the district on screen). rush: metres a second, so the queue favours what is still plain.
+  let settled = false;
   function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0) {
+    if (!settled) { groundParts(tiles, opts.district); finishCrossings(world); settled = true; }
     const late = Math.min(120, Math.max(0, rush - 15)*4);
     queue.length = 0;
     for (let i = 0; i < all.length; i++) {
