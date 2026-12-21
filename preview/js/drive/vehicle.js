@@ -326,6 +326,9 @@ export function createVehicle(env, tuning) {
     let steerMax = Math.min(steerK / (1 + steerFade * spd + steerQuad * spd * spd), V.L * steerGrip / Math.max(1, spd * spd) + 0.035);
     const beta = spd > 3 ? Math.atan2(car.vy, Math.abs(car.vx)) : 0;   // body slip: + = sliding to the left
     const lowGear = driftAssist && car.gear >= 1 && car.gear <= 2;
+    // Donut mode: in 1st/2nd, full lock plus full throttle tells the car you mean it. Stability control stops
+    // catching the slide and traction control lets the rear tyres spin, so the car can rotate all the way round.
+    const donut = lowGear && Math.abs(input.steerCmd) > 0.85 && input.throttle > 0.85;
     // Sliding, the wheel can countersteer as far as the slide needs (a fixed-lock car, not the grip-limited road lock).
     if (lowGear && Math.abs(beta) > 0.08) steerMax = Math.max(steerMax, Math.min(steerK, Math.abs(beta) + 0.12));
     const settle = spd > 6 && !input.handbrake ? (1 - Math.min(1, Math.abs(input.steerCmd) * 3)) * clamp(car.yawRate * 0.12, -0.06, 0.06) : 0;
@@ -382,7 +385,7 @@ export function createVehicle(env, tuning) {
     // Stability control (Porsche's PSM): if the car rotates faster than the steering asks for, it trims
     // the yaw (as braking one front wheel would) and eases the throttle. Off while the handbrake is held.
     let escMz = 0, escCut = 1;
-    if (cfg.esc && !input.handbrake && spd > 5 && lowGear) {
+    if (cfg.esc && !input.handbrake && !donut && spd > 5 && lowGear) {
       // Drift window: no help until the slide passes DRIFT_SLIP, then yaw damping and a throttle cut grow
       // until DRIFT_CATCH further, only while the car rotates deeper into the slide.
       const over = (Math.abs(beta) - DRIFT_SLIP) / DRIFT_CATCH;
@@ -390,7 +393,7 @@ export function createVehicle(env, tuning) {
         escMz = -Math.sign(car.yawRate) * Math.min(9000, 3000 + over * 9000);
         escCut = Math.max(0.15, 1 - over * 0.9);
       }
-    } else if (cfg.esc && !input.handbrake && spd > 5) {
+    } else if (cfg.esc && !input.handbrake && !donut && spd > 5) {
       const rMax = 13 / spd, rRef = clamp(car.vx * car.steer / V.L, -rMax, rMax);
       const err = car.yawRate - rRef, over = Math.abs(err) - 0.07;
       if (over > 0 && Math.sign(err) === Math.sign(car.yawRate)) {
@@ -489,7 +492,7 @@ export function createVehicle(env, tuning) {
     let tcScale = 1;
     if (cfg.tc && thr > 0.1) {
       const tcIx = rearShare >= 0.999 ? [2, 3] : rearShare <= 0.001 ? [0, 1] : [0, 1, 2, 3];
-      const kTc = lowGear ? 0.8 : 0.15;   // low gears: enough wheelspin to step the tail out, never a free-spinning tyre
+      const kTc = donut ? 4 : lowGear ? 0.8 : 0.15;   // low gears: enough wheelspin to step the tail out, never a free-spinning tyre
       for (const i of tcIx) if (forces[i].kappa > kTc) tcScale = Math.min(tcScale, Math.max(0.25, 1 - (forces[i].kappa - kTc) * 6));
     }
     for (let i = 0; i < 4; i++) {
