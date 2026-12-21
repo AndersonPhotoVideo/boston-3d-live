@@ -648,13 +648,14 @@ export function createBuildings(THREE, world, opts = {}) {
         if (hb > base) {
           const turn = -e.U[1] * e.N[0] + e.U[0] * e.N[1] < 0, [u, v] = turn ? [e.p1, e.p0] : [e.p0, e.p1];
           T.kit.wall(u, v, base - SY, hb - SY, { wall: col, finish: col.k || 0, glass: '#39434a', refl: .22, bay: P.detail ? 2.48+P.seed%6*.2 : 2.9, floor: P.fh || 3.3, win: P.detail ? [.54, .65] : [.36, .52], recess: P.detail ? .47 : .14, bars: [0, 1], seed: P.seed % 17 });
-          if (h0 === hb && h1 === hb) return;
+          if (hb >= H) return;   // a windowed wall that stops at a mansard's eave still needs the band up to the roof below
         }
         const pts = [[e.p0[0], hb, e.p0[1]], [e.p1[0], hb, e.p1[1]], [e.p1[0], h1, e.p1[1]]];
         if (h1 < H) pts.push([t1[0], H, t1[1]]);
         if (h0 < H) pts.push([t0[0], H, t0[1]]);
         pts.push([e.p0[0], h0, e.p0[1]]);
-        poly(T.body, pts, [e.N[0], 0, e.N[1]], col);
+        const band = P.mansard && hb > base && hb < H;   // the strip above a windowed side wall, under a mansard: slate, sloped like the rest
+        poly(T.body, pts, band ? nrm3([e.N[0] * P.roofH, P.dm, e.N[1] * P.roofH]) : [e.N[0], 0, e.N[1]], band ? P.slate : col);
       } else if (P.kind === 'tower') { /* facade emitted above */ }
     });
     // roof
