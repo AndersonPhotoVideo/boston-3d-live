@@ -711,17 +711,18 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     return moved;
   }
   // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
-  function collide(x, z, r) {
+  function collide(x, z, r, smash) {
     let p = [x, z], hit = false, nsum = [0, 0];
     for (let iter = 0; iter < 3; iter++) {
       const cx = Math.floor(p[0] / EC), cz = Math.floor(p[1] / EC);
       let moved = false;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [b, e] of edgeHash.get((cx + i) * 65536 + cz + j) || []) {
-        if (b.minH > 2.5) continue; // overhangs and bridges are above the car
+        if (b.minH > 2.5 || b.broken) continue; // overhangs and bridges are above the car; knocked-over props are gone
         const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub(p, e.p0), ab) / (dot(ab, ab) || 1)));
         const q = add(e.p0, mul(ab, t)), dv = sub(p, q), d = len(dv);
         const inBld = inside(p, b.ring);
         if (inBld || d < r) {
+          if (b.breakable && smash) { b.broken = true; smash(b); continue; }   // a meter or hydrant the car runs down
           const n = inBld ? e.out : (d > 1e-6 ? mul(dv, 1 / d) : e.out);
           const push = inBld ? d + r : r - d;
           if (inBld && d > 6) continue; // deep inside: only the nearest wall may resolve it
@@ -745,7 +746,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         const cell = edgeHash.get((cx+i)*65536+cz+j);
         if (!cell) continue;
         for (let k = 0; k < cell.length; ++k) {
-          if (cell[k][0].minH > 1.9 || cell[k][0].ghost) continue;   // ghost: ?facades=data keeps the old kit's footprint for placing street furniture only
+          if (cell[k][0].minH > 1.9 || cell[k][0].ghost || cell[k][0].broken) continue;   // ghost: ?facades=data keeps the old kit's footprint for placing street furniture only
           const e = cell[k][1], ax = e.p0[0], az = e.p0[1], ux = e.p1[0]-ax, uz = e.p1[1]-az;
           const t = Math.max(0, Math.min(1, ((x-ax)*ux + (z-az)*uz) / (ux*ux+uz*uz)));
           const vx = x-ax-ux*t, vz = z-az-uz*t, d2 = vx*vx + vz*vz;

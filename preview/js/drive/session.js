@@ -27,7 +27,10 @@ function mulberry32(a) {
 
 export async function attach({ scene, camera, renderer, getCity, getState }) {
   const env = {
-    collide(x, z, r) { return getCity().world.collide(x, z, r); },
+    collide(x, z, r) {
+      const c = getCity(), th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
+      return c.world.collide(x, z, r, o => c.props?.knock?.(o, car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn));
+    },
     wet(x, z) { return !!getCity().world.submerged?.(x, z); },
     slope(x, z, heading) {
       const h = getCity().height, d = 3;
@@ -654,7 +657,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     syncCar(dt || 0.016);
     if (wheels.length === 4 && !ride) {
       const th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
-      smoke.update(dt || 0.016, [wheels[2].spin, wheels[3].spin], [car.tw[2], car.tw[3]], car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn);
+      smoke.update(dt || 0.016, [wheels[2].spin, wheels[3].spin], [car.tw[2], car.tw[3]], car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn, camera.position);
     }
     updateCamera(dt || 0.016);
     race.update(car, prevX, prevZ);

@@ -32,7 +32,7 @@ export function createSmoke(scene, { lite = false } = {}) {
     // night 0..1 from the time of day: the unlit puffs dim with the scene instead of glowing.
     setNight(n) { shade = 1 - 0.72 * n; for (const q of pool) q.m.color.setScalar(0.86 * shade); },
     // wheels: the rear wheel meshes [left, right]; tw: the car's rear tyre states; car velocity in world m/s.
-    update(dt, wheels, tw, cvx, cvz) {
+    update(dt, wheels, tw, cvx, cvz, cam) {
       for (let i = 0; i < 2; i++) {
         const t = tw[i], w = wheels[i];
         const slide = t ? Math.hypot(t.sv || 0, t.vlat || 0) : 0;
@@ -51,7 +51,9 @@ export function createSmoke(scene, { lite = false } = {}) {
         q.s.position.x += q.vx * dt; q.s.position.y += q.vy * dt; q.s.position.z += q.vz * dt;
         const size = 0.7 + 2.6 * Math.sqrt(u); q.s.scale.set(size, size, 1);
         q.m.rotation += q.spin * dt;
-        q.m.opacity = q.a * Math.min(1, u * 8) * Math.pow(1 - u, 1.4);
+        // Puffs right at the chase camera would fog the whole screen: thin them out within ~8 m of it.
+        const near = cam ? Math.min(1, Math.max(0.15, (q.s.position.distanceTo(cam) - 2.5) / 6)) : 1;
+        q.m.opacity = q.a * near * Math.min(1, u * 8) * Math.pow(1 - u, 1.4);
       }
     },
     clear() { for (const q of pool) { q.s.visible = false; q.m.opacity = 0; q.age = LIFE; } carry = [0, 0]; },
