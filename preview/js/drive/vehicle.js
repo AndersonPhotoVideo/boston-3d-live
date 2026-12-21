@@ -1,4 +1,4 @@
-// Porsche 911 GT3 RS (991.2), tuned up 2026-12-18: torque x1.5 (~730 hp) and CdA 0.50 for ~300 km/h
+// Porsche 911 GT3 RS (991.2), tuned up 2026-12-20: torque x1.5 x1.36 (~1000 hp), final drive 3.80, CdA 0.50
 // (was 166 km/h, drag-limited). Started as the drive.html vehicle; retuned for the city (see _tools/drive_handling.mjs):
 // stable load transfer, brakes and drive wheels that do not chatter, a reverse gear, stability control, a wall
 // contact that slides instead of sticking.
@@ -27,13 +27,13 @@ export function createVehicle(env, tuning) {
     rho: 1.225, CdA: 0.50, ClA: 1.05, clF: 0.32, clR: 0.68,
     redline: 9000, idle: 950, shiftUpRpm: 8700, Teb: -0.014,
     torqueTable: [
-      [950, 402], [1500, 468], [2000, 516], [2500, 558], [3000, 594],
-      [3500, 624], [4000, 651], [4500, 672], [5000, 687], [5500, 698],
-      [6250, 705], [7000, 699], [7500, 682], [8000, 654], [8500, 608],
-      [9000, 352],
+      [950, 547], [1500, 636], [2000, 702], [2500, 759], [3000, 808],
+      [3500, 849], [4000, 885], [4500, 914], [5000, 934], [5500, 949],
+      [6250, 959], [7000, 951], [7500, 928], [8000, 889], [8500, 827],
+      [9000, 479],
     ],
     gears: [3.750, 2.280, 1.700, 1.344, 1.114, 0.957, 0.844],
-    finalDrive: 4.05, reverse: 3.2, reverseMax: 5.5, clutchC: 260, clutchCap: 900, shiftTime: 0.22,
+    finalDrive: 3.80, reverse: 3.2, reverseMax: 5.5, clutchC: 260, clutchCap: 1300, shiftTime: 0.22,
     lsdK: 900, lsdMaxNm: 300, brakeMax: 14500, biasF: 0.58,
     balMassMax: 200, balPosMin: -1.2, balPosMax: 1.2, balH: 0.60,
   };
@@ -42,7 +42,7 @@ export function createVehicle(env, tuning) {
   // the tail slide to about DRIFT_SLIP, then catch it firmly by DRIFT_CATCH so it never spins. 3rd and up unchanged.
   const driftAssist = V.driftAssist ?? !tuning;
   const DRIFT_SLIP = V.driftSlip ?? 0.52, DRIFT_CATCH = V.driftCatch ?? 0.26;
-  // ~730 hp: a progressive pedal keeps a light touch gentle (parking, phone throttle); full throttle is unchanged.
+  // ~1000 hp: a progressive pedal keeps a light touch gentle (parking, phone throttle); full throttle is unchanged.
   const thrExp = V.thrExp ?? (tuning ? 1.0 : 1.7);
   // Share of drive torque at the rear: 1 = rear-wheel drive (the GT), 0.5 = even all-wheel drive,
   // 0 = front-wheel drive. A vehicle sets driveRear, or drive: 'fwd' / 'rwd'.
