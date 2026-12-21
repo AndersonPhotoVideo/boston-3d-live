@@ -141,7 +141,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     for (const p of signPosts) {
       p.blades.forEach((b, k) => blades.push({ x:p.x, z:p.z, y:SY + 2.875 + k*0.26, anchor:p,
         rot:rotTo(b.d), cell:cells.get(b.name), sx:Math.max(1, Math.min(1.5, b.name.length/12)) }));
-      obstacle(p.x, p.z, 0.12);
+      p.solid = obstacle(p.x, p.z, 0.12);
     }
     const blade = new THREE.BoxGeometry(1.03, 0.24, 0.035);
     const uv = blade.attributes.uv;
@@ -212,7 +212,9 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     const all = arguments.length === 1, slack = overview ? 13 : 4;
     if (reachNow !== reachTo) { reachNow = Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.02; force = true; }
     if (!all && bandsFor !== reachNow) { bandsFor = reachNow; for (const b of batches) reach(b.mesh.geometry, 0, 1, b.distance*reachNow, b.distance*reachNow*.28); }
-    const changed = view.refresh(x, z, force, overview, camera);
+    stepDebris();
+    const changed = view.refresh(x, z, force, overview, camera) || knockDirty;
+    knockDirty = false;
     if (changed) {
       stats.shown = 0;
       for (let k = 0; k < batches.length; k++) {
@@ -222,7 +224,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
         if (all || dist2 > 0) for (let i=0; i<list.length; i++) {
           const it = list[i], anchor = it.anchor || it;
           const d2 = (anchor.x-x)**2 + (anchor.z-z)**2;
-          if (!all && (d2 > dist2 || !view.visible(anchor, d2, radius))) continue;
+          if (anchor.knocked || (!all && (d2 > dist2 || !view.visible(anchor, d2, radius)))) continue;
           const j = mesh.count++;
           if (active) active[j] = i;
           if (cell) cell.setXY(j, it.cell[0], it.cell[1]);
@@ -255,8 +257,8 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     const side = perp(c.out), sh = (r() - 0.5) * 2.5;
     const x = c.x + side[0] * sh, z = c.z + side[1] * sh;
     if (!clear(x, z, 0.55)) continue;
-    if (roll < 0.4) { hyd.push({ x, z, rot: r() * 6.28 }); obstacle(x, z, 0.2); }
-    else if (roll < 0.72) { bins.push({ x, z, rot: rotTo(side) + (r() < 0.5 ? 0 : Math.PI) }); obstacle(x, z, 0.4); }
+    if (roll < 0.4) { const it = { x, z, rot: r() * 6.28 }; hyd.push(it); it.solid = obstacle(x, z, 0.2); }
+    else if (roll < 0.72) { const it = { x, z, rot: rotTo(side) + (r() < 0.5 ? 0 : Math.PI) }; bins.push(it); it.solid = obstacle(x, z, 0.4); }
   }
   const RED = [0.45, 0.03, 0.025], SILVER = [0.55, 0.55, 0.53];
   inst(merge([
@@ -281,8 +283,8 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     const out = norm([p.x - q.x, p.z - q.z]), fwd = [Math.sin(p.h), -Math.cos(p.h)];
     const x = p.x + out[0] * 1.62 + fwd[0] * 2.1, z = p.z + out[1] * 1.62 + fwd[1] * 2.1;
     if (!clear(x, z, 0.25)) continue;
-    meters.push({ x, z, rot: Math.atan2(out[0], out[1]) });
-    obstacle(x, z, 0.08);
+    const it = { x, z, rot: Math.atan2(out[0], out[1]) }; meters.push(it);
+    it.solid = obstacle(x, z, 0.08);
   }
   const MET = [0.2, 0.21, 0.22], MHEAD = [0.32, 0.33, 0.34];
   inst(merge([
@@ -331,9 +333,42 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   inst(drainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64, metalness: 0.53,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), drains, false, 62, 1, true);
 
+  // ---------- break-away furniture: the car knocks meters, hydrants, bins and sign posts flying ----------
+  for (const b of batches) if (b.list === hyd || b.list === bins || b.list === meters || b.list === signPosts)
+    b.list.forEach((it, i) => { if (it.solid) it.solid.breakable = { item: it, batch: b, i }; });
+  let knockDirty = false, lastDebrisT = 0;
+  const debris = [], dm = new THREE.Matrix4(), dq = new THREE.Quaternion(), dp = new V3(), ds = new V3();
+  function knock(o, vx = 0, vz = 0) {
+    const k = o.breakable; if (!k || k.item.knocked) return;
+    k.item.knocked = true; knockDirty = true;
+    dm.fromArray(k.batch.transforms, k.i * 16); dm.decompose(dp, dq, ds);
+    const m = new THREE.Mesh(k.batch.mesh.geometry, k.batch.mesh.material);
+    m.position.copy(dp); m.quaternion.copy(dq); m.scale.copy(ds); m.castShadow = true; m.frustumCulled = false;
+    group.add(m);
+    const sp = Math.hypot(vx, vz), keep = Math.min(1, 14 / Math.max(1, sp));
+    debris.push({ m, y0: dp.y, vx: vx * 0.75 * keep + (Math.random() - 0.5), vz: vz * 0.75 * keep + (Math.random() - 0.5), vy: 2 + Math.min(5, sp * 0.25),
+      ax: new V3(vz, 0, -vx).normalize(), w: 4 + Math.random() * 4, tip: 0, age: 0, rest: false });
+    if (debris.length > 24) { const d = debris.shift(); group.remove(d.m); }
+  }
+  function stepDebris() {
+    const now = performance.now() / 1000, dt = Math.min(0.05, lastDebrisT ? now - lastDebrisT : 0); lastDebrisT = now;
+    for (let i = debris.length - 1; i >= 0; i--) {
+      const d = debris[i]; d.age += dt;
+      if (d.age > 25) { group.remove(d.m); debris.splice(i, 1); continue; }
+      if (d.rest) continue;
+      d.vy -= 9.8 * dt; d.m.position.x += d.vx * dt; d.m.position.z += d.vz * dt; d.m.position.y += d.vy * dt;
+      const turn = Math.min(Math.PI / 2 - d.tip, d.w * dt); d.tip += turn;
+      d.m.quaternion.premultiply(dq.setFromAxisAngle(d.ax, turn));
+      if (d.m.position.y <= d.y0) {   // land, slide a little, then lie still on its side
+        d.m.position.y = d.y0; d.vy = Math.abs(d.vy) > 2 ? -d.vy * 0.25 : 0; d.vx *= 0.5; d.vz *= 0.5;
+        if (!d.vy && d.tip >= Math.PI / 2 - 0.01 && Math.hypot(d.vx, d.vz) < 0.4) d.rest = true;
+      }
+    }
+  }
+
   const stats = { signs: signPosts.length, names: names.length, signals: sigPole.length, heads: sigHead.length, hydrants: hyd.length, bins: bins.length, meters: meters.length, manholes: holes.length, drains: drains.length };
   update(0);
   // Every signalled arm of every junction, for js/life: lamp(clock) is 0 red, 1 amber, 2 green, the same as the lens shows.
   const signals = signalArms.map(s => ({ J: s.j.J, piece: s.e.pc, d: s.e.d, t: s.e.t, lamp: t => lampOf(s.axis, t + s.off) }));
-  return { group, update, setReach, stats, signals };
+  return { group, update, setReach, stats, signals, knock, furniture: { hyd, bins, meters, signPosts } };
 }

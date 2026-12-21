@@ -118,6 +118,17 @@ function tower(F, k, near, mid) {
   }
   // Four tall corner pinnacles standing on the belfry corners
   for (const [su, sn] of [[1, -1], [-1, -1], [1, 1], [-1, 1]]) pinnacle(F, k, cu + su * (half[2] - .55), cn + sn * (half[2] - .55), 1.2, top, top + 6.5, top + 13.5, cv.stone, { tipColour: cv.copper });
+  if (near) for (const i of [-1, 1]) for (const j of [-1, 1]) {
+    const edge = half[2] - .55;
+    for (const d of [-1,1]) {
+      const u = cu + i*(edge - (d<0 ? 1 : 0)), n = cn + j*(edge - (d>0 ? 1 : 0));
+      pinnacle(F,k,u,n,.54,top-.8,top+3.6,top+7.4,cv.buff,{tipColour:cv.stone});
+    }
+    for (const y of [top+1,top+4.9,top+6.4]) {
+      const u = cu+i*edge, n = cn+j*edge;
+      F.box(k,u-.72,u+.72,n-.72,n+.72,y,y+.22,cv.buff);
+    }
+  }
   // Belfry: a pair of very tall open lancets on each face under steep gabled hoods; a blind arcade below
   const side = (s, c, at) => {
     for (const d of [-1.05, 1.05]) lancet(F, k, s, c + d, at, top - 11.2, 1.3, 8.9, { stone: cv.buff, glass: cv.dark, lights: 1, jamb: .22 });
@@ -261,6 +272,15 @@ export const emmanuel = {
     tracery(F, k, 'S', 26, AY, 6.2, 4.2, 12.6, { stone: em.trim, glass: em.glass, lights: 4 });
     rose(F, k, 'S', 26, AY, 21.3, .85, { stone: em.trim, glass: em.glass, spokes: 4 });
     for (const c of [20.3, 31.7]) lancet(F, k, 'S', c, AY, 6.8, .9, 3.2, win({}));
+    // Raised stone saddle bars and jewel-coloured panes behind the tracery.
+    if (near) for (const [c,n,y,w] of [[4.25,0,3.4,4.4],[26,AY,6.2,4.2]]) {
+      for (let j=0;j<4;j++) {
+        const u=c+(j-1.5)*w/4;
+        for(let i=0;i<5;i++)shape(F,k,'S',u,n,[[-.33,y+.24+i*1.33],[.33,y+.24+i*1.33],[.33,y+1.37+i*1.33],[-.33,y+1.37+i*1.33]],
+          ['#354962','#4c3845','#385759'][(j+i)%3],{off:.135});
+      }
+      for(let i=1;i<=5;i++)F.box(k,c-w*.48,c+w*.48,n-.24,n-.13,y+i*1.33,y+i*1.33+.07,em.trim);
+    }
     // Aisle windows and nave clerestory
     for (const c of [10.4, 17.2, 35.3, 38.5, 41.2, 48.1]) lancet(F, k, 'S', c, AY, 2.3, 1.3, 3.9, win({ lights: 1 }));
     for (const c of [11.4, 12.4, 13.4, 36.4, 37.4, 38.4, 41.4, 42.4, 43.4, 46.4, 47.4, 48.4]) lancet(F, k, 'S', c, NW, 11.1, .62, 1.25, win({ lights: 1, jamb: .12 }));

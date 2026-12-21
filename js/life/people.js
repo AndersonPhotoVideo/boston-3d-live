@@ -104,7 +104,7 @@ export function* peopleSteps(T, ctx) {
   // ---------- peopling the district ----------
   let total = 0, made = 0;
   for (const e of G.live) if (e.kind !== CROSS) total += e.len * e.w;
-  const scale = min(mobile ? .55 : 1, MOST[kind] / total);
+  const scale = min(mobile ? 1.1 : 2.2, MOST[kind] / total);   // up to 2.2 per unit of walkway (downtown is busy); MOST still caps the district
   for (const e of G.live) {
     if (e.kind === CROSS) continue;
     if (++made % 40 === 0) yield;

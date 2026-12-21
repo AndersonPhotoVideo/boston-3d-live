@@ -9,6 +9,7 @@ import { createRace } from './race.js';
 import { createRadio } from '../radio.js';
 import { crossing } from '../aerial/maps.js';
 import { onTod } from '../night.js';
+import { createSmoke } from './smoke.js';
 
 
 const $ = id => document.getElementById(id);
@@ -26,7 +27,10 @@ function mulberry32(a) {
 
 export async function attach({ scene, camera, renderer, getCity, getState }) {
   const env = {
-    collide(x, z, r) { return getCity().world.collide(x, z, r); },
+    collide(x, z, r) {
+      const c = getCity(), th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
+      return c.world.collide(x, z, r, o => c.props?.knock?.(o, car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn));
+    },
     wet(x, z) { return !!getCity().world.submerged?.(x, z); },
     slope(x, z, heading) {
       const h = getCity().height, d = 3;
@@ -81,6 +85,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   carGroup.visible = false;
   carGroup.rotation.order = 'YXZ';
   scene.add(carGroup);
+  const smoke = createSmoke(scene, { lite: !!globalThis.boston?.mobile });
   const body = built.body;
   const wheels = built.wheels;
   const mats = built.materials;
@@ -337,7 +342,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   // Headlights reach farther and brighter at night (the time of day lives in js/tod.js; 0 by day).
   let night = 0, lit = false;
   function beams() { for (const sp of spots) { sp.intensity = lit ? 46 + 120 * night : 0; sp.distance = 34 + 34 * night; } }
-  onTod('player-car', cur => { night = cur.night; if (lit) beams(); });
+  onTod('player-car', cur => { night = cur.night; smoke.setNight(cur.night); if (lit) beams(); });
   function lights(on) {
     lit = on;
     beams();
@@ -588,7 +593,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     radioPower(true);
   }
   function exit() {
-    active = false;
+    active = false; smoke.clear();
     radioPower(false);
     race.hide();
     // The car stays where it stopped, engine off, solid to walk into.
@@ -650,6 +655,10 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     const bump = getCity()?.life?.people?.struck?.(car, outline);
     if (bump) bodyThump(bump);
     syncCar(dt || 0.016);
+    if (wheels.length === 4 && !ride) {
+      const th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
+      smoke.update(dt || 0.016, [wheels[2].spin, wheels[3].spin], [car.tw[2], car.tw[3]], car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn, camera.position);
+    }
     updateCamera(dt || 0.016);
     race.update(car, prevX, prevZ);
     updateAudio();

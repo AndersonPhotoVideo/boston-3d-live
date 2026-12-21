@@ -1,3 +1,25 @@
+// Fine Old South masonry is a separate proximity mesh. The original porch,
+// windows and tower remain in the permanent skyline batch.
+export function southTrim({facade,red,pale},lin){
+  const porch=facade(-8.4,8.61,.07,1), granite=lin('#958d86'), wall=lin('#876a54'), trim=lin('#a68663');
+  for(let i=0;i<4;i++)porch.block(0,7.2+i*.31,0,.56-i*.14,1.2+i*.34,granite,1.45);
+  porch.block(0,4.84,5.14,.33,1.02,pale,.66);
+  for(const u of [-2.31,0,2.31])porch.block(u,.12,.55,4.59,.62,red,.24);
+  for(const u of [-1.16,1.16])for(const y of [1,2.94])porch.block(u,1.88,y,1.58,.57,lin('#41291e'),.07);
+  porch.ring(0,7.11,1.29,.24,1.33,wall,true,pale);
+  porch.ring(0,7.11,1.53,.15,1.37,trim,true,pale);
+  for(let j=0;j<4;j++){
+    const a=j*Math.PI/2+.07, nx=Math.sin(a),nz=Math.cos(a);
+    const f=facade(-17.92+nx*3.96,4.93+nz*3.96,nx,nz);
+    for(const y of [4,8.8,12,19,22.8,30,34.8,42,45.8,52,61]){
+      f.block(0,8.28,y,.32,.34,red,.58);
+      f.block(0,8.34,y+.32,.14,.39,pale,.64);
+    }
+    for(const side of [-1,1])for(let j=0;j<12;j++)
+      f.block(side*3.66,j%2?.64:.9,1+j*4.24,.48,.41,pale,.67);
+  }
+}
+
 // Secondary Back Bay landmarks. Details share the same vertex-colour batch
 // as the primary stonework and use the original OSM axes.
 export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dome}){
@@ -61,6 +83,12 @@ export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dom
     const upper=facade(600.3+Math.sin(a)*3.24,-43.5+Math.cos(a)*3.24,Math.sin(a),Math.cos(a));
     upper.portal(0,31,36.95,2.12,.09,trim,wall,.32);
     for(let k=0;k<8;k++)upper.block(0,2.1,31.4+k*.52,.18,.27,wall,.23);
+    for(const s of [-1,1]){
+      upper.column(s*1.31,30.67,6.37,.17,.34,wall,pale);
+      f.column(s*1.58,22.8,5.34,.19,.3,wall,pale);
+    }
+    for(let i=0;i<9;i++)f.block(0,2.23,23.25+i*.39,.18,.31,slate,.23);
+    for(const y of [20.34,30.34,38.18])f.block(0,y>35?7.49:9.14,y,.21,y>35?-.21:.62,pale,1.55);
     upper.block(0,6.14,43.9,.57,-.28,trim,1.3);
     const clock=facade(600.3+Math.sin(a)*4.11,-43.5+Math.cos(a)*4.11,Math.sin(a),Math.cos(a));
     clock.roseWindow(0,17.39,1.22,.18);
@@ -97,6 +125,23 @@ export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dom
     hotel.block(i*2.8,2.46,2.72,.14,3.13,trim,.16);
   }
   for(const i of [-1,1])for(let j=0;j<5;j++)hotel.portal(i*(13.47+j*4.23),.31,3.99,2.61,1.11,trim,limestone,.24);
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const u=side*(14.1+i*4.21);
+    hotel.block(u+side*1.88,.43,4.31,19.8,.58,limestone,.85);
+    for(let j=0;j<6;j++){
+      const y=4.8+j*3.21;
+      hotel.block(u,1.53,y,2.07,.36,glass,.42);
+      hotel.block(u,.087,y,2.07,.41,cream,.11);
+      hotel.block(u,1.58,y+1.22,.09,.43,cream,.13);
+      hotel.block(u,1.95,y-.18,.2,.66,limestone,.58);
+    }
+  }
+  for(const u of [-4.4,4.4])hotel.column(u,.03,3.54,.28,3.38,limestone,pale);
+  for(const y of [3.48,4.27])hotel.block(0,13.46,y,.09,6.34,pale,7.2);
+  for(let j=-12;j<=12;j++){
+    hotel.block(j*.51,.14,3.39,.13,6.32,cream,.18);
+    hotel.block(j*.51,.1,4.35,j%3?.16:.32,6.26,trim,.15);
+  }
   hotel.block(0,13.2,3.56,.71,6.21,lin('#8a1b25'),7.1);
   hotel.sign('F A I R M O N T',0,3.91,6,.66,6.24,'#7e1322','#fff3ce');
   for(const i of [-1,1])hotel.column(i*5.86,0,3.58,.15,5.82,copper,trim);

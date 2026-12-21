@@ -229,7 +229,7 @@ const Q1 = [-7.1, -150.3];
 const UNION = [UOH[0], UOH[1], Q1, UOH[3], UOH[4], UOH[5], UOH[6], UOH[7], UOH[8], UOH[9]];
 const ROOF_RING = [UOH[0], UOH[1], Q1, UOH[3], UOH[4], UOH[5], UOH[9]];      // the roof ignores the small steps at the back (they belong to the Union Bar)
 const EAVE = 10.4, RUN = 3.0, RISE = 3.3, TOP = EAVE + RISE;
-const BRICKC = '#6c3026', BRICKDK = '#4c211a', TRIM = '#eadfbd', SLATEC = '#464a50', TARC = '#58595b', GLASSC = '#222c35';
+const BRICKC = '#8c4032', BRICKDK = '#4c211a', TRIM = '#eadfbd', SLATEC = '#464a50', TARC = '#58595b', GLASSC = '#222c35';
 const SILL2 = 4.75, SILL3 = 7.75, WIN_H = 1.7, WIN_W = 1.0;
 const UGOODS = [[-6.2, -147.6], [8.6, -155.4], [24.8, -162.2], [29.6, -146.9], [-2.5, -137.0]];        // the 4-storey Union Goods building next door, 17.9 m
 const roofAt = (x, z) => inside([x, z], UNION) ? TOP : inside([x, z], BAR) ? BAR_H : inside([x, z], UGOODS) ? 17.9 : 12;
@@ -357,6 +357,13 @@ export const unionOyster = {
     awning(k, FA, .15, FA.L - .15, 2.95, 3.75, 1.45);
     awning(k, FB, .15, FB.L - .2, 2.95, 3.75, 1.45);
     face(k, FB, 4.35, 2.55, .06, .3, .34, (ctx, W, H) => { ctx.fillStyle = '#e9e2d0'; ctx.fillRect(0, 0, W, H); line(ctx, '41', W / 2, H / 2, H * .72, W, 'bold ' + SERIF, '#1d1a17'); }, { px: 64, glow: [.05, .6] });
+    // Deeper continuous valance, brass rails and diagonal stays.
+    for (const f of [FA, FB, FQ]) {
+      slab(k,f,.15,f.L-.2,1.39,1.48,2.84,3.06,'#64392b');
+      slab(k,f,.15,f.L-.2,1.46,1.52,2.87,2.91,'#c19862');
+      for (const s of [.22,f.L-.26]) beam(k,xyz(f,s,.15,2.42),xyz(f,s,1.4,2.98),.047,brownDk);
+      if (f === FQ) slab(k,f,.12,f.L-.12,.14,.26,.82,.93,'#52372a');
+    }
     // ---- the blade at the bend, up by the second and third floors, a lamp over it
     blade(k, FB, 0, 5.15, 8.35, .12, 1.4);
     // ---- The Union Bar: dark front with gold lettering, and the oval sign on its bracket
@@ -662,4 +669,69 @@ export const jacobWirth = {
   build(k) { jwBody(k, outer(JW[2], JW[3], JW)); },
 };
 
-export const signs = [unionOyster, cheers, jacobWirth];
+// The rounded brick nose between Union and Marshall. Wrap the existing
+// footprint with the tavern's glazed bays and cast-iron balcony.
+function tavern(k, edge, title, bays) {
+  const f = front(edge.b, edge.a);
+  const iron = '#252824', gilt = '#d7b478';
+  slab(k,f,0,f.L,0,.24,0,3.8,iron);
+  slab(k,f,0,f.L,.23,.29,0,.5,'#85412f',{finish:SURF.BRICK});
+  for (let i=0;i<bays;i++) {
+    const a = i*f.L/bays+.09, b = (i+1)*f.L/bays-.09;
+    pane(k,f,a,b,i ? .55 : .12,3.13,'#425356',{d:.26});
+    slab(k,f,a,b,.26,.31,2.36,2.43,iron);
+    if (!k.lod) slab(k,f,(a+b)/2-.03,(a+b)/2+.03,.25,.31,.53,2.42,iron);
+  }
+  slab(k,f,0,f.L,0,.52,3.72,3.87,iron);
+  if (k.lod===2) return;
+  slab(k,f,0,f.L,.43,.49,4.83,4.9,iron);
+  for (let s=.08;s<f.L;s += k.lod ? .42 : .16) slab(k,f,s,s+.05,.43,.49,3.84,4.86,iron);
+  if (title && (!k.mobile || !k.lod)) face(k,f,f.L/2,3.43,.27,f.L-.16,.48,(c,w,h)=>{
+    c.fillStyle=iron;c.fillRect(0,0,w,h);
+    line(c,title,w/2,h*.52,h*.76,w*.94,'bold '+SERIF,gilt);
+  },{px:512,glow:[.32,1.3]});
+}
+
+function market(k) {
+  const f = front([51.8,-177.4],[7.7,-230.4]), iron = '#66645c';
+  const spacing = f.L/15;
+  for (let i=0;i<15;i++) {
+    const a = i*spacing+.09, b = a+spacing-.18;
+    const cloth = i%5===2 ? '#426798' : i%3 ? '#eae5d6' : '#c7c9c4';
+    for (const d of [1.1,4.35]) {
+      const edge = xyz(f,a,d,2.32), ridge = xyz(f,a,2.72,3.12);
+      const panel = [edge,xyz(f,b,d,2.32),xyz(f,b,2.72,3.12),ridge];
+      k.poly(panel,cloth,0,[0,1,0]); k.poly(panel.slice().reverse(),'#aca898',0,[0,-1,0]);
+      slab(k,f,a,b,d-.04,d+.04,2.08,2.33,cloth);
+      for (const s of [a,b]) {
+        slab(k,f,s-.035,s+.035,d-.035,d+.035,0,2.34,iron);
+        if (!k.lod) beam(k,xyz(f,s,d,2.31),xyz(f,s,2.72,3.1),.065,iron);
+      }
+    }
+    if (k.lod<2) {
+      slab(k,f,a,b,3.27,4.26,.78,.88,'#986d48');
+      for (const s of [a+.24,b-.24]) slab(k,f,s,s+.08,3.35,4.16,0,.8,iron);
+      if (i<8) {
+        slab(k,f,a,b,0,.22,.12,3.8,'#4a372e');
+        for (let j=0;j<3;j++) pane(k,f,a+.15+j*1.32,a+1.31+j*1.32,.74,3.1,'#364048',{d:.24});
+      }
+    }
+  }
+}
+
+const blackstone = [
+  {name:'Blackstone Street market',home:'civic',bare:true,open:true,height:4,outline:[[[7,-230],[52,-177],[56,-180],[11,-233]]],
+    error:[.06,.21,.55],build:market},
+  {name:'Bell in Hand and Marshall Street',home:'civic',bare:true,open:true,height:6,outline:[[[-28,-204],[-6,-209],[-10,-173],[-19,-179]]],
+    build(k) {
+      tavern(k,front([-19,-179.8],[-23,-190.7]),'The Bell in Hand',7);
+      tavern(k,front([-15.4,-177.6],[-19,-179.8]),'The Bell in Hand Tavern',3);
+      tavern(k,front([-11.5,-180.7],[-15.4,-177.6]),'',3);
+      tavern(k,front([-9.8,-193.2],[-11.5,-180.7]),'',8);
+      tavern(k,front([-5.8,-182.6],[-3.2,-189.8]),'GREEN DRAGON',5);
+      const lane = front([-11.5,-175.1],[-6.5,-194.6]);
+      for (const side of [-1,1]) slab(k,lane,0,lane.L,side*2.34-.44,side*2.34+.44,-.15,.025,'#934f3a',{finish:SURF.PAVING});
+    }},
+];
+
+export const signs = [...blackstone,unionOyster, cheers, jacobWirth];
