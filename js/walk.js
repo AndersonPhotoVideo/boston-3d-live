@@ -683,7 +683,7 @@ function update(dt,force=false,soft=false){
     Object.assign(sight,{clock,x,z,camera,high});
     city.life.update(dt,sight);
   }
-  light.position(x,y,z,high,refresh||changed,h);
+  light.position(x,y,z,high,refresh||changed,h,driving);
   light.time.value=clock;
   overhead=high;
 }
