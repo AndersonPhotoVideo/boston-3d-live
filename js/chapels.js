@@ -8,6 +8,31 @@ export function southTrim({facade,red,pale},lin){
   for(const u of [-1.16,1.16])for(const y of [1,2.94])porch.block(u,1.88,y,1.58,.57,lin('#41291e'),.07);
   porch.ring(0,7.11,1.29,.24,1.33,wall,true,pale);
   porch.ring(0,7.11,1.53,.15,1.37,trim,true,pale);
+  for(const [x,z,n] of [[-27.15,9.12,3],[6.04,7.82,5]]){
+    const aisle=facade(x,z,.07,1);
+    for(const y of [1.66,6.27,9.66,11.57]){
+      aisle.block(0,n*3.46,y,.18,.51,red,.61);
+      aisle.block(0,n*3.46,y+.18,.12,.56,pale,.66);
+    }
+    for(let j=0;j<n;j++){
+      const u=(j-(n-1)*.5)*3.46;
+      aisle.block(u,.13,2,7.98,.57,trim,.24);
+      aisle.ring(u,9.96,1.39,.12,.79,red,false,pale);
+    }
+  }
+  // Twin recessed doorways, carved capitals and radial lights.
+  for(const s of [-1,1]){
+    const u=s*1.16;
+    porch.portal(u,.56,4.48,1.86,.68,red,trim,.19,true);
+    porch.ring(u,3.55,1.12,.12,.96,wall,false,pale);
+    porch.column(s*2.36,.57,3.04,.18,.93,wall,pale);
+    for(let j=0;j<6;j++)porch.block(s*(4.68-j*.62),.18,10.49+j*.59,.41,.78,pale,.39);
+  }
+  porch.column(0,.56,3.04,.16,.95,red,pale);
+  for(let j=0;j<12;j++){
+    const a=j*Math.PI/6;
+    porch.ring(.76*Math.cos(a),7.11+.76*Math.sin(a),.135,.053,1.07,trim,true);
+  }
   for(let j=0;j<4;j++){
     const a=j*Math.PI/2+.07, nx=Math.sin(a),nz=Math.cos(a);
     const f=facade(-17.92+nx*3.96,4.93+nz*3.96,nx,nz);

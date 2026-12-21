@@ -343,6 +343,9 @@ export function* landmarkSteps(THREE, world, opts = {}) {
       if(['714','715','716','717','718','720','722'].includes(p.id.slice(-3)))return null;
       const h=p.h===45?34:p.h===64?54:p.h;
       const part={...p,h,roofH:h===34?8.5:p.roofH,wall:'#aa8d79',surf:15,roofColour:'#714032',roofMat:'slate'};
+      // The L-shaped garden walk is open below its timber fascia.
+      if(p.id==='way/240387884')Object.assign(part,{minH:4.05,roof:null,roofColour:'#534843'});
+      if(p.id==='way/240387882')Object.assign(part,{roofColour:'#704338',roofH:4.1});
       if(p.id==='way/240278719')part.ring=towerRing(0);
       if(p.id==='way/240278712'||p.id==='way/240278713')
         Object.assign(part,{crossRidge:true,h:30.8,roofH:7.8,roofColour:'#474546'});

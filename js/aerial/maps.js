@@ -31,6 +31,14 @@ for (const k of KEYS) {
 export const out = (m, x, z) => { const c = Math.cos(m.angle), s = Math.sin(m.angle); return [(c * x + s * z) * m.k + m.e, c * z - s * x + m.s]; };
 const into = (m, e, s) => { const c = Math.cos(m.angle), n = Math.sin(m.angle); e = (e - m.e) / m.k; s -= m.s; return [c * e - n * s, n * e + c * s]; };
 export const convert = (from, to, x, z) => into(MAPS[to], ...out(MAPS[from], x, z));
+// The rowhouse district straddles three map files. Use one boundary
+// in South End metres, south of the Pike and west of the expressway.
+export function southTerrace(key,b,size) {
+  if (!['southend','backbay','chinatown'].includes(key) || b.minH>.2 || b.isPart ||
+      b.h<11 || b.h>19.5 || size<58 || size>335 || b.roof && b.roof!==3) return false;
+  const [x,z]=convert(key,'southend',...b.c);
+  return x>-910 && x<500 && z<540 && z>Math.max(-490,-395-.29*x);
+}
 export const within = (m, x, z, gap = 0) => { const [e, s] = out(m, x, z), [a, b, c, d] = m.box; return e - m.e > a + gap && e - m.e < c - gap && s - m.s > b + gap && s - m.s < d - gap; };
 // Metres from a point to the nearest edge of the mapped area, negative outside it.
 export const margin = (m, x, z) => { const [e, s] = out(m, x, z), [a, b, c, d] = m.box; return Math.min(e - m.e - a, c - e + m.e, s - m.s - b, d - s + m.s); };

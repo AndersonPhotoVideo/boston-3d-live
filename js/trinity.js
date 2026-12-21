@@ -15,6 +15,45 @@ export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobil
     f.block(0,w+.12,y,.21,d,buff,d+.12,3);
     f.block(0,w+.2,y+.21,.087,d+.06,red,d+.18);
   }
+  // Parish house, north of the apse. Use the survey vertices rather than
+  // a bounding box: the stair pavilion projects beyond the main gable.
+  const parish=parts.find(p=>p.id.endsWith('882')).ring;
+  for(const [i,j,count] of [[8,0,6],[7,8,1],[5,6,4],[4,5,5],[0,4,5],[6,7,1]]){
+    const a=parish[i],b=parish[j],f=edge(b,a), w=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const bay=w/count;
+    f.block(0,w,0,1.03,.16,buff,.25,3);
+    for(const y of [.97,4.68,9.36])band(f,w,y);
+    for(let k=0;k<count;k++){
+      const u=bay*(k+.5)-w/2, width=Math.min(1.86,bay*.62);
+      const entrance=i===7 || i===5 && k===0;
+      f.portal(u,entrance?.12:1.46,4.36,width,.09,red,pale,.21,entrance);
+      if(entrance)for(let h=0;h<2;h++)f.block(u,width+.9-h*.25,0,.09+h*.09,.91-h*.33,buff,1);
+      f.portal(u,5.41,8.96,width,.09,red,buff,.22);
+      f.block(u,.107,5.4,3.22,.23,pale,.17);
+      f.block(u,width+.57,5.22,.19,.39,buff,.42);
+      if(!mobile)for(let t=0;t<4;t++)
+        f.block(u+(t-1.5)*bay/4,.14,9.11,.29,.36,umber,.4);
+    }
+    for(const s of [-1,1]){
+      f.block(s*(w/2-.22),.46,.13,9.38,.24,rose,.29,15);
+      for(let n=0;n<9;n++)f.block(s*(w/2-.23),.53,.22+n*1.06,.28,.3,red,.33);
+    }
+  }
+  // A real void under the walk. Paired column lines face the courtyard
+  // and the outer path, with deep voussoirs and a continuous head beam.
+  const walk=parts.find(p=>p.id.endsWith('884')).ring;
+  for(const [i,j,count] of [[0,1,4],[3,4,3],[4,5,4],[10,11,3],[11,0,2]]){
+    const a=walk[i],b=walk[j],f=edge(a,b),w=Math.hypot(a[0]-b[0],a[1]-b[1]),bay=w/count;
+    f.block(0,w,.02,.22,.28,buff,.62,3);
+    f.block(0,w,3.99,.32,.37,umber,.78);
+    band(f,w,4.57,.4);
+    for(let n=0;n<=count;n++){
+      const u=bay*n-w/2;
+      f.column(u,.22,2.57,.21,0,buff,pale);
+      f.block(u,.77,2.67,.21,.39,red,.79);
+      if(n<count)f.ring(u+bay/2,2.81,bay/2-.21,.23,.29,red,false,pale,.59);
+    }
+  }
   // Recessed glazing, cut into lights with a curved head. The lead lies
   // behind the inner arch. Separate planes let the jambs cast real shadows.
   function glazing(f,u,y,top,w,d,cols=3) {

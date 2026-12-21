@@ -714,8 +714,22 @@ function frame(now){
       if(next?.city&&!ahead&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
     }
   }
+  showCoords(now);
   draw();
 }
+// Where you are, always on screen (Tyler's bug screenshots): district, x and z in that district's metres, height, facing.
+// The same numbers reproduce the view: open #<place>, then boston.state = {x, z, alt, yaw}. X or a tap hides it.
+const coordsEl=$('coords');let coordsOn=localStorage.getItem('coords')!=='off',coordsAt=0;
+function showCoords(now){
+  if(now-coordsAt<200||!city)return;coordsAt=now;
+  if(!coordsOn){coordsEl.textContent='';coordsEl.className='off';return;}
+  const car=state.drive&&session?.car,p=car||state,yaw=car?car.heading:state.yaw;
+  const deg=Math.round(((yaw*180/Math.PI)%360+360)%360),alt=state.fly&&!car?Math.round(state.alt):0;
+  coordsEl.className='';coordsEl.textContent=`${city.key}  x ${p.x.toFixed(0)}  z ${p.z.toFixed(0)}${alt?`  alt ${alt}`:''}  ${deg}°${state.overview?'  overview':''}`;
+}
+function toggleCoords(){coordsOn=!coordsOn;localStorage.setItem('coords',coordsOn?'on':'off');coordsAt=0;}
+coordsEl.addEventListener('click',toggleCoords);
+addEventListener('keydown',e=>{if(e.code==='KeyX'&&!e.repeat&&!/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''))toggleCoords();});
 const guns=createGuns(T,{scene,camera,state,wire:g=>light.wire(g),getCity:()=>city,reduced});
 window.boston={guns,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},

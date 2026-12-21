@@ -1,7 +1,7 @@
 // Back Bay world built from window.BACKBAY (OpenStreetMap, see backbay-data.js / SHAPE_SPEC.md section 1).
 // createWorld(THREE, BufferGeometryUtils, BACKBAY, { materials, seed }) -> world (see the return block at the end).
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
-import { owner, corners, within, margin, storeys, MAPS, convert } from './aerial/maps.js';
+import { owner, corners, within, margin, storeys, southTerrace, MAPS, convert } from './aerial/maps.js';
 import { builtOf } from './aerial/northend-data.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
@@ -600,6 +600,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         if (keep) b.facadeWould = want;
         else { Object.assign(b, { style: want.style, kit: want.kit, fam: want.fam, wood: want.wood, tint: want.tint, facadeTag: want.tag, facadeWhy: want.why }); }
       }
+    }
+    if (southTerrace(opts.district,b,Math.abs(area(b.ring))) && !b.wood && !b.kit) {
+      b.terrace=true; b.style='brick'; b.roof=3;
     }
     const base = PALETTE[b.style], j = 0.9 + rand() * 0.2;
     const col = base.map(c => Math.min(1, c * j));

@@ -7,7 +7,7 @@ import { createVehicle } from './vehicle.js';
 import { findVehicle } from '../vehicles/index.js';
 import { createRace } from './race.js';
 import { createRadio } from '../radio.js';
-import { crossing } from '../aerial/maps.js';
+import { crossing, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
 import { createSmoke } from './smoke.js';
 
@@ -31,7 +31,15 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
       const c = getCity(), th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
       return c.world.collide(x, z, r, o => c.props?.knock?.(o, car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn));
     },
-    wet(x, z) { return !!getCity().world.submerged?.(x, z); },
+    // Water stops the car, but never on a mapped carriageway: Fenway's bridges over the Muddy River have no deck data and
+    // the MIT side's river edge overlaps Memorial Drive, First Street and the Harvard Bridge landing, so all of those read as
+    // water and stopped the car dead (the invisible walls to Fenway and MIT). Placement still uses world.submerged as before.
+    wet(x, z) {
+      const w = getCity().world;
+      if (!w.submerged?.(x, z)) return false;
+      const r = w.nearestRoadPoint(x, z);
+      return !(r && r.dist < (r.width || 6) / 2 + 0.6 && !/footway|path|cycleway|steps|pedestrian/.test(r.type || ''));
+    },
     slope(x, z, heading) {
       const h = getCity().height, d = 3;
       const fx = Math.sin(heading), fz = -Math.cos(heading);
@@ -39,7 +47,13 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     },
     contain(x, z) {
       const city = getCity(), B = city.world.bounds;
-      if (crossing(city.key, x, z)) return { x, z, clamped: false };
+      // Free anywhere on a map: this district's own box, or any neighbour's. The old test (the data's edge, else 60 m inside
+      // a neighbour) left a band between the two where the car stopped dead: the invisible walls on Boylston, Comm Ave and
+      // Beacon Street at Fenway. The handover itself (walk.js cross) happens further on, once the next district is ready.
+      if (within(MAPS[city.key], x, z) || crossing(city.key, x, z, 0)) return { x, z, clamped: false };
+      // Off every map: hold where it was, if that was on one (no jump back to the data's edge)
+      if (car && Number.isFinite(car._px) && (within(MAPS[city.key], car._px, car._pz) || crossing(city.key, car._px, car._pz, 0)))
+        return { x: car._px, z: car._pz, clamped: true };
       const ix = Math.min(40, (B.x1 - B.x0) * 0.25), iz = Math.min(40, (B.z1 - B.z0) * 0.25);
       const cx = Math.min(B.x1 - ix, Math.max(B.x0 + ix, x));
       const cz = Math.min(B.z1 - iz, Math.max(B.z0 + iz, z));
@@ -177,20 +191,28 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     }
     return { x: px, z: pz, heading: h };
   }
-  function hillAngles() {
-    const h = getCity().height, th = car.heading, d = 1.2;
+  // Tilt from the surface the car is on: a bridge deck or ramp (pavementY) as well as the ground. With only the terrain
+  // the car stayed level on every ramp and its nose dug into the slope.
+  let tiltP = 0, tiltR = 0;
+  function hillAngles(dt) {
+    const h = ground, th = car.heading, d = 1.2;
     const fx = Math.sin(th), fz = -Math.cos(th);
     const lx = -Math.cos(th), lz = -Math.sin(th);
     const yF = h(car.x + fx * d, car.z + fz * d);
     const yR = h(car.x - fx * d, car.z - fz * d);
     const yL = h(car.x + lx * 0.75, car.z + lz * 0.75);
     const yRt = h(car.x - lx * 0.75, car.z - lz * 0.75);
-    return { pitch: Math.atan2(yR - yF, 2 * d), roll: Math.atan2(yL - yRt, 1.5) };
+    // a kerb or deck edge under one sample point is a step, not a slope: ignore jumps bigger than a steep ramp
+    const p = Math.abs(yR - yF) < 0.5 ? Math.atan2(yR - yF, 2 * d) : tiltP;
+    const r = Math.abs(yL - yRt) < 0.35 ? Math.atan2(yL - yRt, 1.5) : tiltR;
+    const k = dt ? Math.min(1, dt * 12) : 1;
+    tiltP += (p - tiltP) * k; tiltR += (r - tiltR) * k;
+    return { pitch: tiltP, roll: tiltR };
   }
   function syncCar(dt) {
     const y = ground(car.x, car.z);
-    visualY = visualY ? smooth(visualY, y, 10, dt) : y;
-    const hill = hillAngles();
+    visualY = visualY ? smooth(visualY, y, 22, dt) : y;
+    const hill = hillAngles(dt);
     // Wheels stay on the road; only the body rides on its springs (the wheels used to sink into the road under braking).
     carGroup.position.set(car.x, visualY, car.z);
     const lean = ride ? car.pose.roll : 0;

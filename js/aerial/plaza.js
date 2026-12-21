@@ -85,6 +85,7 @@ export const adminBuilding = [{
       const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
       if (L < 24) continue;
       const u = [dx / L, dz / L], n = [-u[1], u[0]], rot = Math.atan2(u[1], u[0]);
+      k.fins(a,b,4,top,{every:3.1,w:.48,out:.64,colour:tanLit,finish:SURF.CONCRETE});
       for (const t of [3.2, L - 3.2]) k.box(a[0] + u[0] * t + n[0] * .55, a[1] + u[1] * t + n[1] * .55, 6.4, 1.1, 0, top, tanLit, { rot, finish: SURF.CONCRETE });
       if (n[1] > 0 && mid) { const t = L - 3.2; k.box(a[0] + u[0] * t + n[0] * 1.15, a[1] + u[1] * t + n[1] * 1.15, .55, .12, 4, 96, '#f0c964', { rot }); }
     }
