@@ -303,7 +303,6 @@ export function lightCity(scene, renderer, mobile) {
   function position(x,y,z,overview,force,yaw=0,live=false) {
     if (force) stale=true;
     if (!overview) widen(x,y,z,yaw);   // from the air the first map covers the whole district
-    // Driving, the car's own shadow is in this map: redraw it every frame or the shadow trails the car and catches up in jumps.
     if (!force && !(live && !overview) && large===overview && Math.abs(x-lastX)+Math.abs(z-lastZ)<(overview?45:9)) return;
     large=overview; lastX=x; lastZ=z;
     // Cover the foreground and the blocks beyond it even above tower height.

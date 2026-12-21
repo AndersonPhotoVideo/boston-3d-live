@@ -41,7 +41,6 @@ export const statehouse = [{
     k.cyl(x,z,1.5,1.4,35,38.7,trim);
     k.dome(x,z,1.8,38.7,2,'#efb245',{metal:true});
     k.box(...at(0,14),52,8,0,4.6,marble,{rot});
-    // The grand stair down from the terrace, as js/river-parks.js draws it on Beacon Hill: a landing, then 25 steps.
     k.box(...at(0,19),21,5.4,0,4.47,marble,{rot});
     if(k.lod<2)for(let j=0;j<25;j++)k.box(...at(0,22+j*.34),17,.5,0,4.735-j*.18,j%2?marble:'#d7c6aa',{rot});
     k.prism(block(0,12,31,6),4.6,19,{...white,wall:'#9b5041'});
