@@ -119,6 +119,17 @@ export const pos_mccormack = [{
         if (L > 14) k.fins(p, q, y0, y1, { every: L / Math.max(1, Math.round(L / 4.1)), w: .55, out: .3, colour: limeLit, finish: SURF.PAINT, ends: false });
       }
     }
+    // Recessed bronze doors and stepped transoms between the five
+    // Congress Street piers. Carry the vertical rhythm down to the kerb.
+    const normal=[-pu[1],pu[0]], rot=Math.atan2(pu[1],pu[0]);
+    for(let i=0;i<4;i++){
+      const c=shift(pa,PL*(i+.5)/4);
+      const at=(u,d)=>[c[0]+pu[0]*u+normal[0]*d,c[1]+pu[1]*u+normal[1]*d];
+      k.box(...at(0,.14),3.9,.4,0,B,'#1b292b',{rot});
+      for(const u of [-1.72,0,1.72])k.box(...at(u,.43),.14,.2,0,B,bronze,{rot,metal:true});
+      for(const y of [3,3.55,4.1])k.box(...at(0,.42),3.55,.19,y,y+.12,bronze,{rot,metal:true});
+      for(let j=0;j<3;j++)k.box(...at(0,.31+j*.17),4.6-j*.4,.42,B+j*.25,B+.26+j*.25,limeLit,{rot});
+    }
     if (!near) return;
     // Green bronze grilles in the black granite, as on the Milk and Devonshire Street faces.
     for (const [r] of [[SOUTH], [NORTH], [WEST]]) {

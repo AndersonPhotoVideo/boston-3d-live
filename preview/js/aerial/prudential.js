@@ -585,6 +585,12 @@ prudential.push({
     const L = tidy(COPLEY_LOW), U = tidy(COPLEY_UP);
     L.forEach((p, i) => { const q = L[(i + 1) % L.length]; if (!sharedWith(p, q, COPLEY_UP)) k.wall(p, q, 0, 18.5, low, 0, i + 1); });
     U.forEach((p, i) => { const q = U[(i + 1) % U.length]; k.wall(p, q, 0, 42.3, up, 0, i + 1); });
+    // Free flight can enter the upper podium from the low roof. Give
+    // the concrete shell an inside so exterior ledges cannot show through.
+    if (k.lod < 2) {
+      U.forEach((p,i) => k.wall(U[(i+1)%U.length], p, 0, 42.3, up));
+      k.cap(U,42.3,'#85827c',0,true);
+    }
     ledges(k, COPLEY_UP, 5, 42.3, 4.6, { out: .35, h: .6, colour: '#b9ad9b' });
     k.roof(COPLEY_LOW, 18.5, { floor: '#7c7a76', wall: '#a89a86', height: .9, thick: .35 });
     k.roof(COPLEY_UP, 42.3, { floor: '#85827c', wall: '#a99c88', height: 1, thick: .4 });

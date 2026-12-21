@@ -61,6 +61,24 @@ export const pos_telephone = [{
     k.prism(FRONT_UV, 0, 23.5, { ...wing, floor: 4.3 }, flat);
     k.prism(tidy(R(20.5, 35.5, -1.1, 6)), 0, 25.5, { wall: granite, finish: SURF.GRANITE, blank: true }, { floor: roofing, wall: graniteDark, height: .6, finish: SURF.GRANITE });
     k.prism(tidy(R(22.5, 33.5, -1.1, 5)), 25.5, 30, { wall: graniteDark, finish: SURF.GRANITE, blank: true }, { floor: roofing, wall: graniteDark, height: .5 });
+    // Franklin Street's low wings read straight across the park. Carry
+    // the granite down to the sidewalk with recessed bronze entrance bays.
+    const rot=Math.atan2(U[1],U[0]);
+    for(const [a,b] of [[0,20.5],[35.5,56.5]]){
+      const step=(b-a)/6;
+      k.box(...P((a+b)/2,-.14),b-a,.32,0,5.35,granite,{rot,finish:SURF.GRANITE});
+      for(let j=0;j<6;j++){
+        const u=a+(j+.5)*step;
+        k.box(...P(u,-.34),step-.83,.14,.36,4.5,'#26353a',{rot});
+        if(mid){
+          for(const d of [-.74,0,.74]) k.box(...P(u+d,-.46),.075,.16,.36,4.52,bronze,{rot,metal:true});
+          k.box(...P(u,-.48),step-.78,.17,3.32,3.46,bronze,{rot,metal:true});
+          k.box(...P(u,-.35),step-.57,.54,4.51,4.82,limeLit,{rot});
+        }
+      }
+      k.fins(P(b,0),P(a,0),5.35,23.5,{every:step,w:.56,out:.52,colour:limeLit,finish:SURF.CONCRETE});
+    }
+    for(const y of [5.35,18.9,23.3]) k.sweep(FRONT_UV,y,PROFILE.band,limeLit);
     // The setbacks.
     k.prism(T1, 62.5, 71, strips(4.2), false);
     k.prism(T2, 71, 75.5, strips(4.5), flat);
@@ -81,9 +99,29 @@ export const pos_telephone = [{
     k.box(...P(28.3, 27.4), .3, 6.8, 111, 114.5, '#8a8c8e', { rot: Math.atan2(U[1], U[0]), metal: true });
     // Front: the medallion over the entrance, the entrance bay and the bronze canopy.
     const front = [FRONT[0], FRONT[1]];
-    const [mx, mz] = P(28, -1.4);
-    k.cyl(mx, mz, 1.5, 1.5, 25.2, 25.5, '#b8a368', { seg: 14, metal: true });
+    const [mx, mz] = P(28, -1.77);
+    k.sign(mx,26.9,mz,3,3,front,(c,w,h)=>{
+      c.translate(w/2,h/2);
+      for(const [r,col] of [[.49,'#ba9e60'],[.42,'#57483a'],[.33,'#b79955']]){
+        c.fillStyle=col;c.beginPath();c.arc(0,0,w*r,0,Math.PI*2);c.fill();
+      }
+      c.fillStyle='#54412d';c.beginPath();c.moveTo(-.2*w,.13*h);
+      c.quadraticCurveTo(0,-.55*h,.2*w,.13*h);c.fill();
+      c.fillRect(-.22*w,.12*h,.44*w,.045*h);
+    },{px:128,glow:.1});
     k.fins(P(20.5, -1.1), P(35.5, -1.1), 0, 25.5, { every: 1.9, w: 1, out: .6, colour: graniteDark, finish: SURF.GRANITE, ends: true });
+    // Over the bronze canopy the entrance grille narrows in three steps.
+    // The front of each pier is nearer the park than the glazing.
+    for (let i=0;i<3;i++) {
+      const w=11.2-i*1.5, y=21.7+i*1.28;
+      k.box(...P(28,-1.84),w,.45,y,y+1.25,graniteDark,{rot});
+      for(let j=-3;j<=3;j++) k.box(...P(28+j*w/8,-2.1),.24,.27,y,y+1.25,bronze,{rot,metal:true});
+    }
+    for (const u of [25,28,31]){
+      k.box(...P(u,-1.82),2.65,.28,0,6.8,'#202c31',{rot});
+      for(const d of [-1.21,0,1.21]) k.box(...P(u+d,-2.03),.12,.21,0,6.8,bronze,{rot,metal:true});
+      for(const y of [3.1,4.3,5.5]) k.box(...P(u,-2.04),2.62,.19,y,y+.11,bronze,{rot,metal:true});
+    }
     const [bx, bz] = P(28, -1.5);
     k.sign(bx, 14.6, bz, 7.2, 14, front, bay, { glow: .3, px: 256 }); lit(k, .3, 3.4);
     k.box(...P(28, -2.4), 8.4, 2.4, 7.2, 7.7, bronze, { rot: Math.atan2(U[1], U[0]), metal: true });

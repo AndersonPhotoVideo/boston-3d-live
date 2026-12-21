@@ -26,7 +26,7 @@ const floors = (y0, y1, f = 3.85) => (y1 - y0) / Math.max(1, Math.round((y1 - y0
 export const pos_onepos = [{
   name: 'One Post Office Square', home: 'civic', wide: true, ghost: true, height: 163, outline: [OUT], error: [.2, 1, 3.5],
   build(k) {
-    const R = rng(9917), mid = k.lod < 2, hi = k.lod === 0;
+    const R = rng(9917), mid = k.lod < 2;
     // one box per tier, each from the pavement up; walls hidden inside the block are never seen
     const zone = (s0, s1, t0, t1, y1, roof = true) => {
       const r = tidy(ring([[s0, t0], [s1, t0], [s1, t1], [s0, t1]])), f = floors(7, y1);
@@ -45,12 +45,20 @@ export const pos_onepos = [{
     if (mid) for (const [s0, s1, t0, t1, h] of [[341.5, 346.5, 67, 75, 163.1], [345.5, 350, 76, 83, 162.4]]) { const a = at((s0 + s1) / 2, (t0 + t1) / 2); k.box(a[0], a[1], s1 - s0, t1 - t0, 161.4, h, '#a8aeb3', { rot: Math.atan2(U[1], U[0]) }); }
     // step walls above the lower roofs: the 154 m face over the 146 m middle and the 146 m face over the 128 m end are drawn by the tiers' own walls
     // (each tier is a full box), so only the corner posts are added here.
+    // Silver mullions and each tier's projecting cap catch light even
+    // when the individual curtain wall panes are only a pixel wide.
+    for(const [a,b,t,h] of [[328.7,335.6,97.4,154],[335.6,368.5,101,146],[368.4,379.1,96.4,128]]){
+      const rot=Math.atan2(U[1],U[0]);
+      k.box(...at((a+b)/2,t+.19),b-a,.55,h-1,h+.12,'#c6cdd1',{rot,metal:true});
+      k.fins(at(a,t),at(b,t),7,h,{every:3,w:.14,out:.24,colour:'#c3cdd3',metal:true});
+      k.box(...at((a+b)/2,t+.55),b-a,1.16,6.55,7.1,'#a7b1b7',{rot,bottom:true});
+    }
     if (!mid) return;
     // ----- the red louvre band, two floors tall, on the south-west wall: counted off photo one1 it starts 15.7 floors under the 154 m roof (about 85 m) -----
     const y0 = 85.5, y1 = 93.5;
     { const a = at(336, 101.06), b = at(368, 101.06), n = [V[0], V[1]];
       k.wall(a, b, y0, y1, louvre);
-      if (hi) k.fins(a, b, y0, y1, { every: 3, w: .22, out: .32, colour: '#d9d6cf', metal: true, ends: true });
+      k.fins(a, b, y0, y1, { every: 3, w: .22, out: .32, colour: '#d9d6cf', metal: true, ends: true });
       void n; }
     // ----- the notch: vertical posts, a red lattice and X-braces up the step -----
     const n0 = at(368.4, 56.1), n1 = at(368.4, 61.1), out = [U[0], U[1]], top = 146, RED = '#dc3a24';
@@ -59,7 +67,7 @@ export const pos_onepos = [{
     beam(k, P(n0, 1.0, 7), P(n0, 1.0, top), .7, RED, { ends: true });
     beam(k, P(n1, 1.0, 7), P(n1, 1.0, top), .7, RED, { ends: true });
     const step = 7.7;
-    if (hi) for (let y = 7 + step; y <= top; y += step) {
+    for (let y = 7 + step; y <= top; y += step) {
       beam(k, P(n0, 1.0, y), P(n1, 1.0, y), .5, RED, { ends: true });
       beam(k, P(n0, 1.0, y - step), P(n1, 1.0, y), .3, RED);
       beam(k, P(n1, 1.0, y - step), P(n0, 1.0, y), .3, RED);

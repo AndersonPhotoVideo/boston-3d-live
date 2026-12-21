@@ -84,7 +84,12 @@ export const pos_langham = [{
         }
         if (!door && (near || R() < .35)) archHood(k, x, Y.base + 3.9, z, e, nn, 1.2, .85, .7);
         // the three rows of upper windows: awnings on the centre bays of the front, and thinning out down the sides
-        if (hi) {
+        // Round heads and keystones under the upper cornice.
+        const spring=Y.cor-3.7;
+        arch(k,x+nn[0]*.11,spring-1.3,z+nn[1]*.11,2.46,2.62,nn,TRIM);
+        arch(k,x+nn[0]*.14,spring-1.3,z+nn[1]*.14,2.02,2.34,nn,DARK);
+        k.box(x+nn[0]*.16,z+nn[1]*.16,.27,.37,spring+1,spring+1.71,TRIM,{rot:ang});
+        if (hi || front) {
           const centre = front && Math.abs(b - (nb - 1) / 2) <= 1;
           for (let r = 0; r < 3; r++) {
             const wy = Y.belt + 4.5 * (r + .5) + .9;
@@ -140,7 +145,7 @@ export const pos_langham = [{
       // balcony over the entrance, three bays wide, with a balustrade
       const bw = bay * 3 - .5, bc = at2(0, .55);
       k.box(bc[0], bc[1], bw, 1.2, Y.belt - .5, Y.belt - .12, TRIM, { rot: ang, finish: SURF.PAINT });
-      if (hi) {
+      if (mid) {
         const rc = at2(0, 1.08);
         k.box(rc[0], rc[1], bw, .22, Y.belt + 1.0, Y.belt + 1.18, TRIM, { rot: ang });
         for (let d = -bw / 2 + .25; d <= bw / 2 - .2; d += .62) { const a = at2(d, 1.08); k.box(a[0], a[1], .16, .16, Y.belt - .12, Y.belt + 1.0, TRIM, { rot: ang }); }

@@ -12,7 +12,7 @@ import { prepareCivic } from '../civic.js';
 import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
 import { stopAtFar } from './far.js';
-import { MAPS, KEYS, out, within, margin, convert, crossing, storeys } from './maps.js';
+import { MAPS, KEYS, out, within, margin, convert, crossing, storeys, southTerrace } from './maps.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from '../facade-data.js';
 
 export { convert, crossing };
@@ -83,6 +83,18 @@ export function shell(k, b) {
     k.prism(ring, b.minH, eave, spec, false);
     k.loft(up, eave, shrink(ring, .9), top, '#4b4d52', SURF.SLATE);
     k.cap(shrink(ring, .9), top, pick(TAR));
+    if (b.terrace) {
+      // Two slate-cheeked dormers per narrow end, visible from Back Bay.
+      for (let i=0;i<ring.length;i++) {
+        const a=ring[i], c=ring[(i+1)%ring.length], dx=c[0]-a[0], dz=c[1]-a[1], L=Math.hypot(dx,dz);
+        if (L<5 || L>9.5) continue;
+        for(const t of [.27,.73]){
+          const x=a[0]+dx*t, z=a[1]+dz*t, rot=Math.atan2(dz,dx);
+          k.box(x+dz*.4/L,z-dx*.4/L,1.45,1.25,eave,eave+2.4,'#74675d',{rot});
+          k.wall([x-dx*.53/L-dz*.24/L,z-dz*.53/L+dx*.24/L],[x+dx*.53/L-dz*.24/L,z+dz*.53/L+dx*.24/L],eave+.25,eave+2.23,'#28313b');
+        }
+      }
+    }
   } else if ([1, 2, 7].includes(b.roof) && size < 1500) {
     k.prism(ring, b.minH, top - rise, spec, pick(TAR));
     k.pitched(ring, top - rise, top, '#55575b', { hip: b.roof === 2 ? 1 : 0, gable: wall, eaves: .1 });
@@ -106,6 +118,9 @@ function records(data, key) {
       if (!KEEP.has(key)) rec.facadeVary = true;
       const want = facadeFrom(rec, key, Math.abs(area(ring)), rec.style);
       if (want && !(KEEP.has(key) && !(FACADES === 'data-all' && want.strong))) Object.assign(rec, { style: want.style, kit: want.kit, fam: want.fam, wood: want.wood, tint: want.tint });
+    }
+    if (southTerrace(key,rec,Math.abs(area(ring))) && !rec.wood && !rec.kit) {
+      rec.style='brick'; rec.roof=3; rec.terrace=true;
     }
     return rec;
   }).filter(b => b.ring.length > 2 && b.h > .5);

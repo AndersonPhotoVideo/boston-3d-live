@@ -4,7 +4,7 @@
 // LOD 1 (mid):  same massing (bays, mansards, dormers, cornices, chimneys) with flush window panes.
 // LOD 2 (far):  the plain world tiles (world.buildingGroup).
 import { applySurface, SURF } from './surfaces.js';
-import { dress, roofTop, Kit, createMaterials } from './aerial/index.js';
+import { HEROES, dress, roofTop, Kit, createMaterials } from './aerial/index.js';
 import { frontages } from './aerial/frontages.js';
 import { elevation, relief } from './elevations.js';
 import { finishCrossings } from './crossings.js';
@@ -430,7 +430,10 @@ export function createBuildings(THREE, world, opts = {}) {
 
   // North End shopfronts (js/aerial/northend-shops.js) stand in front of these walls: no house door, step or cellar vent behind them.
   // Every random draw and obstacle stays as it was, so nothing else in the district moves.
-  const shopWalls = MAPS[opts.district] ? claims(opts.district, convert) : [];
+  const shopWalls = MAPS[opts.district] ? [
+    ...claims(opts.district, convert),
+    ...HEROES.filter(h => h.shopLine).map(h => h.shopLine.map(p => convert(h.home,opts.district,...p)))
+  ] : [];
   const shopAt = (f, u) => shopWalls.length > 0 && claimed(shopWalls, f.P0[0] + f.U[0] * u, f.P0[1] + f.U[1] * u);
 
   let ghostPlan = false, chinaEdge = false;   // ghostPlan: plan a building as if it were not a Chinatown shopfront (see the obstacles below)
@@ -483,7 +486,7 @@ export function createBuildings(THREE, world, opts = {}) {
       const setback = Math.max(0, fc.roadDist + 2 - width / 2);
       const ct = !ghostPlan && frontage(opts.district, fc.road, fc.p0, fc.p1);   // Chinatown shopfronts: js/chinatown.js
       if (ct) chinaEdge = true;
-      e.fac = { road: fc.road, garden: ct ? 0 : Math.max(0, Math.min(8, setback - 2.25)), shop: ct || SHOP_STREETS.has(fc.road), setback, nb: fc.road === 'Newbury Street' };
+      e.fac = { road: fc.road, garden: ct || shopAt(e.f,e.l/2) ? 0 : Math.max(0, Math.min(8, setback - 2.25)), shop: ct || SHOP_STREETS.has(fc.road) || (b.terrace || opts.district==='southend') && /^(Columbus Avenue|Tremont Street|Washington Street)$/.test(fc.road), setback, nb: fc.road === 'Newbury Street' };
     }
     // Pedestrian-market and wharf frontages often have no vehicular road.
     if ((opts.district==='civic' || opts.district==='northend') && P.kind==='row') for(const e of edges){
@@ -497,9 +500,9 @@ export function createBuildings(THREE, world, opts = {}) {
     if (P.kind === 'row') {
       const shopAny = edges.some(e => e.fac && e.fac.shop);
       const yard = edges.reduce((m, e) => Math.max(m, e.fac?.garden || 0), 0);
-      P.risers = federal || shopAny ? 1 : wood ? 3 : Math.max(1, Math.min(9, 1 + Math.floor((yard - .92) / .28)));
+      P.risers = federal || shopAny ? 1 : wood ? 3 : Math.max(1, Math.min(9, 1 + Math.floor((yard - (b.terrace ? -.08 : .92)) / .28)));
       P.fl1 = y0 + (shopAny ? 3.9 : P.risers * .165);
-      const avail = P.Hw - P.fl1 - .75, nF = wood ? 3 : Math.max(1, Math.floor(avail / 3.5 + .42));
+      const avail = P.Hw - P.fl1 - .75, nF = b.terrace && !shopAny && avail>=7.2 && avail<12.6 ? 3 : wood ? 3 : Math.max(1, Math.floor(avail / 3.5 + .42));
       P.floors = []; for (let k = 0; k < nF; k++) P.floors.push(P.fl1 + k * avail / nF);
       P.fh = avail / nF;
       if (P.fh < 2.2) { P.kind = 'plain'; P.mansard = false; P.Hw = H; }
@@ -513,10 +516,10 @@ export function createBuildings(THREE, world, opts = {}) {
       F.mods = [];
       for (let m = 0; m < nm; m++) {
         const m0 = m * mw, m1 = (m + 1) * mw, M = { m0, m1, cols: [], bay: null, door: null };
-        if (!federal && !F.shop && mw >= 5.65 && F.setback > 2.45 && r() < (wood ? .85 : style === 'brownstone' || opts.district === 'southend' ? .82 : .62)) {
+        if (!federal && !F.shop && mw >= 5.65 && F.setback > 2.45 && r() < (b.terrace ? .94 : wood ? .85 : style === 'brownstone' || opts.district === 'southend' ? .82 : .62)) {
           const bw = Math.min(4.6, Math.max(2.9, mw * .51)), left = r() < .5;
           const u0 = left ? m0 + 0.45 : m1 - 0.45 - bw;
-          M.bay = { u0, u1: u0 + bw, p: 1.13, bow: !wood && r() < .65, y0 };
+          M.bay = { u0, u1: u0 + bw, p: 1.13, bow: !wood && r() < (b.terrace ? .96 : .65), y0 };
         }
         const flats = M.bay ? [[m0, M.bay.u0], [M.bay.u1, m1]] : [[m0, m1]];
         for (const [a, c] of flats) {
@@ -629,7 +632,7 @@ export function createBuildings(THREE, world, opts = {}) {
       if (sloped) {
         const nn = nrm3([e.N[0] * P.roofH, P.dm, e.N[1] * P.roofH]);
         poly(T.body, [[e.p0[0], Hw, e.p0[1]], [e.p1[0], Hw, e.p1[1]], [t1[0], H, t1[1]], [t0[0], H, t0[1]]], nn, P.slate);
-        if (P.kind === 'row' && (!lod || !mobile)) emitDormers(P, e, lod, T, r);
+        if (P.kind === 'row' && (!lod || !mobile || b.terrace)) emitDormers(P, e, lod, T, r);
       } else if ((!e.fac && !(P.kind === 'tower' && e.l > 4)) || P.kind === 'plain') {
         const prev = edges[(i - 1 + n) % n], next = edges[(i + 1) % n];
         const h0 = P.mansard && prev.fac ? Hw : H, h1 = P.mansard && next.fac ? Hw : H;
@@ -661,7 +664,7 @@ export function createBuildings(THREE, world, opts = {}) {
       for (const t of tris) T.body.tri(ri[t[0]], ri[t[1]], ri[t[2]], 0, 1, 0);
     }
     if (P.kind === 'tower' && !lod) for (const e of edges) if (e.l > 2) sweep(T.body, e.f, [[0, 0], [e.l, 0]], H - 0.25, P_TOWER_CORNICE, P.trim);
-    if (P.kind === 'row' && (!lod || !mobile)) emitChimneys(P, T, r, lod);
+    if (P.kind === 'row' && (!lod || !mobile || b.terrace)) emitChimneys(P, T, r, lod);
     if (!lod && P.kind === 'row' && (P.wood || opts.district === 'civic' || opts.district === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
   }
 
