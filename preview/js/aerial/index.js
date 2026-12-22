@@ -50,6 +50,9 @@ import { northendShops } from './northend-shops.js';
 import { statuesWest } from './statues-west.js';
 import { libraryStatues } from './library-statues.js';
 import { symphony } from './symphony.js';
+import { symphonyQuarter } from './symphony-quarter.js';
+import { symphonyGrounds } from './symphony-grounds.js';
+import { berkleeShops } from './berklee-shops.js';
 import { postofficeSquare } from './postofficesq.js';
 import { congressSquare } from './congress-square.js';
 import { exchange } from './exchange.js';
@@ -60,10 +63,13 @@ import { copleySquare } from './copley-square.js';
 import { boylstonStores } from './boylston-stores.js';
 import { crossfade } from '../dissolve.js';
 import { southEnd } from './south-end.js';
+import { theatreRow } from './theatre-row.js';
+import { parkSquare } from './park-square.js';
 import { avenue } from './avenue.js';
 import { greenway } from './greenway.js';
 import { streetBlocks } from './street-blocks.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd];
+import { westend } from './westend.js';
+export const HEROES = [...theatreRow, ...parkSquare, ...westend, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -137,7 +143,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
       e.made[lod].userData.triangles = k.triangles;
       // Beacon's tile callback drapes raw vertices, before district transforms.
       // Sample the ground at the base instead so the landmark stays level.
-      if (world && home === 'beacon' && e.h.home !== home) {
+      if (world && e.h.home !== home) {
         const [x,z] = e.h.anchor ? convert(e.h.home, home, ...e.h.anchor) : [e.x,e.z];
         const probes = new T.Group();
         e.made[lod].traverse(m => {

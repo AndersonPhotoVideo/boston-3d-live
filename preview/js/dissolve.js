@@ -58,7 +58,7 @@ export function reach(geometry, from, fromBand, to, toBand) {
 export const watch = (x, above, z) => eye.value.set(x, above, z, 1);
 
 // A stand-in for a material while it dissolves. It reads every setting from the original, so night light and wetness stay right.
-const stand = new WeakMap(), warm = [new WeakSet(), new WeakSet()];   // warm: its program is ready, for plain and for instanced meshes
+const stand = new WeakMap(), stood = new WeakSet(), warm = [new WeakSet(), new WeakSet()];   // warm: its program is ready, for plain and for instanced meshes
 export function standIn(mat) {
   let s = stand.get(mat);
   if (!s) {
@@ -67,17 +67,26 @@ export function standIn(mat) {
     Object.defineProperty(s, 'id', { value: own.id });
     s.uuid = own.uuid; s._listeners = undefined;
     patch(s, mat.onBeforeCompile, keyOf(mat));
-    stand.set(mat, s);
-    mat.addEventListener('dispose', () => { s.dispose(); stand.delete(mat); for (const w of warm) w.delete(mat); });
+    stand.set(mat, s); stood.add(s);
+    s.userData = { ...mat.userData, end: () => forget(mat) };
+    mat.addEventListener('dispose', s.userData.end);
   }
   return s;
 }
+export function forget(mat) {
+  const s = stand.get(mat);
+  if (!s) return;
+  mat.removeEventListener('dispose', s.userData.end);
+  s.dispose(); stand.delete(mat);
+  for (const w of [...warm, ...asked]) w.delete(mat);
+}
 // Stand-ins are compiled a few a frame after you arrive (warmUp below). Until one is ready, its things swap at once as they used to.
+export const standing = m => stood.has(m);
 const asked = [new WeakSet(), new WeakSet()], queue = [], linking = [];
 const kind = m => m.isInstancedMesh ? 1 : 0, mats = m => [m.material].flat();
 function ask(m) {
   let ok = true;
-  for (const mat of mats(m)) if (mat && !warm[kind(m)].has(mat)) {
+  for (const mat of mats(m)) if (mat && !stood.has(mat) && !warm[kind(m)].has(mat)) {
     ok = false;
     if (!asked[kind(m)].has(mat)) { asked[kind(m)].add(mat); queue.push([m, mat]); }
   }

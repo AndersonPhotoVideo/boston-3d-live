@@ -33,7 +33,7 @@ export const mapData = async key => {
 // stood 13.8 m high in one map and 18 m in the next and jumped when you crossed. Each map now gives it the
 // usual height of the nearest map centre that covers it (Back Bay's core, nearest its own centre, is unchanged).
 // The North End map is an add-on strip: its centre never claims another map's buildings, so none of them changed height.
-const USUAL = { backbay: 15, civic: 22, zakim: 17, beacon: 13.8, common: 18, southend: 14.8, dorchester: 10.8, seaport: 16, chinatown: 16, kendall: 12, fenway: 13, eastcambridge: 10, charlestown: 10, northend: 22 };
+const USUAL = { backbay: 15, civic: 22, zakim: 17, beacon: 13.8, common: 18, southend: 14.8, dorchester: 10.8, seaport: 16, chinatown: 16, kendall: 12, fenway: 13, eastcambridge: 10, charlestown: 10, northend: 22, northeastern: 14.2 };
 function usual(data, key) {
   for (const b of data.buildings) {
     const f = b[8], n = f.length / 2 - 1;
@@ -42,8 +42,8 @@ function usual(data, key) {
     for (let i = 0; i < n; i++) { const j = 2 * i; x += f[j] / n; z += f[j + 1] / n; a += f[j] * f[j + 3] - f[j + 2] * f[j + 1]; l += Math.hypot(f[j + 2] - f[j], f[j + 3] - f[j + 1]); }
     if (Math.abs(a) < 120 || Math.abs(a) / l < 3.2) { b[0] = 3.6; b[4] = 1; b[2] = b[3] = 0; continue; }   // kiosks and sheds, as claim() in index.js
     const [e, s] = out(MAPS[key], x, z);
-    let best = key, far = Math.hypot(e - MAPS[key].e, s - MAPS[key].s);
-    for (const k of KEYS) { if (k === 'northend' && key !== 'northend') continue; const m = MAPS[k], d = Math.hypot(e - m.e, s - m.s); if (d < far && within(m, ...convert(key, k, x, z))) { far = d; best = k; } }
+    let best = key, far = key === 'northeastern' ? Infinity : Math.hypot(e - MAPS[key].e, s - MAPS[key].s);
+    for (const k of KEYS) { if (k === 'northend' && key !== 'northend' || k === 'northeastern') continue; const m = MAPS[k], d = Math.hypot(e - m.e, s - m.s); if (d < far && within(m, ...convert(key, k, x, z))) { far = d; best = k; } }
     b[0] = USUAL[best];
   }
   return data;
@@ -196,8 +196,8 @@ export function createStitch(T, scene, { mobile, wire }) {
   // From the street the neighbours show this far past the edge of the map. Phones build only this band.
   const reach = mobile ? 420 : 700;
   const made = new Map(), failed = new Set(), spot = [0, 0];
-  let materials, pavement, current = null, busy = false, lift = 0, air = null, airAt = null;
-  const cut = { cutBox: { value: new T.Vector4() }, cutTurn: { value: new T.Vector3(1, 0, 1) } };
+  let materials, pavement, current = null, joined = [], busy = false, lift = 0, air = null, airAt = null;
+  const cut = { cutMate: { value: [new T.Vector4(), new T.Vector4()] }, cutPlan: { value: new T.Vector4() }, cutBox: { value: new T.Vector4() }, cutTurn: { value: new T.Vector3(1, 0, 1) } };
   function surfaces() {
     if (materials) return;
     materials = createMaterials(T, mobile);
@@ -206,10 +206,11 @@ export function createStitch(T, scene, { mobile, wire }) {
     m.onBeforeCompile = (sh, r) => {
       surf(sh, r);
       Object.assign(sh.uniforms, cut);
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform vec4 cutBox; uniform vec3 cutTurn;
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform vec4 cutBox, cutPlan, cutMate[2]; uniform vec3 cutTurn;
 void main() {
   vec2 cutAt = vec2((cutTurn.x * vSWorld.x + cutTurn.y * vSWorld.z) * cutTurn.z, cutTurn.x * vSWorld.z - cutTurn.y * vSWorld.x);
-  if (all(greaterThan(cutAt, cutBox.xy)) && all(lessThan(cutAt, cutBox.zw))) discard;`);
+  if (all(greaterThan(cutAt, cutBox.xy)) && all(lessThan(cutAt, cutBox.zw))) discard;
+  for (int i = 0; i < 2; i++) if (all(greaterThan(cutAt + cutPlan.xy, cutMate[i].xy)) && all(lessThan(cutAt + cutPlan.xy, cutMate[i].zw))) discard;`);
     };
     m.customProgramCacheKey = () => 'boston-surface-3-attr-cut';
   }
@@ -295,13 +296,14 @@ void main() {
     e.group.updateMatrixWorld(true);
     // A building the current map holds is drawn by it in detail; one that a loaded map earlier in the list holds, by that one.
     let skip = 1 << KEYS.indexOf(current);
+    for (const k of joined) skip |= 1 << KEYS.indexOf(k);
     KEYS.slice(0, KEYS.indexOf(e.key)).forEach((k, i) => { if (made.has(k)) skip |= 1 << i; });
     for (const t of e.tiles) {
       t.userData.off = !!(t.userData.mask & skip);
       if (t.userData.flat) t.traverse(o => { if (o.isMesh) o.renderOrder = current === 'beacon' ? -6.5 : -4.5; });   // under the draped hill
     }
-    for (const h of e.heroes?.list || []) h.base = !within(here, ...convert(e.key, current, h.x, h.z));
-    e.group.visible = e.key !== current;
+    for (const h of e.heroes?.list || []) h.base = !within(here, ...convert(e.key, current, h.x, h.z)) && !joined.some(k => within(MAPS[k], ...convert(e.key, k, h.x, h.z)));
+    e.group.visible = e.key !== current && !joined.includes(e.key);
   }
   async function load(e, s, aloft) {
     busy = true;
@@ -325,6 +327,12 @@ void main() {
     return air;
   }).catch(e => { airing = null; throw e; });
   const smooth = T.MathUtils.smoothstep;
+  function seat() {
+    if (!current) return;
+    const m = MAPS[current];
+    cut.cutPlan.value.set(m.e, m.s, 0, 0);
+    cut.cutMate.value.forEach((v, i) => { const o = joined[i] && MAPS[joined[i]], b = o?.box; if (b) v.set(b[0] + o.e, b[1] + o.s, b[2] + o.e, b[3] + o.s); else v.set(0, 0, 0, 0); });
+  }
   return {
     root,
     get loaded() { return [...made.keys()]; },
@@ -340,8 +348,14 @@ void main() {
       cut.cutBox.value.set(a, b, c, d);
       cut.cutTurn.value.set(Math.cos(m.angle), Math.sin(m.angle), m.k);
       if (mobile) for (const e of [...made.values()]) if (e.band !== key) release(e);
+      seat();
       for (const e of made.values()) place(e);
       for (const a of air || []) a.enter(key);
+    },
+    join(keys) {
+      joined = keys;
+      seat();
+      for (const e of made.values()) place(e);
     },
     // Once a frame. y: height above the ground. outer: the horizon boxes, by district.
     update(camera, pixels, y, flying, outer) {

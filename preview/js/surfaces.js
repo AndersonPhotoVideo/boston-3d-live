@@ -27,6 +27,7 @@ const RELIEF = knob('relief', 1, 0, 4);
 export const TUNING = {
   reliefBrick: knob('reliefBrick', RELIEF, 0, 4), reliefStone: knob('reliefStone', RELIEF, 0, 4),
   texScale: knob('texScale', 1, 0.5, 2), gleam: PHONE ? 0 : knob('gleam', 0, 0, 3),
+  edge: knob('edge', 1, 0, 3), crevice: knob('crevice', 1, 0, 3), pom: PHONE ? 0 : knob('pom', 1, 0, 3), grime: knob('grime', 1, 0, 3),
 };
 
 export const SURF_U = {
@@ -34,6 +35,7 @@ export const SURF_U = {
   uMineral: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
   uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
+  uCarve: { value: [TUNING.edge, TUNING.crevice, TUNING.pom, TUNING.grime] },
 };
 
 const VARYINGS = /* glsl */`
@@ -48,6 +50,9 @@ uniform highp sampler3D uProbes;
 #endif
 uniform vec4 uAOBox;
 uniform float uNight, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
+
+uniform float uCarve[4];
+float sSeam = 1.0;
 
 float sHash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.11369));
@@ -179,12 +184,92 @@ vec4 sBond(vec2 p, vec2 fw, vec2 unit, float joint, float stagger, bool flemish)
   vec2 extent = vec2(header ? 0.5 * unit.x : unit.x, unit.y);
   vec2 f = vec2(u, mod(p.y, unit.y));
   vec2 d = min(f, extent - f);
+  sSeam = min(d.x, d.y);
   vec2 width = fw + 0.0015;
   vec2 cover = clamp((0.5 * (width + joint) - d) / width, vec2(0.0), min(vec2(1.0), joint / width));
   float fade = 1.0 - smoothstep(0.4, 1.2, max(fw.x / unit.x, fw.y / unit.y));
   float id = sHash(vec2(cell, row) + 0.73);
   return vec4(cover.x + cover.y - cover.x * cover.y, header ? id * 0.78 : id, f.y / unit.y, fade);
 }
+
+#ifdef BOSTON_CREVICE
+vec2 sCrevice(float fade, float joint, float reach, vec2 fw, float mean) {
+  float near = fade * (1.0 - smoothstep(reach * 0.7, reach * 3.0, max(fw.x, fw.y)));
+  float pit = exp(-max(sSeam - 0.5 * joint, 0.0) / reach);
+  return vec2(near * pit * uCarve[1], 1.0 + near * mean * uCarve[1]);
+}
+#endif
+
+#ifdef BOSTON_EDGE
+vec3 sWear(vec3 c, float ridge, float fold, vec4 mineral, float patchy, float footprint) {
+  float w = 0.005 + 0.022 * smoothstep(0.35, 0.7, mineral.r);
+  float rub = (1.0 - smoothstep(0.0, 1.5 * w + footprint, ridge)) * w / (w + 0.6 * footprint);
+  rub *= rub * (0.25 + 0.95 * smoothstep(0.38, 0.6, patchy * 0.6 + mineral.r * 0.4));
+  float soil = exp(-fold / 0.04) * (1.0 - smoothstep(0.03, 0.12, footprint));
+  float lum = dot(c, vec3(0.25, 0.65, 0.10));
+  c = mix(c, vec3(lum) * vec3(1.03, 1.0, 0.95), 0.35 * min(1.0, rub * uCarve[0]));
+  c *= 1.0 + uCarve[0] * 0.42 * rub;
+  return c * max(0.3, 1.0 - uCarve[0] * soil * (0.2 + 0.34 * mineral.r));
+}
+float sBevel(float ridge, float footprint) {
+  float t = max(0.0, 1.0 - ridge / 0.007);
+  return -0.0032 * t * t * (1.0 - smoothstep(0.002, 0.008, footprint)) * min(1.5, uCarve[0]);
+}
+#endif
+
+#ifdef BOSTON_POM
+float sSunk = 0.0;
+float sPaver(vec2 q, float soft) {
+  float row = floor(q.x / 0.1), x = q.y / 0.2 + 0.5 * mod(row, 2.0);
+  vec2 f = vec2(fract(x) * 0.2, q.x - row * 0.1), d = min(f, vec2(0.2, 0.1) - f);
+  return mix(1.0, 0.34 * sHash(vec2(floor(x), row) + 0.73), smoothstep(0.003 - soft, 0.008 + soft, min(d.x, d.y)));
+}
+vec2 sSink(vec2 p, vec3 world, vec3 eye, float footprint) {
+  vec3 ray = eye - world, n = cross(dFdx(world), dFdy(world));
+  float far = length(ray), size = length(n), fade = 1.0 - smoothstep(4.5, 13.5, far);
+  if (fade <= 0.0 || size < 1e-12) return p;
+  n *= (n.y < 0.0 ? -1.0 : 1.0) / size;
+  if (n.y < 0.8) return p;
+  ray /= far;
+  sSunk = fade;
+  float soft = min(0.012, 1.2 * footprint);
+  vec2 whole = -ray.xz * (0.013 * uCarve[2] * fade / max(dot(ray, n), 0.09));
+  float last = 0.0, lastGap = sPaver(p, soft), t = 0.0;
+  if (lastGap <= 0.0) return p;
+  for (int i = 1; i <= 14; i++) {
+    t = float(i) / 14.0;
+    float gap = sPaver(p + whole * t, soft) - t;
+    if (gap <= 0.0) { t = mix(last, t, lastGap / max(lastGap - gap, 1e-5)); break; }
+    last = t; lastGap = gap;
+  }
+  return p + whole * t;
+}
+#endif
+
+#ifdef BOSTON_GRIME
+vec2 sStain(vec2 q) {
+  vec2 a = texture2D(uMineral, q * 0.0127 + vec2(0.13, 0.57)).rr;
+  #if BOSTON_GRIME > 1
+    a.y = texture2D(uMineral, q.yx * vec2(0.0173, -0.0151) + vec2(0.71, 0.29)).r;
+    float fine = texture2D(uMineral, q * 0.061 + (a - 0.5) * 0.34).r;
+    a.x = 0.55 * a.x + 0.45 * texture2D(uMineral, q * 0.027 + (a - 0.5) * 0.21 + 0.37).r;
+    a.y = 0.6 * a.y + 0.4 * fine;
+  #endif
+  return clamp((a - 0.5) * 5.0, -1.0, 1.0);
+}
+vec3 sGrime(vec3 c, vec2 p, vec3 world, float footprint, float ledge) {
+  vec2 q = vec2(world.x * 0.81 - world.z * 0.59, world.y * 0.9 + dot(world.xz, vec2(0.23, 0.31)));
+  vec2 s = sStain(q) * uCarve[3];
+  c *= vec3(1.0) + vec3(0.07, 0.0, -0.075) * s.y + 0.13 * s.x;
+  #if BOSTON_GRIME > 1
+    float near = 1.0 - smoothstep(0.05, 0.2, footprint);
+    float line = texture2D(uMineral, vec2(p.x * 0.83 + 0.03 * s.y, p.y * 0.021 + 0.4)).r;
+    float run = smoothstep(0.52, 0.72, line) * max(0.55 * smoothstep(-0.2, 0.7, -s.x), ledge);
+    c *= 1.0 + near * uCarve[3] * (0.025 - 0.2 * run);
+  #endif
+  return c;
+}
+#endif
 `;
 
 // Fresnel reflection of the shared analytic sky (js/light.js) on glass. Schlick term with a glass-like
@@ -238,6 +323,25 @@ const COMMON = /* glsl */`
       vSWorld.y + dot(vSWorld.xz,vec2(.181,.247)));
     vec2 fw = max(fwidth(p), vec2(0.00001));
     float footprint = max(fw.x, fw.y);
+    #ifdef BOSTON_POM
+      if (k == 5) p = sSink(p, vSWorld, cameraPosition, footprint);
+    #endif
+    #if defined(BOSTON_EDGE) && defined(BOSTON_TRIM)
+      float ridge = 9.0, fold = 9.0;
+      {
+        vec3 ex = dFdx(vSWorld), ey = dFdy(vSWorld);
+        vec2 sx = dFdx(vWeather.xy), sy = dFdy(vWeather.xy);
+        if (abs(vWeather.w - 0.9) < 0.03) {
+          float E = dot(ex, ex), F = dot(ex, ey), G = dot(ey, ey);
+          vec2 per = sqrt(max((G * sx * sx - 2.0 * F * sx * sy + E * sy * sy) / max(E * G - F * F, 1e-20), vec2(1e-6)));
+          vec4 gap = max(vec4(vWeather.xy, 1.0 - vWeather.xy) / per.xyxy, 0.0);
+          vec4 code = mod(floor(floor(vWeather.z * 85.0 + 0.5) / vec4(1.0, 9.0, 3.0, 27.0) + 0.001), 3.0);
+          vec4 out1 = mix(vec4(9.0), gap, step(abs(code - 1.0), vec4(0.5))), in1 = mix(vec4(9.0), gap, step(1.5, code));
+          ridge = min(min(out1.x, out1.y), min(out1.z, out1.w));
+          fold = min(min(in1.x, in1.y), min(in1.z, in1.w));
+        }
+      }
+    #endif
     vec3 c = diffuseColor.rgb;
     // Pools fade at the city edge and never light a clamped border texel.
     vec2 occlusion = mix(vec2(1.0, 0.0), texture2D(uAO, sMapUV).rg, sInside);
@@ -283,6 +387,11 @@ const WALL = /* glsl */`
       // Deeper relief also deepens the shadowed bed joints, in proportion.
       sRelief = uReliefBrick;
       sContact *= 1.-min(.6,.21*uReliefBrick)*b.x*b.w;
+      #ifdef BOSTON_CREVICE
+        vec2 pit = sCrevice(b.w, .0095, .006, bfw, .035);
+        c *= pit.y * (1. - pit.x * (.07 + .34 * smoothstep(.2, .0, b.z)));
+        sContact *= 1. - .08 * pit.x;
+      #endif
     }
     if (k == 24) {
       // Heat-welded 1.5 m rolls. Use building height to offset the seams,
@@ -313,6 +422,11 @@ const WALL = /* glsl */`
       sRough = .74 + .21*grain + .14*(b.y-.5)*b.w;
       sRelief = uReliefStone;
       sContact *= 1.-min(.8,.32*uReliefStone)*b.x*b.w;
+      #ifdef BOSTON_CREVICE
+        vec2 pit = sCrevice(b.w, quarry ? .032 : .01, quarry ? .02 : .009, sfw, quarry ? .03 : .012);
+        c *= pit.y * (1. - pit.x * (.1 + .14 * smoothstep(.12, .0, b.z)));
+        sContact *= 1. - .22 * pit.x;
+      #endif
       if (concrete) {
         // Form ties and board grain on exposed cast surfaces.
         vec2 hole = mod(sp, vec2(1.22, 0.61)) - vec2(0.61, 0.305);
@@ -399,6 +513,19 @@ const WALL = /* glsl */`
           sRough+=visible*(.12*soot-.1*streak);
         }
       #endif
+      #if defined(BOSTON_EDGE) && defined(BOSTON_TRIM)
+        if (ridge < 9.0 || fold < 9.0) {
+          c = sWear(c, ridge, fold, mineral, vein.x, footprint);
+          sHeight += sBevel(ridge, footprint);
+        }
+      #endif
+      #ifdef BOSTON_GRIME
+        float ledge = 0.0;
+        #ifdef BOSTON_TRIM
+          if (vWeather.w > 0.01 && vWeather.w < 0.8) ledge = exp(-1.1 * vWeather.z * 4.0);
+        #endif
+        c = sGrime(c, p, vSWorld, footprint, ledge);
+      #endif
       c *= (0.98 + 0.23 * mottle - 0.13 * streaks) * (1.0 - damp * (0.19 + 0.24 * uWetness));
       sContact *= 0.98 - 0.27 * damp;
       sRough -= 0.22 * uWetness * damp;
@@ -407,6 +534,7 @@ const WALL = /* glsl */`
 `;
 
 const GROUND = /* glsl */`
+    float crevice = 1.0;
     vec2 drift=texture2D(uMineral,mat2(.0043,.0031,-.0031,.0043)*p).rg-.5;
     vec2 wide = texture2D(uMineral, p*.036+.34+(k == 6 ? drift.xx * vec2(1.0, 0.6) : drift)*.15).rg;
     // ROOT CAUSE of the grainy white glare on wet roads: drift is built from the mineral texture's R and G channels, and
@@ -429,6 +557,17 @@ const GROUND = /* glsl */`
       sRough = .75 + .23*grain + .13*(b.y-.5);
       sHeight = (0.003 * b.y - 0.007 * b.x) * b.w;
       sSlope = 0.26 * slope;
+      #ifdef BOSTON_POM
+        sHeight *= 1. - .4 * sSunk;
+        c *= 1. + sSunk * b.w * (.045 - .3 * b.x);
+        sRough += .2 * sSunk * b.x * b.w;
+        crevice = 1. - .2 * sSunk * b.x * b.w;
+      #endif
+      #ifdef BOSTON_CREVICE
+        vec2 pit = sCrevice(b.w, .007, .0055, fw, .08);
+        c *= pit.y * (1. - .24 * pit.x);
+        crevice *= 1. - .3 * pit.x;
+      #endif
     }
     if (k == 6) {
       // Use continuous world coordinates on ribbons and intersection fans.
@@ -455,9 +594,14 @@ const GROUND = /* glsl */`
       c *= (0.94 + 0.73 * grain + 0.18 * mottle + 0.55 * smoothstep(0.23, 0.4, grain))
         * (1.0 - 0.51 * b.x * b.w) * smoothstep(-0.13, 0.11, vSWorld.y);
       sHeight = -0.006 * b.x * b.w;
+      #ifdef BOSTON_CREVICE
+        vec2 pit = sCrevice(b.w, .008, .014, fw, .01);
+        c *= pit.y * (1. - .26 * pit.x);
+        crevice = 1. - .3 * pit.x;
+      #endif
       sSlope = 0.36 * slope;
       #ifdef BOSTON_TRIM
-        if(vWeather.w>.8){
+        if(vWeather.w>.95){
           float path=1.-smoothstep(.08,.45,abs(vWeather.x-.5+.085*mottle));
           float polish=path*smoothstep(.05,.73,vWeather.y+.18*grain);
           c*=.80+.37*polish+.19*mineral.r-.18*(1.-smoothstep(.0,.28,vWeather.y));
@@ -478,10 +622,21 @@ const GROUND = /* glsl */`
       sSlope = 0.54 * slope;
       wet *= 0.20;
     }
+    #if defined(BOSTON_EDGE) && defined(BOSTON_KERB)
+      if (k == 7) {
+        c = sWear(c, max(0.0, abs(vMUv.y - 0.155) - 0.008), max(0.0, vMUv.y), mineral, vein.x, footprint);
+      }
+    #endif
+    #ifdef BOSTON_GRIME
+      if (k == 5 || k == 7) {
+        vec2 s = sStain(vSWorld.xz + 31.0) * uCarve[3];
+        c *= vec3(1.0) + vec3(0.065, 0.0, -0.06) * s.y + (k == 5 ? 0.13 : 0.1) * s.x;
+      }
+    #endif
     c *= 1.0 - 0.36 * wet;
     sRough = mix(sRough, k==7?.17:.225, wet);
     sSlope *= 1.0 - 0.89 * wet;
-    sContact = mix(0.36, 1.0, occlusion.r);
+    sContact = mix(0.36, 1.0, occlusion.r) * crevice;
     sEmit += c * vec3(1.0, 0.68, 0.34) * lamp * 1.55 * uLampGain + vec3(1.0, 0.66, 0.32) * lamp * uLampFlat
       + c * vec3(0.55, 0.62, 0.9) * uSkyGlow;   // night: the glow of the city sky keeps streets and lawns readable
 `;
@@ -788,8 +943,12 @@ export function applySurface(THREE, mat, kind) {
   const k = attr ? 'int(vSurf + 0.5)' : kind;
   // Gleam needs the sky probe from light.js. Compile it out entirely when off (the default) or on phones.
   const gleamOn = () => TUNING.gleam > 0 && THREE.ShaderChunk.envmap_physical_pars_fragment.includes('uniform vec3 sunset');
+  const carve = (TUNING.edge > 0 ? '#define BOSTON_EDGE\n' : '') + (TUNING.crevice > 0 ? '#define BOSTON_CREVICE\n' : '')
+    + (TUNING.pom > 0 && (attr || kind === SURF.PAVING) ? '#define BOSTON_POM\n' : '')
+    + (TUNING.grime > 0 ? '#define BOSTON_GRIME ' + (PHONE ? 1 : 2) + '\n' : '')
+    + (kind === SURF.GRANITE ? '#define BOSTON_KERB\n' : '');
   mat.onBeforeCompile = sh => {
-    const gleam = gleamOn() ? '#define BOSTON_GLEAM\n' : '';
+    const gleam = (gleamOn() ? '#define BOSTON_GLEAM\n' : '') + carve;
     Object.assign(sh.uniforms, SURF_U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + varyings + (attr ? 'attribute float surf;\n' : '')+(masonry?'attribute vec4 weather;\n':''))

@@ -13,7 +13,7 @@ import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite} from './light.js';
 import {createTimeOfDay} from './tod.js';
 import {createGuns} from './guns.js';
-import {addFlood,collectFloods,setFloods} from './night.js';
+import {addFlood,collectFloods,setFloods,scoped,letGo} from './night.js';
 import {pace,finish} from './steps.js';
 import {lifeSteps} from './life/index.js';
 import {prepareCivic} from './civic.js';
@@ -26,7 +26,9 @@ import {createBoats} from './aerial/boats.js';
 import {stand,clearDecks} from './aerial/decks.js';
 import {createSmall} from './aerial/small.js';
 import {statueObstacles} from './aerial/statues-west.js';
-import {MAPS,within,margin} from './aerial/maps.js';
+import {MAPS,within,margin,convert} from './aerial/maps.js';
+import {lawnCuts} from './lawns.js';
+import {loadSeams,matesOf,seamOf,seamGap,ownerAt,createSide,arrange,mixOf,setMix,trim} from './seam.js';
 import {createChinatown} from './chinatown.js';
 
 const $=id=>document.getElementById(id);
@@ -63,11 +65,30 @@ const places={
   southstation:['South Station','Atlantic Avenue','chinatown',290,-402,155,.12],
   mit:['MIT','Killian Court','kendall',-196,384,-27,.12],
   fenway:['Fenway Park','Jersey Street','fenway',60,-260,320,.12],
+  northeastern:['Northeastern','Huntington Avenue','northeastern',-382,-84.6,61,.1],
   science:['East Cambridge','Museum of Science','eastcambridge',625,290,312,.1],
   navyyard:['Charlestown','USS Constitution','charlestown',158,318,235,.08],
   northend:['North End','Salem Street','northend',60,330,0,.12],
 };
 // A link with no place in it starts at the wheel: Boylston Street beside the library, one way past Trinity toward the Common.
+const memo=(()=>{try{return sessionStorage;}catch{return null;}})();
+const back=(()=>{
+  try{
+    const lost=memo?.getItem('open'), spot=JSON.parse(memo?.getItem('spot')||'null');
+    memo?.setItem('open','1');
+    return lost&&spot&&MAPS[spot.key]&&Date.now()-spot.at<900000&&Object.hasOwn(places,spot.id)&&places[spot.id][2]===spot.key?spot:null;
+  }catch{return null;}
+})();
+const forget=()=>{try{memo?.removeItem('open');}catch{}};
+addEventListener('pagehide',forget);
+addEventListener('pageshow',e=>{if(e.persisted)try{memo?.setItem('open','1');}catch{}});
+let savedAt=0;
+function remember(now){
+  if(now-savedAt<1000||!city||!active)return;
+  savedAt=now;
+  const car=state.drive&&session?.car,p=car||state;
+  try{memo?.setItem('spot',JSON.stringify({key:city.key,id:active,x:+p.x.toFixed(2),z:+p.z.toFixed(2),yaw:+(car?car.heading:state.yaw).toFixed(3),drive:!!car,fly:!!state.fly,alt:state.alt,at:Date.now()}));}catch{}
+}
 const start=!location.hash&&!params.get('detail')?{x:-10,z:30.5,heading:86}:null;
 const state={x:0,z:0,yaw:0,pitch:0,overview:false,orbit:0,tilt:.8,zoom:285,fly:false,drive:false,alt:0,takeoff:null};
 // Deep links from the Copley comparison. Reset and the regular destination
@@ -225,6 +246,9 @@ function* releaseSteps(c){
   c.mirror?.dispose();
   c.buildings.dispose();
   c.life?.dispose();
+  c.seam?.dispose();
+  letGo(c.job);
+  for(const [k,v] of lawnCuts)if(v.world===c.world)lawnCuts.delete(k);
   yield;
   const live=yield* assetsOf(scene);
   if(next?.city&&next.city!==c)yield* assetsOf(next.city.group,live);
@@ -237,17 +261,41 @@ function* releaseSteps(c){
 const release=c=>finish(releaseSteps(c));
 const flat=()=>0;
 const CHARLES=new Set(['backbay','beacon','kendall','eastcambridge','zakim','fenway']);   // districts on the river basin
-// Smooth local relief around the crown of Beacon Hill, relative to the flats. It eases to nothing
-// before the edge of the map (40-340 m in), so the flat neighbours meet it without a step.
-const hill=(x,z)=>{
-  const t=Math.min(1,Math.max(0,(MAPS.beacon.box[2]-Math.max(Math.abs(x),Math.abs(z))-40)/300));
-  return t&&21*t*t*(3-2*t)*Math.exp(-(((x-164)/283)**2+((z-18)/238)**2));
-};
+function terrain(key){
+  if(!['beacon','common','civic'].includes(key))return flat;
+  return (x,z)=>{
+    const [east,south]=convert(key,'beacon',x,z);
+    const r=((east-164)/283)**2+((south-18)/238)**2;
+    if(r>=4)return 0;
+    const t=Math.min(1,(4-r)/3);
+    const hill=21*Math.exp(-r)*t*t*(3-2*t);
+    const d=Math.hypot(Math.max(0,Math.abs(east-358)-76),Math.max(0,Math.abs(south+37)-84));
+    const u=Math.min(1,d/145);
+    return 12+(hill-12)*u*u*(3-2*u);
+  };
+}
 function drape(obj,height){
+  const own=new T.Matrix4(), at=new T.Matrix4(), v=new T.Vector3();
   obj.traverse(o=>{
     if(!o.geometry)return;
+    own.identity();
+    for(let q=o;q&&q!==obj;q=q.parent){q.updateMatrix();own.premultiply(q.matrix);}
+    if(o.isInstancedMesh){
+      for(let i=0;i<o.count;i++){
+        o.getMatrixAt(i,at);
+        v.setFromMatrixPosition(at).applyMatrix4(own);
+        at.elements[13]+=height(v.x,v.z)/(own.elements[5]||1);
+        o.setMatrixAt(i,at);
+      }
+      o.instanceMatrix.needsUpdate=true;
+      o.computeBoundingSphere();
+      return;
+    }
     const p=o.geometry.attributes.position;
-    for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+height(p.getX(i),p.getZ(i)));
+    for(let i=0;i<p.count;i++){
+      v.set(p.getX(i),0,p.getZ(i)).applyMatrix4(own);
+      p.setY(i,p.getY(i)+height(v.x,v.z)/(own.elements[5]||1));
+    }
     o.geometry.computeBoundingSphere();
   });
 }
@@ -268,12 +316,12 @@ function floodlit(key,data){
 }
 // A district, built a piece at a time (js/steps.js) and kept off screen: the one on screen keeps drawing meanwhile.
 // The order of the steps (and so every random draw and obstacle) is the same as when the district loaded in one go.
-function* districtSteps(key,data){
+function* districtSteps(key,data,seam=null){
   const group=new T.Group();
-  const height=key==='beacon'?hill:flat;
-  const opts={mobile,district:key,far:()=>!far.failed,elevation:height===hill?hill:null,sunDir:light.dir,
+  const height=terrain(key);
+  const opts={mobile,district:key,edgeRoad:seam?.road||null,far:()=>!far.failed,elevation:height===flat?null:height,sunDir:light.dir,
     keepClear:Object.values(places).filter(p=>p[2]===key).map(p=>({x:p[3],z:p[4],r:6})),
-    onTile(g){if(height===hill)drape(g,height); light.wire(g);}};
+    onTile(g){if(height!==flat)drape(g,height); light.wire(g); seam?.wire(g);}};
   if(key==='backbay')stripLandmarks(data);
   if(key==='backbay'){
     const i=data.roads.findIndex(r=>data.names[r[2]]==='Public Garden Foot Bridge'&&(r[3]&2));
@@ -284,12 +332,12 @@ function* districtSteps(key,data){
   if(key==='zakim')prepareRamp(data);
   claim(data,key);
   const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water([0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
-  if(height===hill)drape(world.group,height);
+  if(height!==flat)drape(world.group,height);
   group.add(world.group);
   world.submerged=waterfront(world,data,group);
   yield;
   const over=buildOverpasses(T,world,group,{mobile});
-  if(over&&height===hill)drape(over.group,height);
+  if(over&&height!==flat)drape(over.group,height);
   yield;
   const mirror=data.river.length?reflection(renderer,world,camera,light,mobile,key,CHARLES.has(key)?far.mirror:null):null;
   if(key==='zakim')zakim(group,world);
@@ -299,6 +347,7 @@ function* districtSteps(key,data){
   const walls=[...world.buildings];
   if(key==='backbay'||key==='civic'){
     const lm=yield* landmarkSteps(T,world,{monuments:data.monuments,mobile,replaced});
+    if(height!==flat)drape(lm.group,height);
     group.add(lm.group);
     for(const l of lm.landmarks)for(const ring of l.outline)walls.push({ring,h:20,style:'stone'});
   }
@@ -323,11 +372,16 @@ function* districtSteps(key,data){
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   yield;
   const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
-    size:mobile?1024:2048,sun:light.dir,anisotropy:renderer.capabilities.getMaxAnisotropy()});
+    size:mobile?1024:2048,sun:light.still,anisotropy:renderer.capabilities.getMaxAnisotropy()});
   light.wire(group);
+  if(seam){
+    seam.light(ao);
+    for(const o of world.group.children)if(o!==world.buildingGroup)seam.wire(o,true);
+    seam.wire(streets.group,true);seam.wire(props.group,true);seam.wire(group);
+  }
   world.beyond=(x,z)=>!!crossing(key,x,z);
   town(key,world.buildings);
-  return {key,world,height,buildings,heroes,streets,props,life,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
+  return {key,seam,world,height,buildings,heroes,streets,props,life,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
 }
 // Everything the first frames in a built district would otherwise do at once, done beforehand: the detailed buildings,
 // heroes, trees and props around the spot you will arrive at, the shader programs, and the buffers on the graphics card.
@@ -421,7 +475,7 @@ function pieces(root,most=mobile?40000:90000){
 // so a phone never holds more than the district on screen and one other.
 // next: {key, city (when built), rush (the player is at the edge and waiting), failed, done (promise of the city),
 //        byCar (made ready for arriving by car: its headlights change every shader program; undefined: not made ready)}
-let next=null, releasing=0;
+let next=null, releasing=0, jobs=0;
 function drop(c){
   releasing++;
   pace(releaseSteps(c),()=>SLICE).catch(fail).finally(()=>releasing--);
@@ -453,14 +507,15 @@ function* counted(steps,name,typical,from,to,label,ease=1){   // ease < 1: the f
 // If `key` is the one held aside, it is only made ready again.
 function prepare(key,x,z,yaw){
   if(next&&!next.city&&!next.failed||releasing&&ready)return;
-  const old=next, job={key,city:null,rush:false,failed:null,byCar:byCar()};
+  const old=next, job={id:++jobs,key,city:null,rush:false,failed:null,byCar:byCar()};
   next=job;
   const budget=()=>!ready?LOADING:job.rush?RUSH:SLICE;
   job.done=(async()=>{
     let c=old?.city;
     if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=null;}
-    c??=await pace(counted(districtSteps(key,await mapData(key)),key,key==='backbay'?62000:30000,.06,.35,'Building the streets'),budget);
+    c??=await pace(counted(scoped(districtSteps(key,await mapData(key),await createSide(key,mobile)),job),key,key==='backbay'?62000:30000,.06,.35,'Building the streets'),budget);
     await pace(counted(readySteps(c,x,z,yaw,budget),key+':ready',key==='backbay'?640:400,.35,.92,'Adding the details',.4),budget);
+    c.job??=job;
     return job.city=c;
   })();
   job.done.catch(e=>{job.failed=e;job.failedAt=performance.now();console.error(e);});
@@ -474,15 +529,23 @@ async function compiled(object){
 // Put district c on screen in place of the current one, all in this frame. The one it replaces is kept aside on a computer
 // and let go, a little at a time, on a phone.
 function show(c){
-  const old=city;
-  if(old)scene.remove(old.group);
+  const old=city, seat=mates.findIndex(m=>m.city===c), joined=seat>=0;
+  if(joined)mates.splice(seat,1);
+  const rest=mates.splice(0);
+  for(const m of [...rest,{city:c}])settle(m.city);
+  if(old&&!joined)scene.remove(old.group);
   scene.add(c.group);
   useGround(c.ao);
-  setFloods(c.floods);
   c.streets.setCarsVisible(cars);
   city=c;
   if(next?.city===c)next=null;
-  if(!old)return;
+  for(const m of rest){
+    if(joined&&seamOf(c.key,m.city.key)&&mates.length<LIMIT-1)mates.push(m);
+    else{scene.remove(m.city.group);drop(m.city);}
+  }
+  if(joined)mates.unshift({city:old,x:Infinity,z:Infinity,pending:true});
+  reseat();
+  if(!old||joined)return;
   if(mobile)drop(old);
   else{
     const spare=next;
@@ -490,6 +553,78 @@ function show(c){
     spare?.done.then(c=>c&&drop(c),()=>{});
   }
 }
+let trimmed=0;
+const LIMIT=mobile?1:2, mates=[];
+function shut(c,on){const o=c.world.group.getObjectByName('Distant Boston');if(o){o.userData.shut=on;if(on)o.visible=false;}}
+function settle(c){
+  shut(c,false);
+  if(c.seam)trim(c,[]);
+  c.group.matrixWorldAutoUpdate=true;c.group.matrixAutoUpdate=true;c.group.position.set(0,0,0);c.group.quaternion.identity();c.group.scale.set(1,1,1);
+  c.group.updateMatrixWorld(true);
+}
+const mateEye=camera.clone(), mateWho={}, mateSight={player:mateWho}, mateTurn=new T.Quaternion(), UP=new T.Vector3(0,1,0);
+function reseat(){
+  for(const {city:c} of mates){
+    const o=convert(c.key,city.key,0,0), i=convert(c.key,city.key,1,0), k=convert(c.key,city.key,0,1);
+    shut(c,true);
+    c.group.matrixAutoUpdate=false;
+    c.group.matrix.set(i[0]-o[0],0,k[0]-o[0],o[0],0,1,0,0,i[1]-o[1],0,k[1]-o[1],o[1],0,0,0,1);
+    scene.add(c.group);
+    c.group.updateMatrixWorld(true);
+    c.group.matrixWorldAutoUpdate=false;
+    c.streets.setCarsVisible(cars);
+  }
+  arrange(city,mates.map(m=>m.city));
+  stitch.join(mates.map(m=>m.city.key));
+  setFloods([...city.floods,...mates.flatMap(({city:c})=>c.floods.map(f=>{const [x,z]=convert(c.key,city.key,f.x,f.z);return {...f,x,z};}))].filter((f,i,all)=>all.findIndex(g=>Math.hypot(g.x-f.x,g.z-f.z)<12)===i));
+}
+function join(c){
+  mates.push({city:c,x:Infinity,z:Infinity,pending:true});
+  setMix(c.key,0);
+  reseat();
+  dissolve.prepare(c.buildings.group,c.world.buildingGroup,c.heroes.group);
+}
+function part(m,keep=false){
+  trimmed=0;if(mates.length===1&&city.seam)trim(city,[]);
+  mates.splice(mates.indexOf(m),1);
+  scene.remove(m.city.group);
+  settle(m.city);
+  reseat();
+  if(keep&&!next)next={key:m.city.key,city:m.city,rush:false,failed:null,byCar:byCar(),done:Promise.resolve(m.city)};
+  else drop(m.city);
+}
+function beside(m,dt,v){
+  const c=m.city, turn=MAPS[c.key].angle-MAPS[city.key].angle, [x,z]=convert(city.key,c.key,v.x,v.z), [lx,lz]=convert(city.key,c.key,v.lx,v.lz);
+  setMix(c.key,Math.min(1,mixOf(c.key)+dt/.8));
+  mateEye.copy(camera,false);
+  [mateEye.position.x,mateEye.position.z]=convert(city.key,c.key,camera.position.x,camera.position.z);
+  mateEye.quaternion.premultiply(mateTurn.setFromAxisAngle(UP,-turn));
+  mateEye.updateMatrixWorld();
+  c.buildings.setReach(v.racing?(mobile?1.9:1.6):1);c.streets.setReach(v.driving?1.7:1);c.props.setReach(v.driving?(mobile?1.2:1.5):1);
+  let changed=false;
+  if(v.refresh||m.pending||(x-m.x)**2+(z-m.z)**2>9){
+    const n=c.buildings.update(lx,lz,false,v.high,v.high?camera.position.y-v.y:0,true,v.fast);
+    m.pending=n>0;changed=n===0;
+    m.x=x;m.z=z;
+    for(const b of c.world.buildingGroup.children){
+      const s=b.geometry.boundingSphere;
+      if(!b.userData.detailed)b.visible=v.high||s.center.y>=40||(s.center.x-x)**2+(s.center.z-z)**2<=(v.driving?900:mobile?365:550)**2;
+    }
+  }else if(v.high)c.buildings.settle();
+  if(c.heroes.update(camera,renderer.domElement.height,false,true))changed=true;
+  c.streets.update(x,z,v.refresh,v.high,mateEye,v.above);
+  c.props.update(clock,x,z,v.refresh,v.high,mateEye,v.above);
+  if(changed||m.pending||clock-(m.at||0)>.5){m.at=clock;c.group.updateMatrixWorld(true);}
+  if(c.life){
+    Object.assign(mateWho,who,{x,z,yaw:who.yaw+turn});
+    Object.assign(mateSight,{clock,x,z,camera:mateEye,high:v.high});
+    c.life.update(dt,mateSight);
+  }
+  return changed;
+}
+const spare=m=>seamOf(city.key,m.city.key).phone==='fade'&&mobile;
+const joinAt=()=>Math.min(520,240+speed*8);
+const partAt=m=>spare(m)?40:joinAt()+180;
 // The neighbour you are heading into, if you will reach the edge soon: where you would come out in it, or null.
 let speed=0, lastX=0, lastZ=0, goX=0, goZ=0, softFor=null;
 function heading(dt){
@@ -509,7 +644,8 @@ const player=()=>state.drive&&session?session.car:state;
 // Walking, driving or flying past the edge of a district carries on in the next one: same spot, same heading, no
 // loading screen. The district was built ahead; if it is not quite done, you carry on past the edge until it is.
 function cross(to){
-  if(next?.key!==to.key||!next.city||next.byCar!==byCar()){
+  const beside=mates.find(m=>m.city.key===to.key);
+  if(!beside&&(next?.key!==to.key||!next.city||next.byCar!==byCar())){
     if(next?.key!==to.key||next.city)prepare(to.key,to.x,to.z,state.yaw+to.turn);
     if(next?.key===to.key)next.rush=true;
     return;
@@ -518,7 +654,8 @@ function cross(to){
   const near=Object.entries(places).filter(([,p])=>p[2]===to.key)
     .sort(([,a],[,b])=>Math.hypot(a[3]-to.x,a[4]-to.z)-Math.hypot(b[3]-to.x,b[4]-to.z))[0];
   const [id,[label,street,,x,z,heading,tilt]]=near;
-  show(next.city);
+  show(beside?beside.city:next.city);
+  light.turn(light.twist-to.turn);
   active=id;
   stitch.enter(to.key);
   far.enter(to.key);bridges.enter(to.key);fleet.enter(to.key);
@@ -531,6 +668,17 @@ function cross(to){
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   history.replaceState(null,'','#'+id);
   update(0,true,true);
+}
+async function companion(id,wheel){
+  const [,,key,px,pz,ph]=places[id],{x,z,heading}=wheel||{x:px,z:pz,heading:ph};
+  const near=matesOf(key).map(k=>({key:k,gap:seamGap(key,k,x,z)})).filter(n=>n.gap<520&&seamOf(key,n.key).phone!=='fade').sort((a,b)=>a.gap-b.gap)[0];
+  if(!near||mates.length)return;
+  progress(.9,'Loading the next neighborhood');
+  const [mx,mz]=convert(key,near.key,x,z);
+  if(next?.key!==near.key)prepare(near.key,mx,mz,heading*Math.PI/180+MAPS[near.key].angle-MAPS[key].angle);
+  if(next?.key!==near.key)return;
+  await Promise.race([next.done.catch(()=>{}),new Promise(r=>setTimeout(r,20000))]);
+  if(next?.city){const c=next.city;next=null;join(c);setMix(c.key,1);}
 }
 async function go(id,wheel){
   if(active&&!ready)return;
@@ -552,6 +700,7 @@ async function go(id,wheel){
   }
   stitch.enter(key);
   far.enter(key);bridges.enter(key);fleet.enter(key);
+  if(mobile)await companion(id,wheel);
   progress(.93,'Raising the skyline');
   await far.load();
   small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});
@@ -574,7 +723,7 @@ async function go(id,wheel){
   }
   view(false);blend=0;
   $('district').textContent=label;
-  $('street').textContent=wheel?'Boylston Street':street;
+  $('street').textContent=wheel?wheel.street||'Boylston Street':street;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   if(!wheel)history.replaceState(null,'','#'+id);   // the plain link stays plain, so a reload starts at the wheel again
   update(0,true);
@@ -672,6 +821,8 @@ function update(dt,force=false,soft=false){
     }
   } else if(high)buildings.settle();
   if(city.heroes.update(camera,renderer.domElement.height,force&&!soft,!force))changed=true;
+  if(mates.length&&clock-trimmed>.7){trimmed=clock;const all=[city,...mates.map(m=>m.city)];for(const c of all)trim(c,all.filter(o=>o!==c&&mixOf(o.key)>=1).map(o=>o.key));}
+  for(const m of mates)if(beside(m,dt,{x,z,y,lx,lz,fast,racing,driving,refresh,high,above}))changed=true;
   streets.update(x,z,refresh,high,camera,above);
   props.update(clock,x,z,refresh,high,camera,above);
   dissolve.tick(dt);
@@ -685,6 +836,8 @@ function update(dt,force=false,soft=false){
   }
   light.position(x,y,z,high,refresh||changed,h,driving);
   light.time.value=clock;
+  city.seam?.look();for(const m of mates)m.city.seam.look();
+  if(light.twist&&!light.hold){const t=Math.atan2(Math.sin(light.twist),Math.cos(light.twist)),d=dt*.05;light.turn(Math.abs(t)<=d?0:t-Math.sign(t)*d);}
   overhead=high;
 }
 function draw(){
@@ -705,16 +858,32 @@ function frame(now){
   if(state.fly||!state.drive&&!state.overview||state.drive&&session){
     const p=player();
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
-    const to=!within(MAPS[city.key],p.x,p.z,40)?crossing(city.key,p.x,p.z):null;
+    for(const m of [...mates])if(seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
+    const line=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap).slice(0,LIMIT);
+    let want=line.find(n=>!mates.some(m=>m.city.key===n.key));
+    if(want&&mates.length>=LIMIT){
+      const far=mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0];
+      if(far[1]>want.gap+120)part(far[0]);
+    }
+    if(want&&mates.length<LIMIT&&next?.key===want.key&&next.city&&(!(mobile&&seamOf(city.key,want.key).phone==='fade')||want.gap<15)){const c=next.city;next=null;join(c);want=null;}
+    const own=mates.length?ownerAt(city.key,p.x,p.z):city.key, over=own!==city.key&&mates.some(m=>m.city.key===own&&mixOf(own)>=1)&&seamGap(city.key,own,p.x,p.z)>5;
+    const [mx,mz]=over?convert(city.key,own,p.x,p.z):[0,0];
+    const to=over&&within(MAPS[own],mx,mz,45)?{key:own,x:mx,z:mz,turn:MAPS[own].angle-MAPS[city.key].angle}:!within(MAPS[city.key],p.x,p.z,40)?crossing(city.key,p.x,p.z):null;
     if(to){if(state.drive)state.yaw=p.heading;cross(to);}
     else{
       const ahead=heading(dt);
-      if(ahead&&(next?.key!==ahead.key||next.city&&next.byCar!==byCar()))prepare(ahead.key,ahead.x,ahead.z,(state.drive?p.heading:state.yaw)+ahead.turn);
-      // No district is kept that you are not heading for once you are well clear of the edge.
-      if(next?.city&&!ahead&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
+      const heading_=ahead&&!mates.some(m=>m.city.key===ahead.key)&&!(line[0]?.gap<200&&margin(MAPS[city.key],p.x,p.z)>110)?ahead:null;
+      if(want&&mates.length<LIMIT&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.gap<200)){
+        const [x,z]=convert(city.key,want.key,p.x,p.z);
+        prepare(want.key,x,z,(state.drive?p.heading:state.yaw)+MAPS[want.key].angle-MAPS[city.key].angle);
+      }else if(heading_&&!(want&&next?.key===want.key&&want.gap<200)&&(next?.key!==heading_.key||next.city&&next.byCar!==byCar())){
+        if(mobile&&mates.length)part(mates[0]);
+        prepare(heading_.key,heading_.x,heading_.z,(state.drive?p.heading:state.yaw)+heading_.turn);
+      }
+      if(next?.city&&!ahead&&!(matesOf(city.key).includes(next.key)&&seamGap(city.key,next.key,p.x,p.z)<joinAt()+180)&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
     }
   }
-  showCoords(now);
+  showCoords(now);remember(now);
   draw();
 }
 // Where you are, always on screen (Tyler's bug screenshots): district, x and z in that district's metres, height, facing.
@@ -732,17 +901,18 @@ coordsEl.addEventListener('click',toggleCoords);
 addEventListener('keydown',e=>{if(e.code==='KeyX'&&!e.repeat&&!/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''))toggleCoords();});
 const guns=createGuns(T,{scene,camera,state,wire:g=>light.wire(g),getCity:()=>city,reduced});
 window.boston={guns,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
-  stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},
+  stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0||!!light.twist&&!light.hold;},get owner(){return city&&ownerAt(city.key,state.x,state.z);},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},
   neighbor:(x,z)=>city?crossing(city.key,x,z):null,
   crossAt:(x,z)=>city&&!within(MAPS[city.key],x,z,40)?crossing(city.key,x,z):null};
 addEventListener('pagehide',e=>{
   if(e.persisted)return;
-  ready=false;release(city);if(next?.city)release(next.city);disposeSurfaces();post.dispose();
+  ready=false;release(city);for(const m of mates)release(m.city);if(next?.city)release(next.city);disposeSurfaces();post.dispose();
   scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();o.shadow?.dispose();});
   renderer.dispose();
 });
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;$('load').classList.remove('done');$('progress').textContent='Restoring the view';});
-renderer.domElement.addEventListener('webglcontextrestored',()=>location.reload());
-go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start).then(()=>requestAnimationFrame(frame)).catch(fail);
+renderer.domElement.addEventListener('webglcontextrestored',()=>{try{memo?.setItem('open','1');removeEventListener('pagehide',forget);}catch{}location.reload();});
+const first=()=>go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start);
+(back?go(back.id,back.drive?{x:back.x,z:back.z,heading:back.yaw*180/Math.PI,street:places[back.id][1]}:null).then(()=>{if(!back.drive)Object.assign(state,{x:back.x,z:back.z,yaw:back.yaw,fly:back.fly,alt:back.alt});}).catch(e=>{console.error(e);return first();}):first()).then(()=>requestAnimationFrame(frame)).catch(fail);

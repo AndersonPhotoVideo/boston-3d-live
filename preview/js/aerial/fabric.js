@@ -603,7 +603,7 @@ export function dress(b, P, k, district) {
 }
 
 // ---------- roofs of houses and sheds ----------
-const DECK = { southend: .22, beacon: .14, backbay: .14, civic: .1, common: .1 };
+const DECK = { southend: .22, northeastern: .22, beacon: .14, backbay: .14, civic: .1, common: .1 };
 const TIMBER = '#7a6046', SKY = '#2f3f47';
 
 // A row house roof: membrane, low parapet on the sides and rear, stair head, hatch, skylights, condensers, sometimes a deck.

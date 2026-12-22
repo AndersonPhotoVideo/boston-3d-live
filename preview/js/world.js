@@ -797,7 +797,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     yield;
     if (e.l < 3) continue;
     const mid = mul(add(e.p0, e.p1), 0.5);
-    const r = nearestRoadPoint(mid[0] + e.out[0] * 2, mid[1] + e.out[1] * 2);
+    const inner = nearestRoadPoint(mid[0] + e.out[0] * 2, mid[1] + e.out[1] * 2);
+    const r = opts.edgeRoad?.(mid, e.out, inner) || inner;
     if (!r || r.type === 'service' || r.dist > 18 + r.width / 2) continue;
     const toRoad = norm(sub([r.x, r.z], mid));
     if (dot(toRoad, e.out) < 0.6) continue;
@@ -884,7 +885,7 @@ function flightContext(T, B, opts, group, ground) {
   const brick = ground.material.color.clone(), worn = new T.Color('#79756c');
   ground.geometry.addEventListener('dispose', () => { released = true; });
   ground.onBeforeRender = (renderer, scene, camera) => {
-    const p = camera.position, y = p.y - (opts.elevation?.(p.x,p.z) || 0);
+    const at = ground.matrixWorld.elements, p = { x: camera.position.x - at[12], z: camera.position.z - at[14] }, y = camera.position.y - (opts.elevation?.(p.x,p.z) || 0);
     // Low over the harbour or past the edge there is no brick to stand on: show the real coast there too.
     const away = MAPS[opts.district] ? 1 - T.MathUtils.smoothstep(margin(MAPS[opts.district], p.x, p.z), 0, 80) : 0;
     // Beyond the district's own map the far water is the only water there is, so it shows at any flying height.
@@ -895,7 +896,7 @@ function flightContext(T, B, opts, group, ground) {
     // Near the edge of the map, the blocks no district maps (the corners between the boxes) stand up from the street too.
     const reach = opts.mobile ? 420 : 700;
     street.value = MAPS[opts.district] ? 1 - T.MathUtils.smoothstep(margin(MAPS[opts.district], p.x, p.z), reach - 250, reach) : 0;
-    context.visible = sea.value > 0 || street.value > 0;
+    context.visible = !context.userData.shut && (sea.value > 0 || street.value > 0);
     for (const o of context.children) if (o.name !== 'Outer coast and roads') o.visible = lift.value > 0 || street.value > 0 && o.userData.open;
     if (!context.visible || requested) return;
     horizon(() => 6);
