@@ -27,7 +27,7 @@ onTod('chinatown-gate', cur => { tod = cur; for (const m of lit) { const [d, n] 
 // The plaque images are crops of the Commons photographs (assets/chinatown), drawn over a painted stand-in so the plaque never reads blank.
 const pics = {};
 function picture(name, redraw) {
-  if (!pics[name]) { const im = new Image(); pics[name] = { im, done: false, redraw: [] }; im.onload = () => { pics[name].done = true; pics[name].redraw.forEach(f => f()); }; im.src = `assets/chinatown/${name}.jpg`; }
+  if (!pics[name]) { const im = new Image(); pics[name] = { im, done: false, redraw: [] }; im.onload = () => { pics[name].done = true; pics[name].redraw.splice(0).forEach(f => f()); }; im.src = `assets/chinatown/${name}.jpg`; }
   const p = pics[name];
   if (p.done) return p.im;
   p.redraw.push(redraw);

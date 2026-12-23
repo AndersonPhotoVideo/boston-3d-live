@@ -11,8 +11,6 @@ import { MAPS, margin } from '../aerial/maps.js';
 // metres: how much main-street lane there is per car. Phones get fewer cars on fewer blocks.
 const DESKTOP = { max: 64, reach: 230, metres: 34 }, PHONE = { max: 26, reach: 150, metres: 40 };
 
-const lamps = new Map();   // whose lamps follow the time of day, per district: a rebuilt district may be ready before the old one is let go
-
 export function* trafficSteps(T, ctx) {
   const { key, world, height, props, streets, mobile } = ctx, size = mobile ? PHONE : DESKTOP, map = MAPS[key];
   const graph = yield* laneGraph(world, height, { signals: props.signals, edge: (x, z) => margin(map, x, z), solid: (x, z, r) => world.collide(x, z, r).hit });
@@ -29,7 +27,7 @@ export function* trafficSteps(T, ctx) {
   const sim = createSim(graph, { ...size, kinds: KINDS, seed: 7719, collide: world.collide, height, hides, parkedSolid });
   yield* kerbCars(graph, streets.parked);
   const cars = yield* carSteps(T, { max: size.max, mobile });
-  onTod('traffic-' + key, cars.tod); lamps.set(key, cars);
+  onTod('traffic-' + key, cars.tod);
 
   // Is a car in the sun or in the shade of a house? Looked up twice a second and eased, car by car.
   const lit = new Float32Array(size.max), aim = new Float32Array(size.max), due = new Float64Array(size.max), born = new Float64Array(size.max).fill(-1);
@@ -84,6 +82,6 @@ export function* trafficSteps(T, ctx) {
     group: cars.group, list: sim.list, hit: sim.hit, update, sim,
     // js/drive/session.js: your car against these, after its own step; the speed of a fresh blow, else 0. And where you left it.
     strike: (car, me, fromX, fromZ) => strike(car, me, sim.list, fromX, fromZ), setStill: sim.setStill, berth,
-    dispose() { if (lamps.get(key) === cars) { lamps.delete(key); onTod('traffic-' + key, () => {}); } world.moveWalker = walk; },
+    dispose() { world.moveWalker = walk; },
   };
 }

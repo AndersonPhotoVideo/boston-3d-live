@@ -737,28 +737,41 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     return moved;
   }
   // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
+  function holds(x, z, ring) {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  }
   function collide(x, z, r, smash) {
-    let p = [x, z], hit = false, nsum = [0, 0];
+    let px = x, pz = z, sx = 0, sz = 0, hit = false;
     for (let iter = 0; iter < 3; iter++) {
-      const cx = Math.floor(p[0] / EC), cz = Math.floor(p[1] / EC);
+      const cx = Math.floor(px / EC), cz = Math.floor(pz / EC);
       let moved = false;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [b, e] of edgeHash.get((cx + i) * 65536 + cz + j) || []) {
-        if (b.minH > 2.5 || b.broken) continue; // overhangs and bridges are above the car; knocked-over props are gone
-        const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub(p, e.p0), ab) / (dot(ab, ab) || 1)));
-        const q = add(e.p0, mul(ab, t)), dv = sub(p, q), d = len(dv);
-        const inBld = inside(p, b.ring);
-        if (inBld || d < r) {
-          if (b.breakable && smash) { b.broken = true; smash(b); continue; }   // a meter or hydrant the car runs down
-          const n = inBld ? e.out : (d > 1e-6 ? mul(dv, 1 / d) : e.out);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const cell = edgeHash.get((cx + i) * 65536 + cz + j);
+        if (!cell) continue;
+        for (let k = 0, n = cell.length; k < n; k++) {
+          const b = cell[k][0], e = cell[k][1];
+          if (b.minH > 2.5 || b.broken) continue;
+          const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
+          const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
+          const dx = px - (ax + ux * t), dz = pz - (az + uz * t), d = Math.hypot(dx, dz);
+          const inBld = holds(px, pz, b.ring);
+          if (!inBld && !(d < r)) continue;
+          if (b.breakable && smash) { b.broken = true; smash(b); continue; }
+          const wall = inBld || !(d > 1e-6), f = 1 / d, nx = wall ? e.out[0] : dx * f, nz = wall ? e.out[1] : dz * f;
           const push = inBld ? d + r : r - d;
-          if (inBld && d > 6) continue; // deep inside: only the nearest wall may resolve it
-          p = add(p, mul(n, push)); nsum = add(nsum, n); hit = moved = true;
+          if (inBld && d > 6) continue;
+          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true;
         }
       }
       if (!moved) break;
     }
-    const nn = norm(nsum);
-    return { x: p[0], z: p[1], hit, nx: nn[0], nz: nn[1] };
+    const l = Math.hypot(sx, sz) || 1;
+    return { x: px, z: pz, hit, nx: sx / l, nz: sz / l };
   }
 
   // A short walking step starts outside solids. Resolve against nearby segments,

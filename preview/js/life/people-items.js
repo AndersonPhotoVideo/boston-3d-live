@@ -36,18 +36,21 @@ function shapes(T) {
      , [.020, 0, 0], 22), 0xffffff, 1))])];
 }
 
+function dress(mat) {
+  const own = {}; for (const k of ['uAO', 'uIrradiance', 'uAOBox', 'uNight', 'uLampGain']) own[k] = SURF_U[k];
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, own);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float own;\nvarying vec3 vPWorld;')
+      .replace('#include <color_vertex>', 'vColor = color * mix(vec3(1.), instanceColor, own);').replace('#include <project_vertex>', '#include <project_vertex>\nvPWorld = (instanceMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain;\nvarying vec3 vPWorld;').replace('#include <lights_fragment_end>', STREET);
+  };
+  mat.customProgramCacheKey = () => 'people-items';
+}
 export function* itemSteps(T, mobile, D) {
   const most = mobile ? 16 : 48;
   if (!shared) {
     const geos = shapes(T), mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .78, metalness: 0 }); yield;
-    const own = {}; for (const k of ['uAO', 'uIrradiance', 'uAOBox', 'uNight', 'uLampGain']) own[k] = SURF_U[k];
-    mat.onBeforeCompile = s => {
-      Object.assign(s.uniforms, own);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float own;\nvarying vec3 vPWorld;')
-        .replace('#include <color_vertex>', 'vColor = color * mix(vec3(1.), instanceColor, own);').replace('#include <project_vertex>', '#include <project_vertex>\nvPWorld = (instanceMatrix * vec4(transformed, 1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain;\nvarying vec3 vPWorld;').replace('#include <lights_fragment_end>', STREET);
-    };
-    mat.customProgramCacheKey = () => 'people-items';
+    dress(mat);
     shared = { geos, mat };
   }
   const group = new T.Group(), M = [null], m = new T.Matrix4(), q = new T.Quaternion(), q2 = new T.Quaternion(), p = new T.Vector3(), k = new T.Vector3(1, 1, 1), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), ink = new T.Color(), r = [0, 0, 0], used = [0, 0, 0, 0, 0];

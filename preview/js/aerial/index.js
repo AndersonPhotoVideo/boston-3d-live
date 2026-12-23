@@ -42,6 +42,7 @@ import { theatres } from './theatres.js';
 import { parkstreet } from './parkstreet.js';
 import { downtown } from './downtown.js';
 import { statuesEast } from './statues-east.js';
+import { owned } from '../night.js';
 import { chinatown } from './chinatown.js';
 import { signs } from './signs.js';
 import { seaport } from './seaport.js';
@@ -87,6 +88,7 @@ export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
 export const dress = fabric.dress;
 export const town = fabric.town;
+export const leaveTown = fabric.leaveTown;
 // The flat top of a building buildings.js drew itself: true when fabric.js drew it, plant and all.
 export const roofTop = (b, P, k, district, ring, y) => !!fabric.roofTop?.(b, P, k, district, ring, y);
 
@@ -202,5 +204,5 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     for (const r of late.splice(0)) world.addObstacle(r);
     for (const e of list) e.h.after?.(world, streets, (x, z) => e.h.home === home ? [x, z] : convert(e.h.home, home, x, z));
   };
-  return { group, update, list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
+  return { group, update: owned(update), list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
 }

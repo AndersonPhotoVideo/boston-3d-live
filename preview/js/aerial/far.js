@@ -324,7 +324,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     sheet(1, grass, -5.34);
     // The veil: the haze over ground that far away, and its depth, which the sheets above do not keep past the far plane.
     for (const past of [false, true]) {
-      const o = add(null, new T.RingGeometry(past ? 900 : HAZE_FROM, past ? 3e5 : 5200, 64, 1).rotateX(-Math.PI / 2), shader(VEIL_V, COMMON + DEEP + `varying vec3 vWorld;
+      const o = add(null, new T.RingGeometry(past ? 900 : HAZE_FROM, past ? 3e5 : 12000, 64, 1).rotateX(-Math.PI / 2), shader(VEIL_V, COMMON + DEEP + `varying vec3 vWorld;
         void main(){ float z = 1. / gl_FragCoord.w; if (z ${past ? '<' : '>='} farLimit) discard;
           vec3 d = vWorld - cameraPosition; gl_FragColor = vec4(hazeSky(d), hazeAt(length(d))); ${past ? 'gl_FragDepth = farDepth(z + 12.);' : ''} }`,
       { ...blend, depthFunc: past ? T.AlwaysDepth : T.LessEqualDepth, depthWrite: past }), past ? -.59 : -.6);
@@ -355,8 +355,8 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   const basin = { value: new T.Vector3() };
   function toRiver(x, z) {
     if (!head) return 1e4;
-    const [e, s] = out(MAPS[current], x, z), g = head.reach, i = Math.round((e - g.e0) / g.d), j = Math.round((s - g.s0) / g.d);
-    return i < 0 || j < 0 || i >= g.n || j >= g.m ? 1e4 : near[j * g.n + i] * 4;
+    const [e, s] = out(MAPS[current], x, z), g = head.reach, u = (e - g.e0) / g.d, v = (s - g.s0) / g.d, i = Math.min(g.n - 1, Math.max(0, Math.round(u))), j = Math.min(g.m - 1, Math.max(0, Math.round(v)));
+    return near[j * g.n + i] * 4 + Math.max(0, Math.hypot(u - i, v - j) - 1) * g.d;
   }
   const sun = scene.children.find(o => o.isDirectionalLight && o.castShadow), fill = scene.children.find(o => o.isHemisphereLight);
   const vec = (v, c, k) => v.value.set(c.r * k, c.g * k, c.b * k);

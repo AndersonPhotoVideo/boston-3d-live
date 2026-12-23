@@ -56,7 +56,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
 
   let now = -1, held = false, again = true, wait = 0, loading = 0, recoil = 0, glow = 0, swing = 0, scare = 0;
   const ammo = GUNS.map(g => g.mag), dir = new T.Vector3(), at = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3(), stats = { shots: 0, people: 0, cars: 0, walls: 0, ground: 0 };
-  const walking = () => !state.fly && !state.drive && !state.overview;
+  const walking = () => !state.inside && !state.fly && !state.drive && !state.overview;
   function hud() {
     const on = now >= 0; document.body.classList.toggle('armed', on); $('gunHud').hidden = $('aim').hidden = !on;
     $('gunBtn').setAttribute('aria-pressed', on); if (on) $('gunHud').textContent = `${GUNS[now].name}  ${loading > 0 ? 'reloading' : ammo[now] + ' / ' + GUNS[now].mag}`;

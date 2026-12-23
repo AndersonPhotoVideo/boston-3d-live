@@ -44,6 +44,7 @@ const seedAt = (district, c) => hash(Math.round(c[0]), Math.round(c[1]), KEYS.in
 // is drawn: a district is made ready while another is still on screen. Otherwise from the records this file has been shown so far.
 const indexes = new Map(), towns = new Map();
 export const town = (district, buildings) => { towns.set(district, buildings); };
+export const leaveTown = (district, buildings) => { if (towns.get(district) !== buildings) return; towns.delete(district); indexes.delete(district); };
 const CELL = 60;
 const cellKey = (i, j) => i * 4096 + j;
 function recordOf(b) {
@@ -454,8 +455,9 @@ function block(k, R, F, seed, ctx, y0, P) {
   const nf = Math.max(1, Math.round((H - baseH) / F.floor));
   // Fit the upper storeys between the shop lintel and cornice. Rounding
   // down from the roof otherwise draws two sets of windows over each other.
-  const yA = F.streetFit ? y0 + baseH : y1 - nf * F.floor;
-  if (F.streetFit) F = { ...F, floor: (y1-yA)/nf };
+  const fit = F.streetFit || noBase && nf * F.floor > H;
+  const yA = fit ? y0 + baseH : y1 - nf * F.floor;
+  if (fit) F = { ...F, floor: (y1-yA)/nf };
   if (lod > 1) { k.prism(ring, y0, y1, { ...F, floor: H / Math.max(1, Math.round(H / F.floor)) }, false); k.cap(ring,y1,membrane(rng(seed+41),'block'),SURF.MEMBRANE); return; }
   const fac = i => !P?.edges || P.edges.some(e => e.fac && Math.hypot((e.p0[0] + e.p1[0]) / 2 - (ring[i][0] + ring[(i + 1) % n][0]) / 2, (e.p0[1] + e.p1[1]) / 2 - (ring[i][1] + ring[(i + 1) % n][1]) / 2) < .3) || !P.edges.some(e => e.fac);
   if (baseH) k.prism(ring, y0, y0 + baseH, (i, p, q) => (len(sub(q, p)) > 6 && fac(i) ? (F.lit ? { ...shop(F, r), glass: blend(F.glass, '#8fa5b2', .4), refl: .42 } : shop(F, r)) : { ...F, floor: baseH, win: [.34, .6], bay: F.bay }), false);
@@ -674,6 +676,8 @@ export function roofTop(b, P, k, district, ring, y) {
   if (n < 3) return false;
   const c = rg.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), r = rng(seedAt(district, c));
   if (P.kind === 'row') { rowRoof(k, P, rg, y, district, r); return true; }
+  const ix = indexFor(district), R = addRecord(ix, b);
+  if (around(ix, ...R.c).some(o => o !== R && Math.abs(o.minH - R.h) < .6 && o.h > R.h + 1 && sameRing(R, o))) return true;
   parapet(k, rg, y, { h: .55, t: .25, wall: '#8d887d', floor: membrane(r, 'block'), thin: true });
   plant(k, null, rg, y, null, r, { tall: false, wall: '#8d887d' });
   return true;

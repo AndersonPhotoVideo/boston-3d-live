@@ -1,7 +1,7 @@
 import { SURF, beam } from './kit.js';
 import { front, xyz } from './theatres-parts.js';
 import { LETTERS } from './northend-letters.js';
-import { onTod } from '../night.js';
+import { onTod, untilGone } from '../night.js';
 import { applySurface } from '../surfaces.js';
 
 // Building blocks for the North End shopfronts (northend-shops.js).
@@ -172,7 +172,7 @@ export class Signs {
       set('position', this.P, 3); set('normal', this.N, 3); set('uv', UV, 2);
       g.setIndex(new T.BufferAttribute(this.P.length / 3 > 65535 ? new Uint32Array(this.I) : new Uint16Array(this.I), 1)); g.computeBoundingSphere();
       const m = new T.MeshStandardMaterial({ map: sheet(false), emissiveMap: sheet(true), emissive: 0xffffff, roughness: .85, alphaTest: .4 });
-      sheets.add(m); shine(m); m.addEventListener('dispose', () => sheets.delete(m));
+      sheets.add(m); shine(m); untilGone(sheets, m);
       const mesh = new T.Mesh(g, m); mesh.name = 'northend-signs'; mesh.receiveShadow = true; k.extras.push(mesh);
     }
     if (this.halos.length && k.lod < 2) k.extras.push(this.glowMesh());

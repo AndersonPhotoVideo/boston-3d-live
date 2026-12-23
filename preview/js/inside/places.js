@@ -1,0 +1,8 @@
+const spin = 180 / Math.PI;
+export const PLACES = [
+  { id: 'faneuil', label: 'Faneuil Hall', street: 'Great Hall', home: 'civic', x: 50.65, z: -23.6, y: .15, turn: -.1396, load: () => import('./faneuil.js'),
+    doors: { east: { x: 68.2, z: -26.06, yaw: 90 - .1396 * spin } } },
+  { id: 'library', label: 'Boston Public Library', street: 'McKim Building', home: 'backbay', x: 15.785, z: 78.975, y: 1.2, turn: -0.0672, load: () => import('./library.js'), doors: { dartmouth: { x: 20.37, z: 78.67, yaw: 90 - .0672 * spin }, boylston: { x: -98.21, z: 49.36, yaw: -.0672 * spin } } },
+  { id: 'mall', label: 'Prudential Center', street: 'Boylston Arcade', home: 'backbay', x: 0, z: 0, y: 0, turn: 0, load: () => import('./mall.js'), doors: { boylston: { x: -422.3, z: 71.6, yaw: 0 }, newbury: { x: -267.4, z: 88.2, yaw: 90 }, huntington: { x: -444.6, z: 393.6, yaw: 180 }, copley: { x: -173.8, z: 283.1, yaw: -32.3 } } },
+  { id: 'viewboston', label: 'View Boston', street: 'Prudential Tower, floor 52', home: 'backbay', x: -456.3, z: 217.8, y: 0, turn: -.07, open: true, load: () => import('./viewboston.js'), doors: { street: { x: -458.36, z: 188.4, yaw: -.07 * spin } } },
+];

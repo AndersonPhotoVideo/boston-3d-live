@@ -13,12 +13,14 @@ import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite} from './light.js';
 import {createTimeOfDay} from './tod.js';
 import {createGuns} from './guns.js';
+import {createWalker} from './walker.js';
+import {createInside} from './inside/index.js';
 import {addFlood,collectFloods,setFloods,scoped,letGo} from './night.js';
 import {pace,finish} from './steps.js';
 import {lifeSteps} from './life/index.js';
 import {prepareCivic} from './civic.js';
 import {installControls} from './navigation.js';
-import {claim,replaced,createHeroes,createMaterials,horizonCleared,town} from './aerial/index.js';
+import {claim,replaced,createHeroes,createMaterials,horizonCleared,town,leaveTown} from './aerial/index.js';
 import {createStitch,crossing,mapData} from './aerial/stitch.js';
 import {createFar,reserve} from './aerial/far.js';
 import {createBridges} from './aerial/bridges.js';
@@ -84,7 +86,7 @@ addEventListener('pagehide',forget);
 addEventListener('pageshow',e=>{if(e.persisted)try{memo?.setItem('open','1');}catch{}});
 let savedAt=0;
 function remember(now){
-  if(now-savedAt<1000||!city||!active)return;
+  if(now-savedAt<1000||!city||!active||inside.on)return;
   savedAt=now;
   const car=state.drive&&session?.car,p=car||state;
   try{memo?.setItem('spot',JSON.stringify({key:city.key,id:active,x:+p.x.toFixed(2),z:+p.z.toFixed(2),yaw:+(car?car.heading:state.yaw).toFixed(3),drive:!!car,fly:!!state.fly,alt:state.alt,at:Date.now()}));}catch{}
@@ -124,6 +126,7 @@ const patience=(ms=6000)=>async done=>{
   }
 };
 function reset(){
+  inside.leave();
   if(state.drive)exitDrive();
   state.fly=false;
   const [,,,x,z,heading,pitch]=places[active];
@@ -133,6 +136,7 @@ function reset(){
   modes();
 }
 function view(on){
+  if(on)inside.leave();
   if(on&&state.drive)exitDrive();
   fly(false);
   if(on&&!state.overview) state.orbit=state.yaw;
@@ -159,6 +163,7 @@ function modes(){
 // Fly mode (CLAUDE 2026-12-16): a free camera that starts at eye level. Landing returns to the take-off spot.
 function fly(on){
   if(on===state.fly||(on&&!ready))return;
+  if(on)inside.leave();
   if(on){
     if(state.drive)exitDrive();
     view(false);
@@ -218,6 +223,7 @@ function exitDrive(){
 }
 function setDrive(on){
   if(on===undefined)on=!state.drive;
+  if(on)inside.leave();
   if(on)enterDrive();
   else if(state.drive){exitDrive();modes();}
 }
@@ -247,7 +253,7 @@ function* releaseSteps(c){
   c.buildings.dispose();
   c.life?.dispose();
   c.seam?.dispose();
-  letGo(c.job);
+  letGo(c.job);leaveTown(c.key,c.world.buildings);
   for(const [k,v] of lawnCuts)if(v.world===c.world)lawnCuts.delete(k);
   yield;
   const live=yield* assetsOf(scene);
@@ -362,7 +368,7 @@ function* districtSteps(key,data,seam=null){
   yield;
   const streets=yield* streetscapeSteps(T,BGU,world,data,opts);
   streets.setCarsVisible(cars);
-  const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked});
+  const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
   clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key);
@@ -651,7 +657,7 @@ function name(id){
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
 }
 function rename(now){
-  if(now-namedAt<700||!ready||!active||state.overview)return;
+  if(inside.on||now-namedAt<700||!ready||!active||state.overview)return;
   namedAt=now;
   const {x,z}=player();
   named??={x,z};
@@ -702,7 +708,8 @@ async function companion(id,wheel){
   if(next?.city){const c=next.city;next=null;join(c);setMix(c.key,1);}
 }
 async function go(id,wheel){
-  if(active&&!ready)return;
+  if(active&&!ready||inside.busy)return;
+  inside.leave();
   ready=false;
   const [label,street,key]=places[id];
   if(wheel)import('./drive/session.js').catch(()=>{});   // fetched while the streets are built; enterDrive() reports a failure
@@ -780,14 +787,15 @@ function update(dt,force=false,soft=false){
   if(state.drive&&session){
     session.step(dt);
     state.x=session.car.x;state.z=session.car.z;state.yaw=session.car.heading;
-  }else moved=control.step(dt,world);
+  }else moved=control.step(dt,inside.on?inside.world:world);
   // Wall faces point outward and are culled from inside, so a camera inside a building sees windows, lintels
   // and jambs hanging in the air with no wall behind them. On foot, keep the camera out of every footprint.
   // (Flight is a free camera by design and stays unchecked.)
-  if(!state.drive&&!state.fly&&!state.overview)world.ejectWalker(state);
+  if(!state.drive&&!state.fly&&!state.overview&&!inside.on)world.ejectWalker(state);
+  inside.update(dt,moved);
   const {x,z,yaw,pitch,overview,orbit,tilt,zoom}=state;
   travel+=moved;
-  const y=height(x,z)+world.pavementY(x,z,eye-height(x,z));   // the height you stand at lets you tell a deck from the road under it
+  const y=inside.on?inside.y:height(x,z)+world.pavementY(x,z,eye-height(x,z));   // the height you stand at lets you tell a deck from the road under it
   if(state.fly)state.alt=T.MathUtils.clamp(state.alt,y+1.2,300);
   eye+=(y-eye)*(1-Math.exp(-dt*16));
   blend=T.MathUtils.clamp(blend+(overview?1:-1)*(reduced?1:dt*1.12),0,1);
@@ -798,6 +806,7 @@ function update(dt,force=false,soft=false){
   if(!(state.drive&&session)){
     camera.position.set(x-Math.sin(h)*radius,base+zoom*Math.sin(tilt)*f,z+Math.cos(h)*radius);
     camera.rotation.set(pitch*(1-f)-tilt*f,-h,0,'YXZ');
+    walker.update(dt,camera,eye);
     session?.idle(dt);   // parked car: hidden in other districts; eases the camera out of the car
   }
   camera.updateMatrixWorld();
@@ -811,16 +820,17 @@ function update(dt,force=false,soft=false){
   const way=Math.hypot(x-goX,z-goZ)||1, ux=driving?Math.sin(yaw):(x-goX)/way, uz=driving?-Math.cos(yaw):(z-goZ)/way;
   const ahead=lookAhead(driving?session.car.vx:state.fly?speed:0), lx=x+ux*ahead, lz=z+uz*ahead;
   goX=x;goZ=z;
-  const above=Math.max(0,camera.position.y-y-1.7);
-  const high=f>.6||state.fly&&(state.alt-y>(overhead?40:50)||margin(MAPS[city.key],x,z)<0);   // above the rooftops or out on the water, draw the whole district
+  const above=Math.max(0,(inside.aloft?camera.position.y-height(x,z):camera.position.y-y)-1.7);
+  const aloft=inside.aloft, lift=aloft?camera.position.y-height(x,z):camera.position.y-y;
+  const high=f>.6||aloft&&lift>50||state.fly&&(state.alt-y>(overhead?40:50)||margin(MAPS[city.key],x,z)<0);   // above the rooftops or out on the water, draw the whole district
   const refresh=force||high!==overhead;
   // See to the horizon from the air. The nearer plane moves out with it, which keeps depth precise.
   if(refresh&&!state.drive){camera.near=high?.6:.11;camera.far=high?4600:2250;camera.updateProjectionMatrix();}
   // Puddles belong to the street. From above they would glitter across the whole district.
-  SURF_U.uWetness.value=$('wet').value/100*(state.fly||f>.01?1-.85*T.MathUtils.smoothstep(camera.position.y-y,8,45):1);
-  stitch.update(camera,renderer.domElement.height,camera.position.y-y,state.fly||f>.01,world.group.getObjectByName('Distant Boston')?.userData.outer);
-  small?.update(camera,state.fly||f>.01);
-  far.update(camera,camera.position.y-y,high,driving,treesTo(mobile,streets.reach,above,high)*.8);
+  SURF_U.uWetness.value=$('wet').value/100*(state.fly||aloft||f>.01?1-.85*T.MathUtils.smoothstep(lift,8,45):1);
+  stitch.update(camera,renderer.domElement.height,lift,state.fly||aloft||f>.01,world.group.getObjectByName('Distant Boston')?.userData.outer);
+  small?.update(camera,state.fly||aloft||f>.01);
+  far.update(camera,lift,high,driving,treesTo(mobile,streets.reach,above,high)*.8);
   const toRiver=far.toRiver(x,z);
   bridges.update(camera,clock,toRiver,far.uniforms.pixels.value);
   fleet.ready(far.open);fleet.update(clock,toRiver,far.uniforms.pixels.value);
@@ -828,7 +838,7 @@ function update(dt,force=false,soft=false){
   if(refresh||pending||(x-lastLOD)**2+(z-lastLZ)**2>9){
     if(soft)pending=true;   // the arrival frame has enough to do: the detail streams in from the next one
     else{
-      const n=buildings.update(lx,lz,force,high,high?camera.position.y-y:0,!force,fast);
+      const n=buildings.update(lx,lz,force,high,high?lift:0,!force,fast);
       pending=!force&&n>0;
       changed=!pending&&n===0;
     }
@@ -864,7 +874,7 @@ function update(dt,force=false,soft=false){
 function draw(){
   renderer.info.reset();
   const banks=far.toRiver(camera.position.x,camera.position.z)<140;   // beside or over the Charles: the boats and the far shore move in it
-  city.mirror?.refresh(!state.overview && !overhead && (banks||(city.key==='backbay'?state.z< -425:city.key==='zakim'||state.x>365)),banks);
+  if(!inside.on)city.mirror?.refresh(!state.overview && !overhead && (banks||(city.key==='backbay'?state.z< -425:city.key==='zakim'||state.x>365)),banks);
   post.render();
 }
 function frame(now){
@@ -876,7 +886,7 @@ function frame(now){
   tod.update(dt);
   update(dt);
   guns.update(dt);
-  if(state.fly||!state.drive&&!state.overview||state.drive&&session){
+  if(!inside.on&&(state.fly||!state.drive&&!state.overview||state.drive&&session)){
     const p=player();
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
     for(const m of [...mates])if(seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
@@ -922,8 +932,28 @@ function showCoords(now){
 }
 function toggleCoords(){coordsOn=!coordsOn;coordsAt=0;}
 coordsEl.addEventListener('click',toggleCoords);
+const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city,setEye:y=>{eye=y;},
+  light:{sun:scene.children.find(o=>o.isDirectionalLight&&o.name!=='Distant shadows'),fill:scene.children.find(o=>o.isHemisphereLight)},
+  onEnter:p=>{$('district').textContent=p.label;$('street').textContent=p.street;},
+  onLeave:()=>{tod.apply();light.position(state.x,0,state.z,false,true);eye=city.height(state.x,state.z)+city.world.pavementY(state.x,state.z);$('district').textContent=places[active][0];$('street').textContent=places[active][1];if(location.hash.startsWith('#inside-'))history.replaceState(null,'','#'+active);}});
+const walker=createWalker(T,{scene,state,mobile,getCity:()=>inside.on?inside.stage:city,reduced});
 const guns=createGuns(T,{scene,camera,state,wire:g=>light.wire(g),getCity:()=>city,reduced});
-window.boston={guns,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
+const doorstep=place=>{const d=Object.values(place.doors)[0],away=([,p])=>Math.hypot(p[3]-d.x,p[4]-d.z);return Object.entries(places).filter(([,p])=>p[2]===place.home).sort((a,b)=>away(a)-away(b))[0][0];};
+async function visit(id){
+  const place=inside.PLACES.find(p=>p.id===id);
+  if(!ready||inside.busy)return;
+  control.close();
+  if(city.key!==place.home)await go(doorstep(place));
+  else if(state.drive||state.fly||state.overview)reset();
+  if(await inside.enter(id))history.replaceState(null,'','#inside-'+id);
+}
+for(const p of inside.PLACES.filter(p=>!p.dev)){
+  const b=document.createElement('button');
+  b.innerHTML='<svg><use href="#pin"/></svg><span>'+p.label+'<em>Go inside</em></span>';
+  b.onclick=()=>visit(p.id).catch(fail);
+  document.querySelector('nav').append(b);
+}
+window.boston={guns,walker,inside,visit,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0||!!light.twist&&!light.hold;},get owner(){return city&&ownerAt(city.key,state.x,state.z);},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},
@@ -937,5 +967,6 @@ addEventListener('pagehide',e=>{
 });
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;$('load').classList.remove('done');$('progress').textContent='Restoring the view';});
 renderer.domElement.addEventListener('webglcontextrestored',()=>{try{memo?.setItem('open','1');removeEventListener('pagehide',forget);}catch{}location.reload();});
-const first=()=>go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start);
+const indoors=inside.PLACES.find(p=>'#inside-'+p.id===location.hash);
+const first=()=>indoors?go(doorstep(indoors)).then(()=>visit(indoors.id)):go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start);
 (back?go(back.id,back.drive?{x:back.x,z:back.z,heading:back.yaw*180/Math.PI,street:places[back.id][1]}:null).then(()=>{if(!back.drive)Object.assign(state,{x:back.x,z:back.z,yaw:back.yaw,fly:back.fly,alt:back.alt});}).catch(e=>{console.error(e);return first();}):first()).then(()=>requestAnimationFrame(frame)).catch(fail);

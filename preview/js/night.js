@@ -18,10 +18,20 @@ export function* scoped(steps, owner) {
     value = yield r.value;
   }
 }
+export function owned(fn) {
+  const owner = scope;
+  return (...args) => {
+    const outer = scope; scope = owner;
+    try { return fn(...args); } finally { scope = outer; }
+  };
+}
 const owners = new Map();
 export function letGo(owner) {
   for (const id of owners.get(owner) || []) hooks.delete(id);
   owners.delete(owner);
+}
+export function untilGone(list, item, source = item) {
+  source.addEventListener('dispose', () => list.delete(item));
 }
 export function onTod(key, fn) {
   const id = scope ? scope.id + '/' + key : key;
