@@ -57,7 +57,11 @@ export const faneuilhall = [{
             F.archWin(t, 1.15, 1.6, 2.65, { glass: SHOP, trim: TRIM, bars: [3, 4], fw: .16, seg: lod ? 6 : 12 });
           }
           F.archWin(t, 6.0, 1.55, 3.5, { glass: GLASS, trim: TRIM, bars: [3, 9], fw: .15 });
-          F.archWin(t, 11.2, 1.55, 3.15, { glass: GLASS, trim: TRIM, bars: [3, 8], fw: .15 });
+          if (n === 9) {
+            F.sash(t, 10.95, 1.62, 2.55, { glass: GLASS, trim: TRIM, bars: [4, 5], fw: .15, lintel: TRIM, lintelH: .16 });
+            F.archWin(t, 14.18, 1.62, .82, { glass: GLASS, trim: TRIM, bars: [4, 1], fw: .15, keystone: false, sill: false });
+          } else F.archWin(t, 11.2, 1.55, 3.15, { glass: GLASS, trim: TRIM, bars: [3, 8], fw: .15 });
+          if (lod < 1) for (const g of [-.5, -.25, 0, .25]) for (const q of [-.13, 0, .13]) F.box(t + g * pitch + q, .08, 9.98, 10.44, .18, .25, '#cdc5b3');
         }
       }
       // the gable ends: a segmental lunette in a deep brick arch, a round window each side

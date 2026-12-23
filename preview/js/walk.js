@@ -19,6 +19,7 @@ import {createInside} from './inside/index.js';
 import {addFlood,collectFloods,setFloods,scoped,letGo} from './night.js';
 import {pace,finish} from './steps.js';
 import {lifeSteps} from './life/index.js';
+import {spotName} from './place-names.js';
 import {prepareCivic} from './civic.js';
 import {installControls} from './navigation.js';
 import {claim,replaced,createHeroes,createMaterials,horizonCleared,town,leaveTown} from './aerial/index.js';
@@ -652,12 +653,17 @@ function heading(dt){
   return null;
 }
 const player=()=>state.drive&&session?session.car:state;
-let named=null,namedAt=0;
+let named=null,namedAt=0,signed=null;
+function relabel(x,z){
+  const away=p=>{const [a,b]=p[2]===city.key?[x,z]:convert(city.key,p[2],x,z);return Math.hypot(p[3]-a,p[4]-b);};
+  const all=Object.values(places),best=all.reduce((a,b)=>away(b)<away(a)?b:a);
+  if(!signed||away(signed)>away(best)+40)signed=best;
+  const [label,street]=spotName(city.key,x,z)||signed;
+  if($('district').textContent!==label)$('district').textContent=label;
+  if($('street').textContent!==street)$('street').textContent=street;
+}
 function name(id){
-  const [label,street]=places[id];
   active=id;named=null;
-  $('district').textContent=label;
-  $('street').textContent=street;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
 }
 function rename(now){
@@ -665,6 +671,7 @@ function rename(now){
   namedAt=now;
   const {x,z}=player();
   named??={x,z};
+  if(Math.hypot(x-named.x,z-named.z)>15)relabel(x,z);
   if(places[active][2]!==city.key||Math.hypot(x-named.x,z-named.z)<80)return;
   const far=p=>Math.hypot(p[3]-x,p[4]-z),mine=far(places[active]);
   const [id,p]=Object.entries(places).filter(([,p])=>p[2]===city.key).sort(([,a],[,b])=>far(a)-far(b))[0];
@@ -684,7 +691,7 @@ function cross(to){
   const {alt,yaw,pitch}=state;
   const near=Object.entries(places).filter(([,p])=>p[2]===to.key)
     .sort(([,a],[,b])=>Math.hypot(a[3]-to.x,a[4]-to.z)-Math.hypot(b[3]-to.x,b[4]-to.z))[0];
-  const [id,[label,street,,x,z,heading,tilt]]=near;
+  const [id,[,,,x,z,heading,tilt]]=near;
   show(beside?beside.city:next.city);
   light.turn(light.twist-to.turn);
   active=id;named=null;
@@ -694,8 +701,7 @@ function cross(to){
   Object.assign(state,{x:to.x,z:to.z,yaw:yaw+to.turn,pitch,alt,takeoff:{x,z,yaw:heading*Math.PI/180,pitch:tilt}});
   if(state.drive&&session)session.adopt(state.x,state.z,state.yaw);
   lastX=state.x;lastZ=state.z;
-  $('district').textContent=label;
-  $('street').textContent=street;
+  relabel(to.x,to.z);
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   history.replaceState(null,'','#'+id);
   update(0,true,true);
@@ -755,7 +761,7 @@ async function go(id,wheel){
   }
   view(false);blend=0;
   $('district').textContent=label;
-  $('street').textContent=wheel?wheel.street||'Boylston Street':street;
+  $('street').textContent=wheel?wheel.street||'Boylston Street':street;signed=places[id];
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   if(!wheel)history.replaceState(null,'','#'+id);   // the plain link stays plain, so a reload starts at the wheel again
   update(0,true);

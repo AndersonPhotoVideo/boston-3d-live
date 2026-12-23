@@ -631,14 +631,14 @@ function famine(k, home, world) {
 // 8. CHRISTOPHER COLUMBUS pedestal, Christopher Columbus Park. The marble statue was taken down in June 2020 (Commons photo shows it
 // before), so only what still stands is built: the granite pedestal with its inscription, on a cobble apron, four chain posts.
 // ======================================================================================================
-const COL = { x: 432.5, z: -151.5, face: Math.PI / 2 };
+const COL = { x: 465.62, z: -163.08, y: 1.5, face: .579 };
 function columbus(k, home, world) {
-  const { x, z, face } = COL;
-  slab(k, x, z, face, 2.8, 2.4, 0, .06, '#7b7a74');
-  blocks(k, x, z, face, [[2.2, 1.9, .06, .5, GRANITE_L], [1.75, 1.5, .5, 1.12, GRANITE_L], [1.55, 1.3, 1.12, 2.1, '#aeaca5'], [1.7, 1.42, 2.1, 2.25, GRANITE_L], [1.18, 1.0, 2.25, 2.37, '#303030']]);
-  plate(k, x, z, face, 1.3, 1.6, 1.3, .8, ['ERECTED BY', 'FRIENDS OF CHRISTOPHER', 'COLUMBUS COMMITTEE'], { ground: '#a9a7a0', ink: '#5b5a55', px: 512 });
+  const { x, z, y, face } = COL;
+  slab(k, x, z, face, 2.8, 2.4, y, y + .06, '#7b7a74');
+  blocks(k, x, z, face, [[2.2, 1.9, .06, .5, GRANITE_L], [1.75, 1.5, .5, 1.12, GRANITE_L], [1.55, 1.3, 1.12, 2.1, '#aeaca5'], [1.7, 1.42, 2.1, 2.25, GRANITE_L], [1.18, 1.0, 2.25, 2.37, '#303030']].map(([w, d, a, b, c]) => [w, d, a + y, b + y, c]));
+  plate(k, x, z, face, 1.3, y + 1.6, 1.3, .8, ['ERECTED BY', 'FRIENDS OF CHRISTOPHER', 'COLUMBUS COMMITTEE'], { ground: '#a9a7a0', ink: '#5b5a55', px: 512 });
   const fx = Math.cos(face), fz = Math.sin(face), sx = -fz, sz = fx;
-  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(x + sx * a * 1.6 + fx * b * 1.7, z + sz * a * 1.6 + fz * b * 1.7, .36, .36, 0, 1.2, GRANITE_L, { rot: face, finish: SURF.GRANITE });
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(x + sx * a * 1.6 + fx * b * 1.7, z + sz * a * 1.6 + fz * b * 1.7, .36, .36, y, y + 1.2, GRANITE_L, { rot: face, finish: SURF.GRANITE });
   if (world) solid(world, 'columbus', [rect(x, z, 2.4, 2.1, face)]);
 }
 
@@ -680,7 +680,7 @@ export const statuesEast = [
   hero('James Michael Curley statues', 'civic', [rect((CUR.x + CUS.x) / 2, (CUR.z + CUS.z) / 2, 11, 8, 0)], 3.4, curley),
   hero('Bobby Orr statue', 'zakim', [rect(ORR.x, ORR.z, 1.8, 1.8, 0)], 4.2, orr),
   hero('Boston Irish Famine Memorial', 'civic', [rect((FAM.x + FAP.x) / 2, (FAM.z + FAP.z) / 2, 16, 9, 0)], 3.0, famine),
-  hero('Columbus Park pedestal', 'civic', [rect(COL.x, COL.z, 3.2, 3.2, 0)], 2.6, columbus),
+  hero('Columbus Park pedestal', 'civic', [rect(COL.x, COL.z, 3.2, 3.2, 0)], 4.1, columbus),
   hero('Bill Russell statue', 'civic', [rect(RUS.x, RUS.z, 8, 8, 0)], 3.6, russell),
   hero('Old City Hall donkey mosaic', 'civic', [rect(DNK.x, DNK.z, 2.4, 1.7, DNK.rot)], .2, donkey, { error: [.02, .1, .6] }),
 ];

@@ -394,7 +394,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       if (isJunction(k)) return null;
       const other = (ends.get(k) || []).find(e => e.pc !== pc);
       if (!other) return null;
-      return atStart ? mul(other.d, -1) : other.d;
+      const l = other.pc.line, d = norm(other.atStart ? sub(l[1], l[0]) : sub(l.at(-2), l.at(-1)));
+      return atStart ? mul(d, -1) : d;
     };
     const ro = { prevDir: t0 ? null : jointDir(true), nextDir: t1 ? null : jointDir(false) };
     pc.drawn = line;

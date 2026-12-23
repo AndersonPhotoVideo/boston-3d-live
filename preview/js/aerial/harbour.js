@@ -452,21 +452,13 @@ function harborTower(ring) {
 harbour.push({ name: 'Harbor Towers I', home: 'civic', outline: [HT1], height: 122, error: [.2, 1, 3.5], build: harborTower(HT1) });
 harbour.push({ name: 'Harbor Towers II', home: 'civic', outline: [HT2], height: 122, error: [.2, 1, 3.5], build: harborTower(HT2) });
 
-// ---------- 4a. Rowes Wharf (Skidmore, Owings and Merrill with Hugh Stubbins, 1987) ----------
-// Photos: rw-skyline (east face, matched), rw-ground and rw-ferry2 (dome). Brown-red brick over a tan stone base, the tan stone gate
-// block with the great arch facing the harbour (coffered soffit, flag, window row above), a low pale verdigris dome on a drum behind it,
-// taller brick blocks beyond and hip-roofed fingers with white glass bows on their upper storeys only.
-const RW = [[574.3, 448.3], [543.2, 441.6], [512.7, 434.3], [515.0, 421.5], [518.5, 395.9], [520.3, 373.4], [521.0, 357.2], [521.0, 341.1], [520.5, 324.9], [519.5, 308.8], [520.9, 306.5], [552.6, 298.2], [553.9, 315.9], [554.4, 331.2], [554.4, 351.3], [553.9, 364.3], [552.7, 380.4], [551.0, 396.5], [549.3, 409.2], [547.4, 420.5], [556.9, 422.7], [557.3, 420.5], [569.1, 423.0], [587.0, 426.2]];
+// ---------- 4a. Rowes Wharf: colours and the finger building; the main building with the arch is in roweswharf.js ----------
 const RW_E = [[563.5, 355.2], [563.4, 333.6], [623.7, 333.4], [623.7, 336.8], [625.8, 341.1], [626.0, 343.7], [625.9, 346.0], [625.4, 348.3], [623.8, 351.3], [623.8, 354.9]];
 const RW_P = [[597.3, 391.5], [603.5, 394.7], [605.8, 401.7], [602.7, 407.6], [595.7, 409.8], [589.5, 406.6], [587.3, 399.8], [590.4, 393.8]];
 const BRK = '#86584c', LIME = '#c1b496', PATINA = '#b3c4ba', SLATE = '#575c60';
 const brickSpec = { wall: BRK, finish: SURF.BRICK, glass: '#66808b', refl: .34, bay: 3.4, floor: 3.5, win: [.62, .62], recess: .3, bars: [2, 1] };
 const baseSpec = { wall: LIME, finish: SURF.GRANITE, glass: '#34454d', refl: .35, bay: 3.4, floor: 5.2, win: [.6, .8], recess: .4 };
 const bowSpec = { wall: '#ecebe5', glass: '#7ea6b4', refl: .5, bay: 2.1, floor: 3.4, win: [.9, .84], recess: .1, bars: [1, 1], fit: false };
-const flagFace = (ctx, W, H) => {
-  for (let i = 0; i < 13; i++) { ctx.fillStyle = i % 2 ? '#f3f1ea' : '#b3202a'; ctx.fillRect(0, i * H / 13, W, H / 13 + 1); }
-  ctx.fillStyle = '#2b3a78'; ctx.fillRect(0, 0, W * .42, H * 7 / 13);
-};
 // Hipped slate roof with small dormers (lod 0 only).
 function slateRoof(k, ring, y0, y1, { eaves = .6, dormers = 6.4 } = {}) {
   k.pitched(ring, y0, y1, SLATE, { hip: .7, eaves });
@@ -475,7 +467,7 @@ function slateRoof(k, ring, y0, y1, { eaves = .6, dormers = 6.4 } = {}) {
   for (let i = 0; i < n; i++) for (const e of [-1, 1]) { const p = o.at(-o.a + (i + .5) * 2 * o.a / n, e * (o.b - 1.8)); k.box(p[0], p[1], 1.5, 1.2, y0 + .3, y0 + 2.5, '#d9d6cd', { rot: Math.atan2(o.u[1], o.u[0]) }); }
 }
 // A brick finger building: tan stone base, brick, hipped slate, and a white glass bow on the upper storeys at the harbour end.
-function finger(k, body, bowAt, bowR, { top = 21, bowFrom = 10.2 } = {}) {
+export function finger(k, body, bowAt, bowR, { top = 21, bowFrom = 10.2 } = {}) {
   k.prism(body, 0, 5.4, baseSpec, false);
   k.sweep(tidy(body), 5.4, PROFILE.cornice, '#cfc3a8');
   k.prism(body, 5.4, top, { ...brickSpec, floor: 3.9 }, false);
@@ -487,67 +479,6 @@ function finger(k, body, bowAt, bowR, { top = 21, bowFrom = 10.2 } = {}) {
     k.cap(circle(bowAt[0], bowAt[1], bowR, 18), bowFrom, '#7a746b');
   }
 }
-harbour.push({
-  name: 'Rowes Wharf', home: 'civic', outline: [RW], height: 58, error: [.15, .8, 3],
-  build(k) {
-    const c = [536.5, 373], u = [-.042, .999], v = [.999, .042], at = (s, t) => [c[0] + u[0] * s + v[0] * t, c[1] + u[1] * s + v[1] * t];
-    const slb = (s0, s1, t0, t1) => [at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)], W = 16.8, lo = k.lod;
-    const sOf = p => (p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1];
-    // tan stone base round the whole footprint
-    k.prism(RW, 0, 6.4, baseSpec, false);
-    k.sweep(tidy(RW), 6.4, PROFILE.cornice, '#cfc3a8');
-    // brick wings and the two taller blocks
-    for (const [s0, s1, h] of [[-75, -41, 51.4], [-41, -19, 31.4], [7, 28, 31.4], [28, 66, 51.4]]) {
-      const ring = slb(s0, s1, -W + .3, W - .3);
-      k.prism(ring, 6.4, h, brickSpec, false);
-      k.sweep(tidy(ring), h, PROFILE.cornice, '#cfc3a8');
-      k.roof(inset(tidy(ring), .8), h, { floor: '#6a6963', wall: '#cfc3a8', height: .9, thick: .5 });
-    }
-    // the gate block: tan stone, a little proud of the brick, windows above the arch
-    const ge = W + 2.5, gw = -W + .3, GH = 31, sa = -14, sb = 0, sc = -7, r = 7, spring = 10.5, crown = spring + r;
-    const piersSpec = (i, p, q) => { const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; return Math.abs(sOf(m) - sc) < 9.5 && Math.abs(sOf(p) - sOf(q)) < .5 ? { wall: '#b3a588', finish: SURF.ASHLAR, blank: true } : { wall: LIME, finish: SURF.ASHLAR, glass: '#35484f', refl: .35, bay: 3.2, floor: 5.2, win: [.5, .72], recess: .5 }; };
-    for (const [s0, s1] of [[-19, sa], [sb, 7]]) { const ring = slb(s0, s1, gw, ge); k.prism(ring, 0, GH, piersSpec, false); k.cap(ring, GH, '#7a7770'); }
-    const slabTop = slb(sa, sb, gw, ge); k.cap(slabTop, GH, '#7a7770'); k.cap(slabTop, crown + 0.01, '#8b8174', 0, true);
-    k.sweep(tidy(slb(-19, 7, gw, ge)), GH, PROFILE.grand, '#cfc3a8');
-    k.sweep(tidy(slb(-19, 7, gw, ge)), 6.4, PROFILE.cornice, '#cfc3a8');
-    const N = lo > 1 ? 6 : 14;
-    for (const [t, sg] of [[ge, 1], [gw, -1]]) {
-      const n3 = [v[0] * sg, 0, v[1] * sg];
-      for (let j = 0; j < N; j++) {
-        const sA = sa + (sb - sa) * j / N, sB = sa + (sb - sa) * (j + 1) / N, yy = m => spring + Math.sqrt(Math.max(0, r * r - m * m)), p0 = at(sA, t), p1 = at(sB, t);
-        k.poly([[p0[0], yy(sA - sc), p0[1]], [p1[0], yy(sB - sc), p1[1]], [p1[0], GH, p1[1]], [p0[0], GH, p0[1]]], LIME, SURF.ASHLAR, n3);
-      }
-      if (lo < 2) {
-        // archivolt ring and the window row above the arch
-        const M = 14, R2 = r + 1.5, q = (a, rad) => { const p = at(sc + Math.cos(a) * rad, t + sg * .25); return [p[0], spring + Math.sin(a) * rad, p[1]]; };
-        for (let j = 0; j < M; j++) { const a0 = Math.PI * j / M, a1 = Math.PI * (j + 1) / M; k.poly([q(a0, r), q(a1, r), q(a1, R2), q(a0, R2)], '#b4a688', SURF.ASHLAR, n3); }
-        const A = at(7, t + sg * .08), B = at(-19, t + sg * .08);
-        k.wall(sg > 0 ? A : B, sg > 0 ? B : A, 21, 29, { wall: LIME, finish: SURF.ASHLAR, glass: '#34484f', refl: .35, bay: 3.2, floor: 8, win: [.52, .86], recess: .45 });
-      }
-    }
-    // coffered soffit: checkered panels round the barrel
-    if (lo < 2) {
-      const M = 12, L = ge - gw, K = 8, sd = (a, rad) => [Math.cos(a) * rad, Math.sin(a) * rad];
-      for (let j = 0; j < M; j++) for (let i = 0; i < K; i++) {
-        const a0 = Math.PI * j / M, a1 = Math.PI * (j + 1) / M, t0 = gw + L * i / K, t1 = gw + L * (i + 1) / K, P = (a, t) => { const p = at(sc + Math.cos(a) * (r - .1), t); return [p[0], spring + Math.sin(a) * (r - .1), p[1]]; };
-        const am = (a0 + a1) / 2;
-        k.poly([P(a0, t0), P(a1, t0), P(a1, t1), P(a0, t1)], (i + j) % 2 ? '#a99b7d' : '#8f8166', SURF.ASHLAR, [-Math.cos(am) * u[0], -Math.sin(am), -Math.cos(am) * u[1]]);
-      }
-      const fp = at(sc, ge - 2.2);
-      k.sign(fp[0], spring - 1.2, fp[1], 4.6, 8, [v[0], v[1]], flagFace, { glow: .1, px: 128 });
-    }
-    // rotunda: tan drum with a window band, then the low pale verdigris dome, cupola and spire
-    const dc = at(-7, -3);
-    k.prism(circle(dc[0], dc[1], 14.2, 28), GH - 2, GH + 3.6, { wall: LIME, finish: SURF.ASHLAR, glass: '#35484f', refl: .35, bay: 3.4, floor: 5.6, win: [.5, .72], recess: .4, fit: false }, false);
-    k.dome(dc[0], dc[1], 14.4, GH + 3.6, 6.8, PATINA, { seg: 32, rings: 9, finish: SURF.COPPER });
-    k.cyl(dc[0], dc[1], 2.2, 2.2, GH + 10.2, GH + 12.8, '#d5ceb8', { seg: 10 });
-    k.dome(dc[0], dc[1], 2.5, GH + 12.8, 2.4, PATINA, { seg: 10, rings: 3, finish: SURF.COPPER });
-    k.cyl(dc[0], dc[1], .1, .1, GH + 15, GH + 19, '#8b9a92', { seg: 5, cap: false });
-    // south finger over the water: brick, slate, glass bow
-    finger(k, [[557.3, 420.5], [569.1, 423.0], [564.2, 446.1], [552.4, 443.6]], [571.8, 437], 6.4, { top: 23, bowFrom: 11.5 });
-  },
-});
-
 // ---------- 4b. Rowes Wharf: the seaward finger (hipped slate roof, glass bow at the harbour end) ----------
 harbour.push({
   name: 'India Wharf', home: 'civic', outline: [RW_E], height: 27, error: [.15, .8, 3],
@@ -640,32 +571,6 @@ harbour.push({
     }
   },
 });
-
-// North and South Market flank the granite rotunda. Keep the alleys open
-// and use the actual irregular ends where the arcades meet the plaza.
-for(const [name,ring,wall] of [
-  ['North Market',[[92,-61.3],[81.4,-62.6],[79.8,-75.6],[90,-79.1],[195.9,-92.1],[244.8,-96.6],[247,-80.9]],'#9a5745'],
-  ['South Market',[[100,23],[93,24],[90.8,7.4],[98,3.6],[254.9,-16.2],[257.4,3.3]],'#8c5343']
-]){
-  harbour.push({name,home:'civic',outline:[ring],height:17.8,build(k){
-    const o=obb(ring),rot=Math.atan2(o.u[1],o.u[0]);
-    k.prism(ring,0,4.4,{wall:'#c7b7a2',bay:3.8,floor:4.4,glass:'#223232',win:[.78,.8]},false);
-    k.prism(ring,4.4,13.3,{wall,finish:SURF.BRICK,bay:3.2,floor:3,glass:'#364452',win:[.46,.64],bars:[1,2]},false);
-    k.sweep(ring,13.3,PROFILE.cornice,'#b8ac9c');
-    k.pitched(ring,13.4,17.3,'#696970',{hip:.55,gable:wall});
-    if(k.lod===2)return;
-    k.sweep(ring,4.4,PROFILE.band,'#d0beaa');
-    for(let i=-7;i<=7;i++){
-      const u=i*10;
-      for(const s of [-1,1]){
-        const r=rect(...o.at(u,s*5.3),2,2.8,rot);
-        k.prism(r,14,16.1,{wall:'#bab6ad',glass:'#293944',bay:2,floor:2,win:[.64,.67]},false);
-        k.pitched(r,16.1,16.9,'#43474d',{eaves:.1,gable:'#ccc5b8'});
-      }
-      if(i%3===0)k.box(...o.at(u,1.2),1.6,1.1,16,18.4,wall,{rot,finish:SURF.BRICK});
-    }
-  }});
-}
 
 // ---------- 6a. International Place: the pink granite cylinder and its crown ----------
 // Photos: ht-ip-2017, ht-2024, rw-skyline. Round shaft of small arched windows, a crenellated rim, a metal pyramid.
