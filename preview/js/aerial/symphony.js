@@ -25,8 +25,8 @@ const CNE = front(at(L, WT), at(0, WT)), CSW = front(at(0, W - WT), at(L, W - WT
 const CNW = front(at(0, WT), at(0, W - WT)), CSE = front(at(L, W - WT), at(L, WT));
 
 const WING = 13.0, EAVE = 24.6, RIDGE = 29.75, APEX = 30.5;   // eaves and ridge from the BPDA mesh (its 34.1 m top is a 3 m plant box on the south wing roof, not built); the wing roof is the photographed height, 11.5 m over the portico floor
-const STONE = SURF.PAINT;   // smooth cream limestone: the block-by-block ashlar shader reads blotchy grey beside the photographs
-const brick = '#9a4f3b', brickDark = '#7f3f30', lime = '#dcc8a4', limeShade = '#c8b28c', granite = '#98978f', copper = '#8fc29d', iron = '#3d5a49', black = '#24262a', wood = '#8c5b2c';
+const STONE = SURF.NONE;
+const brick = '#9a4f3b', brickDark = '#7f3f30', lime = '#dcc8a4', limeShade = '#c8b28c', limeWarm = '#d6c19b', limeSoil = '#c3ae89', limeSeam = '#9c8a69', granite = '#98978f', copper = '#8fc29d', iron = '#3d5a49', black = '#24262a', wood = '#8c5b2c';
 const BRICK = { wall: brick, finish: SURF.BRICK, blank: true };
 
 // ---------- glass: one instanced mesh per kind, so a hundred windows cost one draw call ----------
@@ -92,17 +92,39 @@ function cornice(k, f, s0, s1, y, big = 1, o = 0) {
 
 // ---------- a Ionic column ----------
 function column(k, x, z, y0, y1, f, r = .62) {
-  const face = f.n;
-  const body = y1 - y0 - 1.15;
-  k.box(x, z, r * 2.5, r * 2.5, y0, y0 + .3, lime, { finish: STONE });
-  k.cyl(x, z, r * 1.2, r * 1.04, y0 + .3, y0 + .62, lime, { seg: 16, finish: STONE });
-  k.cyl(x, z, r, r * .84, y0 + .62, y0 + .62 + body, lime, { seg: 18, finish: STONE });
-  if (k.lod > 1) return;
-  const yc = y0 + .62 + body;
-  k.cyl(x, z, r * .9, r * 1.0, yc, yc + .16, lime, { seg: 14, finish: STONE });
-  k.box(x, z, r * 2.7, r * 1.9, yc + .16, yc + .46, lime, { rot: f.rot, finish: STONE });
-  for (const s of [-1, 1]) for (const d of [-1, 1]) disc(k, x + (-face[1]) * s * r * 1.08 + face[0] * d * r * .96, yc + .2, z + face[0] * s * r * 1.08 + face[1] * d * r * .96, r * .34, [face[0] * d, face[1] * d], limeShade, { finish: 0, seg: 10 });
-  k.box(x, z, r * 3, r * 2.1, yc + .46, yc + .66, lime, { rot: f.rot, finish: STONE });
+  const face = f.n, side = [-face[1], face[0]], body = y1 - y0 - 1.15, B = { finish: SURF.NONE }, foot = y0 + .62, yc = foot + body;
+  const put = (s, d) => [x + side[0] * s + face[0] * d, z + side[1] * s + face[1] * d];
+  k.box(x, z, r * 2.5, r * 2.5, y0, y0 + .24, lime, { rot: f.rot, ...B });
+  k.cyl(x, z, r * 1.24, r * 1.2, y0 + .24, y0 + .4, lime, { seg: 20, ...B });
+  k.cyl(x, z, r * 1.02, r * 1.02, y0 + .4, y0 + .46, limeSeam, { seg: 20, ...B });
+  k.cyl(x, z, r * 1.14, r * 1.1, y0 + .46, foot, lime, { seg: 20, ...B });
+  const cuts = [0, .018, .3, .55, .78, .975, 1], swell = t => r * (1 - .16 * t ** 1.7), tint = [limeSoil, lime, limeWarm, lime, limeWarm, limeSoil];
+  if (k.lod > 1) { k.cyl(x, z, r, r * .84, foot, yc, lime, { seg: 12, ...B }); return; }
+  cuts.slice(1).forEach((t, i) => {
+    const a = foot + body * cuts[i], b = foot + body * t;
+    k.cyl(x, z, swell(cuts[i]), swell(t), a, b, tint[i], { seg: 26, cap: false, ...B });
+    if (i && i < 4 && k.lod === 0) k.cyl(x, z, swell(cuts[i]) + .003, swell(cuts[i]) + .003, a - .007, a + .007, limeSeam, { seg: 26, cap: false, ...B });
+  });
+  k.cyl(x, z, r * .88, r * .88, yc - .07, yc - .02, lime, { seg: 20, ...B });
+  k.cyl(x, z, r * .86, r * 1.06, yc, yc + .2, limeWarm, { seg: 20, ...B });
+  k.box(x, z, r * 2.05, r * 1.72, yc + .16, yc + .44, lime, { rot: f.rot, bottom: true, ...B });
+  const R = r * .46, vy = yc + .16;
+  for (const s of [-1, 1]) {
+    const S = s * r * 1.12;
+    const seg = k.lod ? 8 : 16, ring = Array.from({ length: seg }, (_, i) => { const a = i / seg * 2 * PI; return [Math.cos(a), Math.sin(a)]; });
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % seg], at = (c, d, w) => { const [px, pz] = put(S + c[0] * R * w, d); return [px, vy + c[1] * R * w, pz]; }, m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], n = [side[0] * m[0], m[1], side[1] * m[0]];
+      for (const [d0, w0, d1, w1] of [[r * .9, 1, r * .3, .78], [r * .3, .78, -r * .3, .78], [-r * .3, .78, -r * .9, 1]]) k.poly([at(p, d0, w0), at(q, d0, w0), at(q, d1, w1), at(p, d1, w1)], limeWarm, SURF.NONE, n);
+    });
+    for (const d of [-1, 1]) {
+      const out = [face[0] * d, face[1] * d], spot = o => { const [px, pz] = put(S, d * (r * .9 + o)); return [px, vy, pz]; };
+      disc(k, ...spot(0), R, out, lime, { finish: SURF.NONE, seg: 16 });
+      if (k.lod) continue;
+      for (const [o, w, c] of [[.012, .8, limeSeam], [.024, .66, lime], [.036, .42, limeSeam], [.048, .3, lime], [.062, .13, limeSoil]]) disc(k, ...spot(o), R * w, out, c, { finish: SURF.NONE, seg: 14 });
+    }
+  }
+  k.box(x, z, r * 2.5, r * 2.0, yc + .44, yc + .52, limeWarm, { rot: f.rot, bottom: true, ...B });
+  k.box(x, z, r * 2.7, r * 2.15, yc + .52, yc + .66, lime, { rot: f.rot, bottom: true, ...B });
 }
 
 // ---------- the Huntington Avenue front: Ionic portico, doors, roundels, wing panels ----------

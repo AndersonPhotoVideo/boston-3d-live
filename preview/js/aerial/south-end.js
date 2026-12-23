@@ -114,10 +114,13 @@ const park={name:'Union Park',home:'southend',outline:[oval],bare:true,open:true
     }
   }};
 export const southEnd=[
-  shop("CHARLIE'S SANDWICH SHOPPE",[-170.5,659.6],[-164.9,656.1],'#145043','#fff9dc',{blade:"CHARLIE'S",offset:.28}),
-  shop('Anchovies',[-181.9,666.6],[-176,663],'#732639','#fee2af',{frame:'#e2cba7',font:'norican',offset:.28}),
-  shop('CAFE MADELEINE',[-415.5,806.6],[-410,803.4],'#343433','#fff4d9',{host:[[-410,803.4],[-415.5,806.6],[-422.9,795.5],[-416.5,790.9]],font:'baskerville'}),
-  shop("WALLY'S CAFE",[-643.6,913.7],[-639.9,919.6],'#201f1b','#edbf65',{blade:'JAZZ',door:'#b31c17',host:[[-639.9,919.6],[-643.6,913.7],[-633,907.2],[-629.3,913]]}),
+  shop("CHARLIE'S SANDWICH SHOPPE",[-170.2,659.4],[-165.2,656.3],'#145043','#fff9dc',{blade:"CHARLIE'S",offset:.28}),
+  shop('Anchovies',[-181.6,666.4],[-176.3,663.2],'#732639','#fee2af',{frame:'#e2cba7',font:'norican',offset:.28}),
+  shop('COLETTE BAKERY',[268.2,-255.8],[272.8,-260.6],'#23395b','#f6ecd6',{home:'northeastern',font:'baskerville',frame:'#e9e0cf',stripe:'#e9e0cf',blade:'COLETTE',offset:.24}),
+  shop('PETIT ROBERT BISTRO',[385.4,-338.2],[381.4,-334],'#7a1f22','#f4e3bd',{home:'northeastern',font:'baskerville',frame:'#2a2422',stripe:'#efe2c4',offset:.24}),
+  shop('FIVE HORSES TAVERN',[228.8,-213.2],[233.3,-218],'#22302a','#e2c27a',{home:'northeastern',frame:'#3a2a1d',blade:'5 HORSES',offset:.24}),
+  shop('MIDA',[236.2,81.6],[218.5,95.5],'#1f2a33','#f1e6cf',{home:'northeastern',frame:'#2c2b2a',offset:.24}),
+  shop("WALLY'S CAFE",[91.3,-94.6],[86.8,-98.8],'#201f1b','#edbf65',{home:'northeastern',blade:'JAZZ',door:'#b31c17',offset:.24}),
   place('Cyclorama',cyclo,23,cyclorama,'southend'),
   place('Cathedral of the Holy Cross',church,48,cathedral,'southend'),park
 ];

@@ -67,6 +67,10 @@ import { centerPlaza } from './center-plaza.js';
 import { oldCorner } from './old-corner.js';
 import { cityhallPlaza } from './cityhall-plaza.js';
 import { publicMarket } from './public-market.js';
+import { southEndYards } from './south-end-yards.js';
+import { southEndTrees } from './south-end-trees.js';
+import { southEndParks } from './south-end-parks.js';
+import { squareFronts } from './south-end-fronts.js';
 import { avenue } from './avenue.js';
 import { greenway } from './greenway.js';
 import { streetBlocks } from './street-blocks.js';
@@ -76,7 +80,8 @@ import { highStreetBuildings } from './high-street.js';
 import { commonPavilions } from './common-pavilions.js';
 import { parkSquare } from './park-square.js';
 import { westend } from './westend.js';
-export const HEROES = [...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket];
+import { huntingtonSide } from './huntington-side.js';
+export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -123,6 +128,7 @@ export function claim(data, home) {
   data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
   for (const h of wide) if (h.ghost && h.home === home) for (const f of h.ghostObstacles || []) data.ghosts.push(f);   // plus the stoops and bays those buildings planned (see pos-obstacles.js)
   if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
+  squareFronts(data, home);
 }
 
 export function createHeroes(T, world, home, { mobile = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
