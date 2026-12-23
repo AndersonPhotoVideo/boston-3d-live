@@ -112,7 +112,7 @@ function carMaterial(T, shared, cabin, privacy) {
       vKind = int(aKind.x*255. + .5); vOpen = aKind.y; vPaint = iCol; vState = iState;
       vLocal = position*${UNIT};
       if (vKind == SIGN && iState.w < .5) vLocal = vec3(0., .5, 0.);   // the roof sign: only on taxis
-      vec3 away = cameraPosition - iP;
+      vec3 away = (inverse(modelMatrix)*vec4(cameraPosition, 1.)).xyz - iP;
       vEye = vec3(dot(away, iR), dot(away, iU), dot(away, iB));
       vec3 transformed = iP + iR*vLocal.x + iU*vLocal.y + iB*vLocal.z;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -220,6 +220,7 @@ function carMaterial(T, shared, cabin, privacy) {
       reflectedLight.indirectDiffuse *= vOpen; reflectedLight.indirectSpecular *= .25 + .75*vOpen; reflectedLight.directSpecular *= smoothstep(.2, .7, vOpen); reflectedLight.directDiffuse *= .35 + .65*smoothstep(.1, .6, vOpen);`);
     if (inside) s.fragmentShader = '#define NEAR\n' + s.fragmentShader;
   };
+  m.userData.cutAt = 'iP';
   m.customProgramCacheKey = () => 'traffic-car' + (inside ? '-near' : '');
   return m;
 }
@@ -235,7 +236,8 @@ function groundMaterial(T, shared) {
     void main() {
       what = int(position.z + .5); vec3 f = iF.xyz, r = normalize(vec3(-f.z, 0., f.x)), u = cross(r, f), at = iA.xyz;
       vec2 c = position.xy; box = iC.xyz; amount = vec4(iA.w, iF.w, iC.w, 0.); bool off = false;
-      float low = max(uSun.y, .05), run = min(iC.z*length(uSun.xz)/low, 6.5); vec2 away = -normalize(uSun.xz)*run;
+      vec3 sun = transpose(mat3(modelMatrix))*uSun, seen = (inverse(modelMatrix)*vec4(cameraPosition, 1.)).xyz;
+      float low = max(sun.y, .05), run = min(iC.z*length(sun.xz)/low, 6.5); vec2 away = -normalize(sun.xz)*run;
       slip = vec2(dot(away, r.xz), dot(away, normalize(f.xz)));
       if (what == 0) {   // shadow, also long enough for a low sun
         vec2 m = iC.yx + .7, lo = -m + min(slip, 0.), hi = m + max(slip, 0.);
@@ -245,12 +247,12 @@ function groundMaterial(T, shared) {
       else {
         bool head = what < 5; float side = what == 3 || what == 5 ? -1. : 1., size = head ? .62 : .42;
         at += r*side*iD.z + u*(head ? iD.x : iD.y) + f*(iC.x - .12)*(head ? 1. : -1.);
-        vec3 eye = normalize(cameraPosition - at); float see = dot(eye, f)*(head ? 1. : -1.);
+        vec3 eye = normalize(seen - at); float see = dot(eye, f)*(head ? 1. : -1.);
         amount.w = smoothstep(.05, .9, see); off = uNight < .02 || see < .05; q = c;
         vec3 right = normalize(cross(vec3(0., 1., 0.), eye)), up = cross(eye, right);
-        at += eye*.45 + (right*c.x + up*c.y)*size*(1. + min(1.6, distance(cameraPosition, at)*.012));
+        at += eye*.45 + (right*c.x + up*c.y)*size*(1. + min(1.6, distance(seen, at)*.012));
       }
-      gl_Position = off ? vec4(2., 2., 2., 1.) : projectionMatrix*viewMatrix*vec4(at, 1.);
+      gl_Position = off ? vec4(2., 2., 2., 1.) : projectionMatrix*modelViewMatrix*vec4(at, 1.);
     }`,
     fragmentShader: `
     varying vec2 q; varying vec3 box; flat varying int what; flat varying vec4 amount; flat varying vec2 slip;
@@ -329,7 +331,7 @@ export function* carSteps(T, { max, mobile }) {
   const below = new T.InstancedInterleavedBuffer(new Float32Array(max * 16), 16, 1).setUsage(T.DynamicDrawUsage), under = below.array;
   ['iA', 'iF', 'iC', 'iD'].forEach((key, i) => quad.setAttribute(key, new T.InterleavedBufferAttribute(below, 4, i * 4)));
   quad.boundingSphere = everywhere; quad.instanceCount = 0;
-  const flat = groundMaterial(T, shared); flat.side = T.DoubleSide;
+  const flat = groundMaterial(T, shared); flat.side = T.DoubleSide; flat.userData.cutAt = 'iA.xyz';
   const ground = new T.Mesh(quad, flat); ground.name = 'Traffic: shadows and lamps'; ground.frustumCulled = false; ground.renderOrder = 2; ground.matrixAutoUpdate = false;
   group.add(ground);
 

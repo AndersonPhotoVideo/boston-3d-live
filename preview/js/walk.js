@@ -331,7 +331,7 @@ function* districtSteps(key,data,seam=null){
   if(key==='common'||key==='beacon')preparePark(data);
   if(key==='zakim')prepareRamp(data);
   claim(data,key);
-  const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water([0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
+  const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(key==='zakim'?[-.01497,.00733,4.36]:[0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
   if(height!==flat)drape(world.group,height);
   group.add(world.group);
   world.submerged=waterfront(world,data,group);
@@ -377,7 +377,7 @@ function* districtSteps(key,data,seam=null){
   if(seam){
     seam.light(ao);
     for(const o of world.group.children)if(o!==world.buildingGroup)seam.wire(o,true);
-    seam.wire(streets.group,true);seam.wire(props.group,true);seam.wire(group);
+    seam.wire(streets.group,true);seam.wire(props.group,true);if(life)seam.wire(life.group,true);seam.wire(group);
   }
   world.beyond=(x,z)=>!!crossing(key,x,z);
   town(key,world.buildings);
@@ -540,7 +540,7 @@ function show(c){
   city=c;
   if(next?.city===c)next=null;
   for(const m of rest){
-    if(joined&&seamOf(c.key,m.city.key)&&mates.length<LIMIT-1)mates.push(m);
+    if(joined&&seamOf(c.key,m.city.key)&&mates.length<room-1)mates.push(m);
     else{scene.remove(m.city.group);drop(m.city);}
   }
   if(joined)mates.unshift({city:old,x:Infinity,z:Infinity,pending:true});
@@ -554,7 +554,8 @@ function show(c){
   }
 }
 let trimmed=0;
-const LIMIT=mobile?1:2, mates=[];
+const mates=[];
+let room=mobile?1:2;
 function shut(c,on){const o=c.world.group.getObjectByName('Distant Boston');if(o){o.userData.shut=on;if(on)o.visible=false;}}
 function settle(c){
   shut(c,false);
@@ -641,6 +642,26 @@ function heading(dt){
   return null;
 }
 const player=()=>state.drive&&session?session.car:state;
+let named=null,namedAt=0;
+function name(id){
+  const [label,street]=places[id];
+  active=id;named=null;
+  $('district').textContent=label;
+  $('street').textContent=street;
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
+}
+function rename(now){
+  if(now-namedAt<700||!ready||!active||state.overview)return;
+  namedAt=now;
+  const {x,z}=player();
+  named??={x,z};
+  if(places[active][2]!==city.key||Math.hypot(x-named.x,z-named.z)<80)return;
+  const far=p=>Math.hypot(p[3]-x,p[4]-z),mine=far(places[active]);
+  const [id,p]=Object.entries(places).filter(([,p])=>p[2]===city.key).sort(([,a],[,b])=>far(a)-far(b))[0];
+  if(id===active||far(p)>mine-40)return;
+  name(id);
+  if(location.hash)history.replaceState(null,'','#'+id);
+}
 // Walking, driving or flying past the edge of a district carries on in the next one: same spot, same heading, no
 // loading screen. The district was built ahead; if it is not quite done, you carry on past the edge until it is.
 function cross(to){
@@ -656,7 +677,7 @@ function cross(to){
   const [id,[label,street,,x,z,heading,tilt]]=near;
   show(beside?beside.city:next.city);
   light.turn(light.twist-to.turn);
-  active=id;
+  active=id;named=null;
   stitch.enter(to.key);
   far.enter(to.key);bridges.enter(to.key);fleet.enter(to.key);
   small.enter(to.key);
@@ -706,7 +727,7 @@ async function go(id,wheel){
   small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});
   small.enter(key);
   const detail=!active&&id==='trinity'&&params.get('detail');
-  active=id;
+  active=id;named=null;
   reset();
   if(detail&&Object.hasOwn(copleyViews,detail)){
     const [x,z,heading,pitch]=copleyViews[detail];
@@ -859,13 +880,16 @@ function frame(now){
     const p=player();
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
     for(const m of [...mates])if(seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
-    const line=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap).slice(0,LIMIT);
+    const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap);
+    if(mobile)room=round.filter(n=>seamOf(city.key,n.key).phone!=='fade')[1]?.gap<(room>1?210:130)?2:1;
+    if(mates.length>room)part(mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0][0]);
+    const line=round.slice(0,room);
     let want=line.find(n=>!mates.some(m=>m.city.key===n.key));
-    if(want&&mates.length>=LIMIT){
+    if(want&&mates.length>=room){
       const far=mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0];
       if(far[1]>want.gap+120)part(far[0]);
     }
-    if(want&&mates.length<LIMIT&&next?.key===want.key&&next.city&&(!(mobile&&seamOf(city.key,want.key).phone==='fade')||want.gap<15)){const c=next.city;next=null;join(c);want=null;}
+    if(want&&mates.length<room&&next?.key===want.key&&next.city&&(!(mobile&&seamOf(city.key,want.key).phone==='fade')||want.gap<15)){const c=next.city;next=null;join(c);want=null;}
     const own=mates.length?ownerAt(city.key,p.x,p.z):city.key, over=own!==city.key&&mates.some(m=>m.city.key===own&&mixOf(own)>=1)&&seamGap(city.key,own,p.x,p.z)>5;
     const [mx,mz]=over?convert(city.key,own,p.x,p.z):[0,0];
     const to=over&&within(MAPS[own],mx,mz,45)?{key:own,x:mx,z:mz,turn:MAPS[own].angle-MAPS[city.key].angle}:!within(MAPS[city.key],p.x,p.z,40)?crossing(city.key,p.x,p.z):null;
@@ -873,7 +897,7 @@ function frame(now){
     else{
       const ahead=heading(dt);
       const heading_=ahead&&!mates.some(m=>m.city.key===ahead.key)&&!(line[0]?.gap<200&&margin(MAPS[city.key],p.x,p.z)>110)?ahead:null;
-      if(want&&mates.length<LIMIT&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.gap<200)){
+      if(want&&mates.length<room&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.gap<200)){
         const [x,z]=convert(city.key,want.key,p.x,p.z);
         prepare(want.key,x,z,(state.drive?p.heading:state.yaw)+MAPS[want.key].angle-MAPS[city.key].angle);
       }else if(heading_&&!(want&&next?.key===want.key&&want.gap<200)&&(next?.key!==heading_.key||next.city&&next.byCar!==byCar())){
@@ -883,12 +907,12 @@ function frame(now){
       if(next?.city&&!ahead&&!(matesOf(city.key).includes(next.key)&&seamGap(city.key,next.key,p.x,p.z)<joinAt()+180)&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
     }
   }
-  showCoords(now);remember(now);
+  showCoords(now);rename(now);remember(now);
   draw();
 }
 // Where you are, always on screen (Tyler's bug screenshots): district, x and z in that district's metres, height, facing.
-// The same numbers reproduce the view: open #<place>, then boston.state = {x, z, alt, yaw}. X or a tap hides it.
-const coordsEl=$('coords');let coordsOn=localStorage.getItem('coords')!=='off',coordsAt=0;
+// The same numbers reproduce the view: open #<place>, then boston.state = {x, z, alt, yaw}. A click hides it for this visit.
+const coordsEl=$('coords');let coordsOn=true,coordsAt=0;
 function showCoords(now){
   if(now-coordsAt<200||!city)return;coordsAt=now;
   if(!coordsOn){coordsEl.textContent='';coordsEl.className='off';return;}
@@ -896,9 +920,8 @@ function showCoords(now){
   const deg=Math.round(((yaw*180/Math.PI)%360+360)%360),alt=state.fly&&!car?Math.round(state.alt):0;
   coordsEl.className='';coordsEl.textContent=`${city.key}  x ${p.x.toFixed(0)}  z ${p.z.toFixed(0)}${alt?`  alt ${alt}`:''}  ${deg}°${state.overview?'  overview':''}`;
 }
-function toggleCoords(){coordsOn=!coordsOn;localStorage.setItem('coords',coordsOn?'on':'off');coordsAt=0;}
+function toggleCoords(){coordsOn=!coordsOn;coordsAt=0;}
 coordsEl.addEventListener('click',toggleCoords);
-addEventListener('keydown',e=>{if(e.code==='KeyX'&&!e.repeat&&!/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''))toggleCoords();});
 const guns=createGuns(T,{scene,camera,state,wire:g=>light.wire(g),getCity:()=>city,reduced});
 window.boston={guns,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0||!!light.twist&&!light.hold;},get owner(){return city&&ownerAt(city.key,state.x,state.z);},

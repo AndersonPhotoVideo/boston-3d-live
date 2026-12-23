@@ -44,7 +44,7 @@ export function* itemSteps(T, mobile, D) {
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, own);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float own;\nvarying vec3 vPWorld;')
-        .replace('#include <color_vertex>', 'vColor = color * mix(vec3(1.), instanceColor, own);').replace('#include <project_vertex>', '#include <project_vertex>\nvPWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;');
+        .replace('#include <color_vertex>', 'vColor = color * mix(vec3(1.), instanceColor, own);').replace('#include <project_vertex>', '#include <project_vertex>\nvPWorld = (instanceMatrix * vec4(transformed, 1.)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain;\nvarying vec3 vPWorld;').replace('#include <lights_fragment_end>', STREET);
     };
     mat.customProgramCacheKey = () => 'people-items';

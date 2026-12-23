@@ -466,5 +466,5 @@ export function* peopleSteps(T, ctx) {
     // js/drive/session.js, each frame at the wheel: c its car, me { hl, hw, mid, top } its outside. Hitting someone costs a little speed. Returns how loud the thump is, 0 for none.
     struck(c, me) { const n = car.thump; mine.c = c; mine.frame = frame; mine.hl = me.hl; mine.hw = me.hw; mine.mid = me.mid; mine.top = me.top; if (n) { c.vx *= 1 - min(.12, car.lost); car.thump = car.lost = 0; } return n; },
     hit(x, z, r) { for (let i = 0; i < nActive; i++) { const a = all[act[i]], q = r + a.r; if (a.does !== DOWN && (a.x - x) ** 2 + (a.z - z) ** 2 < q * q) return a; } return null; },
-    dispose() { self.time = performance.now(); } };
+    dispose() { self.time = performance.now(); D.dispose(); } };
 }

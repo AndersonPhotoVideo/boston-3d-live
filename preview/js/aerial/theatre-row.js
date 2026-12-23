@@ -249,12 +249,104 @@ const TILES = [
 ].map(C);
 const [[EAST, NORTH], [, SOUTH]] = C([[-324, -455], [-324, -381]]);
 const pale = '#c4c5c1', steel = '#6d757a';
+const RED = '#e0202c', trim = '#c9ccca', fin = '#aeb4b5';
+function amcLogo(k, f, s, y, d, w, h) {
+  if (k.lod > 1) return pane(k, f, s - w / 2, s + w / 2, y - h * .4, y + h * .4, RED, { d });
+  face(k, f, s, y, d, w, h, (ctx, W, H) => {
+    ctx.strokeStyle = RED; ctx.lineWidth = H * .2; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+    const r = H * .33, m = H * .52, u = W / 6.4;
+    ctx.beginPath(); ctx.arc(u, m, r, 0, Math.PI * 2); ctx.moveTo(u + r, H * .1); ctx.lineTo(u + r, H * .94); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(u * 2.35, H * .94); ctx.lineTo(u * 2.35, m); ctx.arc(u * 2.35 + r * .85, m, r * .85, Math.PI, 0); ctx.lineTo(u * 2.35 + r * 1.7, H * .94);
+    ctx.moveTo(u * 2.35 + r * 1.7, m); ctx.arc(u * 2.35 + r * 2.55, m, r * .85, Math.PI, 0); ctx.lineTo(u * 2.35 + r * 3.4, H * .94); ctx.stroke();
+    ctx.beginPath(); ctx.arc(u * 5.5, m, r, Math.PI * .27, Math.PI * 1.73); ctx.stroke();
+  }, { px: 512, glow: .9 });
+}
+function amc(k, west, nw, T) {
+  const near = k.lod < 2, L = west.L, G0 = .9, G1 = 17.6, joint = '#8e918e';
+  const panels = (f, s0, s1, y0, y1) => {
+    if (k.lod) return;
+    for (let y = y0; y < y1; y += 1.55) slab(k, f, s0, s1, 0, .02, y, y + .035, joint);
+    for (let i = 0, y = y0; y < y1; y += 1.55, i++) for (let s = s0 + (i % 2 ? 1.25 : 2.5); s < s1 - .4; s += 2.5) slab(k, f, s - .017, s + .017, 0, .02, y, Math.min(y1, y + 1.55), joint);
+  };
+  const roofline = (f, s0, s1, out, corner) => {
+    const P = (s, d, y) => xyz(f, s, d, y), e0 = corner < 0 ? s0 - out : s0, e1 = corner > 0 ? s1 + out : s1, b0 = corner < 0 ? s0 + 2 : s0, b1 = corner > 0 ? s1 - 2 : s1;
+    k.poly([P(s0, 0, T - .9), P(s1, 0, T - .9), P(e1, out, T + .9), P(e0, out, T + .9)], '#8b918f', 0, [f.n[0], -1.6, f.n[1]], true);
+    k.poly([P(e0, out, T + .9), P(e1, out, T + .9), P(e1, out, T + 1.35), P(e0, out, T + 1.35)], trim, 0, [f.n[0], 0, f.n[1]], true);
+    k.poly([P(b0, -2, T + 1.35), P(b1, -2, T + 1.35), P(e1, out, T + 1.35), P(e0, out, T + 1.35)], '#b7bbb8', 0, [0, 1, 0], true);
+    k.poly([P(b0, -2, T), P(b1, -2, T), P(b1, -2, T + 1.35), P(b0, -2, T + 1.35)], '#9da3a1', 0, [-f.n[0], 0, -f.n[1]], true);
+    const s = corner < 0 ? s1 : s0;
+    k.poly([P(s, 0, T - .9), P(s, out, T + .9), P(s, out, T + 1.35), P(s, -2, T + 1.35), P(s, -2, T - .9)], '#9da3a1', 0, [-f.u[0] * corner, 0, -f.u[1] * corner], true);
+  };
+  const curtain = (f, s0, s1, y0, y1, cols, out) => {
+    glazed(k, f, s0, s1, y0, y1, { cols, rows: 5, frame: '#6d797d', glass: '#5b7f8c', refl: .6, d: .08, win: [.95, .95], recess: .05 });
+    if (near) for (let i = 0; i <= cols; i++) { const s = s0 + (s1 - s0) * i / cols; slab(k, f, s - .055, s + .055, .08, out, y0, y1 + (i % 2 ? .25 : .7), fin, { metal: true }); }
+    slab(k, f, s0 - .15, s1 + .15, 0, .22, y1, y1 + .4, trim, { metal: true });
+  };
+  curtain(west, G0, G1, 5.9, 18.6, 12, .5);
+  glazed(k, west, G0, G1, 19.7, 22.7, { cols: 10, rows: 1, frame: '#8b9391', glass: '#5a6e74', refl: .5, d: .08, win: [.94, .9] });
+  roofline(west, 0, G1 + 2, 2.6, -1);
+  for (const [a, b] of [[2.2, 5.6], [7.4, 10.8], [12.6, 16]]) {
+    curtain(nw, a, b, 5.9, 18.6, 3, .42);
+    glazed(k, nw, a - .4, b + .4, 19.7, 22.7, { cols: 3, rows: 1, frame: '#8b9391', glass: '#5a6e74', refl: .5, d: .08, win: [.92, .9] });
+  }
+  roofline(nw, Math.max(0, nw.L - 9), nw.L, 2.6, 1);
+  panels(nw, 0, nw.L, 6.6, T - 1); panels(west, G1 + 1.9, L, .9, T - 1);
+  for (const f of [west, nw]) slab(k, f, 0, f.L, 0, .12, 0, .7, '#3a3d40', { finish: SURF.GRANITE });
+  slab(k, west, G1 + 1.8, L, 0, .3, T - .25, T + .25, '#dadbd6'); slab(k, nw, 0, nw.L - 9, 0, .3, T - .25, T + .25, '#dadbd6');
+
+  const C1 = 22.2, R = 6.4, out = 3.4;
+  const tray = (f, s0, s1) => {
+    slab(k, f, s0, s1, 0, out, 5.1, 5.75, trim, { metal: true, bottom: true });
+    slab(k, f, s0 + .15, s1 - .15, 0, out - .2, 3.75, 4.05, '#dfe1de', { metal: true, bottom: true });
+    slab(k, f, s0 + .1, s1 - .1, 0, out - .45, 4.05, 5.1, '#2b2f32');
+    if (near) for (const y of [4.25, 4.53, 4.81]) slab(k, f, s0 + .08, s1 - .08, out - .5, out - .1, y, y + .11, '#d7dad8', { metal: true });
+  };
+  tray(west, -out, C1); tray(nw, nw.L - R, nw.L);
+  words(k, west, 9.6, 4.6, out - .02, 8.4, .8, '', { fg: '#ffd27a', bg: '#14161a', glow: 1, lines: ['AMC BOSTON COMMON 19'], size: .62 });
+  amcLogo(k, west, 7.6, 6.85, out - .35, 5.6, 1.75);
+  words(k, west, 13.2, 6.6, out - .3, 4.2, 1.25, 'IMAX', { fg: '#2f7de0', glow: .9, font: '800 {}px Arial, sans-serif', size: .95 });
+  slab(k, west, 4.8, 15.4, out - .55, out - .4, 5.75, 5.95, '#4a4f52', { metal: true });
+  amcLogo(k, nw, nw.L - R / 2, 6.65, out - .3, 3.6, 1.15);
+  const lamps = [];
+  if (near) for (let s = -2.6; s < C1 - .4; s += 1.15) for (const d of [.9, 1.9, 2.9]) { const [x, z] = west.at(s, d); lamps.push([x, 3.66, z, d > 1 && d < 2 ? '#ffe2a8' : '#ffcf80']); }
+  k.bulbs(lamps, .075, 2.2);
+
+  glazed(k, west, 1, 21, .25, 3.7, { cols: 14, rows: 1, frame: '#3a3e40', glass: '#a5854f', refl: .25, d: .14, win: [.93, .95] });
+  for (const s of [5.2, 8.4, 11.6, 14.8]) {
+    doorway(k, west, s, 2.1, 2.7, { frame: '#d9dad6', glass: '#b39461', d: .22 });
+    if (near) slab(k, west, s - 1.15, s + 1.15, .14, .3, 2.7, 2.86, '#d9dad6', { metal: true });
+  }
+  if (near) {
+    poster(k, west, 2.4, .8, 1.25, 1.9, 1); poster(k, west, 18.2, .8, 1.25, 1.9, 2);
+    for (const [i, s] of [[0, 3.6], [1, 7.2], [2, 10.8]].entries()) poster(k, nw, s[1] + .4, 1, 1.5, 2.2, i);
+  }
+  glazed(k, nw, nw.L - R + .4, nw.L - .5, .4, 3.7, { cols: 4, rows: 1, frame: '#3a3e40', glass: '#a5854f', refl: .25, d: .14, win: [.93, .95] });
+
+  const B = 19.2;
+  slab(k, west, B - .5, B + .5, .15, 1.75, 7.2, 20.4, '#b9bebd', { metal: true });
+  slab(k, west, B - .35, B + .35, 0, .15, 8, 19.6, '#4c5255', { metal: true });
+  if (near) {
+    for (let y = 7.6; y < 20; y += .4) slab(k, west, B - .53, B + .53, 1.45, 1.79, y, y + .06, '#8a9091', { metal: true });
+    const disc = (f, s, y, d, w) => face(k, f, s, y, d, w, w, (ctx, W, H) => { ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(W / 2, H / 2, W * .49, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = `800 ${W * .34}px Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('amc', W / 2, H * .5); }, { px: 256, glow: .9 });
+    for (const dir of [1, -1]) {
+      const g = { ...west, at: (q, d) => west.at(q + dir * .53, d) };
+      sideFace(k, g, B, 13, .82, 1.15, 10.4, dir, (ctx, W, H) => { ctx.fillStyle = RED; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const w = 'THEATRES', q = H / w.length; ctx.font = `800 ${Math.min(W * .95, q * .9)}px Arial, sans-serif`; [...w].forEach((c, i) => ctx.fillText(c, W / 2, q * (i + .5))); }, { px: 160, glow: .9 });
+      disc(front(west.at(B + dir * .56, dir > 0 ? 2.1 : -.1), west.at(B + dir * .56, dir > 0 ? -.1 : 2.1)), 1.1, 20.9, 0, 2.3);
+    }
+    k.box(...west.at(B, 1), .9, 2.1, 19.9, 21.9, '#a9161f', { rot: west.rot });
+  }
+
+  glazed(k, west, 23.6, 25.6, 6.4, 12.6, { cols: 1, rows: 3, frame: '#767e80', glass: '#4d6872', refl: .5, d: .06, win: [.92, .94] });
+  if (near) { pane(k, west, 23.1, 26.1, .7, 3.3, '#8f9391', { d: .06 }); for (const s of [23.9, 25.3]) pane(k, west, s - .62, s + .62, .12, 2.9, '#6f7b78', { d: .14, metal: true }); }
+}
+
 const podium = {
   name: 'Ritz-Carlton Towers podium', home: HOME, wide: true, clear: true, height: 26, outline: TILES, error: [.15, .8, 3],
   build(k) {
     const T = 24.6, east = pick(PODIUM, ...C([[-302, -418]])[0]), south = pick(PODIUM, ...C([[-338, -377]])[0]), corner = pick(PODIUM, ...C([[-314, -381]])[0]), north = pick(PODIUM, ...C([[-328, -462]])[0]), north2 = pick(PODIUM, ...C([[-369, -464]])[0]), west = pick(PODIUM, ...C([[-427, -461]])[0]), nw = pick(PODIUM, ...C([[-415, -472]])[0]);
     const skin = { wall: pale, glass: '#3e4d55', refl: .4, bay: 5.2, floor: 4.6, win: [.62, .5], recess: .3, bars: [3, 0] };
-    k.prism(PODIUM, 0, 5.8, { wall: '#4c5154', finish: SURF.GRANITE, blank: true }, false);
+    const cinema = (a, b) => [west, nw].some(f => f && [a, b].every(p => [f.a, f.b].some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < .1)));
+    k.prism(PODIUM, 0, 5.8, (i, a, b) => cinema(a, b) ? { wall: pale, finish: SURF.ASHLAR, blank: true } : { wall: '#4c5154', finish: SURF.GRANITE, blank: true }, false);
     k.prism(PODIUM, 5.8, T, (i, a, b) => a[0] > EAST || a[1] < NORTH || a[1] > SOUTH ? { wall: pale, blank: true } : skin, { floor: '#a8a49a', wall: pale, height: 1.1, finish: SURF.ASHLAR });
     const joints = (f, y0, y1, step = 1.55) => { if (!k.lod) for (let y = y0 + step; y < y1; y += step) slab(k, f, 0, f.L, 0, .02, y, y + .03, '#8f918d'); };
     const strips = (f, s0, s1, every, w = 1.5) => { const n = Math.max(1, Math.round((s1 - s0) / every)); for (let i = 0; i < n; i++) { const s = s0 + (s1 - s0) * (i + .5) / n; glazed(k, f, s - w / 2, s + w / 2, 7, 22.6, { cols: 1, rows: 5, frame: '#5b6468', glass: '#3d5058', refl: .5, recess: .05, win: [.9, .86] }); if (k.lod < 2) for (const e of [-1, 1]) slab(k, f, s + e * (w / 2 + .08) - .08, s + e * (w / 2 + .08) + .08, 0, .32, 7, 22.6, '#9aa0a1', { metal: true }); } };
@@ -287,7 +379,9 @@ const podium = {
     for (const q of [12, 16, 20]) doorway(k, north2, q, 2.2, 2.9, { d: .14, frame: '#9a7d45', glass: '#5b4b35' });
     words(k, north2, 16, 4.6, 3.64, 9, .42, 'THE RITZ-CARLTON', { fg: '#e7d3a0', font: '500 {}px Georgia, serif', size: .9 });
     for (const q of [8.4, 23.6]) { const [x, z] = north2.at(q, 3.3); k.cyl(x, z, .14, .14, 0, 4.3, '#9a7d45', { seg: 8, metal: true }); }
-    if (west) { glazed(k, west, 2, west.L - 2, 6.4, 22.5, { cols: 12, rows: 6, frame: '#7f8b90', glass: '#4b6674', refl: .55 }); glazed(k, west, 2, west.L - 2, .4, 5.2, { cols: 12, rows: 1, frame: '#2a2e31', glass: '#4c4438' }); words(k, west, west.L / 2, 5.95, .4, 11, .75, 'AMC BOSTON COMMON 19', { fg: '#ffffff', bg: '#a01620', glow: .7 }); }
+    if (west && nw) amc(k, west, nw, T);
+    const link = nw && edges(PODIUM).find(f => Math.hypot(f.b[0] - nw.a[0], f.b[1] - nw.a[1]) < .5);
+    if (link) { joints(link, 6.2, T); slab(k, link, 0, link.L, 0, .3, T - .25, T + .25, '#dadbd6'); slab(k, link, 0, link.L, 0, .35, 5.5, 6.15, '#8c9294', { metal: true }); }
 
     const Q = C([[-311.9, -449.9]])[0], a0 = -Math.PI * .56, a1 = .06, seg = k.lod > 1 ? 6 : k.lod ? 10 : 18, R0 = 12.4, R1 = 14.6;
     const P = (r, a, y) => [Q[0] + Math.cos(a) * r, y, Q[1] + Math.sin(a) * r], rad = y => R0 + (R1 - R0) * Math.max(0, (y - 5) / 20.5);

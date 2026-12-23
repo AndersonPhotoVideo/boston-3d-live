@@ -69,12 +69,12 @@ vec3 cutInto(vec3 p){ return vec3((uCutInto * vec3(p.xz, 1.)).x, p.y, (uCutInto 
 vec3 cutBack(vec3 p){ return vec3((uCutBack * vec3(p.xz, 1.)).x, p.y, (uCutBack * vec3(p.xz, 1.)).y); }
 vec3 cutTurn(vec3 d){ return vec3((uCutInto * vec3(d.xz, 0.)).x, d.y, (uCutInto * vec3(d.xz, 0.)).y); }
 `;
-const VERTEX = `void main(){
-#ifdef USE_INSTANCING
+const VERTEX = at => `void main(){
+${at ? `  vec2 cutAt = (modelMatrix * vec4(${at}, 1.)).xz;` : `#ifdef USE_INSTANCING
   vec2 cutAt = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz;
 #else
   vec2 cutAt = (modelMatrix * vec4(position, 1.)).xz;
-#endif
+#endif`}
   vCut = vec2((uCutWorld.x * cutAt.x + uCutWorld.y * cutAt.y) * uCutWide + uCutWorld.z, uCutWorld.x * cutAt.y - uCutWorld.y * cutAt.x + uCutWorld.w);
 `;
 const FRAGMENT = `uniform float uCutOn, uCutLeads, uCutFlat, uCutMix[17]; uniform int uCutMe, uCutWho[2]; uniform vec4 uCutBox, uCutOwn, uCutLead, uCutSeat[2]; uniform sampler2D uCutMap;
@@ -134,7 +134,7 @@ export async function createSide(key, mobile) {
       if (wet) v = v.replace('viewMatrix*vec4(p,1.)', 'viewMatrix*vec4(cutBack(p),1.)').replaceAll('cameraPosition', 'cutInto(cameraPosition)');
       if (wet || f.includes('vSWorld')) f = f.replace('reflect(normalize(vSWorld - cameraPosition), inverseTransformDirection(normal, viewMatrix))', 'reflect(normalize(vSWorld - cameraPosition), cutTurn(inverseTransformDirection(normal, viewMatrix)))').replaceAll('cameraPosition', 'cutInto(cameraPosition)');
       if (wet) f = f.replace('mirrorVP*vec4(p,1.)', 'mirrorVP*vec4(cutBack(p),1.)');
-      sh.vertexShader = HEAD + v.replace(MAIN, VERTEX);
+      sh.vertexShader = HEAD + v.replace(MAIN, VERTEX(m.userData.cutAt));
       sh.fragmentShader = HEAD + f.replace(MAIN, FRAGMENT);
     };
     m.customProgramCacheKey = () => name + '|seam';

@@ -1,9 +1,6 @@
 // Draws everybody in a handful of draw calls. The figures (assets/people/) lie in textures, not in geometry: the vertex
 // shader looks up each corner by number, so one instanced draw can hold any mix of figures. Each person owns one row of
 // the `pose` texture: who they are and where, then the 19 bones people-motion.js worked out this frame.
-//
-// One set of buffers and textures is shared by every district (releaseSteps in js/walk.js never sees the textures, and
-// three uploads the little geometry again if it is let go).
 import { SURF_U } from '../surfaces.js';
 import { build, BONES, POSE } from './people-motion.js';
 
@@ -112,6 +109,7 @@ function material(T, A, mobile) {
         }`)
       .replace('#include <lights_fragment_end>', STREET);
   };
+  m.userData.cutAt = 'texelFetch(pPose, ivec2(0, int(row) % 1024), 0).xyz';
   m.customProgramCacheKey = () => 'people' + (mobile ? 'm' : '');
   return m;
 }
@@ -126,8 +124,9 @@ function shade(T, A, rows) {
         float air = max(0., f.w - 1.), low = min(1., f.w); u = position.xz; vec3 c = h0.xyz; vec2 s;   // f.w: 0 standing, 1 on the ground, more: so high above it
         if (w == 0) { s = vec2(.42 + .5 * low + .3 * air); k = .34 / (1. + 2.5 * air); } else { int b = ${HEAD_TEXELS} + (w == 1 ? 13 : 17) * 2; vec4 q = texelFetch(pPose, ivec2(b, r), 0); vec3 j = w == 1 ? vec3(f.x, 0., f.y) : vec3(f.z, 0., f.y);
           vec3 p = texelFetch(pPose, ivec2(b + 1, r), 0).xyz + j + 2. * cross(q.xyz, cross(q.xyz, j) + q.w * j); c.xz += p.xz * h0.w; s = vec2(.19); k = .5 * (1. - smoothstep(.03, .2, p.y)) * (1. - low); }
-        k *= fade; vec4 p4 = vec4(c + vec3(position.x * s.x, .012, position.z * s.y), 1.); gl_Position = projectionMatrix * viewMatrix * p4; if (h0.w <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
+        k *= fade; vec4 p4 = vec4(c + vec3(position.x * s.x, .012, position.z * s.y), 1.); gl_Position = projectionMatrix * modelViewMatrix * p4; if (h0.w <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
     fragmentShader: `uniform float uNight; varying vec2 u; varying float k; void main() { float d = 1. - min(1., length(u)); gl_FragColor = vec4(0., 0., 0., k * d * d * (3. - 2. * d) * (1. - .35 * uNight)); }` });
+  m.userData.cutAt = 'texelFetch(pPose, ivec2(0, int(row) / 3), 0).xyz';
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; return o;
 }
 
@@ -136,26 +135,28 @@ export function* drawSteps(T, mobile) {
     const L = yield (load.wait ||= load(T, mobile)), { meta } = L, rows = ROWS[mobile ? 'phone' : 'desktop'], total = rows[0] + rows[1] + rows[2];
     const tex = (data, w, h, format, type, internal) => { const t = new T.DataTexture(data, w, h, format, type); t.internalFormat = internal; t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
     const pic = (b, colour) => { const t = new T.Texture(b); t.flipY = false; t.colorSpace = T.NoColorSpace; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; };
-    const A = shared = { meta, rows, total, data: new Float32Array(ROW * total) };
+    const A = { meta, rows, total, tex };
     A.geo = tex(new Uint16Array(L.bin, 0, 2048 * meta.geoRows * 4), 2048, meta.geoRows, T.RGBAIntegerFormat, T.UnsignedShortType, 'RGBA16UI'); yield;
     A.idx = tex(new Uint16Array(L.bin, 2048 * meta.geoRows * 8, 2048 * meta.idxRows), 2048, meta.idxRows, T.RedIntegerFormat, T.UnsignedShortType, 'R16UI'); yield;
-    A.pose = tex(A.data, WIDTH, total, T.RGBAFormat, T.FloatType, 'RGBA32F');
     A.colour = pic(L.colour); A.mask = pic(L.mask); A.normal = L.normal && pic(L.normal);
     A.tab = new Int32Array(meta.figures.flatMap(f => f.lods.flatMap(l => [l[0], l[1], l[2], 0])));   // flat: three hands integer arrays straight to WebGL
     A.bodies = meta.figures.map(f => build(f.joints, Object.assign(f.feet, { palm: f.palm, hip: f.body[2] })));
-    A.mat = material(T, A, mobile);
-    A.geos = rows.map((n, l) => {
-      const g = new T.InstancedBufferGeometry(), first = rows.slice(0, l).reduce((a, b) => a + b, 0), count = Math.max(...meta.figures.map(f => f.lods[l][1]));
-      g.setAttribute('position', new T.BufferAttribute(new Uint8Array(count), 1)); g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(Math.max(1, n)).map((_, i) => l * 1024 + first + i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4); return g;
-    });
-    A.shade = shade(T, A, total);
+    shared = A;
     yield;
   }
-  const A = shared, group = new T.Group();
+  const { rows, total, meta, tex } = shared, A = { ...shared, data: new Float32Array(ROW * total) }, group = new T.Group();
+  A.pose = tex(A.data, WIDTH, total, T.RGBAFormat, T.FloatType, 'RGBA32F');
+  A.mat = material(T, A, mobile);
+  A.geos = rows.map((n, l) => {
+    const g = new T.InstancedBufferGeometry(), first = rows.slice(0, l).reduce((a, b) => a + b, 0), count = Math.max(...meta.figures.map(f => f.lods[l][1]));
+    g.setAttribute('position', new T.BufferAttribute(new Uint8Array(count), 1)); g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(Math.max(1, n)).map((_, i) => l * 1024 + first + i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4); return g;
+  });
+  A.shade = shade(T, A, total);
   A.geos.forEach((g, l) => { if (!A.rows[l]) return; const m = new T.Mesh(g, A.mat); m.frustumCulled = false; m.receiveShadow = true; m.name = 'People ' + l; group.add(m); });
   const s = new T.Mesh(A.shade.geometry, A.shade.material); s.frustumCulled = false; s.renderOrder = 3; s.name = 'People shade'; group.add(s);
   return { group, ...A, first: [0, A.rows[0], A.rows[0] + A.rows[1]],
     // n[l]: how many rows of each level are in use this frame
-    flush(n) { for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; } A.pose.needsUpdate = true; A.shade.geometry.instanceCount = A.total * 3; } };
+    flush(n) { for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; } A.pose.needsUpdate = true; A.shade.geometry.instanceCount = A.total * 3; },
+    dispose() { A.pose.dispose(); } };
 }
 export { POSE };

@@ -151,6 +151,29 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const base = r.map(p => gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1]));
     for (const t of tris) gb.tri(base[t[0]], base[t[1]], base[t[2]], 0, 1, 0);
   }
+  function drapedPolygon(gb, ring, y, step) {
+    const r = ring.length > 2 && key(ring[0]) === key(ring[ring.length - 1]) ? ring.slice(0, -1) : ring;
+    if (r.length < 3) return;
+    const points = r.map(p => [p[0], p[1]]), at = points.map(p => gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1])), halves = new Map();
+    const half = (a, b) => {
+      if (Math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1]) <= step) return -1;
+      const id = a < b ? a + ',' + b : b + ',' + a;
+      if (!halves.has(id)) {
+        const p = [(points[a][0] + points[b][0]) / 2, (points[a][1] + points[b][1]) / 2];
+        halves.set(id, points.push(p) - 1); at.push(gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1]));
+      }
+      return halves.get(id);
+    };
+    const todo = THREE.ShapeUtils.triangulateShape(r.map(p => new THREE.Vector2(p[0], p[1])), []);
+    while (todo.length) {
+      let [a, b, c] = todo.pop();
+      const d = half(a, b), e = half(b, c), f = half(c, a), cuts = (d >= 0) + (e >= 0) + (f >= 0);
+      if (!cuts) gb.tri(at[a], at[b], at[c], 0, 1, 0);
+      else if (cuts === 3) todo.push([a, d, f], [d, b, e], [f, e, c], [d, e, f]);
+      else if (cuts === 1) todo.push(...(d >= 0 ? [[a, d, c], [d, b, c]] : e >= 0 ? [[b, e, a], [e, c, a]] : [[c, f, b], [f, a, b]]));
+      else todo.push(...(d < 0 ? [[c, f, e], [f, a, e], [a, b, e]] : e < 0 ? [[a, d, f], [d, b, f], [b, c, f]] : [[b, e, d], [e, c, d], [c, a, d]]));
+    }
+  }
   const KERB = [[0, 0], [0, 0.12], [0.009, 0.141], [0.03, 0.15], [0.3, 0.15]]; // [outward, up]
   function kerb(gb, line, outwardSign, opt = {}) { // kerb whose road face sits on `line`
     if (line.length < 2) return;
@@ -546,7 +569,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
   for (const r of B.river) polygon(gRiver, pts(r), -0.6);
-  for (const [, , r] of B.parks) polygon(gPark, pts(r), SIDEWALK_Y);
+  for (const [, , r] of B.parks) opts.elevation ? drapedPolygon(gPark, pts(r), SIDEWALK_Y, 9) : polygon(gPark, pts(r), SIDEWALK_Y);
   // The Copley Square Fountain (js/aerial/copley-square.js) is a raised basin: its water stands just over the lawn. Sunk like the
   // other ponds, the lawn in front of the fountain wall hid the nearest metres of it.
   const copley = r => B.meta?.rotationDeg && r[0] > 120 && r[0] < 147 && r[1] > 38 && r[1] < 56;

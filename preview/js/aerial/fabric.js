@@ -307,19 +307,18 @@ const FAMILY = {
 
 // Mid-rise blocks of 25 to 60 m: buff brick, red brick, grey granite, limestone, precast, glass infill.
 const BLOCK = {
-  buff: r => ({ wall: tone('#a69678', step(.92 + r() * .14, 25)), finish: SURF.NONE, glass: '#2d353a', refl: .25, bay: 3.4, win: [.5, .6], recess: .3, bars: [1, 0], floor: 3.7, cornice: true }),
-  brick: r => ({ wall: tone('#8a5a48', step(.9 + r() * .16, 25)), finish: SURF.NONE, glass: '#2b3236', refl: .22, bay: 3.2, win: [.48, .6], recess: .3, bars: [1, 0], floor: 3.6, cornice: true }),
-  granite: r => ({ wall: tone('#8e8e89', step(.92 + r() * .14, 25)), finish: SURF.NONE, glass: '#2a3338', refl: .3, bay: 3.2, win: [.52, .58], recess: .38, bars: [1, 0], floor: 3.8, cornice: true }),
-  limestone: r => ({ wall: tone('#aaa89d', step(.92 + r() * .12, 25)), finish: SURF.NONE, glass: '#242a2e', refl: .22, bay: 3.3, win: [.6, .7], recess: .46, bars: [1, 0], floor: 3.7, cornice: true }),
+  buff: r => ({ wall: tone('#ae9870', step(.92 + r() * .14, 25)), finish: SURF.BRICK, glass: '#2d353a', refl: .25, bay: 3.4, win: [.5, .6], recess: .3, bars: [1, 0], floor: 3.7, cornice: true }),
+  brick: r => ({ wall: tone('#8a5a48', step(.9 + r() * .16, 25)), finish: SURF.BRICK, glass: '#2b3236', refl: .22, bay: 3.2, win: [.48, .6], recess: .3, bars: [1, 0], floor: 3.6, cornice: true }),
+  granite: r => ({ wall: tone('#8e8e89', step(.92 + r() * .14, 25)), finish: SURF.ASHLAR, glass: '#2a3338', refl: .3, bay: 3.2, win: [.52, .58], recess: .38, bars: [1, 0], floor: 3.8, cornice: true }),
+  limestone: r => ({ wall: tone('#aaa89d', step(.92 + r() * .12, 25)), finish: SURF.ASHLAR, glass: '#242a2e', refl: .22, bay: 3.3, win: [.6, .7], recess: .46, bars: [1, 0], floor: 3.7, cornice: true }),
   precast: r => ({ wall: tone('#a29c90', step(.92 + r() * .14, 25)), finish: SURF.CONCRETE, glass: '#2c3338', refl: .28, bay: 3.6, win: [.62, .5], recess: .4, bars: [2, 0], floor: 3.8, cornice: false }),
   infill: r => ({ wall: '#4e565a', finish: SURF.NONE, glass: blend('#3f5663', '#506b78', r()), refl: .5, bay: 1.5, win: [.92, .78], recess: .14, bars: [1, 0], floor: 3.8, cornice: false }),
   // Theatre District and Downtown Crossing: cream glazed terracotta over a stone base, tall windows with a sill course
-  terracotta: r => ({ wall: tone('#d0c2a2', step(.92 + r() * .16, 25)), finish: SURF.NONE, glass: '#33414a', refl: .3, bay: 3.1, win: [.5, .7], recess: .38, bars: [1, 2], floor: 3.9, cornice: true }),
+  terracotta: r => ({ wall: tone('#d0c2a2', step(.92 + r() * .16, 25)), finish: SURF.ASHLAR, glass: '#33414a', refl: .3, bay: 3.1, win: [.5, .7], recess: .38, bars: [1, 2], floor: 3.9, cornice: true }),
   // painted brick: white, grey, buff or yellow over brick (Chinatown, Leather District, Kenmore)
   paintedbrick: r => ({ wall: ['#c9bfa8', '#b7b3a8', '#b8a589', '#a79a85', '#d6d1c4'][Math.floor(r() * 5)], finish: SURF.BRICK, glass: '#2f3a40', refl: .26, bay: 3.2, win: [.48, .62], recess: .3, bars: [1, 1], floor: 3.7, cornice: true }),
   // ?facades=data families (js/facade-data.js decides who wears them). Photos and sources: _review/facade-truth/refs.
   // Fort Point and Seaport brick warehouse (Summer Street refs: dark red, orange and buff brick side by side), regular six-over-six windows, a corbelled cornice, loading doors at street level
-  // brick with the brick course texture (the dice's own 'brick' and 'buff' are flat paint): downtown and campus brick blocks
   brickwall: r => ({ wall: tone(['#7a4837', '#83503a', '#6f4333', '#8a5a3e'][Math.floor(r() * 4)], step(.86 + r() * .14, 25)), finish: SURF.BRICK, glass: '#2b3236', refl: .22, bay: 3.2, win: [.5, .62], recess: .3, bars: [1, 1], floor: 3.7, cornice: true , trim: '#c4b9a6' }),
   buffbrick: r => ({ wall: tone(['#b09a74', '#a58e68', '#b8a37e'][Math.floor(r() * 3)], step(.94 + r() * .12, 25)), finish: SURF.BRICK, glass: '#2d353a', refl: .25, bay: 3.4, win: [.5, .6], recess: .3, bars: [1, 0], floor: 3.7, cornice: true , trim: '#d0c6b0' }),
   warehouse: r => ({ wall: tone(['#86513f', '#8e5440', '#7a4a3c', '#a67a4e', '#9c6a46'][Math.floor(r() * 5)], step(.9 + r() * .2, 25)), finish: SURF.BRICK, glass: '#2a3135', refl: .18, bay: 3.15, win: [.6, .66], recess: .32, bars: [1, 2], floor: 3.9, cornice: true, noBase: true, docks: 9 , trim: '#bdb2a0' }),
@@ -375,7 +374,7 @@ function pickBlock(anchor, r) {
 }
 
 // ---------- towers ----------
-const shop = (F, r) => ({ wall: tone(F.wall, .78), finish: SURF.NONE, glass: '#26323a', refl: .35, bay: 4.2, floor: 4.6, win: [.86, .74], recess: .3 });
+const shop = (F, r) => ({ wall: tone(F.wall, .78), finish: F.finish === SURF.BRICK ? SURF.ASHLAR : F.finish ?? SURF.NONE, glass: '#26323a', refl: .35, bay: 4.2, floor: 4.6, win: [.86, .74], recess: .3 });
 
 function tower(k, R, F, seed, ctx, y0) {
   const r = rng(seed), ring = R.ring, y1 = R.h, H = y1 - y0, lod = k.lod, mobile = k.mobile;

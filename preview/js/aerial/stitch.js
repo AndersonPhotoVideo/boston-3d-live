@@ -53,11 +53,24 @@ function usual(data, key) {
 let tidied;
 export const fixes = () => tidied ??= fetch('data/tidy.json').then(r => { if (!r.ok) throw new Error('Could not load data/tidy.json'); return r.json(); })
   .catch(e => { tidied = null; throw e; });
+function tucked(b, by) {
+  const f = b[8], n = f.length / 2 - (f[0] === f[f.length - 2] && f[1] === f[f.length - 1] ? 1 : 0), ring = [];
+  let turn = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; turn += f[i * 2] * f[j * 2 + 1] - f[j * 2] * f[i * 2 + 1]; }
+  const side = Math.sign(turn) * by, normal = (i, j) => { const x = f[j * 2] - f[i * 2], z = f[j * 2 + 1] - f[i * 2 + 1], l = Math.hypot(x, z) || 1; return [-z / l, x / l]; };
+  for (let i = 0; i < n; i++) {
+    const a = normal((i + n - 1) % n, i), c = normal(i, (i + 1) % n), k = side / Math.max(.4, 1 + a[0] * c[0] + a[1] * c[1]);
+    ring.push(f[i * 2] + (a[0] + c[0]) * k, f[i * 2 + 1] + (a[1] + c[1]) * k);
+  }
+  if (n * 2 < f.length) ring.push(ring[0], ring[1]);
+  const copy = [...b]; copy[8] = ring; return copy;
+}
 function correct(data, fix) {
   if (!fix) return data;
   for (const [i, h, minH, levels] of fix.set) { const b = data.buildings[i]; b[0] = h; b[1] = minH; b[4] = levels; }
-  const drop = new Set(fix.drop);
-  data.buildings = data.buildings.filter((b, i) => !drop.has(i)).concat(fix.add);
+  const drop = new Set(fix.drop), add = [...fix.add], raw = data.buildings.length;
+  for (const [i, n] of fix.tuck || []) { const list = i < raw ? data.buildings : add, k = i < raw ? i : i - raw; list[k] = tucked(list[k], n * .04); }
+  data.buildings = data.buildings.filter((b, i) => !drop.has(i)).concat(add);
   data.parks = data.parks.filter((p, i) => !fix.bare?.includes(i)).concat(fix.parks);
   for (const k in fix.dry) data[k] = data[k].filter((r, i) => !fix.dry[k].includes(i));
   data.water.push(...fix.water);
