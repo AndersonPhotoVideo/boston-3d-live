@@ -9,6 +9,7 @@ import {streetscapeSteps,treesTo} from './streetscape.js';
 import * as dissolve from './dissolve.js';
 import {propsSteps} from './props.js';
 import {stripLandmarks,landmarkSteps} from './landmarks.js';
+import {clearLent,lentSteps} from './lent.js';
 import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite} from './light.js';
 import {createTimeOfDay} from './tod.js';
@@ -336,6 +337,7 @@ function* districtSteps(key,data,seam=null){
   if(key==='civic')prepareCivic(data);
   if(key==='common'||key==='beacon')preparePark(data);
   if(key==='zakim')prepareRamp(data);
+  clearLent(data,key);
   claim(data,key);
   const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(key==='zakim'?[-.01497,.00733,4.36]:[0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
   if(height!==flat)drape(world.group,height);
@@ -357,6 +359,8 @@ function* districtSteps(key,data,seam=null){
     group.add(lm.group);
     for(const l of lm.landmarks)for(const ring of l.outline)walls.push({ring,h:20,style:'stone'});
   }
+  const lent=yield* lentSteps(T,key,world,{mobile});
+  if(lent){group.add(lent.group);for(const ring of lent.rings)walls.push({ring,h:20,style:'stone'});}
   opts.aerial=createMaterials(T,mobile);
   const heroes=createHeroes(T,world,key,{mobile,wire:opts.onTile,materials:opts.aerial});
   group.add(heroes.group);

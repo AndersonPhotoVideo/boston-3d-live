@@ -166,6 +166,7 @@ const SOLID_F = COMMON + `
 varying vec3 vWorld, vNormal0, vColour; varying float vKind, vOwn;
 void main(){
   if (distance(vWorld.xz, cameraPosition.xz) < vOwn) discard;      // by the pixel: long pieces reach across the line
+  if (vKind > .05 && vKind < .2 && dot(vNormal0, cameraPosition - vWorld) < 0.) discard;
   vec3 n = normalize(vNormal0), c = vColour * lightOn(n, vWorld);
   if (vKind > .9) c = c * .35 + vColour * atmosphere(reflect(normalize(vWorld - cameraPosition), n), .35) * .75;      // metal
   else if (vKind > .3) c += vec3(.03, .10, .30) * uNight;                                                             // the Zakim's stays

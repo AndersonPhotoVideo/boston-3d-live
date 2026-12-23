@@ -1,4 +1,4 @@
-import { chapels, southTrim } from './chapels.js';
+import { chapels, southTrim, arlingtonStreet } from './chapels.js';
 import { buildCivic } from './civic.js';
 import { sculpt } from './relief.js';
 import { detailTrinity } from './trinity.js';
@@ -363,7 +363,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     return p;
   }
   // ---------- build ----------
-  const selected = opts.monuments ? [] : LANDMARKS.filter(l => !opts.replaced?.has(l.slug));
+  const selected = opts.monuments ? [] : LANDMARKS.filter(l => opts.only ? opts.only.includes(l.slug) : !opts.replaced?.has(l.slug) && !opts.skip?.includes(l.slug));
   const stats = { landmarks: 0, parts: 0, obstacles: 0 };
   for (const lm of selected) {
     yield;
@@ -374,12 +374,14 @@ export function* landmarkSteps(THREE, world, opts = {}) {
   // features need OSM ids for part selection
   for (const lm of selected) { yield; lm._ids = lm.parts.map(p => p.id); if(lm.slug!=='trinity-church'&&lm.slug!==LIBRARY)features(lm); }
   yield;
-  const tools=sculpt({g:gbFor(body),lin,cyl,THREE,extra,landmarks:!opts.monuments,crossing,replaced:opts.replaced});
+  const tools=sculpt({g:gbFor(body),lin,cyl,THREE,extra,landmarks:!opts.monuments&&!opts.only,crossing,replaced:opts.replaced});
   if(opts.monuments){
     buildCivic(tools,{world,g:gbFor(body),lin,cyl,dome,monuments:opts.monuments});
     stats.landmarks=2;
+  }else if(opts.only){
+    if(opts.only.includes('arlington-street-church'))arlingtonStreet(tools,{lin});
   }else{
-    chapels(tools,{lin,cyl,g:gbFor(body),dome});
+    chapels(tools,{lin,cyl,g:gbFor(body),dome,arlington:!opts.skip?.includes('arlington-street-church')});
     const masonry=new GB();
     southTrim(sculpt({g:masonry,lin,cyl,THREE,extra,landmarks:false}),lin);
     const south=new THREE.LOD(), close=new THREE.Mesh(masonry.geo(),body);
