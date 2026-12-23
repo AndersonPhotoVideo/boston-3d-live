@@ -57,10 +57,20 @@ export function createRadio({ getCtx, toast }) {
       }
       if (out.length >= 6) break;
     }
-    cache.set(st, out);
+    if (out.length) cache.set(st, out);
     return out;
   }
+  let lost = null;
+  function noSignal() {
+    const was = idx;
+    idx = STATIONS.findIndex(s => s.kind === 'gen'); tune();
+    lost = was; localStorage.setItem('gt3radio', was);
+    show('NO INTERNET · YOUR STATION RETURNS WITH THE SIGNAL');
+  }
+  addEventListener('offline', () => { if (STATIONS[idx].kind === 'live' && el.getAttribute('src')) noSignal(); });
+  addEventListener('online', () => { if (lost !== null) { idx = lost; tune(); } });
   async function playLive(st, my) {
+    if (!navigator.onLine) { noSignal(); return; }
     show('TUNING…');
     const list = await resolve(st);
     for (const cand of list) {
@@ -76,6 +86,7 @@ export function createRadio({ getCtx, toast }) {
       if (ok) { show('LIVE · ' + cand.label); return; }
     }
     if (my !== token) return;
+    if (!navigator.onLine) { noSignal(); return; }
     if (auto) { auto = false; idx = STATIONS.findIndex(s => s.kind === 'gen'); tune(); }   // switched on by itself with no station to be had: the built-in music
     else show('NO SIGNAL — TRY ANOTHER STATION');
   }
@@ -189,7 +200,7 @@ export function createRadio({ getCtx, toast }) {
     if (gen) { gen.stop(); gen = null; }
   }
   function tune() {
-    stopAll();
+    stopAll(); lost = null;
     const st = STATIONS[idx], my = token;
     localStorage.setItem('gt3radio', idx);
     if (st.kind === 'off') show('');

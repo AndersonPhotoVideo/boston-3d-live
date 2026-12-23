@@ -77,7 +77,7 @@ const fortPoint = (key, x, z) => inZone('fortpoint', key, x, z);
 const BIG_DEFAULT = {
   kendall: 'lab', eastcambridge: 'lab',
   seaport: 'metalshed', fenway: 'brickwall', zakim: 'brickwall', dorchester: 'brickwall',   // Fenway, Dorchester and the West End are brick apartment and rowhouse country: concrete only when the tag says so
-  civic: 'brickwall', northend: 'brickwall', chinatown: 'brickwall', common: 'brickwall', charlestown: 'warehouse', southend: 'warehouse',   // loading docks only where the streets have them (Navy Yard, South End yards, Fort Point, Leather District)
+  civic: 'brickwall', northend: 'brickwall', northeastern: 'brickwall', chinatown: 'brickwall', common: 'brickwall', charlestown: 'warehouse', southend: 'warehouse',   // loading docks only where the streets have them (Navy Yard, South End yards, Fort Point, Leather District)
 };
 // Mid-rise (25 to 60 m) untagged: where the district is known for a kind of wall, the families it draws from (by hash of the building).
 // The dice's own six looks (cream, grey, tan, brick, granite, limestone) are what everyone else keeps.
@@ -87,6 +87,7 @@ const MID_DEFAULT = {
   common: ['limestone', 'terracotta', 'terracotta', 'granite', 'paintedbrick', 'brickwall', 'limestone'],          // Theatre District, Downtown Crossing, Boylston
   chinatown: ['granite', 'paintedbrick', 'terracotta', 'buffbrick', 'brickwall', 'limestone', 'paintedbrick'],
   fenway: ['brickwall', 'brickwall', 'paintedbrick', 'limestone', 'infill', 'brickwall', 'precast', 'limestone'],                      // Kenmore, Fenway, Longwood
+  northeastern: ['brickwall', 'buffbrick', 'precast', 'brickwall', 'limestone', 'infill', 'paintedbrick', 'brickwall'],
   seaport: ['infill', 'precast', 'lab', 'metal'],
 };
 const MID_ZONE = { leather: ['warehouse', 'brickwall', 'warehouse', 'paintedbrick', 'brickwall'], fortpoint: ['warehouse', 'brickwall', 'warehouse'] };

@@ -44,7 +44,7 @@ export function citgoSign(THREE, f, { SY = 0, g, lin = h => h, mobile = false, r
   if (!texture) texture = paint(THREE);
   const inner = s - border * 2;
   texture.repeat.set(1 / inner, 1 / inner); texture.offset.set(.5, .5);
-  faceMat ??= new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: 0xffffff, emissiveIntensity: .3, roughness: .55 });
+  faceMat ??= new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: 0xffffff, emissiveIntensity: .3, roughness: .55, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
   onTod('citgo-sign', cur => setCitgoGlow(cur.night));   // the real sign burns all night
   const frame = new THREE.Group(); frame.name = 'lm-citgo-sign';
   frame.position.set(f.x, SY + vc, f.z); frame.rotation.y = Math.atan2(nx, nz);

@@ -1,5 +1,5 @@
 import { SURF, PROFILE, tidy, inset } from './kit.js';
-import { onTod } from '../night.js';
+import { onTod, untilGone } from '../night.js';
 
 // John W. McCormack Post Office and Courthouse, 5 Post Office Square (Cram & Ferguson, 1931-33), civic metres.
 // It stands on the block between Milk (south), Water (north), Devonshire (west) and Congress Street (east); the old hero on the
@@ -47,7 +47,7 @@ const relight = () => onTod('pos-mccormack-lights', cur => { for (const m of glo
 function nightOnly(k) {
   const m = k.extras[k.extras.length - 1];
   if (!m) return;
-  m.visible = false; glow.add(m); relight();
+  m.visible = false; glow.add(m); untilGone(glow, m, m.geometry); relight();
 }
 
 export const pos_mccormack = [{

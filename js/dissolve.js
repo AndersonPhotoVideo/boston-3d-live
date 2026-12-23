@@ -5,7 +5,7 @@
 //   By time: crossfade(out, in, done) swaps two models of one thing over SWAP seconds. Materials are only changed while it runs.
 import * as THREE from 'three';
 
-const SWAP = .4, eye = { value: new THREE.Vector4(0, 0, 0, 0) };   // x, metres above the ground, z, 1 once a viewer is known
+const SWAP = .6, PATIENCE = 2.5, eye = { value: new THREE.Vector4(0, 0, 0, 0) };   // x, metres above the ground, z, 1 once a viewer is known
 const MAIN = /void\s+main\s*\(\s*(void)?\s*\)\s*\{/;
 // aReach: (from, fromBand, to, toBand), or (-1, share, 1, 0) coming in and (-2, share, 1, 0) going out. A geometry without it
 // reads WebGL's default (0, 0, 0, 1): always whole.
@@ -58,7 +58,7 @@ export function reach(geometry, from, fromBand, to, toBand) {
 export const watch = (x, above, z) => eye.value.set(x, above, z, 1);
 
 // A stand-in for a material while it dissolves. It reads every setting from the original, so night light and wetness stay right.
-const stand = new WeakMap(), warm = [new WeakSet(), new WeakSet()];   // warm: its program is ready, for plain and for instanced meshes
+const stand = new WeakMap(), stood = new WeakSet(), warm = [new WeakSet(), new WeakSet()];   // warm: its program is ready, for plain and for instanced meshes
 export function standIn(mat) {
   let s = stand.get(mat);
   if (!s) {
@@ -67,17 +67,26 @@ export function standIn(mat) {
     Object.defineProperty(s, 'id', { value: own.id });
     s.uuid = own.uuid; s._listeners = undefined;
     patch(s, mat.onBeforeCompile, keyOf(mat));
-    stand.set(mat, s);
-    mat.addEventListener('dispose', () => { s.dispose(); stand.delete(mat); for (const w of warm) w.delete(mat); });
+    stand.set(mat, s); stood.add(s);
+    s.userData = { ...mat.userData, end: () => forget(mat) };
+    mat.addEventListener('dispose', s.userData.end);
   }
   return s;
 }
-// Stand-ins are compiled a few a frame after you arrive (warmUp below). Until one is ready, its things swap at once as they used to.
+export function forget(mat) {
+  const s = stand.get(mat);
+  if (!s) return;
+  mat.removeEventListener('dispose', s.userData.end);
+  s.dispose(); stand.delete(mat);
+  for (const w of [...warm, ...asked]) w.delete(mat);
+}
+// Stand-ins are compiled a few a frame after you arrive (warmUp below). Until one is ready, the old version stays; after PATIENCE seconds it swaps at once.
+export const standing = m => stood.has(m);
 const asked = [new WeakSet(), new WeakSet()], queue = [], linking = [];
 const kind = m => m.isInstancedMesh ? 1 : 0, mats = m => [m.material].flat();
 function ask(m) {
   let ok = true;
-  for (const mat of mats(m)) if (mat && !warm[kind(m)].has(mat)) {
+  for (const mat of mats(m)) if (mat && !stood.has(mat) && !warm[kind(m)].has(mat)) {
     ok = false;
     if (!asked[kind(m)].has(mat)) { asked[kind(m)].add(mat); queue.push([m, mat]); }
   }
@@ -115,13 +124,29 @@ function side(root, code) {
 }
 // Returns a function that ends it at once.
 export function crossfade(out, into, done) {
-  let ok = true;
-  for (const r of [out, into]) r.traverse(m => { if (m.isMesh && m.material && !ask(m)) ok = false; });
-  if (!ok) { done(); return null; }
+  const known = () => { let ok = true; for (const r of [out, into]) r.traverse(m => { if (m.isMesh && m.material && !ask(m)) ok = false; }); return ok; };
+  if (known()) return begin(out, into, done);
+  const need = new Set();
+  for (const r of [out, into]) r.traverse(m => { if (m.isMesh && m.material) for (const mat of mats(m)) need.add(mat); });
+  queue.sort((p, q) => need.has(q[1]) - need.has(p[1]));
+  into.visible = false;
+  let stop = null;
+  const w = { t: 0, tick(dt) {
+    w.t += dt;
+    const ok = known();
+    if (!ok && w.t < PATIENCE) return;
+    waiting.delete(w); into.visible = true;
+    if (ok) stop = begin(out, into, done); else done();
+  } };
+  waiting.add(w);
+  return () => { if (waiting.delete(w)) { into.visible = true; done(); } else stop?.(); };
+}
+const waiting = new Set();
+function begin(out, into, done) {
   const a = side(out, -2), b = side(into, -1), f = { t: 0, step(v) { a.set(v); b.set(v); }, end() { if (!fades.delete(f)) return; a.end(); b.end(); done(); } };
   fades.add(f); f.step(0);
   return f.end;
 }
-export function tick(dt) { for (const f of [...fades]) { f.t += dt / SWAP; if (f.t >= 1) f.end(); else f.step(f.t); } }
-export const dissolving = () => fades.size;
+export function tick(dt) { for (const w of [...waiting]) w.tick(dt); for (const f of [...fades]) { f.t += dt / SWAP; if (f.t >= 1) f.end(); else f.step(f.t); } }
+export const dissolving = () => fades.size + waiting.size;
 export const warming = () => queue.length + linking.length;

@@ -182,6 +182,10 @@ export const motherChurch = [{
     const sector = front.map(([x, z]) => [x, z]).concat(inner.slice().reverse());
     k.cap(sector, 14.9, limeDark, SURF.ASHLAR, true);
     k.cap(sector, 18.0, lead);
+    const drum = inner.concat([[-751.4, inner[N][1]], [-751.4, inner[0][1]]]);
+    k.prism(drum, 14, 17.9, stone, lead);
+    k.cap(drum, 14, limeDark, SURF.ASHLAR, true);
+    for (const [i, e] of [[0, -1], [N, 1]]) { const p = inner[i], q = porchPoint(e * TH, PR + 1.8), n = [-Math.sin(TH) * .17, 0, e]; for (const o of [n, n.map(v => -v)]) k.poly([[p[0], 14.9, p[1]], [q[0], 14.9, q[1]], [q[0], 18, q[1]], [p[0], 18, p[1]]], lime, SURF.ASHLAR, o); }
     rail(k, front.map((p, i) => porchPoint(-TH + 2 * TH * i / N, PR + 1.5)), 18.0, 1.3, limeLit, false);
     // pilasters where the porch meets the block
     for (const sgn of [-1, 1]) { const [x, z] = porchPoint(sgn * TH, PR - .2); k.box(x, z, 1.5, 1.5, .9, 14.3, limeLit, { rot: 0 }); }

@@ -42,6 +42,7 @@ import { theatres } from './theatres.js';
 import { parkstreet } from './parkstreet.js';
 import { downtown } from './downtown.js';
 import { statuesEast } from './statues-east.js';
+import { owned } from '../night.js';
 import { chinatown } from './chinatown.js';
 import { signs } from './signs.js';
 import { seaport } from './seaport.js';
@@ -50,6 +51,9 @@ import { northendShops } from './northend-shops.js';
 import { statuesWest } from './statues-west.js';
 import { libraryStatues } from './library-statues.js';
 import { symphony } from './symphony.js';
+import { symphonyQuarter } from './symphony-quarter.js';
+import { symphonyGrounds } from './symphony-grounds.js';
+import { berkleeShops } from './berklee-shops.js';
 import { postofficeSquare } from './postofficesq.js';
 import { congressSquare } from './congress-square.js';
 import { exchange } from './exchange.js';
@@ -60,15 +64,31 @@ import { copleySquare } from './copley-square.js';
 import { boylstonStores } from './boylston-stores.js';
 import { crossfade } from '../dissolve.js';
 import { southEnd } from './south-end.js';
+import { centerPlaza } from './center-plaza.js';
+import { oldCorner } from './old-corner.js';
+import { cityhallPlaza } from './cityhall-plaza.js';
+import { publicMarket } from './public-market.js';
+import { southEndYards } from './south-end-yards.js';
+import { southEndTrees } from './south-end-trees.js';
+import { southEndParks } from './south-end-parks.js';
+import { squareFronts } from './south-end-fronts.js';
 import { avenue } from './avenue.js';
 import { greenway } from './greenway.js';
 import { streetBlocks } from './street-blocks.js';
-export const HEROES = [...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd];
+import { theatreRow } from './theatre-row.js';
+import { commonRow } from './common-row.js';
+import { highStreetBuildings } from './high-street.js';
+import { commonPavilions } from './common-pavilions.js';
+import { parkSquare } from './park-square.js';
+import { westend } from './westend.js';
+import { huntingtonSide } from './huntington-side.js';
+export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
 export const dress = fabric.dress;
 export const town = fabric.town;
+export const leaveTown = fabric.leaveTown;
 // The flat top of a building buildings.js drew itself: true when fabric.js drew it, plant and all.
 export const roofTop = (b, P, k, district, ring, y) => !!fabric.roofTop?.(b, P, k, district, ring, y);
 
@@ -110,6 +130,7 @@ export function claim(data, home) {
   data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
   for (const h of wide) if (h.ghost && h.home === home) for (const f of h.ghostObstacles || []) data.ghosts.push(f);   // plus the stoops and bays those buildings planned (see pos-obstacles.js)
   if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
+  squareFronts(data, home);
 }
 
 export function createHeroes(T, world, home, { mobile = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
@@ -137,7 +158,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
       e.made[lod].userData.triangles = k.triangles;
       // Beacon's tile callback drapes raw vertices, before district transforms.
       // Sample the ground at the base instead so the landmark stays level.
-      if (world && home === 'beacon' && e.h.home !== home) {
+      if (world && e.h.home !== home) {
         const [x,z] = e.h.anchor ? convert(e.h.home, home, ...e.h.anchor) : [e.x,e.z];
         const probes = new T.Group();
         e.made[lod].traverse(m => {
@@ -183,5 +204,5 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     for (const r of late.splice(0)) world.addObstacle(r);
     for (const e of list) e.h.after?.(world, streets, (x, z) => e.h.home === home ? [x, z] : convert(e.h.home, home, x, z));
   };
-  return { group, update, list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
+  return { group, update: owned(update), list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
 }

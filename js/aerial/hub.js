@@ -1,5 +1,5 @@
 import { SURF, tidy, beam, inset, rng } from './kit.js';
-import { onTod } from '../night.js';
+import { onTod, untilGone } from '../night.js';
 
 // The Hub on Causeway and the North Station entrance on Causeway Street, built over the old Boston Garden site.
 // Sources (Wikimedia Commons, listed in _review/td-garden/SOURCES.txt): Hub on Causeway Residential Tower and Office Tower
@@ -24,7 +24,7 @@ const face = (p, q) => {
 };
 
 // ---------- night: lit signs and glass ----------
-const lamps = new Map(), lights = [];
+const lamps = new Map(), lights = new Set();
 const relight = () => onTod('td-garden-lights', cur => {
   for (const [m, [base, gain]] of lamps) m.emissiveIntensity = base + gain * cur.night;
   for (const m of lights) m.visible = cur.night > .15;
@@ -35,6 +35,7 @@ export function lit(k, base, gain) {
   if (!m) return;
   m.emissiveIntensity = base;
   lamps.set(m, [base, gain]);
+  untilGone(lamps, m);
   relight();
 }
 // Call right after k.bulbs(): the lamps are only shown at night.
@@ -42,7 +43,8 @@ export function nightOnly(k) {
   const m = k.extras[k.extras.length - 1];
   if (!m) return;
   m.visible = false;
-  lights.push(m);
+  lights.add(m);
+  untilGone(lights, m, m.geometry);
   relight();
 }
 // The green TD square beside the yellow name, as on the entrances (Commons "West entrance to North Station, October 2020").

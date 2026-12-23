@@ -22,9 +22,9 @@ export const waryOf = seed => { const r = seed * 97.31 % 1; return r < .66 ? 0 :
 const NOTICE = [1.5, .55, 0], CRAWL = 2;                       // seconds before the car is here; and below this speed (m/s) it only pushes people aside
 
 // Everyday clothes and hair, as seen (sRGB). 0 keeps what the figure wears.
-const TOPS = [0x2b3442, 0x8d949b, 0xd9d6cd, 0x6b2f33, 0x3d5a4a, 0xb9a583, 0x23262b, 0x5b7590, 0xc98f7e, 0x7d7a52, 0x9aa9b5, 0xe4dfd3, 0x4a3b52, 0xa8573e, 0x31557a];
+export const TOPS = [0x2b3442, 0x8d949b, 0xd9d6cd, 0x6b2f33, 0x3d5a4a, 0xb9a583, 0x23262b, 0x5b7590, 0xc98f7e, 0x7d7a52, 0x9aa9b5, 0xe4dfd3, 0x4a3b52, 0xa8573e, 0x31557a];
 const WARM = [0xb9a583, 0xc98f7e, 0x7d7a52, 0xa8573e, 0x6b2f33, 0xa97f45];        // for a shirt whose own orange shows in the folds
-const LOWS = [0x2c3a52, 0x47586f, 0x24272d, 0x8a7d66, 0x4b4d50, 0x1e2126, 0xb3a78e, 0x5d6f86, 0x39352f];
+export const LOWS = [0x2c3a52, 0x47586f, 0x24272d, 0x8a7d66, 0x4b4d50, 0x1e2126, 0xb3a78e, 0x5d6f86, 0x39352f];
 const HAIRS = [0x1c1714, 0x2d211a, 0x47321f, 0x6d4b2a, 0x8f6a3c], SILVER = [...HAIRS, 0x7c7872];
 
 let live = null;                                               // the district whose people were last on screen, for the hand-over at a border
@@ -451,7 +451,7 @@ export function* peopleSteps(T, ctx) {
       if (!a.seen && a.d2 > 900) { a.warm = false; a.t += dt; continue; }
       if (!a.warm) { a.warm = true; feet(a, a.B, floorAt); a.still = a.held = a.v < .1 ? 1 : 0; }
       if (a.does !== DOWN) step(a, a.B, dt, (a.x - a.px) / dt, (a.z - a.pz) / dt, floorAt);
-      if (!a.seen || a.d2 > see * see) { a.t += dt; continue; }
+      if (!a.seen || a.d2 > see * see || a.d2 < .5) { a.t += dt; continue; }
       let l = a.d2 < n0 ? 0 : a.d2 < n1 ? 1 : 2; while (l < 3 && used[l] >= most[l]) l++; if (l > 2) continue;
       const row = first[l] + used[l]++, o = row * ROW, F = a.F; a.row = row; drawn++;
       if (a.body) { a.t += dt; write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); } else { gesture(a, dt); pose(a, a.B, data, o + HEAD_TEXELS * 4); }
@@ -466,5 +466,5 @@ export function* peopleSteps(T, ctx) {
     // js/drive/session.js, each frame at the wheel: c its car, me { hl, hw, mid, top } its outside. Hitting someone costs a little speed. Returns how loud the thump is, 0 for none.
     struck(c, me) { const n = car.thump; mine.c = c; mine.frame = frame; mine.hl = me.hl; mine.hw = me.hw; mine.mid = me.mid; mine.top = me.top; if (n) { c.vx *= 1 - min(.12, car.lost); car.thump = car.lost = 0; } return n; },
     hit(x, z, r) { for (let i = 0; i < nActive; i++) { const a = all[act[i]], q = r + a.r; if (a.does !== DOWN && (a.x - x) ** 2 + (a.z - z) ** 2 < q * q) return a; } return null; },
-    dispose() { self.time = performance.now(); } };
+    dispose() { self.time = performance.now(); D.dispose(); } };
 }

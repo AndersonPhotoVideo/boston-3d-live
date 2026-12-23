@@ -183,7 +183,7 @@ void main(){
   if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
   float size = look.x * 2.55; vSide = vec3(-f.y, 0., f.x) / max(d, .01);
   if (own) size *= smoothstep(ownFrom2, ownFrom2 + 25., d);                 // past the near crowns' reach they grow in, so none appears at once
-  vWorld = o + vSide * position.x * 6.5 * size + vec3(0., (position.y * 13. - .2) * size, 0.);
+  vWorld = o + vSide * position.x * 8.5 * size + vec3(0., (position.y * 17. - .2) * size, 0.);
   vAt = vec2(position.x * .5 + .5, position.y); vSlot = look.y * 255.; vTint = vec3(look.z, look.w, look.z) * 255. / 180.;
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); setDepth(gl_Position, 1.);
 }`;
@@ -193,7 +193,7 @@ varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot;
 void main(){
   vec4 t = texture2D(crowns, vec2((vSlot + clamp(vAt.x, .01, .99)) / 4., vAt.y));
   if (t.a < .42) discard;
-  vec2 p = vec2(vAt.x * 2. - 1., (vAt.y - .62) * 2.4);
+  vec2 p = vec2((vAt.x * 2. - 1.) * 1.3077, (vAt.y * 1.3077 - .62) * 2.4);
   vec3 back = normalize(vec3(vSide.z, 0., -vSide.x)), n = normalize(vSide * p.x + vec3(0., p.y + .45, 0.) + back * .55);
   gl_FragColor = vec4(hazed(t.rgb / max(t.a, .05) * vTint * lightOn(n, vWorld) * (1.05 - .6 * uNight), vWorld), 1.);
 }`;
@@ -324,7 +324,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     sheet(1, grass, -5.34);
     // The veil: the haze over ground that far away, and its depth, which the sheets above do not keep past the far plane.
     for (const past of [false, true]) {
-      const o = add(null, new T.RingGeometry(past ? 900 : HAZE_FROM, past ? 3e5 : 5200, 64, 1).rotateX(-Math.PI / 2), shader(VEIL_V, COMMON + DEEP + `varying vec3 vWorld;
+      const o = add(null, new T.RingGeometry(past ? 900 : HAZE_FROM, past ? 3e5 : 12000, 64, 1).rotateX(-Math.PI / 2), shader(VEIL_V, COMMON + DEEP + `varying vec3 vWorld;
         void main(){ float z = 1. / gl_FragCoord.w; if (z ${past ? '<' : '>='} farLimit) discard;
           vec3 d = vWorld - cameraPosition; gl_FragColor = vec4(hazeSky(d), hazeAt(length(d))); ${past ? 'gl_FragDepth = farDepth(z + 12.);' : ''} }`,
       { ...blend, depthFunc: past ? T.AlwaysDepth : T.LessEqualDepth, depthWrite: past }), past ? -.59 : -.6);
@@ -334,10 +334,10 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
 
   function plants(part) {
     // The three street trees, seen level from the side, on one small picture.
-    const W = 4 * (mobile ? 64 : 128), H = mobile ? 128 : 256, target = new T.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
-    const stage = new T.Scene(), eye = new T.OrthographicCamera(0, 4 * 13, 12.8, -.2, -20, 20), map = foliageAtlas(T), made = [map];
+    const W = 4 * (mobile ? 84 : 168), H = mobile ? 168 : 336, target = new T.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+    const stage = new T.Scene(), eye = new T.OrthographicCamera(0, 4 * 17, 16.8, -.2, -20, 20), map = foliageAtlas(T), made = [map];
     const leaf = new T.MeshBasicMaterial({ map, vertexColors: true, alphaTest: .4, side: T.DoubleSide }), bark = new T.MeshBasicMaterial({ vertexColors: true }); made.push(leaf, bark);
-    for (let i = 0; i < 3; i++) { const t = growTree(T, i, true, mobile); for (const [g, m] of [[t.leaves, leaf], [t.wood, bark]]) { const o = new T.Mesh(g, m); o.position.x = 13 * (i + .5); stage.add(o); made.push(g); } }
+    for (let i = 0; i < 3; i++) { const t = growTree(T, i, true, mobile); for (const [g, m] of [[t.leaves, leaf], [t.wood, bark]]) { const o = new T.Mesh(g, m); o.position.x = 17 * (i + .5); stage.add(o); made.push(g); } }
     const was = renderer.getRenderTarget(), clear = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
     renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(stage, eye); renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha);
     for (const g of made) g.dispose();
@@ -355,8 +355,8 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   const basin = { value: new T.Vector3() };
   function toRiver(x, z) {
     if (!head) return 1e4;
-    const [e, s] = out(MAPS[current], x, z), g = head.reach, i = Math.round((e - g.e0) / g.d), j = Math.round((s - g.s0) / g.d);
-    return i < 0 || j < 0 || i >= g.n || j >= g.m ? 1e4 : near[j * g.n + i] * 4;
+    const [e, s] = out(MAPS[current], x, z), g = head.reach, u = (e - g.e0) / g.d, v = (s - g.s0) / g.d, i = Math.min(g.n - 1, Math.max(0, Math.round(u))), j = Math.min(g.m - 1, Math.max(0, Math.round(v)));
+    return near[j * g.n + i] * 4 + Math.max(0, Math.hypot(u - i, v - j) - 1) * g.d;
   }
   const sun = scene.children.find(o => o.isDirectionalLight && o.castShadow), fill = scene.children.find(o => o.isHemisphereLight);
   const vec = (v, c, k) => v.value.set(c.r * k, c.g * k, c.b * k);
@@ -372,7 +372,8 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     FLOODS.forEach(([k, px, y, pz, r, rgb, i], n) => { const p = k === key ? [px, pz] : convert(k, key, px, pz); flood[n].set(p[0], y, p[1], r); floodCol[n].fromArray(rgb).multiplyScalar(i); });
     const me = KEYS.indexOf(key);
     head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask >> me & 1 ? kind ? 2 : 1 : 0));
-    u.ownRange.value.set(head.trees[me][0], head.trees[me][0] + head.trees[me][1]); lampU.ownRange.value.set(head.lamps[me][0], head.lamps[me][0] + head.lamps[me][1]);
+    const [tree, trees] = head.trees[me] || [0, 0], [lamp, lamps] = head.lamps[me] || [0, 0];
+    u.ownRange.value.set(tree, tree + trees); lampU.ownRange.value.set(lamp, lamp + lamps);
   }
   // Once a frame. y: height above the ground; high: the district is drawn whole, however far (walk.js).
   function update(camera, y, high, driving, trees) {

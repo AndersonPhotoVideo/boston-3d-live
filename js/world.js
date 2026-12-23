@@ -151,6 +151,29 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const base = r.map(p => gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1]));
     for (const t of tris) gb.tri(base[t[0]], base[t[1]], base[t[2]], 0, 1, 0);
   }
+  function drapedPolygon(gb, ring, y, step) {
+    const r = ring.length > 2 && key(ring[0]) === key(ring[ring.length - 1]) ? ring.slice(0, -1) : ring;
+    if (r.length < 3) return;
+    const points = r.map(p => [p[0], p[1]]), at = points.map(p => gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1])), halves = new Map();
+    const half = (a, b) => {
+      if (Math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1]) <= step) return -1;
+      const id = a < b ? a + ',' + b : b + ',' + a;
+      if (!halves.has(id)) {
+        const p = [(points[a][0] + points[b][0]) / 2, (points[a][1] + points[b][1]) / 2];
+        halves.set(id, points.push(p) - 1); at.push(gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1]));
+      }
+      return halves.get(id);
+    };
+    const todo = THREE.ShapeUtils.triangulateShape(r.map(p => new THREE.Vector2(p[0], p[1])), []);
+    while (todo.length) {
+      let [a, b, c] = todo.pop();
+      const d = half(a, b), e = half(b, c), f = half(c, a), cuts = (d >= 0) + (e >= 0) + (f >= 0);
+      if (!cuts) gb.tri(at[a], at[b], at[c], 0, 1, 0);
+      else if (cuts === 3) todo.push([a, d, f], [d, b, e], [f, e, c], [d, e, f]);
+      else if (cuts === 1) todo.push(...(d >= 0 ? [[a, d, c], [d, b, c]] : e >= 0 ? [[b, e, a], [e, c, a]] : [[c, f, b], [f, a, b]]));
+      else todo.push(...(d < 0 ? [[c, f, e], [f, a, e], [a, b, e]] : e < 0 ? [[a, d, f], [d, b, f], [b, c, f]] : [[b, e, d], [e, c, d], [c, a, d]]));
+    }
+  }
   const KERB = [[0, 0], [0, 0.12], [0.009, 0.141], [0.03, 0.15], [0.3, 0.15]]; // [outward, up]
   function kerb(gb, line, outwardSign, opt = {}) { // kerb whose road face sits on `line`
     if (line.length < 2) return;
@@ -546,7 +569,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
   for (const r of B.river) polygon(gRiver, pts(r), -0.6);
-  for (const [, , r] of B.parks) polygon(gPark, pts(r), SIDEWALK_Y);
+  for (const [, , r] of B.parks) opts.elevation ? drapedPolygon(gPark, pts(r), SIDEWALK_Y, 9) : polygon(gPark, pts(r), SIDEWALK_Y);
   // The Copley Square Fountain (js/aerial/copley-square.js) is a raised basin: its water stands just over the lawn. Sunk like the
   // other ponds, the lawn in front of the fountain wall hid the nearest metres of it.
   const copley = r => B.meta?.rotationDeg && r[0] > 120 && r[0] < 147 && r[1] > 38 && r[1] < 56;
@@ -714,28 +737,41 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     return moved;
   }
   // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
+  function holds(x, z, ring) {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  }
   function collide(x, z, r, smash) {
-    let p = [x, z], hit = false, nsum = [0, 0];
+    let px = x, pz = z, sx = 0, sz = 0, hit = false;
     for (let iter = 0; iter < 3; iter++) {
-      const cx = Math.floor(p[0] / EC), cz = Math.floor(p[1] / EC);
+      const cx = Math.floor(px / EC), cz = Math.floor(pz / EC);
       let moved = false;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [b, e] of edgeHash.get((cx + i) * 65536 + cz + j) || []) {
-        if (b.minH > 2.5 || b.broken) continue; // overhangs and bridges are above the car; knocked-over props are gone
-        const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub(p, e.p0), ab) / (dot(ab, ab) || 1)));
-        const q = add(e.p0, mul(ab, t)), dv = sub(p, q), d = len(dv);
-        const inBld = inside(p, b.ring);
-        if (inBld || d < r) {
-          if (b.breakable && smash) { b.broken = true; smash(b); continue; }   // a meter or hydrant the car runs down
-          const n = inBld ? e.out : (d > 1e-6 ? mul(dv, 1 / d) : e.out);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const cell = edgeHash.get((cx + i) * 65536 + cz + j);
+        if (!cell) continue;
+        for (let k = 0, n = cell.length; k < n; k++) {
+          const b = cell[k][0], e = cell[k][1];
+          if (b.minH > 2.5 || b.broken) continue;
+          const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
+          const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
+          const dx = px - (ax + ux * t), dz = pz - (az + uz * t), d = Math.hypot(dx, dz);
+          const inBld = holds(px, pz, b.ring);
+          if (!inBld && !(d < r)) continue;
+          if (b.breakable && smash) { b.broken = true; smash(b); continue; }
+          const wall = inBld || !(d > 1e-6), f = 1 / d, nx = wall ? e.out[0] : dx * f, nz = wall ? e.out[1] : dz * f;
           const push = inBld ? d + r : r - d;
-          if (inBld && d > 6) continue; // deep inside: only the nearest wall may resolve it
-          p = add(p, mul(n, push)); nsum = add(nsum, n); hit = moved = true;
+          if (inBld && d > 6) continue;
+          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true;
         }
       }
       if (!moved) break;
     }
-    const nn = norm(nsum);
-    return { x: p[0], z: p[1], hit, nx: nn[0], nz: nn[1] };
+    const l = Math.hypot(sx, sz) || 1;
+    return { x: px, z: pz, hit, nx: sx / l, nz: sz / l };
   }
 
   // A short walking step starts outside solids. Resolve against nearby segments,
@@ -797,7 +833,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     yield;
     if (e.l < 3) continue;
     const mid = mul(add(e.p0, e.p1), 0.5);
-    const r = nearestRoadPoint(mid[0] + e.out[0] * 2, mid[1] + e.out[1] * 2);
+    const inner = nearestRoadPoint(mid[0] + e.out[0] * 2, mid[1] + e.out[1] * 2);
+    const r = opts.edgeRoad?.(mid, e.out, inner) || inner;
     if (!r || r.type === 'service' || r.dist > 18 + r.width / 2) continue;
     const toRoad = norm(sub([r.x, r.z], mid));
     if (dot(toRoad, e.out) < 0.6) continue;
@@ -884,7 +921,7 @@ function flightContext(T, B, opts, group, ground) {
   const brick = ground.material.color.clone(), worn = new T.Color('#79756c');
   ground.geometry.addEventListener('dispose', () => { released = true; });
   ground.onBeforeRender = (renderer, scene, camera) => {
-    const p = camera.position, y = p.y - (opts.elevation?.(p.x,p.z) || 0);
+    const at = ground.matrixWorld.elements, p = { x: camera.position.x - at[12], z: camera.position.z - at[14] }, y = camera.position.y - (opts.elevation?.(p.x,p.z) || 0);
     // Low over the harbour or past the edge there is no brick to stand on: show the real coast there too.
     const away = MAPS[opts.district] ? 1 - T.MathUtils.smoothstep(margin(MAPS[opts.district], p.x, p.z), 0, 80) : 0;
     // Beyond the district's own map the far water is the only water there is, so it shows at any flying height.
@@ -895,7 +932,7 @@ function flightContext(T, B, opts, group, ground) {
     // Near the edge of the map, the blocks no district maps (the corners between the boxes) stand up from the street too.
     const reach = opts.mobile ? 420 : 700;
     street.value = MAPS[opts.district] ? 1 - T.MathUtils.smoothstep(margin(MAPS[opts.district], p.x, p.z), reach - 250, reach) : 0;
-    context.visible = sea.value > 0 || street.value > 0;
+    context.visible = !context.userData.shut && (sea.value > 0 || street.value > 0);
     for (const o of context.children) if (o.name !== 'Outer coast and roads') o.visible = lift.value > 0 || street.value > 0 && o.userData.open;
     if (!context.visible || requested) return;
     horizon(() => 6);

@@ -135,7 +135,7 @@ export const avenue=[
   place('Huntington Theatre',hunt,24,k=>stage(k,hunt,front(hunt[3],hunt[0]),false)),
   place('Berklee Performance Center',berk,19,k=>stage(k,berk,front(berk[2],berk[1]),true)),
   shop('Pho Basil',[-867.9,259.3],[-868.76,253.4],'#55362c','#e7dc91',{stripe:'#bba575',font:'norican',offset:.38}),
-  shop('MUMBAI SPICE',[-858.3,490.3],[-859.14,479],'#d1ad49','#342321',{frame:'#231f26',offset:.35,height:38.9,host:[[-859.4,474.4],[-858.3,490.3],[-855.6,490.1],[-854.6,523.5],[-877.3,521.3],[-894.8,512.5],[-897.1,482.1],[-880.1,481],[-880.3,472.7]]}),
-  shop('LUCY ETHIOPIAN CAFE',[-744.9,646.4],[-733.7,664.8],'#42362e','#efcc64',{theme:CASES[2],offset:.24,height:44,host:[[-744.9,646.4],[-732.1,637.8],[-714.4,660.5],[-720.9,664.4],[-708.1,685.4],[-725.9,692.3],[-740.2,668.7],[-733.7,664.8]]}),
+  shop('MUMBAI SPICE',[-860.6,490.1],[-861.4,479.2],'#d1ad49','#342321',{frame:'#231f26',offset:.35}),
+  shop('LUCY ETHIOPIAN CAFE',[-744.9,646.4],[-733.7,664.8],'#42362e','#efcc64',{theme:CASES[2],offset:.24}),
   shop('CVS pharmacy',[-470.8,461.5],[-481.1,468],'#b92129','#fffaf5',{frame:'#e1d7cc',blade:'CVS',offset:.34})
 ];

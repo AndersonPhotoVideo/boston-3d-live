@@ -1,6 +1,6 @@
 // Prudential Center and Copley Place. Coordinates: the 'backbay' district.
 // Every footprint below was traced on the MassGIS overhead photo (python _tools/topdown.py backbay x z width).
-import { SURF, PROFILE, inset, obb, rect, circle, tidy } from './kit.js';
+import { SURF, PROFILE, inset, obb, rect, circle, tidy, beam } from './kit.js';
 
 import { LANDMARKS } from '../landmarks-data.js';
 import { PRU, PRU_RING, tower } from './prudential-tower.js';
@@ -83,7 +83,7 @@ function barrel(k, a, b, hw, y0, rise, { every = 1.8, glass = GLASS, frame = FRA
   }
 }
 // Pyramid (any number of sides) of grey-green glass with white hips and horizontal bands, all lifted off the glass so nothing overlaps.
-function glassPyramid(k, ring, y0, y1, { tip = null, glass = GLASS, frame = FRAME, bands = [] } = {}) {
+export function glassPyramid(k, ring, y0, y1, { tip = null, glass = GLASS, frame = FRAME, bands = [] } = {}) {
   const r = tidy(ring), n = r.length, c = tip || [r.reduce((s, p) => s + p[0], 0) / n, r.reduce((s, p) => s + p[1], 0) / n], H = y1 - y0;
   k.loft(r, y0, r.map(() => c), y1, glass, 0, false);
   if (k.lod > 1) return;
@@ -238,22 +238,55 @@ prudential.push({
 
 // Brick-and-concrete apartment slabs on Boylston Street (Westin-Copley photo): red-brown brick with paired windows,
 // pale floor bands, a continuous white balcony stack on the south side, a recessed glass floor and a ribbed concrete cap.
-const BRICK = { wall: '#8a4c3c', finish: SURF.BRICK, glass: '#2f3f49', refl: .25, bay: 3.4, floor: 3.45, win: [.62, .46], recess: .35, bars: [1, 0] };
+export const BRICK = { wall: '#8a4c3c', finish: SURF.BRICK, glass: '#2f3f49', refl: .25, bay: 3.4, floor: 3.45, win: [.62, .46], recess: .35, bars: [1, 0] };
 const RIBS = '#a9a398';
-function balconies(k, ring, y0, y1, floor, minZ = .55) {
-  const r = tidy(ring), D = 1.5, L = k.lod ? Math.max(floor, 2 * floor) : floor;
+export function frame(a, b) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1], u[0]];
+  return { a, b, L, u, n, rot: Math.atan2(u[1], u[0]), at: (s, d, y) => [a[0] + u[0] * s + n[0] * d, y, a[1] + u[1] * s + n[1] * d] };
+}
+export function bar(k, f, s0, s1, d0, d1, y0, y1, colour, o = {}) {
+  const p = f.at((s0 + s1) / 2, (d0 + d1) / 2, 0);
+  k.box(p[0], p[2], Math.max(.06, s1 - s0), Math.max(.06, Math.abs(d1 - d0)), y0, y1, colour, { rot: f.rot, ...o });
+}
+export function lobby(k, f, { y1 = 8, pale = '#bdb4a3', bay = 5.4, ground = 4.7, doors = [], canopy = true } = {}) {
+  const near = k.lod === 0, dark = '#33393a', n = Math.max(1, Math.round(f.L / bay)), w = f.L / n, [a, b] = [f.at(0, -.35, 0), f.at(f.L, -.35, 0)];
+  if (k.lod > 1) { k.wall(f.a, f.b, 0, y1, { wall: pale, glass: '#34434a', refl: .35, bay, floor: y1 / 2, win: [.76, .72], recess: .3, bars: [1, 0] }); return; }
+  k.wall([a[0], a[2]], [b[0], b[2]], 0, ground, { wall: dark, glass: '#3a4a50', refl: .36, bay: w / 3, floor: ground, win: [.95, .94], recess: .08, bars: [0, 0], fit: true });
+  bar(k, f, 0, f.L, -.4, .1, ground, ground + .75, pale, { bottom: true });
+  if (y1 - ground > 1.6) k.wall(f.a, f.b, ground + .7, y1, { wall: pale, glass: '#34434a', refl: .32, bay: w / 2, floor: y1 - ground - .7, win: [.72, .62], recess: .3, bars: [1, 0] });
+  else k.wall(f.a, f.b, ground + .7, y1, pale);
+  for (let i = 0; i <= n; i++) { const c = Math.min(f.L - .45, Math.max(.45, i * w)); bar(k, f, c - .45, c + .45, -.4, .18, 0, y1, pale); if (near) bar(k, f, c - .5, c + .5, -.4, .24, 0, .45, '#8e887c'); }
+  if (near) { bar(k, f, 0, f.L, -.32, -.2, 0, .32, '#5e5c57'); bar(k, f, 0, f.L, -.34, -.24, 3.1, 3.22, dark); }
+  for (const i of doors) {
+    if (i >= n) continue;
+    const c = (i + .5) * w;
+    if (canopy) { bar(k, f, c - 2.1, c + 2.1, -.3, 2.3, 3.25, 3.5, '#4b5253', { bottom: true }); bar(k, f, c - 1.95, c + 1.95, .1, 2.15, 3.2, 3.24, '#e8d9b4', { bottom: true }); }
+    if (!near) continue;
+    bar(k, f, c - 1.55, c + 1.55, -.34, -.12, 0, 2.95, '#6f7675', { metal: true });
+    for (const t of [-.72, .72]) {
+      const [p, q, r, s] = [f.at(c + t - .6, -.1, .12), f.at(c + t + .6, -.1, .12), f.at(c + t + .6, -.1, 2.7), f.at(c + t - .6, -.1, 2.7)];
+      k.poly([p, q, r, s], '#2f3f45', 0, [f.n[0], 0, f.n[1]], true);
+      const h = c + t * .28; bar(k, f, h - .025, h + .025, -.08, .0, .85, 1.5, '#d5d8d6', { metal: true });
+    }
+  }
+}
+function balconies(k, ring, y0, y1, floor) {
+  const D = 1.6, step = k.lod > 1 ? floor * 2 : floor, slab = '#dcdad2', rail = '#a9b6b9';
+  const r = tidy(ring);
   r.forEach((p, i) => {
-    const q = r[(i + 1) % r.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
-    if (n[0] < minZ) return;
-    const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], a = [p[0] + u[0] * .6, p[1] + u[1] * .6], b = [q[0] - u[0] * .6, q[1] - u[1] * .6];
-    const o = [n[0] * D, n[1] * D], A = [a[0] + o[0], a[1] + o[1]], B = [b[0] + o[0], b[1] + o[1]];
-    for (let y = y0; y < y1 - .2; y += L) {
-      const t = Math.min(.28 * (L / floor), L - .1);
-      k.poly([P3(a, y + t), P3(b, y + t), P3(B, y + t), P3(A, y + t)], '#e8e5dc', 0, [0, 1, 0]);                  // slab top
-      k.poly([P3(A, y), P3(B, y), P3(B, y + t), P3(A, y + t)], '#e8e5dc', 0, [n[0], 0, n[1]]);                      // slab edge
-      if (k.lod === 0) {
-        k.poly([P3(a, y), P3(A, y), P3(B, y), P3(b, y)], '#d6d3ca', 0, [0, -1, 0]);                                 // soffit
-        k.poly([P3(A, y + t), P3(B, y + t), P3(B, y + t + 1), P3(A, y + t + 1)], '#cfd5d6', 0, [n[0], 0, n[1]]);    // rail
+    const f = frame(p, r[(i + 1) % r.length]);
+    if (f.L < 30) return;
+    for (const t of [.17, .5, .83]) {
+      const w = f.L * .085, c = f.L * t, [s0, s1] = [c - w, c + w], n = [f.n[0], 0, f.n[1]];
+      for (let y = y0 + floor; y < y1 - .5; y += step) {
+        const q = [f.at(s0, D, y), f.at(s1, D, y)], up = (e, h) => e.map((v, j) => j === 1 ? v + h : v), [b0, b1] = [f.at(s0, .02, y), f.at(s1, .02, y)];
+        k.poly([up(b0, .24), up(b1, .24), up(q[1], .24), up(q[0], .24)], slab, 0, [0, 1, 0]);
+        k.poly([q[0], q[1], up(q[1], .24), up(q[0], .24)], slab, 0, n);
+        if (k.lod) continue;
+        k.poly([b0, b1, q[1], q[0]], '#b9b6ad', 0, [0, -1, 0]);
+        k.poly([up(q[0], .34), up(q[1], .34), up(q[1], 1.25), up(q[0], 1.25)], rail, 0, n);
+        k.poly([up(q[0], .34), up(q[1], .34), up(q[1], 1.25), up(q[0], 1.25)], rail, 0, n.map(v => -v));
+        for (const [a, b, m] of [[b0, q[0], -1], [b1, q[1], 1]]) k.poly([a, b, up(b, 1.25), up(a, 1.25)], rail, 0, [f.u[0] * m, 0, f.u[1] * m]);
       }
     }
   });
@@ -263,9 +296,9 @@ function bands(k, ring, y0, y1, floor) {
   const step = floor * (k.lod ? 2 : 1), O = inset(ring, -.14);
   for (let y = y0 + floor - .25; y < y1 - .2; y += step) { skin(k, O, y, y + .42, '#b8b1a4'); ledge(k, O, ring, y + .42, '#c3bdb0'); }
 }
-function brickTower(k, R, C, top, capH) {
+export function brickTower(k, R, C, top, capH) {
   const gl = top - capH - 4.6;
-  face(k, R, 0, 8, { ...MALL, wall: '#a79c88' });
+  tidy(R).forEach((p, i, r) => { const f = frame(p, r[(i + 1) % r.length]); lobby(k, f, { doors: f.L > 30 ? [2, 7] : [2] }); });
   face(k, R, 8, gl, BRICK);
   bands(k, R, 8, gl, BRICK.floor);
   balconies(k, R, 8, gl, BRICK.floor);
@@ -577,13 +610,35 @@ prudential.push({
 const COPLEY_LOW = [[-94.6, 417.2], [-139.7, 443.8], [-181.6, 379.8], [-175.6, 375.7], [-187.4, 357.9], [-182, 354.4], [-179.5, 353.5], [-178.2, 356.7], [-143, 335], [-151.2, 321.9], [-159.3, 320], [-182.2, 334], [-189.3, 332.3], [-202.1, 312], [-211.4, 309], [-190.3, 295.4], [-187.7, 296], [-181.9, 292.4], [-184.8, 291.8], [-130.6, 257.9], [-124.9, 259.4], [-147.4, 273.5], [-132.2, 297], [-113.7, 301.3], [-117.9, 319.4], [-140.5, 333.5], [-125.8, 356.8], [-88.9, 365.3], [-77.9, 358.6], [-70, 360.4], [-62.9, 371.2], [-33.1, 378.8]];
 const COPLEY_UP = [[-147.4, 273.5], [-124.9, 259.4], [-67.8, 272.7], [-60.8, 283.9], [-52.9, 285.7], [-41.7, 278.7], [-3.6, 287.5], [6.4, 309.5], [-12.1, 324.6], [-16.3, 343.2], [-6.2, 362], [-33.1, 378.8], [-62.9, 371.2], [-70, 360.4], [-77.9, 358.6], [-88.9, 365.3], [-125.8, 356.8], [-140.5, 333.5], [-117.9, 319.4], [-113.7, 301.3], [-132.2, 297]];
 const COPLEY_OCT = [[-64.6, 300.6], [-56.7, 302.4], [-49.7, 313.6], [-51.8, 323], [-63, 329.8], [-70.8, 328], [-78.5, 316], [-76.5, 307.4]];
+const ATRIUM = frame([-130.6, 257.9], [-211.4, 309]), GLAZED = [45.1, 89.1], TIERS = [[0, 9.4], [2.3, 11.6], [2.3, 15.6], [4.8, 18.5]];
+const low2 = (s, d) => { const p = ATRIUM.at(s, -d, 0); return [p[0], p[2]]; };
+const COPLEY_ROOF = [...COPLEY_LOW.slice(0, 15), low2(GLAZED[1], 0), low2(GLAZED[1], 4.8), low2(GLAZED[0], 4.8), low2(GLAZED[0], 0), ...COPLEY_LOW.slice(19)];
+function atrium(k) {
+  const f = ATRIUM, [s0, s1] = GLAZED, dark = '#46504f', M = { metal: true }, glass = { wall: dark, glass: '#5b8085', refl: .5, bay: 1.55, floor: 1.55, win: [.93, .93], recess: .05, bars: [0, 0] };
+  k.wall(low2(s0, 0), low2(s1, 0), 0, TIERS[0][1], glass);
+  k.wall(low2(s0, 2.3), low2(s1, 2.3), TIERS[1][1], TIERS[2][1], glass);
+  for (const [e, t] of [[0, 1], [2, 3]]) {
+    const [d, y] = TIERS[e], [D, Y] = TIERS[t], N = [f.n[0] * (Y - y), D - d, f.n[1] * (Y - y)];
+    k.poly([f.at(s0, -d, y), f.at(s1, -d, y), f.at(s1, -D, Y), f.at(s0, -D, Y)], '#6c9095', 0, N, true);
+    beam(k, f.at(s0, -d, y), f.at(s1, -d, y), .22, dark, M);
+    if (k.lod > 1) continue;
+    beam(k, f.at(s0, -D, Y), f.at(s1, -D, Y), .2, dark, M);
+    const n = Math.round((s1 - s0) / (k.lod ? 3.1 : 1.55));
+    for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n; beam(k, f.at(s, -d, y), f.at(s, -D, Y), .1, dark, M); }
+    if (!k.lod) beam(k, f.at(s0, -(d + D) / 2, (y + Y) / 2), f.at(s1, -(d + D) / 2, (y + Y) / 2), .08, dark, M);
+  }
+  for (const [s, m] of [[s0, 1], [s1, -1]]) k.poly([f.at(s, 0, 9.4), f.at(s, -4.8, 9.4), f.at(s, -4.8, 18.5), f.at(s, 0, 18.5)], '#a89a86', 0, [f.u[0] * m, 0, f.u[1] * m]);
+}
 const sharedWith = (a, b, other) => other.some(p => Math.hypot(p[0] - a[0], p[1] - a[1]) < .4) && other.some(p => Math.hypot(p[0] - b[0], p[1] - b[1]) < .4);
 prudential.push({
-  name: 'Copley Place mall', home: 'backbay', outline: [COPLEY_LOW, COPLEY_UP, COPLEY_OCT], height: 42.3, error: [.25, 1.2, 4],
+  name: 'Copley Place mall', home: 'backbay', clear: true, outline: [COPLEY_LOW, COPLEY_UP, COPLEY_OCT, rect(-146.3, 333, 2, 2)], height: 42.3, error: [.25, 1.2, 4],
   build(k) {
     const low = { ...TAUPE, wall: '#a89a86', bay: 5.2, floor: 4.6, win: [.62, .5] }, up = { ...TAUPE, wall: '#a99c88', bay: 4.4, floor: 4.6, win: [.7, .42] };
     const L = tidy(COPLEY_LOW), U = tidy(COPLEY_UP);
-    L.forEach((p, i) => { const q = L[(i + 1) % L.length]; if (!sharedWith(p, q, COPLEY_UP)) k.wall(p, q, 0, 18.5, low, 0, i + 1); });
+    const front = p => (v => v > -.6 && v < 4.2)((p[0] - ATRIUM.a[0]) * ATRIUM.n[0] + (p[1] - ATRIUM.a[1]) * ATRIUM.n[1]) && p[0] < -130 && p[1] < 309.5 && p[1] > 257;
+    L.forEach((p, i) => { const q = L[(i + 1) % L.length]; if (!sharedWith(p, q, COPLEY_UP) && !(front(p) && front(q))) k.wall(p, q, 0, 18.5, low, 0, i + 1); });
+    for (const [a, b] of [[0, GLAZED[0]], [GLAZED[1], ATRIUM.L]]) k.wall(low2(a, 0), low2(b, 0), 0, 18.5, low);
+    atrium(k);
     U.forEach((p, i) => { const q = U[(i + 1) % U.length]; k.wall(p, q, 0, 42.3, up, 0, i + 1); });
     // Free flight can enter the upper podium from the low roof. Give
     // the concrete shell an inside so exterior ledges cannot show through.
@@ -592,7 +647,7 @@ prudential.push({
       k.cap(U,42.3,'#85827c',0,true);
     }
     ledges(k, COPLEY_UP, 5, 42.3, 4.6, { out: .35, h: .6, colour: '#b9ad9b' });
-    k.roof(COPLEY_LOW, 18.5, { floor: '#7c7a76', wall: '#a89a86', height: .9, thick: .35 });
+    k.roof(COPLEY_ROOF, 18.5, { floor: '#7c7a76', wall: '#a89a86', height: .9, thick: .35 });
     k.roof(COPLEY_UP, 42.3, { floor: '#85827c', wall: '#a99c88', height: 1, thick: .4 });
     glassPyramid(k, COPLEY_OCT, 42.3, 50, { bands: [.4, .7] });                // the big octagonal skylight
     glassPyramid(k, circle(-80, 371, 10.5, 8), 18.5, 25.5, { bands: [.5] });

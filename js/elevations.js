@@ -1,6 +1,10 @@
 // Render-only choices. Never change the architectural plan used by placement.
 import { front, slab, pane, xyz } from './aerial/theatres-parts.js';
 import { SURF } from './surfaces.js';
+import { inside } from './aerial/kit.js';
+import { MAPS, out } from './aerial/maps.js';
+
+const CAMPUS = [[-2100,1590],[-1962,1628],[-1880,1645],[-1845,1625],[-1775,1590],[-1735,1640],[-1690,1700],[-1670,1735],[-1760,1830],[-1830,1900],[-1900,2100],[-2240,2110],[-2280,1850],[-2170,1790],[-2110,1740]];
 
 const stone = ['#d7c9ae','#ba9d78','#dfd8c6','#b59c8d','#e3c99e','#a79c8e'];
 const paint = ['#243535','#522c2a','#343537','#384438','#233345','#4b3b35'];
@@ -11,9 +15,10 @@ export function elevation(b,P,district) {
   const seed = (Math.imul(Math.round(b.c[0]*10),73856093)^Math.imul(Math.round(b.c[1]*10),19349663))>>>0;
   const north = district==='northend' || district==='civic' && b.c[1]<-300 && b.c[0]>-85;
   const loft = district==='seaport' || district==='chinatown' && b.c[0]>40 || district==='zakim' && b.c[1]>200;
-  const terrace = ['backbay','beacon','southend'].includes(district);
+  const terrace = ['backbay','beacon','southend','northeastern'].includes(district);
   const trim = stone[seed%6], dark = paint[(seed>>>6)%6];
-  P.detail = {seed,north,loft,terrace,trim,dark};
+  const campus = MAPS[district] && inside(out(MAPS[district],...b.c),CAMPUS);
+  P.detail = {seed,north,loft,terrace,trim,dark,campus};
   if (P.kind!=='row') return;
   const colour = north && !P.wood ? [.245,.064,.037] : P.wallCol;
   const gain = .72+(seed%67)/100;
@@ -50,7 +55,7 @@ function escape(k,f,levels,seed) {
 
 export function relief(k,P,open,shopAt) {
   if(!P.detail || k.lod>1) return;
-  const {seed,north,terrace,loft,trim,dark}=P.detail, top=P.Hw-.15;
+  const {seed,north,terrace,loft,trim,dark,campus}=P.detail, top=P.Hw-.15;
   for(const e of P.edges){
     if(e.l<2.45 || (!e.fac && !open(e))) continue;
     const f=e.N[0]*(-e.U[1])+e.N[1]*e.U[0]>0?front(e.p0,e.p1):front(e.p1,e.p0);
@@ -96,7 +101,7 @@ export function relief(k,P,open,shopAt) {
     for(const y of levels) if(y>4.7 && (!k.mobile || e.fac))band(y-.12,.16,.16,seed%2?trim:dark);
     const back=!e.fac?.road;
     const walkup=P.kind==='row' && !P.wood && ['brick','brownstone','limestone'].includes(P.style);
-    if(walkup && !bay && !e.wrapNb && !e.ped && w>4.4 && levels.length && P.H<=25.2 && (back || north && seed%5!==0 || loft && seed%3!==0 || !terrace && seed%5===1))
+    if(walkup && !campus && !bay && !e.wrapNb && !e.ped && w>4.4 && levels.length && P.H<=25.2 && (back || north && seed%5!==0 || loft && seed%3!==0 || !terrace && seed%5===1))
       escape(k,f,levels.filter(y=>!store || y>=3.8),seed);
   }
 }

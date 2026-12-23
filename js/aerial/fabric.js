@@ -44,6 +44,7 @@ const seedAt = (district, c) => hash(Math.round(c[0]), Math.round(c[1]), KEYS.in
 // is drawn: a district is made ready while another is still on screen. Otherwise from the records this file has been shown so far.
 const indexes = new Map(), towns = new Map();
 export const town = (district, buildings) => { towns.set(district, buildings); };
+export const leaveTown = (district, buildings) => { if (towns.get(district) !== buildings) return; towns.delete(district); indexes.delete(district); };
 const CELL = 60;
 const cellKey = (i, j) => i * 4096 + j;
 function recordOf(b) {
@@ -307,19 +308,18 @@ const FAMILY = {
 
 // Mid-rise blocks of 25 to 60 m: buff brick, red brick, grey granite, limestone, precast, glass infill.
 const BLOCK = {
-  buff: r => ({ wall: tone('#a69678', step(.92 + r() * .14, 25)), finish: SURF.NONE, glass: '#2d353a', refl: .25, bay: 3.4, win: [.5, .6], recess: .3, bars: [1, 0], floor: 3.7, cornice: true }),
-  brick: r => ({ wall: tone('#8a5a48', step(.9 + r() * .16, 25)), finish: SURF.NONE, glass: '#2b3236', refl: .22, bay: 3.2, win: [.48, .6], recess: .3, bars: [1, 0], floor: 3.6, cornice: true }),
-  granite: r => ({ wall: tone('#8e8e89', step(.92 + r() * .14, 25)), finish: SURF.NONE, glass: '#2a3338', refl: .3, bay: 3.2, win: [.52, .58], recess: .38, bars: [1, 0], floor: 3.8, cornice: true }),
-  limestone: r => ({ wall: tone('#aaa89d', step(.92 + r() * .12, 25)), finish: SURF.NONE, glass: '#242a2e', refl: .22, bay: 3.3, win: [.6, .7], recess: .46, bars: [1, 0], floor: 3.7, cornice: true }),
+  buff: r => ({ wall: tone('#ae9870', step(.92 + r() * .14, 25)), finish: SURF.BRICK, glass: '#2d353a', refl: .25, bay: 3.4, win: [.5, .6], recess: .3, bars: [1, 0], floor: 3.7, cornice: true }),
+  brick: r => ({ wall: tone('#8a5a48', step(.9 + r() * .16, 25)), finish: SURF.BRICK, glass: '#2b3236', refl: .22, bay: 3.2, win: [.48, .6], recess: .3, bars: [1, 0], floor: 3.6, cornice: true }),
+  granite: r => ({ wall: tone('#8e8e89', step(.92 + r() * .14, 25)), finish: SURF.ASHLAR, glass: '#2a3338', refl: .3, bay: 3.2, win: [.52, .58], recess: .38, bars: [1, 0], floor: 3.8, cornice: true }),
+  limestone: r => ({ wall: tone('#aaa89d', step(.92 + r() * .12, 25)), finish: SURF.ASHLAR, glass: '#242a2e', refl: .22, bay: 3.3, win: [.6, .7], recess: .46, bars: [1, 0], floor: 3.7, cornice: true }),
   precast: r => ({ wall: tone('#a29c90', step(.92 + r() * .14, 25)), finish: SURF.CONCRETE, glass: '#2c3338', refl: .28, bay: 3.6, win: [.62, .5], recess: .4, bars: [2, 0], floor: 3.8, cornice: false }),
   infill: r => ({ wall: '#4e565a', finish: SURF.NONE, glass: blend('#3f5663', '#506b78', r()), refl: .5, bay: 1.5, win: [.92, .78], recess: .14, bars: [1, 0], floor: 3.8, cornice: false }),
   // Theatre District and Downtown Crossing: cream glazed terracotta over a stone base, tall windows with a sill course
-  terracotta: r => ({ wall: tone('#d0c2a2', step(.92 + r() * .16, 25)), finish: SURF.NONE, glass: '#33414a', refl: .3, bay: 3.1, win: [.5, .7], recess: .38, bars: [1, 2], floor: 3.9, cornice: true }),
+  terracotta: r => ({ wall: tone('#d0c2a2', step(.92 + r() * .16, 25)), finish: SURF.ASHLAR, glass: '#33414a', refl: .3, bay: 3.1, win: [.5, .7], recess: .38, bars: [1, 2], floor: 3.9, cornice: true }),
   // painted brick: white, grey, buff or yellow over brick (Chinatown, Leather District, Kenmore)
   paintedbrick: r => ({ wall: ['#c9bfa8', '#b7b3a8', '#b8a589', '#a79a85', '#d6d1c4'][Math.floor(r() * 5)], finish: SURF.BRICK, glass: '#2f3a40', refl: .26, bay: 3.2, win: [.48, .62], recess: .3, bars: [1, 1], floor: 3.7, cornice: true }),
   // ?facades=data families (js/facade-data.js decides who wears them). Photos and sources: _review/facade-truth/refs.
   // Fort Point and Seaport brick warehouse (Summer Street refs: dark red, orange and buff brick side by side), regular six-over-six windows, a corbelled cornice, loading doors at street level
-  // brick with the brick course texture (the dice's own 'brick' and 'buff' are flat paint): downtown and campus brick blocks
   brickwall: r => ({ wall: tone(['#7a4837', '#83503a', '#6f4333', '#8a5a3e'][Math.floor(r() * 4)], step(.86 + r() * .14, 25)), finish: SURF.BRICK, glass: '#2b3236', refl: .22, bay: 3.2, win: [.5, .62], recess: .3, bars: [1, 1], floor: 3.7, cornice: true , trim: '#c4b9a6' }),
   buffbrick: r => ({ wall: tone(['#b09a74', '#a58e68', '#b8a37e'][Math.floor(r() * 3)], step(.94 + r() * .12, 25)), finish: SURF.BRICK, glass: '#2d353a', refl: .25, bay: 3.4, win: [.5, .6], recess: .3, bars: [1, 0], floor: 3.7, cornice: true , trim: '#d0c6b0' }),
   warehouse: r => ({ wall: tone(['#86513f', '#8e5440', '#7a4a3c', '#a67a4e', '#9c6a46'][Math.floor(r() * 5)], step(.9 + r() * .2, 25)), finish: SURF.BRICK, glass: '#2a3135', refl: .18, bay: 3.15, win: [.6, .66], recess: .32, bars: [1, 2], floor: 3.9, cornice: true, noBase: true, docks: 9 , trim: '#bdb2a0' }),
@@ -375,7 +375,7 @@ function pickBlock(anchor, r) {
 }
 
 // ---------- towers ----------
-const shop = (F, r) => ({ wall: tone(F.wall, .78), finish: SURF.NONE, glass: '#26323a', refl: .35, bay: 4.2, floor: 4.6, win: [.86, .74], recess: .3 });
+const shop = (F, r) => ({ wall: tone(F.wall, .78), finish: F.finish === SURF.BRICK ? SURF.ASHLAR : F.finish ?? SURF.NONE, glass: '#26323a', refl: .35, bay: 4.2, floor: 4.6, win: [.86, .74], recess: .3 });
 
 function tower(k, R, F, seed, ctx, y0) {
   const r = rng(seed), ring = R.ring, y1 = R.h, H = y1 - y0, lod = k.lod, mobile = k.mobile;
@@ -455,8 +455,9 @@ function block(k, R, F, seed, ctx, y0, P) {
   const nf = Math.max(1, Math.round((H - baseH) / F.floor));
   // Fit the upper storeys between the shop lintel and cornice. Rounding
   // down from the roof otherwise draws two sets of windows over each other.
-  const yA = F.streetFit ? y0 + baseH : y1 - nf * F.floor;
-  if (F.streetFit) F = { ...F, floor: (y1-yA)/nf };
+  const fit = F.streetFit || noBase && nf * F.floor > H;
+  const yA = fit ? y0 + baseH : y1 - nf * F.floor;
+  if (fit) F = { ...F, floor: (y1-yA)/nf };
   if (lod > 1) { k.prism(ring, y0, y1, { ...F, floor: H / Math.max(1, Math.round(H / F.floor)) }, false); k.cap(ring,y1,membrane(rng(seed+41),'block'),SURF.MEMBRANE); return; }
   const fac = i => !P?.edges || P.edges.some(e => e.fac && Math.hypot((e.p0[0] + e.p1[0]) / 2 - (ring[i][0] + ring[(i + 1) % n][0]) / 2, (e.p0[1] + e.p1[1]) / 2 - (ring[i][1] + ring[(i + 1) % n][1]) / 2) < .3) || !P.edges.some(e => e.fac);
   if (baseH) k.prism(ring, y0, y0 + baseH, (i, p, q) => (len(sub(q, p)) > 6 && fac(i) ? (F.lit ? { ...shop(F, r), glass: blend(F.glass, '#8fa5b2', .4), refl: .42 } : shop(F, r)) : { ...F, floor: baseH, win: [.34, .6], bay: F.bay }), false);
@@ -603,7 +604,7 @@ export function dress(b, P, k, district) {
 }
 
 // ---------- roofs of houses and sheds ----------
-const DECK = { southend: .22, beacon: .14, backbay: .14, civic: .1, common: .1 };
+const DECK = { southend: .22, northeastern: .22, beacon: .14, backbay: .14, civic: .1, common: .1 };
 const TIMBER = '#7a6046', SKY = '#2f3f47';
 
 // A row house roof: membrane, low parapet on the sides and rear, stair head, hatch, skylights, condensers, sometimes a deck.
@@ -675,6 +676,8 @@ export function roofTop(b, P, k, district, ring, y) {
   if (n < 3) return false;
   const c = rg.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), r = rng(seedAt(district, c));
   if (P.kind === 'row') { rowRoof(k, P, rg, y, district, r); return true; }
+  const ix = indexFor(district), R = addRecord(ix, b);
+  if (around(ix, ...R.c).some(o => o !== R && Math.abs(o.minH - R.h) < .6 && o.h > R.h + 1 && sameRing(R, o))) return true;
   parapet(k, rg, y, { h: .55, t: .25, wall: '#8d887d', floor: membrane(r, 'block'), thin: true });
   plant(k, null, rg, y, null, r, { tall: false, wall: '#8d887d' });
   return true;

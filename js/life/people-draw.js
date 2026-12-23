@@ -1,9 +1,6 @@
 // Draws everybody in a handful of draw calls. The figures (assets/people/) lie in textures, not in geometry: the vertex
 // shader looks up each corner by number, so one instanced draw can hold any mix of figures. Each person owns one row of
 // the `pose` texture: who they are and where, then the 19 bones people-motion.js worked out this frame.
-//
-// One set of buffers and textures is shared by every district (releaseSteps in js/walk.js never sees the textures, and
-// three uploads the little geometry again if it is let go).
 import { SURF_U } from '../surfaces.js';
 import { build, BONES, POSE } from './people-motion.js';
 
@@ -75,6 +72,7 @@ vec4 pM;
 float pFold(float l, float own) { return clamp(pow(l / max(own, .0005) + .02, mix(.45, .75, smoothstep(.01, .12, own))), .12, 2.2); }`;
 
 // After three's own lights: the light the street throws back, and the pools under the lamps at night. Needs uAO, uIrradiance, uAOBox, uNight, uLampGain, vPWorld.
+export const ROOM = { value: 0 };
 export const STREET = /* glsl */`#include <lights_fragment_end>
         {
           vec2 at = (vPWorld.xz - uAOBox.xy) / uAOBox.zw, m = min(at, 1. - at) * uAOBox.zw; float in_ = smoothstep(0., 5., min(m.x, m.y));
@@ -84,15 +82,15 @@ export const STREET = /* glsl */`#include <lights_fragment_end>
           vec3 up = inverseTransformDirection(normal, viewMatrix);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .70, .38) * lamp * uLampGain * (.55 + .75 * max(0., up.y * .8 + .35)); }`;
 
-function material(T, A, mobile) {
+function material(T, A, mobile, room) {
   const m = new T.MeshStandardMaterial({ roughness: .93, metalness: 0 });
   const own = { pGeo: { value: A.geo }, pIdx: { value: A.idx }, pPose: { value: A.pose }, pTab: { value: A.tab }, pColour: { value: A.colour }, pMask: { value: A.mask }, pNormal: { value: A.normal },
-    uAO: SURF_U.uAO, uIrradiance: SURF_U.uIrradiance, uAOBox: SURF_U.uAOBox, uNight: SURF_U.uNight, uLampGain: SURF_U.uLampGain };
+    uAO: SURF_U.uAO, uIrradiance: SURF_U.uIrradiance, uAOBox: SURF_U.uAOBox, uNight: SURF_U.uNight, uLampGain: SURF_U.uLampGain, uRoom: room ? ROOM : { value: 0 } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, own);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT.replace('PLACES', A.tab.length / 4))
       .replace('#include <beginnormal_vertex>', 'person();\nvec3 objectNormal = pNor;').replace('#include <begin_vertex>', 'vec3 transformed = pPos;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRoom;\n' + FRAG)
       .replace('#include <map_fragment>', /* glsl */`
         if (vKind.y < 1.) { float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (g > vKind.y) discard; }   // far people thin out instead of popping
         vec3 pC = texture2D(pColour, vPUv).rgb; pC = mix(pC / 12.92, pow((pC + .055) / 1.055, vec3(2.4)), step(.04045, pC));
@@ -110,8 +108,9 @@ function material(T, A, mobile) {
           vec3 n = texture2D(pNormal, vec2(vPUv.x, vPUv.y * ${(A.meta.size[1] / A.meta.nearH).toFixed(5)})).xyz * 2. - 1.; n.y = -n.y; n.xy *= .75 * (1. - smoothstep(.6, .95, length(n.xy)));   // the scan's torn edges give wild normals: leave those out
           if (d > 0.) normal = normalize(mat3(tu * inversesqrt(d), tv * inversesqrt(d), normal) * n);
         }`)
-      .replace('#include <lights_fragment_end>', STREET);
+      .replace('#include <lights_fragment_end>', STREET + '\ntotalEmissiveRadiance += diffuseColor.rgb * uRoom * (.75 + .25 * inverseTransformDirection(normal, viewMatrix).y);');
   };
+  m.userData.cutAt = 'texelFetch(pPose, ivec2(0, int(row) % 1024), 0).xyz';
   m.customProgramCacheKey = () => 'people' + (mobile ? 'm' : '');
   return m;
 }
@@ -126,36 +125,40 @@ function shade(T, A, rows) {
         float air = max(0., f.w - 1.), low = min(1., f.w); u = position.xz; vec3 c = h0.xyz; vec2 s;   // f.w: 0 standing, 1 on the ground, more: so high above it
         if (w == 0) { s = vec2(.42 + .5 * low + .3 * air); k = .34 / (1. + 2.5 * air); } else { int b = ${HEAD_TEXELS} + (w == 1 ? 13 : 17) * 2; vec4 q = texelFetch(pPose, ivec2(b, r), 0); vec3 j = w == 1 ? vec3(f.x, 0., f.y) : vec3(f.z, 0., f.y);
           vec3 p = texelFetch(pPose, ivec2(b + 1, r), 0).xyz + j + 2. * cross(q.xyz, cross(q.xyz, j) + q.w * j); c.xz += p.xz * h0.w; s = vec2(.19); k = .5 * (1. - smoothstep(.03, .2, p.y)) * (1. - low); }
-        k *= fade; vec4 p4 = vec4(c + vec3(position.x * s.x, .012, position.z * s.y), 1.); gl_Position = projectionMatrix * viewMatrix * p4; if (h0.w <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
+        k *= fade; vec4 p4 = vec4(c + vec3(position.x * s.x, .012, position.z * s.y), 1.); gl_Position = projectionMatrix * modelViewMatrix * p4; if (h0.w <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
     fragmentShader: `uniform float uNight; varying vec2 u; varying float k; void main() { float d = 1. - min(1., length(u)); gl_FragColor = vec4(0., 0., 0., k * d * d * (3. - 2. * d) * (1. - .35 * uNight)); }` });
+  m.userData.cutAt = 'texelFetch(pPose, ivec2(0, int(row) / 3), 0).xyz';
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; return o;
 }
 
-export function* drawSteps(T, mobile) {
+const texture = T => (data, w, h, format, type, internal) => { const t = new T.DataTexture(data, w, h, format, type); t.internalFormat = internal; t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+
+export function* drawSteps(T, mobile, own) {
   if (!shared) {
     const L = yield (load.wait ||= load(T, mobile)), { meta } = L, rows = ROWS[mobile ? 'phone' : 'desktop'], total = rows[0] + rows[1] + rows[2];
-    const tex = (data, w, h, format, type, internal) => { const t = new T.DataTexture(data, w, h, format, type); t.internalFormat = internal; t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
     const pic = (b, colour) => { const t = new T.Texture(b); t.flipY = false; t.colorSpace = T.NoColorSpace; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; };
-    const A = shared = { meta, rows, total, data: new Float32Array(ROW * total) };
+    const tex = texture(T), A = { meta, rows, total };
     A.geo = tex(new Uint16Array(L.bin, 0, 2048 * meta.geoRows * 4), 2048, meta.geoRows, T.RGBAIntegerFormat, T.UnsignedShortType, 'RGBA16UI'); yield;
     A.idx = tex(new Uint16Array(L.bin, 2048 * meta.geoRows * 8, 2048 * meta.idxRows), 2048, meta.idxRows, T.RedIntegerFormat, T.UnsignedShortType, 'R16UI'); yield;
-    A.pose = tex(A.data, WIDTH, total, T.RGBAFormat, T.FloatType, 'RGBA32F');
     A.colour = pic(L.colour); A.mask = pic(L.mask); A.normal = L.normal && pic(L.normal);
     A.tab = new Int32Array(meta.figures.flatMap(f => f.lods.flatMap(l => [l[0], l[1], l[2], 0])));   // flat: three hands integer arrays straight to WebGL
     A.bodies = meta.figures.map(f => build(f.joints, Object.assign(f.feet, { palm: f.palm, hip: f.body[2] })));
-    A.mat = material(T, A, mobile);
-    A.geos = rows.map((n, l) => {
-      const g = new T.InstancedBufferGeometry(), first = rows.slice(0, l).reduce((a, b) => a + b, 0), count = Math.max(...meta.figures.map(f => f.lods[l][1]));
-      g.setAttribute('position', new T.BufferAttribute(new Uint8Array(count), 1)); g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(Math.max(1, n)).map((_, i) => l * 1024 + first + i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4); return g;
-    });
-    A.shade = shade(T, A, total);
+    shared = A;
     yield;
   }
-  const A = shared, group = new T.Group();
+  const { meta } = shared, rows = own || shared.rows, total = rows[0] + rows[1] + rows[2], tex = texture(T), A = { ...shared, rows, total, data: new Float32Array(ROW * total) }, group = new T.Group();
+  A.pose = tex(A.data, WIDTH, total, T.RGBAFormat, T.FloatType, 'RGBA32F');
+  A.mat = material(T, A, mobile, !!own);
+  A.geos = rows.map((n, l) => {
+    const g = new T.InstancedBufferGeometry(), first = rows.slice(0, l).reduce((a, b) => a + b, 0), count = Math.max(...meta.figures.map(f => f.lods[l][1]));
+    g.setAttribute('position', new T.BufferAttribute(new Uint8Array(count), 1)); g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(Math.max(1, n)).map((_, i) => l * 1024 + first + i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4); return g;
+  });
+  A.shade = shade(T, A, total);
   A.geos.forEach((g, l) => { if (!A.rows[l]) return; const m = new T.Mesh(g, A.mat); m.frustumCulled = false; m.receiveShadow = true; m.name = 'People ' + l; group.add(m); });
   const s = new T.Mesh(A.shade.geometry, A.shade.material); s.frustumCulled = false; s.renderOrder = 3; s.name = 'People shade'; group.add(s);
   return { group, ...A, first: [0, A.rows[0], A.rows[0] + A.rows[1]],
     // n[l]: how many rows of each level are in use this frame
-    flush(n) { for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; } A.pose.needsUpdate = true; A.shade.geometry.instanceCount = A.total * 3; } };
+    flush(n) { for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; } A.pose.needsUpdate = true; A.shade.geometry.instanceCount = A.total * 3; },
+    dispose() { A.pose.dispose(); } };
 }
 export { POSE };

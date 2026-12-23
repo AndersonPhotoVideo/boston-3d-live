@@ -3,7 +3,7 @@
 // LOD 0 (near): recessed windows with reveals, sills, lintels, sashes, stoops, railings, fences, gardens.
 // LOD 1 (mid):  same massing (bays, mansards, dormers, cornices, chimneys) with flush window panes.
 // LOD 2 (far):  the plain world tiles (world.buildingGroup).
-import { applySurface, SURF } from './surfaces.js';
+import { applySurface, SURF, TUNING } from './surfaces.js';
 import { HEROES, dress, roofTop, Kit, createMaterials } from './aerial/index.js';
 import { frontages } from './aerial/frontages.js';
 import { elevation, relief } from './elevations.js';
@@ -21,7 +21,8 @@ export function createBuildings(THREE, world, opts = {}) {
   let reach = 1;   // how much farther detail loads while driving
   let NEAR = opts.near ?? (mobile ? 38 : 95), MID = opts.mid ?? (mobile ? 132 : 350), BUDGET = opts.budgetMs ?? 5;
   const federal = opts.district === 'beacon', decker = opts.district === 'dorchester';
-  const victorian = !opts.district || opts.district === 'backbay' || opts.district === 'southend';
+  const victorian = !opts.district || opts.district === 'backbay' || opts.district === 'southend' || opts.district === 'northeastern';
+  const southEnd = opts.district === 'southend' || opts.district === 'northeastern';
   const SY = 0.15, TILE = 100;
 
   // ---------- geometry builder (auto-winding, vertex colours) ----------
@@ -72,6 +73,12 @@ export function createBuildings(THREE, world, opts = {}) {
     const idx = P.map(p => { const t = uvOf(p, n); return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], col); });
     for (let k = 1; k < idx.length - 1; k++) gb.tri(idx[0], idx[k], idx[k + 1], n[0], n[1], n[2]);
   }
+  const worn = new Set([0, SURF.BROWNSTONE, SURF.ASHLAR, SURF.GRANITE, SURF.CONCRETE]);
+  function hewn(gb, P, n, col, left, right, low, high) {
+    const first = gb.s.length, z = (left + 3 * right + 9 * low + 27 * high) * 3;
+    poly(gb, P, n, col);
+    if (TUNING.edge > 0 && gb.weather && worn.has(col.k || 0)) gb.weather.push(first, [0, 0, z, 230, 255, 0, z, 230, 255, 255, z, 230, 0, 255, z, 230]);
+  }
   // railing panels: vs = per-vertex v (0 bottom rail, 1 top rail); u in 0.5 m texture repeats along the panel
   const WHITE = [1, 1, 1];
   function ironPoly(gb, P, n, vs) {
@@ -90,12 +97,12 @@ export function createBuildings(THREE, world, opts = {}) {
     poly(gb, [W(f, u0, d, y0), W(f, u1, d, y0), W(f, u1, d, y1), W(f, u0, d, y1)], back ? neg(vN(f)) : vN(f), col);
   }
   function box(gb, f, u0, u1, y0, y1, d0, d1, col, bottom = false) {
-    const N = vN(f), U = vU(f);
-    poly(gb, [W(f, u0, d1, y0), W(f, u1, d1, y0), W(f, u1, d1, y1), W(f, u0, d1, y1)], N, col);
-    poly(gb, [W(f, u0, d0, y0), W(f, u0, d1, y0), W(f, u0, d1, y1), W(f, u0, d0, y1)], neg(U), col);
-    poly(gb, [W(f, u1, d0, y0), W(f, u1, d1, y0), W(f, u1, d1, y1), W(f, u1, d0, y1)], U, col);
-    poly(gb, [W(f, u0, d0, y1), W(f, u1, d0, y1), W(f, u1, d1, y1), W(f, u0, d1, y1)], UP, col);
-    if (bottom) poly(gb, [W(f, u0, d0, y0), W(f, u1, d0, y0), W(f, u1, d1, y0), W(f, u0, d1, y0)], DOWN, col);
+    const N = vN(f), U = vU(f), low = bottom ? 1 : 0;
+    hewn(gb, [W(f, u0, d1, y0), W(f, u1, d1, y0), W(f, u1, d1, y1), W(f, u0, d1, y1)], N, col, 1, 1, low, 1);
+    hewn(gb, [W(f, u0, d0, y0), W(f, u0, d1, y0), W(f, u0, d1, y1), W(f, u0, d0, y1)], neg(U), col, 2, 1, low, 1);
+    hewn(gb, [W(f, u1, d0, y0), W(f, u1, d1, y0), W(f, u1, d1, y1), W(f, u1, d0, y1)], U, col, 2, 1, low, 1);
+    hewn(gb, [W(f, u0, d0, y1), W(f, u1, d0, y1), W(f, u1, d1, y1), W(f, u0, d1, y1)], UP, col, 1, 1, 2, 1);
+    if (bottom) hewn(gb, [W(f, u0, d0, y0), W(f, u1, d0, y0), W(f, u1, d1, y0), W(f, u0, d1, y0)], DOWN, col, 1, 1, 2, 1);
   }
   // profile [[out, up], ...] from the wall at the bottom, outward, up, back to the wall; swept along a (u, d) polyline
   const profTris = new Map();
@@ -110,12 +117,18 @@ export function createBuildings(THREE, world, opts = {}) {
     });
     const at = (i, k) => W(f, pts[i][0] + mit[i][0] * prof[k][0], pts[i][1] + mit[i][1] * prof[k][0], yb + prof[k][1]);
     const hz = nn => [f.U[0] * nn[0] + f.N[0] * nn[1], f.U[1] * nn[0] + f.N[1] * nn[1]];
+    const turn = k => {
+      if (k < 1 || k > prof.length - 2) return 2;
+      const [a, b, c] = [prof[k - 1], prof[k], prof[k + 1]], x = b[0] - a[0], y = b[1] - a[1], u = c[0] - b[0], v = c[1] - b[1];
+      const s = (x * v - y * u) / (Math.hypot(x, y) * Math.hypot(u, v) || 1);
+      return s > .25 ? 1 : s < -.25 ? 2 : 0;
+    };
     for (let i = 0; i < n - 1; i++) {
       const h = hz(sN[i]);
       for (let k = 0; k < prof.length - 1; k++) {
         const dO = prof[k + 1][0] - prof[k][0], dY = prof[k + 1][1] - prof[k][1], l = Math.hypot(dO, dY) || 1;
         const po = dY / l, py = -dO / l;
-        poly(gb, [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)], nrm3([h[0] * po, py, h[1] * po]), col);
+        hewn(gb, [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)], nrm3([h[0] * po, py, h[1] * po]), col, caps && i === 0 ? 1 : 0, caps && i === n - 2 ? 1 : 0, turn(k), turn(k + 1));
       }
     }
     if (!caps) return;
@@ -455,7 +468,7 @@ export function createBuildings(THREE, world, opts = {}) {
     const y0 = SY + b.minH, H = SY + b.h;
     const low = b.h <= 25 && b.minH < 1;
     const wood = (decker && low && b.h >= 8 && b.h <= 20 && Math.abs(A) < 680) || !!b.wood;   // b.wood: ?facades=data, a wood-tagged frame house
-    const style = federal && low ? 'brick' : opts.district === 'southend' && low && b.style === 'limestone' ? 'brownstone' : b.style;
+    const style = federal && low ? 'brick' : southEnd && low && b.style === 'limestone' ? 'brownstone' : b.style;
     const st = STY[style] || STY.brick;
     const P = {
       ring, edges, y0, H, Hw: H, style, wood, obstacles: [],
@@ -486,7 +499,7 @@ export function createBuildings(THREE, world, opts = {}) {
       const setback = Math.max(0, fc.roadDist + 2 - width / 2);
       const ct = !ghostPlan && frontage(opts.district, fc.road, fc.p0, fc.p1);   // Chinatown shopfronts: js/chinatown.js
       if (ct) chinaEdge = true;
-      e.fac = { road: fc.road, garden: ct || shopAt(e.f,e.l/2) ? 0 : Math.max(0, Math.min(8, setback - 2.25)), shop: ct || SHOP_STREETS.has(fc.road) || (b.terrace || opts.district==='southend') && /^(Columbus Avenue|Tremont Street|Washington Street)$/.test(fc.road), setback, nb: fc.road === 'Newbury Street' };
+      e.fac = { road: fc.road, garden: ct || shopAt(e.f,e.l/2) ? 0 : Math.max(0, Math.min(8, setback - 2.25)), shop: ct || SHOP_STREETS.has(fc.road) || (b.terrace || southEnd) && /^(Columbus Avenue|Tremont Street|Washington Street)$/.test(fc.road), setback, nb: fc.road === 'Newbury Street' };
     }
     // Pedestrian-market and wharf frontages often have no vehicular road.
     if ((opts.district==='civic' || opts.district==='northend') && P.kind==='row') for(const e of edges){
@@ -516,7 +529,7 @@ export function createBuildings(THREE, world, opts = {}) {
       F.mods = [];
       for (let m = 0; m < nm; m++) {
         const m0 = m * mw, m1 = (m + 1) * mw, M = { m0, m1, cols: [], bay: null, door: null };
-        if (!federal && !F.shop && mw >= 5.65 && F.setback > 2.45 && r() < (b.terrace ? .94 : wood ? .85 : style === 'brownstone' || opts.district === 'southend' ? .82 : .62)) {
+        if (!federal && !F.shop && mw >= 5.65 && F.setback > 2.45 && r() < (b.terrace ? .94 : wood ? .85 : style === 'brownstone' || southEnd ? .82 : .62)) {
           const bw = Math.min(4.6, Math.max(2.9, mw * .51)), left = r() < .5;
           const u0 = left ? m0 + 0.45 : m1 - 0.45 - bw;
           M.bay = { u0, u1: u0 + bw, p: 1.13, bow: !wood && r() < (b.terrace ? .96 : .65), y0 };
@@ -648,13 +661,14 @@ export function createBuildings(THREE, world, opts = {}) {
         if (hb > base) {
           const turn = -e.U[1] * e.N[0] + e.U[0] * e.N[1] < 0, [u, v] = turn ? [e.p1, e.p0] : [e.p0, e.p1];
           T.kit.wall(u, v, base - SY, hb - SY, { wall: col, finish: col.k || 0, glass: '#39434a', refl: .22, bay: P.detail ? 2.48+P.seed%6*.2 : 2.9, floor: P.fh || 3.3, win: P.detail ? [.54, .65] : [.36, .52], recess: P.detail ? .47 : .14, bars: [0, 1], seed: P.seed % 17 });
-          if (h0 === hb && h1 === hb) return;
+          if (hb >= H) return;
         }
         const pts = [[e.p0[0], hb, e.p0[1]], [e.p1[0], hb, e.p1[1]], [e.p1[0], h1, e.p1[1]]];
         if (h1 < H) pts.push([t1[0], H, t1[1]]);
         if (h0 < H) pts.push([t0[0], H, t0[1]]);
         pts.push([e.p0[0], h0, e.p0[1]]);
-        poly(T.body, pts, [e.N[0], 0, e.N[1]], col);
+        const band = P.mansard && hb > base && hb < H;
+        poly(T.body, pts, band ? nrm3([e.N[0] * P.roofH, P.dm, e.N[1] * P.roofH]) : [e.N[0], 0, e.N[1]], band ? P.slate : col);
       } else if (P.kind === 'tower') { /* facade emitted above */ }
     });
     // roof

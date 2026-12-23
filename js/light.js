@@ -75,7 +75,7 @@ export function lightCity(scene, renderer, mobile) {
   const FLOOD = mobile ? 3 : 8;
   const flood = {a:Array.from({length:FLOOD},()=>new T.Vector4()), b:Array.from({length:FLOOD},()=>new T.Vector4())};
   // Every default below is the golden-hour value the shaders used to hard-code, so nothing moves until js/tod.js changes it.
-  const uniforms = { sunset:{value:dir}, time,
+  const uniforms = { sunset:{value:dir}, skySpin:{value:new T.Vector2(1,0)}, time,
     skyZenith:{value:new T.Vector3(.075,.235,.61)}, skyHorizon:{value:new T.Vector3(.53,.77,1.16)},
     skyHaze:{value:new T.Vector3(1.52,1.13,.86)}, skyGround:{value:new T.Vector3(.115,.145,.184)},
     skyTint:{value:new T.Vector3(1,1,1)}, skyBand:{value:new T.Vector3(0,0,0)},
@@ -148,17 +148,18 @@ export function lightCity(scene, renderer, mobile) {
     fragmentShader:atmosphere+noise+`
     varying vec3 direction;
     uniform vec3 cloudTint, discTint;
-    uniform float cloudAmt, starAmt;
+    uniform float cloudAmt, starAmt; uniform vec2 skySpin;
     void main(){
       vec3 d=normalize(direction);
       vec3 c=atmosphere(d,0.);
-      vec2 p=d.xz*vec2(2.9,4.)/(max(d.y,0.)+.08);
+      vec3 f=vec3(skySpin.x*d.x-skySpin.y*d.z,d.y,skySpin.y*d.x+skySpin.x*d.z);
+      vec2 p=f.xz*vec2(2.9,4.)/(max(d.y,0.)+.08);
       float cloud=field(p)*.55+field(p*2.2)*.26+field(p*5.)*.13+field(p*11.)*.06;
       c=mix(c,cloudTint,smoothstep(.46,.86,cloud)*cloudAmt*smoothstep(.02,.24,d.y));
       c+=discTint*smoothstep(.99992,.99998,dot(d,sunset));
       if(starAmt>0.){
         // Stars: one per ~.45 degree cell of the sphere, round and a little wider than a pixel so they hold still.
-        vec3 sp=d*130.,ip=floor(sp),fp=fract(sp)-.5;
+        vec3 sp=f*130.,ip=floor(sp),fp=fract(sp)-.5;
         float h1=hash21(ip.xy+ip.z*17.3),h2=hash21(ip.yz*1.7+ip.x*3.1),h3=hash21(ip.zx*2.3+ip.y*5.9);
         vec3 off=(vec3(h1,h2,h3)-.5)*.5;
         float px=max(fwidth(sp.x),fwidth(sp.y))+.001;
@@ -303,7 +304,6 @@ export function lightCity(scene, renderer, mobile) {
   function position(x,y,z,overview,force,yaw=0,live=false) {
     if (force) stale=true;
     if (!overview) widen(x,y,z,yaw);   // from the air the first map covers the whole district
-    // Driving, the car's own shadow is in this map: redraw it every frame or the shadow trails the car and catches up in jumps.
     if (!force && !(live && !overview) && large===overview && Math.abs(x-lastX)+Math.abs(z-lastZ)<(overview?45:9)) return;
     large=overview; lastX=x; lastZ=z;
     // Cover the foreground and the blocks beyond it even above tower height.
@@ -317,8 +317,11 @@ export function lightCity(scene, renderer, mobile) {
     aim(sun,x,y,z,radius,reach,size);
     renderer.shadowMap.needsUpdate=true;
   }
+  const still = new T.Vector3(), up = new T.Vector3(0,1,0);
+  let twist = 0;
+  function turn(a) { twist = a; dir.copy(still).applyAxisAngle(up, a); uniforms.skySpin.value.set(Math.cos(a),Math.sin(a)); lastX = Infinity; }
   function setAngle(angle) {
-    dir.set(-.942,Math.tan(angle*Math.PI/180),.336).normalize();
+    still.set(-.942,Math.tan(angle*Math.PI/180),.336).normalize();turn(twist);
     sun.color.set(0xffd7ab).lerp(new T.Color(0xfff6e8),angle/65);
     sun.intensity=4.25+angle*.017;
     fill.intensity=1.92+angle*.012;
@@ -328,7 +331,7 @@ export function lightCity(scene, renderer, mobile) {
   // sun or moon elevation in degrees; the colour and intensity ramps follow it exactly as setAngle always did.
   const hi = new T.Color(), v3 = (u, a) => uniforms[u].value.fromArray(a);
   function look(p) {
-    dir.set(p.hx, Math.tan(p.angle*Math.PI/180), p.hz).normalize();
+    still.set(p.hx, Math.tan(p.angle*Math.PI/180), p.hz).normalize();turn(twist);
     sun.color.setRGB(...p.sunLo).lerp(hi.setRGB(...p.sunHi), p.angle/65);
     sun.intensity = p.sunI0 + p.angle*p.sunIk;
     fill.color.setRGB(...p.fillSky); fill.groundColor.setRGB(...p.fillGround);
@@ -346,7 +349,7 @@ export function lightCity(scene, renderer, mobile) {
       flood.b[i].set(f ? f.rgb[0]*f.i*amount : 0, f ? f.rgb[1]*f.i*amount : 0, f ? f.rgb[2]*f.i*amount : 0, 0);
     }
   }
-  return {wire,position,water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD};
+  return {wire,position,turn,still,get twist(){return twist;},water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD};
 }
 
 // One depth-aware composite. Color and depth are POT. The viewport occupies

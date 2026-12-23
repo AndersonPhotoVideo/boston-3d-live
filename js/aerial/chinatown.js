@@ -1,5 +1,6 @@
 import { SURF, beam } from './kit.js';
 import { onTod } from '../night.js';
+import { lawnCuts } from '../lawns.js';
 
 // Chinatown Gate (Paifang), Beach Street at the Rose Kennedy Greenway, 1982, gift of Taiwan. Sources: the Commons photographs in
 // _refs/photos/chinatown (gate_*: Boston Chinatown gate front 01/02/03, gate back, Paifang Boston Chinatown 1, Boston Chinatown Paifang,
@@ -26,7 +27,7 @@ onTod('chinatown-gate', cur => { tod = cur; for (const m of lit) { const [d, n] 
 // The plaque images are crops of the Commons photographs (assets/chinatown), drawn over a painted stand-in so the plaque never reads blank.
 const pics = {};
 function picture(name, redraw) {
-  if (!pics[name]) { const im = new Image(); pics[name] = { im, done: false, redraw: [] }; im.onload = () => { pics[name].done = true; pics[name].redraw.forEach(f => f()); }; im.src = `assets/chinatown/${name}.jpg`; }
+  if (!pics[name]) { const im = new Image(); pics[name] = { im, done: false, redraw: [] }; im.onload = () => { pics[name].done = true; pics[name].redraw.splice(0).forEach(f => f()); }; im.src = `assets/chinatown/${name}.jpg`; }
   const p = pics[name];
   if (p.done) return p.im;
   p.redraw.push(redraw);
@@ -150,7 +151,7 @@ function plaza(k) {
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
       const f = 1 + .09 * Math.sin((i * 7 + j * 13 + seed) * 1.7), cc = c.map(x => Math.min(1, x * f));
       const a = u0 + (u1 - u0) * i / nu + .02, b = u0 + (u1 - u0) * (i + 1) / nu - .02, d = v0 + (v1 - v0) * j / nv + .02, e = v0 + (v1 - v0) * (j + 1) / nv - .02;
-      k.poly([P(a, 0, d), P(b, 0, d), P(b, 0, e), P(a, 0, e)], cc, SURF.PAVING, [0, 1, 0]);
+      k.poly([P(a, .03, d), P(b, .03, d), P(b, .03, e), P(a, .03, e)], cc, SURF.PAVING, [0, 1, 0]);
     }
   };
   // grey brick under and before the gate, then two halves of the park paving, pale green-grey granite and red granite, with the runnel between
@@ -158,10 +159,10 @@ function plaza(k) {
   tile(-13, -1.9, 3.8, 23, [.3, .36, .3], 2); tile(1.9, 13, 3.8, 23, [.42, .16, .12], 3);
   // the runnel: a bed of river pebbles with a meandering strip of water and rough granite along it
   const V0 = 3.8, V1 = 23, N = k.lod ? 14 : 28, cu = v => 1.0 * Math.sin((v - V0) * .45) * Math.min(1, (v - V0) / 3);
-  k.poly([P(-1.9, .02, V0), P(1.9, .02, V0), P(1.9, .02, V1), P(-1.9, .02, V1)], [.2, .19, .19], SURF.GRAVEL, [0, 1, 0]);
+  k.poly([P(-1.9, .05, V0), P(1.9, .05, V0), P(1.9, .05, V1), P(-1.9, .05, V1)], [.2, .19, .19], SURF.GRAVEL, [0, 1, 0]);
   for (let i = 0; i < N; i++) {
     const v0 = V0 + (V1 - V0) * i / N, v1 = V0 + (V1 - V0) * (i + 1) / N, w = .5;
-    k.poly([P(cu(v0) - w, .05, v0), P(cu(v0) + w, .05, v0), P(cu(v1) + w, .05, v1), P(cu(v1) - w, .05, v1)], '#3f8394', 0, [0, 1, 0], true);
+    k.poly([P(cu(v0) - w, .08, v0), P(cu(v0) + w, .08, v0), P(cu(v1) + w, .08, v1), P(cu(v1) - w, .08, v1)], '#3f8394', 0, [0, 1, 0], true);
     if (k.lod < 2 && i % 2 === 0) for (const s of [-1, 1]) {
       const vm = (v0 + v1) / 2, h = .12 + .12 * Math.abs(Math.sin(i * 2.3));
       k.box(...at(cu(vm) + s * (w + .2), vm), .3 + .12 * Math.abs(Math.sin(i * 1.7)), .75, .02, h + .04, granite, { rot: ROT + .3 * Math.sin(i) });
@@ -176,7 +177,8 @@ export const chinatown = [{
   name: 'Chinatown Gate', home: 'chinatown', height: 12, wide: true, open: true,
   outline: [[-4.5, 0], [4.5, 0], [-6.2, .3], [6.2, .3]].map(([u, v]) => { const w = Math.abs(u) > 5 ? .7 : .78; return [[u - w, v - w], [u + w, v - w], [u + w, v + w], [u - w, v + w]].map(([a, b]) => at(a, b)); }),
   error: [.2, 1, 3.5],
-  build(k) {
+  build(k, home, world) {
+    if (world) lawnCuts.set('chinatown-park', { world, inside: (x, z) => { const a = x - G[0], b = z - G[1], u = a * E[0] + b * E[1], v = a * S[0] + b * S[1]; return Math.abs(u) < 13 && v > -4.5 && v < 23; } });
     const bx = (u, v, w, d, y0, y1, c, o = {}) => k.box(...at(u, v), w, d, y0, y1, c, { rot: ROT, ...o });
     const mid = k.lod < 2;
     // columns on grey granite bases with plaques

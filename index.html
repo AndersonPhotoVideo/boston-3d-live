@@ -6,11 +6,18 @@
 <meta name="theme-color" content="#142328">
 <title>Boston • City Walk</title>
 <link rel="icon" href="skyline.svg">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="assets/app/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Boston 3D">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="walk.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script>
   // Preserve the simulator's existing camera links and screenshot scripts.
   if (new URLSearchParams(location.search).has('shot')) location.replace('drive.html'+location.search)
+  else if ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) && !new URLSearchParams(location.search).has('app')) location.replace('./?app=1'+location.search.replace('?','&')+location.hash)
 </script>
 </head>
 <body>
@@ -80,9 +87,9 @@
 </section>
 <footer>
   <div class="location"><button id="compass" class="glass circle" title="Reset view" aria-label="Return to starting view"><span id="dial"><b>N</b><i></i></span></button>
-    <div><span id="street"></span><span id="coords" title="Position for bug reports. Press X or tap to hide or show."></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+    <div><span id="street"></span><span id="coords" title="Position for bug reports. Tap to hide or show."></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
   </div>
-  <div id="hint"><span id="walkKeys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <span id="lift" hidden><kbd>Q</kbd><kbd>E</kbd> Down / Up</span> <span id="lookFree"><svg><use href="#mouse"/></svg> Click to look around</span><span id="lookOn"><svg><use href="#mouse"/></svg> Look <kbd>Esc</kbd> Menus</span> <kbd>T</kbd> Guns</span><span id="driveKeys" hidden><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive <kbd>Space</kbd> Handbrake <kbd>C</kbd> Camera <kbd>R</kbd> Road <kbd>N</kbd> Radio <kbd>G</kbd> Walk</span></div>
+  <div id="hint"><span id="walkKeys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <span id="lift" hidden><kbd>Q</kbd><kbd>E</kbd> Down / Up</span> <span id="lookFree"><svg><use href="#mouse"/></svg> Click to look around</span><span id="lookOn"><svg><use href="#mouse"/></svg> Look <kbd>Esc</kbd> Menus</span> <kbd>T</kbd> Guns <kbd>C</kbd> View</span><span id="driveKeys" hidden><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive <kbd>Space</kbd> Handbrake <kbd>C</kbd> Camera <kbd>R</kbd> Road <kbd>N</kbd> Radio <kbd>G</kbd> Walk</span></div>
 </footer>
 <div id="driveHud" class="glass" hidden><b id="driveSpeed">0</b><small>km/h</small><b id="driveGear">N</b><small>gear</small><b id="driveRpm">950</b><small>rpm</small><small id="driveCam">Chase</small><button id="driveRadio" type="button" aria-label="Next radio station">Radio</button></div>
 <div id="raceHud" class="glass" hidden><span id="raceClock">LAP —</span><span id="raceBest">BEST —</span><span id="raceCp">START</span></div>
@@ -102,11 +109,12 @@
 <div id="stick" aria-label="Movement joystick"><div></div></div>
 <div id="look" aria-label="Look joystick"><div></div></div>
 <div id="flyTouch"><button id="flyUp" type="button" aria-label="Fly up"><svg><use href="#up"/></svg>Up</button><button id="flyDown" type="button" aria-label="Fly down"><svg><use href="#down"/></svg>Down</button></div>
-<div id="gunTouch"><button id="gunBtn" type="button" aria-label="Guns" aria-pressed="false">Gun</button><button id="fireBtn" type="button" aria-label="Fire">Fire</button></div>
+<div id="gunTouch"><button id="viewBtn" type="button" aria-label="See yourself from behind" aria-pressed="false">View</button><button id="gunBtn" type="button" aria-label="Guns" aria-pressed="false">Gun</button><button id="fireBtn" type="button" aria-label="Fire">Fire</button></div>
 <div id="aim" hidden></div><div id="gunHud" class="glass" role="status" hidden></div>
 <div id="touchHint" class="glass" role="status" hidden><span></span></div>
 <div id="load" role="status"><img src="skyline.svg" width="96" alt=""><strong>Boston</strong><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><small id="progress">Preparing the streets</small><button hidden onclick="location.reload()">Try again</button></div>
 <script type="module" src="js/walk.js"></script>
+<script type="module" src="js/offline.js"></script>
 </body>
 </html>
 

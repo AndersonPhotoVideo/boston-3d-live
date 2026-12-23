@@ -3,7 +3,7 @@
 // box is the area really mapped: metres west, north, east, south of the origin (true compass).
 // Where two maps overlap, the first in this list supplies the buildings.
 export const MAPS = {
-  backbay: { file: 'backbay-data.js', origin: [42.3502, -71.0779], turn: 15.945, box: [-1183, -1125, 1012, 706] },
+  backbay: { file: 'backbay-data.js', origin: [42.3502, -71.0779], turn: 15.945, box: [-1183, -1125, 1012, 706], south: 6 },
   civic: { origin: [42.35982, -71.05685], box: [-720, -720, 720, 720] },
   zakim: { origin: [42.36855, -71.06306], box: [-610, -610, 610, 610] },
   beacon: { origin: [42.35826, -71.06805], box: [-510, -510, 510, 510] },
@@ -17,6 +17,7 @@ export const MAPS = {
   eastcambridge: { origin: [42.3690, -71.0770], box: [-700, -700, 700, 700] },
   charlestown: { origin: [42.3755, -71.0580], box: [-650, -650, 650, 650] },
   northend: { origin: [42.3680, -71.0553], box: [-380, -380, 380, 380] },   // last: where it overlaps civic, civic supplies the buildings
+  northeastern: { origin: [42.33984, -71.08332], box: [-550, -550, 550, 550] },
 };
 export const KEYS = Object.keys(MAPS), LAT = 42.3554, LON = -71.0654;
 for (const k of KEYS) {
@@ -34,12 +35,12 @@ export const convert = (from, to, x, z) => into(MAPS[to], ...out(MAPS[from], x, 
 // The rowhouse district straddles three map files. Use one boundary
 // in South End metres, south of the Pike and west of the expressway.
 export function southTerrace(key,b,size) {
-  if (!['southend','backbay','chinatown'].includes(key) || b.minH>.2 || b.isPart ||
+  if (!['southend','backbay','chinatown','northeastern'].includes(key) || b.minH>.2 || b.isPart ||
       b.h<11 || b.h>19.5 || size<58 || size>335 || b.roof && b.roof!==3) return false;
   const [x,z]=convert(key,'southend',...b.c);
   return x>-910 && x<500 && z<540 && z>Math.max(-490,-395-.29*x);
 }
-export const within = (m, x, z, gap = 0) => { const [e, s] = out(m, x, z), [a, b, c, d] = m.box; return e - m.e > a + gap && e - m.e < c - gap && s - m.s > b + gap && s - m.s < d - gap; };
+export const within = (m, x, z, gap = 0) => { const [e, s] = out(m, x, z), [a, b, c, d] = m.box; return e - m.e > a + gap && e - m.e < c - gap && s - m.s > b + gap && s - m.s < d - Math.min(gap, m.south ?? gap); };
 // Metres from a point to the nearest edge of the mapped area, negative outside it.
 export const margin = (m, x, z) => { const [e, s] = out(m, x, z), [a, b, c, d] = m.box; return Math.min(e - m.e - a, c - e + m.e, s - m.s - b, d - s + m.s); };
 // The mapped area's corners in its own frame.
