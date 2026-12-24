@@ -198,6 +198,8 @@ export function zakimRamp(group, world) {
   if (through) for (const [a, b, c, d, o] of [[p0, bay, -330.7, 18.8, neg(EAST)], [p1, t0 + 1.2, -330.7, -20.9, EAST]])
     for (const [y0, y1, k] of [[floor, floor + 1, skirt], [floor + 1, floor + 3.6, tile], [floor + 3.6, roof, skirt]]) dark.quad(at(a, b, y0), at(c, d, y0), at(c, d, y1), at(a, b, y1), o, k);
 
+  if (through) solid.quad(at(p0, t0 + 1.2, roof), at(p0, t0 + 1.2, floor), at(p1, t0 + 1.2, floor), at(p1, t0 + 1.2, roof), EAST, CONCRETE);
+
   const std = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
   const ramp = new T.Mesh(solid.geometry(), std);
   ramp.name = 'I-93 south ramp';

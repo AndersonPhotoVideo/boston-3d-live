@@ -52,7 +52,7 @@ export const greenwaySouth = [{
       } else if (mid) {
         const lily = kind < .45, n = near ? (k.mobile ? 5 : 10) : 5;
         for (let j = 0; j < n; j++) { const a = R() * 6.28, d = R() * 1.3; tufts.push({ p: [p[0] + Math.cos(a) * d, y + .1 + R() * .2, p[1] + Math.sin(a) * d], n: [Math.cos(a) * .35, 1, Math.sin(a) * .35], q: R(), hue: lily ? .23 : .29, light: lily ? .25 : .19 }); }
-        if (near && !k.mobile && i % 2) for (let j = 0; j < 4; j++) { const a = R() * 6.28, d = R() * .8; k.dome(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d, .07, .42 + R() * .25, .08, lily ? '#eec43c' : '#b8283f', { seg: 5, rings: 2 }); }
+        if (near && !k.mobile && i % 2) for (let j = 0; j < 4; j++) { const a = R() * 6.28, d = R() * .8; k.dome(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d, .07, .28 + R() * .2, .08, lily ? '#eec43c' : '#b8283f', { seg: 5, rings: 2 }); }
       }
     });
     if (!mid) return;

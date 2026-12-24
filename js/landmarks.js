@@ -268,6 +268,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
       for (let i = 0; i < r.length; i++) {
         const a = r[i], b = r[(i + 1) % r.length], d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d); if (l < f.minLen) continue;
         const o = ccw ? [d[1] / l, -d[0] / l] : [-d[1] / l, d[0] / l], ud = [d[0] / l, d[1] / l];
+        if (lm.slug === 'fairmont-copley-plaza' && o[1] < -.9) continue;
         const mid = [(a[0] + b[0]) / 2 + o[0] * 1.5, (a[1] + b[1]) / 2 + o[1] * 1.5];
         if (outer.some(R => inside(mid, R)) || lm.parts.some(q => q !== p && q.h >= 8 && inside(mid, open(q.ring)))) continue;   // interior wall
         for (const row of f.rows) {

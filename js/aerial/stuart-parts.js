@@ -1,4 +1,4 @@
-import { SURF, PROFILE, tidy, disc } from './kit.js';
+import { SURF, PROFILE, tidy, disc, ledge } from './kit.js';
 import { front, pane, slab as block, course, face, sideFace, xyz, archBand } from './theatres-parts.js';
 export { front, pane, course, face, sideFace, xyz };
 const atLeast = (a, b, m = .05) => b - a < m ? [(a + b - m) / 2, (a + b + m) / 2] : [a, b];
@@ -11,6 +11,7 @@ export const LAMPLIT = { glass: '#3a4148', refl: .3 };
 
 export function glazed(k, f, s0, s1, y0, y1, { cols = 1, rows = 1, frame = '#26282a', glass = '#2c3840', refl = .35, d = .04, win = [.93, .93], recess = .07, bars = [0, 0], metal = .6, finish = 0 } = {}) {
   k.wall(f.at(s0, d), f.at(s1, d), y0, y1, { wall: frame, finish, glass, refl, bay: (s1 - s0) / cols, floor: (y1 - y0) / rows, win, recess, bars, metal });
+  if (d >= .06 && !k.lod) ledge(k, f.at(s0), f.at(s1), d, y0, y1, frame, { finish, face: false });
 }
 
 export function words(k, f, s, y, d, w, h, text, { fg = '#f2efe6', bg = null, font = '700 {}px Arial, sans-serif', glow = .3, px = 512, size = .7, lines = null } = {}) {
@@ -115,11 +116,11 @@ export function lancet(k, f, s, y0, w, h, { glass = '#262d33', trim = '#b3aba0',
   const r = w / 2, yc = y0 + h - r, seg = k.lod ? 5 : 9, S = [xyz(f, s - r, d, y0), xyz(f, s + r, d, y0)];
   for (let i = 0; i <= seg; i++) { const a = Math.PI * i / seg; S.push(xyz(f, s + Math.cos(a) * r, d, yc + Math.sin(a) * r)); }
   k.poly(S, glass, 0, [f.n[0], 0, f.n[1]], true);
-  if (arch && k.lod < 2) archBand(k, f, s, yc, r, r + band, 0, .14, trim, { finish, seg: 14 });
+  if (arch && k.lod < 2) archBand(k, f, s, yc, r, r + band, 0, .24, trim, { finish, seg: 14 });
   if (!k.lod) {
     slab(k, f, s - .035, s + .035, 0, .08, y0, y0 + h - .1, '#1d2023', { metal: true });
     for (let y = y0 + .8; y < yc; y += .8) slab(k, f, s - r, s + r, 0, .07, y, y + .05, '#1d2023', { metal: true });
-    slab(k, f, s - r - .15, s + r + .15, 0, .22, y0 - .2, y0, trim, { finish });
+    slab(k, f, s - r - .15, s + r + .15, 0, .3, y0 - .2, y0, trim, { finish });
   }
 }
 export const seal = (k, f, s, y, r, colour, { d = .1, finish = SURF.ASHLAR } = {}) => { const [x, z] = f.at(s, d); disc(k, x, y, z, r, f.n, colour, { finish }); };

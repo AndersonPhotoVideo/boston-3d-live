@@ -4,6 +4,7 @@ import { STRANDS, PIERS, medianOn, surfaces, covered, PARAPET, SLAB, GIRDER, LID
 import { Kit, SURF, createMaterials, spare } from './kit.js';
 import { anchor } from './bridges.js';
 import { onTod } from '../night.js';
+import { RAMP, toST } from '../zakim-ramp.js';
 
 const UP = .15, FILL = 3.4, ROAD = '#4b4b4d', STONE = '#aaa69b', SLABS = '#8f8b82', GREEN = '#728a7c', RUST = '#6a493a', UNDER = '#3b3a38', WALL = '#93877a', PIER = '#a5a196', PAINT = '#c9c7bf', YELLOW = '#c79a35', JOINT = '#2d2d2f', POLE = '#7d8587', FRAME = '#5f8a63', CUT = '#98948a', TILE = [.86, .82, .68], DARK = [.1, .11, .115], NIGHT = [.085, .087, .092], LAMP = [2.4, 2.25, 1.85], BALLAST = '#6b645b', RAILS = '#8d8a86';
 
@@ -112,8 +113,11 @@ export function createFlyovers(T, { mobile, light }) {
     }
     if (!kind) for (const [i, k] of [[0, 1], [P.length - 1, -1]]) quad(cell(P[i][0], P[i][1]).body, at(i, 0, 0), at(i, -.32, 0), at(i, -.32, EDGE), at(i, 0, EDGE), [-N[i][1] * k, N[i][0] * k, 0], STONE, SURF.CONCRETE);
   }
+  const portalBeam = (...ends) => ends.every(p => { const [s, t] = toST(...convert('common', 'zakim', ...p)); return Math.abs(s - RAMP.portal) < 3.2 && t > RAMP.t0 - RAMP.wall - 2 && t < RAMP.t1 + RAMP.wall + 2; });
   for (const r of FLY.lips) for (let i = 2; i < r.length; i += 2) {
-    const a = [r[i - 2], r[i - 1]], b = [r[i], r[i + 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / d, (b[0] - a[0]) / d, 0], K = cell(...a).body, q = (p, t, y) => [p[0] + n[0] * t, p[1] + n[1] * t, y];
+    const a = [r[i - 2], r[i - 1]], b = [r[i], r[i + 1]];
+    if (portalBeam(a, b)) continue;
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / d, (b[0] - a[0]) / d, 0], K = cell(...a).body, q = (p, t, y) => [p[0] + n[0] * t, p[1] + n[1] * t, y];
     quad(K, q(a, 0, LID), q(b, 0, LID), q(b, 0, EDGE), q(a, 0, EDGE), n, STONE, SURF.CONCRETE);
     quad(K, q(a, -.3, 0), q(b, -.3, 0), q(b, -.3, EDGE), q(a, -.3, EDGE), [-n[0], -n[1], 0], STONE, SURF.CONCRETE);
     quad(K, q(a, 0, EDGE), q(b, 0, EDGE), q(b, -.3, EDGE), q(a, -.3, EDGE), [0, 0, 1], STONE, SURF.CONCRETE);

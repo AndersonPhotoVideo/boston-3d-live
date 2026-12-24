@@ -1,4 +1,4 @@
-import { SURF, rect, tidy } from './kit.js';
+import { SURF, rect, tidy, reveal } from './kit.js';
 
 // Gothic and Romanesque stonework for the Newbury Street landmarks. Buildings here are drawn in a small
 // frame of their own: u runs east along the street, n runs north away from it (u = 0, n = 0 is the
@@ -57,6 +57,10 @@ export const round = (w, h, steps = 6) => {                                     
   return P;
 };
 
+const deep = (F, k, side, c, at, y0, outer, inner, stone, finish, out) => {
+  const along = side === 'S' || side === 'N', d = SIDE[side], g = side === 'S' || side === 'E' ? 1 : -1;
+  reveal(k, (t, y, o) => along ? F.p(c + t * g, at + d[1] * o, y0 + y) : F.p(at + d[0] * o, c + t * g, y0 + y), F.face(side), outer, inner, .1, out, stone, finish);
+};
 // A pointed window or doorway: stone surround, dark glazing, mullions that rise into a Y or a trefoil.
 // c = centre across, at = wall position, y0 = sill. `glass` is the leading colour (Tiffany blue, black for a door).
 export function lancet(F, k, side, c, at, y0, w, h, { stone, glass = '#233049', lights = 2, jamb = .26, round: rnd = false, finish = SURF.ASHLAR, bars = true } = {}) {
@@ -65,7 +69,9 @@ export function lancet(F, k, side, c, at, y0, w, h, { stone, glass = '#233049', 
   const lift = ([t, y]) => [t, y + y0];
   shape(F, k, side, c, at, outer.map(lift), stone, { finish, off: .05 });
   shape(F, k, side, c, at, inner.map(lift), glass, { off: .1 });
-  if (k.lod > 0 || !bars) return;
+  if (k.lod > 0) return;
+  if (w > .2) deep(F, k, side, c, at, y0, outer.map(([t, y]) => [t, y || -.14]), inner, stone, finish, Math.min(.34, .2 + w * .05));
+  if (!bars) return;
   const f = F.face(side), spring = Math.max(0, h - (rnd ? w / 2 : w * .866));
   for (let i = 1; i < lights; i++) {                                                          // mullions
     const t = -w / 2 + w * i / lights;
@@ -81,6 +87,7 @@ export function rose(F, k, side, c, at, y, r, { stone, glass = '#233049', spokes
   shape(F, k, side, c, at, ring(r + .32), stone, { finish, off: .05 });
   shape(F, k, side, c, at, ring(r), glass, { off: .1 });
   if (k.lod > 0) return;
+  deep(F, k, side, c, at, 0, ring(r + .32), ring(r), stone, finish, .32);
   for (let i = 0; i < spokes; i++) {
     const a = i / spokes * Math.PI, cs = Math.cos(a), sn = Math.sin(a), w = .06;
     shape(F, k, side, c, at, [[-cs * r - sn * w, y - sn * r + cs * w], [cs * r - sn * w, y + sn * r + cs * w], [cs * r + sn * w, y + sn * r - cs * w], [-cs * r + sn * w, y - sn * r - cs * w]], stone, { finish, off: .14 });

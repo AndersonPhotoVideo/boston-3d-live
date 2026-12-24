@@ -490,8 +490,9 @@ export function composite(renderer,scene,camera,mobile) {
     const W=T.MathUtils.ceilPowerOfTwo(x),H=T.MathUtils.ceilPowerOfTwo(y);
     if(target?.width!==W||target.height!==H){
       target?.dispose();
-      target=new T.WebGLRenderTarget(W,H,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(W,H,T.UnsignedIntType)});
+      target=new T.WebGLRenderTarget(W,H,{type:T.HalfFloatType,stencilBuffer:true,depthTexture:new T.DepthTexture(W,H,T.UnsignedInt248Type,undefined,undefined,undefined,undefined,undefined,undefined,T.DepthStencilFormat)});
       if(!mobile&&renderer.capabilities.isWebGL2)target.samples=Math.min(2,renderer.capabilities.maxSamples);
+      if(target.samples){renderer.setRenderTarget(target);renderer.setRenderTarget(null);target.stencilBuffer=false;}
       u.tDepth.value=target.depthTexture; u.tColor.value=target.texture;
     }
     target.viewport.set(0,0,x,y);

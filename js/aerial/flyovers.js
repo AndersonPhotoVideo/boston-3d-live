@@ -74,6 +74,18 @@ export function reaches(key) {
   return touches.get(key);
 }
 
+export function replaced(key, held) {
+  if (!reaches(key)) return held;
+  const m = MAPS[key], high = STRANDS.filter(S => !S.kind && S.p.some(q => q.y > 2)), feet = high.flatMap(S => [S.p[0], S.p[S.p.length - 1]]).filter(q => q.y < .3);
+  return (x, z, road) => {
+    const y = held ? held(x, z) : null;
+    if (y !== null || !road) return y;
+    const [e, s] = out(m, x, z); let best = null;
+    for (const f of surfaces(e, s, 4)) if (high.includes(f.S) && (!best || Math.abs(f.t) < Math.abs(best.t))) best = { ...f };
+    return best ? Math.max(0, best.y) : feet.some(q => Math.hypot(q.e - e, q.s - s) < 30) ? 0 : null;
+  };
+}
+
 export function carried(B, key, base) {
   if (!reaches(key)) return base;
   const m = MAPS[key], mine = new Map();

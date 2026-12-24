@@ -16,6 +16,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   const elevation = opts.elevation || (() => 0);
   function clear(x, z, radius) {
     if (keep.some(k => Math.hypot(k.x-x, k.z-z) < k.r+radius) || world.collide?.(x, z, radius).hit) return false;
+    if (world.street && [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]].some(([a, b]) => world.street.level(x + a, z + b) < SY - .001)) return false;
     const rd = world.nearestRoadPoint(x, z);
     return !rd || rd.dist > rd.width/2 + radius;
   }
@@ -169,7 +170,12 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     const base = [P[0] - n[0] * (h + 1.0), P[1] - n[1] * (h + 1.0)];
     for (let m = 0; m < 12 && world.overpass?.foot?.(base[0], base[1]); m++) { base[0] -= n[0]; base[1] -= n[1]; }
     const reach = Math.min(h + 0.6, 9.5);
-    if (world.overpass?.aloft?.(e.pc.ri, J[0], J[1]) || !clear(base[0], base[1], 0.4)) continue;
+    if (world.overpass?.aloft?.(e.pc.ri, J[0], J[1])) continue;
+    if (!clear(base[0], base[1], 0.4)) {
+      const at = [.8, 1.6, 2.4, 3.2].flatMap(a => [0, .8].map(b => [base[0] + e.d[0] * a - n[0] * b, base[1] + e.d[1] * a - n[1] * b])).find(q => clear(...q, .4));
+      if (!at) continue;
+      base[0] = at[0]; base[1] = at[1];
+    }
     const anchor = { x: base[0], z: base[1] };
     sigPole.push(anchor);
     sigArm.push({ anchor, x: base[0], z: base[1], y: SY + 5.9, rot: rotTo(n), sx: reach });

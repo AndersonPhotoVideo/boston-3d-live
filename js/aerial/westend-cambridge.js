@@ -1,5 +1,5 @@
 import { SURF, PROFILE, place, edges, strip, plant, units, signOn, along, turn, facing, span, tidy, inset, archWindow, gableWindow } from './westend-parts.js';
-import { disc, arch, beam } from './kit.js';
+import { disc, arch, beam, ledge } from './kit.js';
 
 const roof = (k, ring, y, wall, floor = '#c6c7c3', height = 1.1) => k.roof(ring, y, { floor, wall, height, thick: .35 });
 const base = { home: 'beacon', wide: true, ghost: true, error: [.15, .8, 3] };
@@ -33,7 +33,7 @@ const oldWest = {
     for (const t of [.45, 3.15, 4.15, 7.85, 8.85, 11.55]) { const c = along(a, b, t, .14); k.box(c[0], c[1], .62, .28, 1.4, 12.9, '#9b5644', { rot, finish: SURF.FLEMISH }); k.box(c[0], c[1], .8, .4, 12.5, 12.95, STONE, { rot }); }
     for (const [t, w] of [[1.8, 1.7], [6, 2.4], [10.2, 1.7]]) {
       k.wall(along(a, b, t - w / 2 - .15, .05), along(a, b, t + w / 2 + .15, .05), 1.4, 5.5, STONE); k.wall(along(a, b, t - w / 2, .1), along(a, b, t + w / 2, .1), 1.4, 5.3, { wall: '#2f7168', glass: '#28625a', refl: 0, bay: w / 2, floor: 1.95, win: [.78, .78], recess: .05, bars: [0, 0] });
-      k.wall(along(a, b, t - .8, .06), along(a, b, t + .8, .06), 6.5, 7.4, STONE); gableWindow(k, a, b, t, 8.4, 1.75, 3.6, { trim: STONE, bars: [2, 5] });
+      ledge(k, along(a, b, t - .8), along(a, b, t + .8), .08, 6.5, 7.4, STONE); gableWindow(k, a, b, t, 8.4, 1.75, 3.6, { trim: STONE, bars: [2, 5] });
     }
     for (const e of edges(second)) { const L = e.l, n = L > 10 ? 3 : 2; for (let i = 0; i < n; i++) archWindow(k, e.a, e.b, L * (i + .5) / n, 14.7, 1.35, 3.2, { trim: WHITE, frame: WHITE, glass: '#48545c' }); for (let i = 0; i <= n; i++) for (const s of n === 3 && i > 0 && i < n ? [-.5, .5] : [0]) { const c = along(e.a, e.b, Math.min(L - .3, Math.max(.3, L * i / n + s)), .12); k.box(c[0], c[1], .46, .24, 13.9, 18.4, WHITE, { rot: turn(e.a, e.b) }); } }
     for (const e of edges(third)) { const c = along(e.a, e.b, e.l / 2, .08), d = along(e.a, e.b, e.l / 2, .14), h = along(e.a, e.b, e.l / 2, .2); disc(k, c[0], 20.6, c[1], 1.35, e.n, '#d8c78c', { seg: 24 }); disc(k, d[0], 20.6, d[1], 1.22, e.n, '#262c31', { seg: 24 }); if (!k.lod) for (const [q, l] of [[1.1, .95], [-.5, .66]]) beam(k, [h[0], 20.6, h[1]], [h[0] + -e.n[1] * -Math.sin(q) * l, 20.6 + Math.cos(q) * l, h[1] + e.n[0] * -Math.sin(q) * l], .09, '#e0cd8a'); if (e.l > 9) for (const t of [1.5, e.l - 1.5]) gableWindow(k, e.a, e.b, t, 20, 1.3, .95, { trim: WHITE, bars: [2, 1], sill: false, lintel: false }); }
@@ -66,11 +66,11 @@ const otis = {
     if (k.lod > 1) return;
     k.sweep(main, E, PROFILE.cornice, '#4b403a'); k.sweep(main, E - .75, PROFILE.band, WHITE); k.sweep(main, 4.55, PROFILE.band, WHITE); k.sweep(main, 9.15, PROFILE.band, WHITE);
     for (const t of [2.1, 5, L - 5, L - 2.1]) { gableWindow(k, OA, OB, t, 1.35, 1.15, 2.3, { trim: WHITE, bars: [2, 5] }); gableWindow(k, OA, OB, t, 5.6, 1.15, 2.3, { trim: WHITE, bars: [2, 5] }); gableWindow(k, OA, OB, t, 9.7, 1.15, 1.15, { trim: WHITE, bars: [2, 2] }); }
-    const m = L / 2, n = facing(OA, OB), fan = (y, w, glass) => { const p = along(OA, OB, m, .06), q = along(OA, OB, m, .12); arch(k, p[0], y, p[1], w + .5, w / 2 + .3, n, WHITE); arch(k, q[0], y + .04, q[1], w, w / 2, n, glass); };
+    const m = L / 2, n = facing(OA, OB), fan = (y, w, glass) => { const p = along(OA, OB, m, .06), q = along(OA, OB, m, .12); arch(k, p[0], y, p[1], w + .5, w / 2 + .3, n, WHITE, { rim: .25, foot: .04, out: .16 }); arch(k, q[0], y + .04, q[1], w, w / 2, n, glass); };
     fan(9.65, 2.1, '#69757a');
     k.wall(along(OA, OB, m - 1.35, .05), along(OA, OB, m + 1.35, .05), 5.3, 7.9, WHITE); archWindow(k, OA, OB, m, 5.5, 1.1, 3, { trim: WHITE, frame: WHITE, glass: '#4c585e' }); for (const s of [-1.02, 1.02]) k.wall(along(OA, OB, m + s - .22, .12), along(OA, OB, m + s + .22, .12), 5.6, 7.5, { wall: WHITE, glass: '#4c585e', refl: .3, bay: .44, floor: 1.9, win: [.85, .95], recess: .04, bars: [0, 4] });
     k.wall(along(OA, OB, m - 1.45, .05), along(OA, OB, m + 1.45, .05), .5, 3.1, WHITE); fan(3.05, 2.4, '#39444a');
-    k.wall(along(OA, OB, m - .55, .14), along(OA, OB, m + .55, .14), .5, 2.95, '#d3c493'); for (const s of [-1.02, 1.02]) k.wall(along(OA, OB, m + s - .24, .12), along(OA, OB, m + s + .24, .12), 1.1, 2.9, '#2c363c');
+    k.wall(along(OA, OB, m - .55, .1), along(OA, OB, m + .55, .1), .5, 2.95, '#d3c493'); for (const s of [-1.02, 1.02]) k.wall(along(OA, OB, m + s - .24, .08), along(OA, OB, m + s + .24, .08), 1.1, 2.9, '#2c363c');
     for (const s of [0, 1, 2]) { const c = along(OA, OB, m, .5 + s * .34); k.box(c[0], c[1], 3 + s * .3, .36, 0, .5 - s * .16, '#b5b1a5', { rot }); }
   },
 };

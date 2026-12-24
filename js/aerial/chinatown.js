@@ -90,7 +90,7 @@ function hip(k, { cu = 0, A, B, a, yE, yR, lift = .5, tile = [green, green2] }) 
     for (const t of [.25, .5, .75]) for (const v of [-1, 1]) {
       const hx = cu + s * (a + (A - a) * t), hv = v * B * t, hy = yR + (yE - yR) * Math.pow(t, 1.25) + lift * t * t * .6;
       const [px, pz] = at(hx, hv);
-      k.box(px, pz, .18, .18, hy, hy + .3 + .12 * (1 - t), green, { rot: ROT });
+      k.box(px, pz, .18, .18, hy - .24, hy + .3 + .12 * (1 - t), green, { rot: ROT });
     }
   }
 }
@@ -103,7 +103,7 @@ function brackets(k, { cu = 0, half, y, v, count, h = .7 }) {
     if (k.lod > 1) continue;
     for (let i = 0; i < count; i++) {
       const u = cu + (-half + (i + .5) * 2 * half / count);
-      k.box(...at(u, s * (v + .18)), .34, .5, y + .5, y + .5 + h, wood, { rot: ROT });
+      k.box(...at(u, s * (v + .18)), .34, .5, y + .44, y + .5 + h, wood, { rot: ROT });
       k.box(...at(u, s * (v + .3)), .56, .8, y + .5 + h, y + .62 + h, gold, { rot: ROT });
       if (k.lod === 0) k.box(...at(u, s * (v + .6)), .2, .9, y + .62 + h, y + .78 + h, woodDark, { rot: ROT });
     }
@@ -123,7 +123,7 @@ function lion(k, u, v) {
     const [qx, qz] = at(u, v + .26);
     k.dome(qx, qz, .3, y + 1.12, .42, c, { seg: 12, rings: 4 });               // rounded head
     k.dome(...at(u, v + .52), .17, y + 1.14, .26, '#d9d4c8', { seg: 8, rings: 3 }); }   // muzzle
-  for (const s of [-1, 1]) { bx(u + s * .31, v + .38, .13, .14, y, y + .48, c); bx(u + s * .24, v + .2, .1, .1, y + 1.62, y + 1.78, c); bx(u + s * .13, v + .68, .1, .06, y + 1.36, y + 1.44, '#3b3a38'); }
+  for (const s of [-1, 1]) { bx(u + s * .31, v + .38, .13, .14, y, y + .48, c); bx(u + s * .24, v + .2, .1, .1, y + 1.3, y + 1.6, c); bx(u + s * .13, v + .68, .1, .06, y + 1.36, y + 1.44, '#3b3a38'); }
   const [bxm, bzm] = at(u + .31, v + .5); k.dome(bxm, bzm, .2, y, .2, c, { seg: 8, rings: 3 });
 }
 

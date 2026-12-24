@@ -19,7 +19,7 @@ function tenement(k, f, P, seed, corner) {
     slab(k,f,.15,w-.15,0,1.03,3.25,3.47,['#65322a','#28423b','#343545'][seed%3]);
     slab(k,f,.15,w-.15,.95,1.05,3.03,3.26,trim);
   }
-  for (let s=.32; s<w-.2; s+=.64) slab(k,f,s,s+.14,.21,.4,top-.31,top+.02,trim);
+  for (let s=.32; s<w-.2; s+=.64) slab(k,f,s,s+.14,0,.4,top-.31,top+.02,trim);
   if (P.detail || P.kind!=='row' || P.H>25.2 || P.wood || w<5 || top<9 || seed%3===0) return;
   const a = Math.min(w-3.8, w*(seed%2 ? .18 : .48)), b = a+3.35;
   const floors = P.floors || [];
@@ -104,7 +104,7 @@ function commercial(k,f,P,style,seed) {
     slab(k,f,0,w,0,.27,top-1.18,top-.99,trim);
     if (!k.lod && top>13) {
       slab(k,f,0,w,0,.24,7.54,7.82,trim);
-      for(let s=.3;s<w-.2;s+=.83) slab(k,f,s,s+.15,.21,.45,top-.91,top-.52,cap);
+      for(let s=.3;s<w-.2;s+=.83) slab(k,f,s,s+.15,0,.45,top-.91,top-.52,cap);
     }
   }
   if (k.lod) return;

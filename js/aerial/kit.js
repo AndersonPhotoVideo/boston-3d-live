@@ -328,12 +328,28 @@ export function disc(k, x, y, z, r, facing, colour, { seg = 20, finish = 0, meta
   const t = across(facing);
   k.poly(Array.from({ length: seg }, (_, i) => { const a = -i / seg * Math.PI * 2; return [x + t[0] * Math.cos(a) * r, y + Math.sin(a) * r, z + t[1] * Math.cos(a) * r]; }), colour, finish, [facing[0], 0, facing[1]], metal);
 }
+export function ledge(k, a, b, d, y0, y1, colour, { finish = 0, top = true, face = true } = {}) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1], u[0]], P = (p, o, y) => [p[0] + n[0] * o, y, p[1] + n[1] * o];
+  const put = (q, m) => k.poly(q, colour, finish, m);
+  if (face) put([P(a, d, y0), P(b, d, y0), P(b, d, y1), P(a, d, y1)], [n[0], 0, n[1]]);
+  put([P(a, 0, y0), P(a, d, y0), P(a, d, y1), P(a, 0, y1)], [-u[0], 0, -u[1]]);
+  put([P(b, d, y0), P(b, 0, y0), P(b, 0, y1), P(b, d, y1)], [u[0], 0, u[1]]);
+  put([P(a, 0, y0), P(b, 0, y0), P(b, d, y0), P(a, d, y0)], [0, -1, 0]);
+  if (top) put([P(a, d, y1), P(b, d, y1), P(b, 0, y1), P(a, 0, y1)], [0, 1, 0]);
+}
+export function reveal(k, at, facing, outer, inner, back, out, colour, finish = 0, open = false) {
+  const t = across(facing), n = [facing[0], 0, facing[1]], m = outer.length;
+  for (let i = 0; i < m - open; i++) {
+    const j = (i + 1) % m, side = (a, b, s, d0, d1) => { const u = b[0] - a[0], v = b[1] - a[1], l = Math.hypot(u, v); if (l > .015) k.poly([at(...a, d0), at(...b, d0), at(...b, d1), at(...a, d1)], colour, finish, [t[0] * v / l * s, -u / l * s, t[1] * v / l * s]); };
+    k.poly([at(...outer[i], out), at(...outer[j], out), at(...inner[j], out), at(...inner[i], out)], colour, finish, n);
+    side(outer[i], outer[j], 1, 0, out); side(inner[i], inner[j], -1, back, out);
+  }
+}
 // A round-headed opening (door, arched window) w wide, h tall to the crown, its sill at y0.
-export function arch(k, x, y0, z, w, h, facing, colour, { seg = 8, finish = 0 } = {}) {
+export function arch(k, x, y0, z, w, h, facing, colour, { seg = 8, finish = 0, rim = 0, foot = 0, out = .2 } = {}) {
   seg = Math.max(3, Math.round(seg / (1 + k.lod))); const t = across(facing), r = w / 2, s = Math.max(.01, h - r);
-  const P = [[-r, 0], [r, 0], [r, s]];
-  for (let i = 1; i < seg; i++) { const a = i / seg * Math.PI; P.push([Math.cos(a) * r, s + Math.sin(a) * r]); }
-  P.push([-r, s]);
+  const line = (r, y) => { const P = [[-r, y], [r, y], [r, s]]; for (let i = 1; i < seg; i++) { const a = i / seg * Math.PI; P.push([Math.cos(a) * r, s + Math.sin(a) * r]); } P.push([-r, s]); return P; }, P = line(r, 0);
+  if (rim && !k.lod) reveal(k, (u, v, d) => [x + t[0] * u + facing[0] * d, y0 + v, z + t[1] * u + facing[1] * d], facing, P, line(r - rim, foot), 0, out, colour, finish);
   k.poly(P.map(([u, v]) => [x + t[0] * u, y0 + v, z + t[1] * u]), colour, finish, [facing[0], 0, facing[1]]);
 }
 // Points along a circular arc around c, from angle a0 to a1 (radians), radius r.

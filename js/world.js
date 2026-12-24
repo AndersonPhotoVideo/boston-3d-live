@@ -7,8 +7,11 @@ import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
 import { carry, bridged } from './aerial/decks.js';
-import { carried } from './aerial/flyovers.js';
+import { carried, replaced } from './aerial/flyovers.js';
 import { finish, pace } from './steps.js';
+import { paving, outline, leave, placeRamps, drawKerbs, levels, pack } from './kerbs.js';
+import { isNarrow } from './narrow-rows.js';
+import { JOINS } from './kerb-joins.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps(THREE, BGU, B, opts)); }
 // The same, a piece at a time (js/steps.js): walk.js builds the next district this way while you walk towards it.
@@ -66,6 +69,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   };
   const cloneMat = m => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; };
   const layerMat = (m, order) => { const c = cloneMat(m); c.depthWrite = !!opts.district; if (opts.district) c.depthFunc = THREE.AlwaysDepth; c.userData.order = order; return c; };
+  const kerbMat = m => { const c = cloneMat(m); c.vertexColors = true; c.color.multiplyScalar(2); return c; };
   const decalMat = m => { const c = cloneMat(m); c.polygonOffset = true; c.polygonOffsetFactor = -2; c.polygonOffsetUnits = -8; return c; };
 
   // ---------- small geometry builder ----------
@@ -175,34 +179,12 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       else todo.push(...(d < 0 ? [[c, f, e], [f, a, e], [a, b, e]] : e < 0 ? [[a, d, f], [d, b, f], [b, c, f]] : [[b, e, d], [e, c, d], [c, a, d]]));
     }
   }
-  const KERB = [[0, 0], [0, 0.12], [0.009, 0.141], [0.03, 0.15], [0.3, 0.15]]; // [outward, up]
-  function kerb(gb, line, outwardSign, opt = {}) { // kerb whose road face sits on `line`
-    if (line.length < 2) return;
-    const runs = !opt.whole && overpass?.kerbs?.(line, opt.normals);
-    if (runs) { for (const r of runs) kerb(gb, r.line, outwardSign, { normals: r.normals, whole: true }); return; }
-    const off = opt.normals ? null : offsets(line, opt.prevDir, opt.nextDir), L = lengths(line);
-    let prev = null;
-    for (let i = 0; i < line.length; i++) {
-      const o = opt.normals ? opt.normals[i] : mul(off[i].m, outwardSign * off[i].k);
-      const ol = len(o) || 1, on = [o[0] / ol, o[1] / ol];
-      const row = KERB.map(([w, h], j) => {
-        const nrm = j < 2 ? [-on[0], 0, -on[1]] : j === 4 ? [0, 1, 0] : (() => { const a = j === 2 ? 0.5 : 0.85; const v = [-on[0] * (1 - a), a, -on[1] * (1 - a)]; const l = Math.hypot(...v); return v.map(c => c / l); })();
-        return gb.v(line[i][0] + o[0] * w, h, line[i][1] + o[1] * w, nrm[0], nrm[1], nrm[2], L[i], w + h);
-      });
-      if (prev) for (let j = 0; j < KERB.length - 1; j++) {
-        const nx = j === 3 ? 0 : -on[0], ny = j === 3 ? 1 : (j === 0 ? 0 : 0.7), nz = j === 3 ? 0 : -on[1];
-        gb.quad(prev[j], row[j], row[j + 1], prev[j + 1], nx, ny, nz);
-      }
-      prev = row;
-    }
-  }
-
   // ---------- road network ----------
   const ways = [];
   // Bridges over Storrow Drive stand on their own decks (overpasses.js). Every way stays in this network, so
   // junctions, parking and trees come out exactly as before; only the road surface under a deck is left out.
   // The bridges over the Charles (aerial/decks.js) count as decks too.
-  const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, held)));
+  const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, replaced(opts.district, held))));
   yield;
   B.roads.forEach(([t, w, ni, fl, flat], ri) => {
     if (fl & 12) return;
@@ -311,15 +293,15 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     trimAt.set(e.pc, tr);
   }
 
-  const gRoad = new GB(), gKerb = new GB(), gWhite = new GB(), gYellow = new GB(), gPath = new GB();
+  const gRoad = new GB(), gKerb = new GB(true), gCut = new GB(), gGutter = new GB(true), road = paving(), wants = [], gWhite = new GB(), gYellow = new GB(), gPath = new GB();
+  const later = !opts.narrowed && isNarrow(opts.district);
+  const fine = line => { if (!opts.elevation) return line; const r = [line[0]]; for (let i = 1; i < line.length; i++) for (let n = Math.ceil(len(sub(line[i], line[i - 1])) / 4) || 1, k = 1; k <= n; k++) r.push(add(line[i - 1], mul(sub(line[i], line[i - 1]), k / n))); return r; };
   const trimmed = pc => {
     const tr = trimAt.get(pc) || { t0: 0, t1: 0 };
     let { t0, t1 } = tr;
     if (t0 + t1 > pc.L - 0.5) { const s = (pc.L - 0.5) / (t0 + t1 || 1); t0 *= s; t1 *= s; }
     return { t0, t1, line: t0 || t1 ? cut(pc.line, t0, pc.L - t1) : pc.line };
   };
-  // Kerbs must not run across another street's carriageway (streets that overlap or cross: overlapping arms of a
-  // junction, a bridge drawn flat over the street it spans). Index every street's drawn centreline to test kerb points.
   const KC = 24, laneGrid = new Map();
   // Index drawn geometry only. Splitting the routing graph here would move
   // the parking and planting samples. Grade-separated decks never clip paint.
@@ -345,34 +327,21 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / (dot(ab, ab) || 1)));
     return len(sub(p, add(a, mul(ab, t)))) < h - 0.3;
   });
-  // Clip kerbs and centre stripes to the same boundary. Bisect the
-  // transition so a sample spacing of one metre doesn't leave metre gaps.
-  function outsideRuns(pc, line, paint=false) {
-    if (paint && splitNetwork) return [line];
-    if (!laneGrid.size || deck(pc)) return [line];
-    const fine = [];
+  function outsideRuns(pc, line) {
+    if (splitNetwork || !laneGrid.size || deck(pc)) return [line];
+    const dense = [];
     for (let i = 0; i < line.length - 1; i++) {
       const n = Math.max(1, Math.ceil(len(sub(line[i + 1], line[i])) / 1));
-      for (let j = 0; j < n; j++) fine.push(add(line[i], mul(sub(line[i + 1], line[i]), j / n)));
+      for (let j = 0; j < n; j++) dense.push(add(line[i], mul(sub(line[i + 1], line[i]), j / n)));
     }
-    fine.push(line.at(-1));
-    const inside = fine.map(p => inOtherRoad(p, pc));
+    dense.push(line.at(-1));
+    const inside = dense.map(p => inOtherRoad(p, pc));
     if (!inside.some(Boolean)) return [line];
-    if (splitNetwork) {
-      const runs = [];
-      let run = [];
-      for (let i=0;i<fine.length;i++) {
-        if (!inside[i]) run.push(fine[i]);
-        else { if (run.length>1) runs.push(run); run=[]; }
-      }
-      if (run.length>1) runs.push(run);
-      return runs;
-    }
     const runs = [];
-    let run = inside[0] ? [] : [fine[0]];
-    for (let i=1;i<fine.length;i++) {
+    let run = inside[0] ? [] : [dense[0]];
+    for (let i=1;i<dense.length;i++) {
       if (inside[i] !== inside[i-1]) {
-        let a = fine[i-1], b = fine[i];
+        let a = dense[i-1], b = dense[i];
         for(let j=0;j<7;j++) {
           const mid = mul(add(a,b),.5);
           if (inOtherRoad(mid,pc) === inside[i]) b=mid; else a=mid;
@@ -380,13 +349,27 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         run.push(mul(add(a,b),.5));
         if (inside[i]) { runs.push(run); run=[]; }
       }
-      if (!inside[i]) run.push(fine[i]);
+      if (!inside[i]) run.push(dense[i]);
     }
     if (run.length>1) runs.push(run);
     return runs;
   }
-  function streetKerb(pc,line,sign,ro) {
-    for (const run of outsideRuns(pc,line)) kerb(gKerb,run,sign,run===line ? ro : {});
+  function lane(pc, line, ro, shut) {
+    if (line.length < 2) return;
+    const h = pc.w / 2, off = offsets(line, ro.prevDir, ro.nextDir), at = (i, o) => add(line[i], mul(off[i].m, o * off[i].k));
+    road.next();
+    for (let i = 1; i < line.length; i++) {
+      const a = at(i - 1, -h), b = at(i - 1, h), c = at(i, h), d = at(i, -h), one = road.tri(a, b, c), two = road.tri(a, c, d);
+      road.side(b, c, one, a); road.side(a, d, two, c); if (road.folds(a, b, c) !== road.folds(a, c, d)) { road.side(a, c, one, b); road.side(a, c, two, d); }
+      if (i === 1) road.side(a, b, one, c, !shut[0]);
+      if (i === line.length - 1) road.side(c, d, two, a, !shut[1]);
+    }
+    ribbon(gRoad, fine(line), -h, h, 0, ro);
+  }
+  function tip(pc, atStart) {
+    const p = atStart ? pc.line[0] : pc.line.at(-1), n = (ends.get(key(p)) || []).length;
+    if (n > 1) return 1;
+    return !pc.service && !/motorway|trunk|_link/.test(pc.type) && !!MAPS[opts.district] && margin(MAPS[opts.district], p[0], p[1]) > 30 ? 1 : 0;
   }
   for (const pc of pieces) {
     yield;
@@ -402,22 +385,17 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     };
     const ro = { prevDir: t0 ? null : jointDir(true), nextDir: t1 ? null : jointDir(false) };
     pc.drawn = line;
-    const lay = (line, ro, t0, t1) => {
-      ribbon(gRoad, line, -pc.w / 2, pc.w / 2, 0, ro);
+    const lay = (line, ro, t0, t1, shut) => {
+      lane(pc, line, ro, shut);
       if (!pc.service) {
-        const left = [], right = [];
-        const off = offsets(line, ro.prevDir, ro.nextDir);
-        line.forEach((p, i) => { left.push(add(p, mul(off[i].m, pc.w / 2 * off[i].k))); right.push(add(p, mul(off[i].m, -pc.w / 2 * off[i].k))); });
-        streetKerb(pc, left, 1, ro);
-        streetKerb(pc, right, -1, ro);
         // markings stop short of crosswalks
         const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
         if (Lm - ms - me > 2 && pc.w >= 7) {
-          for (const ml of outsideRuns(pc,cut(line, ms, Lm - me),true)) {
+          for (const ml of outsideRuns(pc,cut(line, ms, Lm - me))) {
             if (lengths(ml).at(-1)<2) continue;
             if (!pc.oneway) {
-              ribbon(gYellow, ml, 0.06, 0.18, 0.005, ro);
-              ribbon(gYellow, ml, -0.18, -0.06, 0.005, ro);
+              ribbon(gYellow, fine(ml), 0.06, 0.18, 0.005, ro);
+              ribbon(gYellow, fine(ml), -0.18, -0.06, 0.005, ro);
               if (pc.w >= 14) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
             } else if (pc.w >= 10) dashes(gWhite, ml, 0);
           }
@@ -426,12 +404,16 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     };
     const lifted = overpass && pc.ri !== undefined ? overpass.lift(pc.ri) : null;
     const spans = lifted && groundSpans(line, lifted);
-    if (!spans) lay(line, ro, t0, t1);
+    const shut = [t0 ? 1 : tip(pc, true), t1 ? 1 : tip(pc, false)];
+    if (!spans) lay(line, ro, t0, t1, shut);
     else {
       const total = lengths(line).at(-1);
-      for (const [a, b] of spans) {
+      const tuck = overpass.foot ? 1.4 : 0;
+      for (const [on, off] of spans) {
+        const a = on <= 1e-6 ? on : Math.max(.01, on - tuck), b = off >= total - 1e-6 ? off : Math.min(total - .01, off + tuck);
         const first = a <= 1e-6, last = b >= total - 1e-6;
-        lay(cut(line, a, b), { prevDir: first ? ro.prevDir : null, nextDir: last ? ro.nextDir : null }, first ? t0 : 0, last ? t1 : 0);
+        lay(cut(line, a, b), { prevDir: first ? ro.prevDir : null, nextDir: last ? ro.nextDir : null }, first ? t0 : 0, last ? t1 : 0, [first ? shut[0] : 0, last ? shut[1] : 0]);
+        for (const [p, q] of [[a - 6, a], [b, b + 6]]) if (q > .1 && p < total - .1) ribbon(gCut, cut(line, Math.max(0, p), Math.min(total, q)), -pc.w / 2, pc.w / 2, SIDEWALK_Y, {});
       }
     }
   }
@@ -456,19 +438,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   }
   // A zebra and its stop bar occupy the first five metres beyond the mouth.
   // Reserve both ends on short links so opposite sets never overlap.
-  const placed = [], placedArms = new Set();
+  const placed = [], placedArms = new Set(), major = list => list.some(e => !e.pc.service);
   for (const { J, list } of junctions) {
     yield;
     if (overpass?.aloft && list.every(e => overpass.aloft(e.pc.ri, J[0], J[1]))) continue;
     const ring = [];
     const corner = e => { // C (clockwise side) and A (counter-clockwise side) of the arm mouth
-      // Join a curved arm where the trimmed ribbon actually ends, instead
-      // of projecting its first eight metres through the bend.
-      const path = e.pc.drawn, i = e.atStart ? 0 : path.length-1;
-      const predicted = add(J,mul(e.d,e.t)), tangent = norm(sub(path[i+(e.atStart?1:-1)],path[i]));
-      const h = e.pc.w / 2;
-      const stepped = !splitNetwork && (len(sub(predicted,path[i])) + h*len(sub(tangent,e.d)) > .5);
-      const P = stepped ? path[i] : predicted, d = stepped ? tangent : e.d, n = perp(d);
+      const path = e.pc.drawn, i = e.atStart ? 0 : path.length-1, h = e.pc.w / 2;
+      const P = path[i], d = norm(sub(path[i+(e.atStart?1:-1)],path[i])), n = perp(d);
       return { P, d, C: add(P, mul(n, -h)), A: add(P, mul(n, h)) };
     };
     const cs = list.map(corner);
@@ -493,26 +470,26 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         }
       }
       ring.push(...curve.slice(1, -1));
-      if (!(a.pc.service && b.pc.service) && !overlap) {
-        if (len(sub(curve[0],curve.at(-1))) < 0.01) continue;
-        const normals = curve.map((p, j) => {
-          const tg = norm(sub(curve[Math.min(j + 1, curve.length - 1)], curve[Math.max(j - 1, 0)]));
-          let n = perp(tg);
-          if (dot(n, sub(p, J)) < 0) n = mul(n, -1);
-          return n;
-        });
-        kerb(gKerb, curve, 1, { normals });
-      }
       // where two arms overlap, the narrower one's crossing would sit on top of the wider one's: draw only the wider
       const shadowed = laneGrid.size && (laneGrid.get(Math.floor(ca.P[0] / KC) * 65536 + Math.floor(ca.P[1] / KC)) || [])
         .some(([o, p0_, p1_, h]) => { if (o === a.pc || o.w < a.pc.w) return false; const ab = sub(p1_, p0_), t = Math.max(0, Math.min(1, dot(sub(ca.P, p0_), ab) / (dot(ab, ab) || 1))); return len(sub(ca.P, add(p0_, mul(ab, t)))) < h - 0.3; });
       // mouths that nearly coincide (arms at a narrow gap, or two junctions on a very short block) would stack their crossings: keep the first
       const stacked = placed.some(q => Math.hypot(q[0] - ca.P[0], q[1] - ca.P[1]) < 4.5);
-      if (a.cross && (splitNetwork || lengths(a.pc.drawn).at(-1) >= (placedArms.has(a.pc) ? 10 : 5)) && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); placedArms.add(a.pc); }
+      if (a.cross && (splitNetwork || lengths(a.pc.drawn).at(-1) >= (placedArms.has(a.pc) ? 10 : 5)) && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); placedArms.add(a.pc); for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 2), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.75, 1, 1.5], [.7, .7, 1.1]], pad: true }); }
+      if (a.pc.service && major(list)) for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 1.5), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.6, .8, 1.2], [.5, .5, .9]] });
     }
     const c = gRoad.v(J[0], 0, J[1], 0, 1, 0, J[0], J[1]);
     const idx = ring.map(p => gRoad.v(p[0], 0, p[1], 0, 1, 0, p[0], p[1]));
-    for (let i = 0; i < idx.length; i++) gRoad.tri(c, idx[i], idx[(i + 1) % idx.length], 0, 1, 0);
+    road.next();
+    for (let i = 0; i < idx.length; i++) {
+      gRoad.tri(c, idx[i], idx[(i + 1) % idx.length], 0, 1, 0);
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      const t = road.tri(J, p, q);
+      const f = road.folds(J, p, q);
+      road.side(p, q, t, J);
+      if (f !== road.folds(J, ring.at(i - 1), p)) road.side(J, p, t, q);
+      if (f !== road.folds(J, q, ring[(i + 2) % ring.length])) road.side(J, q, t, p);
+    }
   }
   function crosswalk(e, c) {
     const d = c.d, n = perp(d), h = e.pc.w / 2;
@@ -553,6 +530,27 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     }
   }
 
+  const strips = [], shut = (pc, atStart) => (ends.get(key(atStart ? pc.line[0] : pc.line.at(-1))) || []).length < 2;
+  for (const pc of pieces) if (later || overpass && pc.ri !== undefined && overpass.lift(pc.ri)) for (let i = 1; i < pc.line.length; i++) strips.push({ up: !later, a: pc.line[i - 1], b: pc.line[i], h: pc.w / 2, stopA: i === 1 && shut(pc, true), stopB: i === pc.line.length - 1 && shut(pc, false) });
+  let ramps = [];
+  if (!later) {
+    const { chains: whole, islands, fills } = yield* outline(road, opts.mobile ? .025 : .006, opts.mobile ? .8 : .5, JOINS[opts.district]);
+    const chains = overpass?.foot ? leave(whole, overpass.foot) : whole;
+    for (const ring of islands) for (const t of THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(p[0], p[1])), [])) fills.push(t.map(i => ring[i]));
+    for (const t of fills) { gRoad.tri(...t.map(p => gRoad.v(p[0], 0, p[1], 0, 1, 0, p[0], p[1])), 0, 1, 0); road.tri(...t); }
+    yield;
+    const boxes = B.buildings.filter(b => b[1] < 2.5).map(b => { const r = pts(b[8]), xs = r.map(p => p[0]), zs = r.map(p => p[1]); return { r, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
+    const stuff = [...pts(B.trees || []), ...pts(B.lamps || [])], paved = levels(strips, road.tris.map(t => t.p), []);
+    const free = q => {
+      if (q.some(p => !paved(p[0], p[1]))) return false;
+      const x0 = Math.min(...q.map(p => p[0])), x1 = Math.max(...q.map(p => p[0])), z0 = Math.min(...q.map(p => p[1])), z1 = Math.max(...q.map(p => p[1]));
+      return !boxes.some(b => b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 && q.some(p => inside(p, b.r))) && !stuff.some(p => inside(p, q.slice(0, 4)));
+    };
+    ramps = placeRamps(chains, wants, free);
+    yield* drawKerbs(chains, { kerb: gKerb, cut: gCut, gutter: gGutter, mobile: !!opts.mobile, step: opts.elevation ? 4 : 0 });
+  }
+  const street = { level: levels(strips, later ? [] : road.tris.map(t => t.p), ramps), ramps };
+
   // ---------- ground layers ----------
   const group = new THREE.Group();
   group.name = 'BackBayWorld';
@@ -583,10 +581,16 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   if (!gPark.empty) add3(gPark.geo(), layerMat(M.park), 'parks', -4);
   if (!gWater.empty) add3(gWater.geo(), layerMat(M.water), 'ponds', -3);
   if (!gPath.empty) add3(gPath.geo(), layerMat(M.path), 'paths', -2);
-  if (opts.district) M.road.depthFunc = THREE.AlwaysDepth;
+  const opening = gCut.geo();
+  { const p = [...gCut.p], i = [...gCut.i], n = p.length / 3; for (let k = 0; k < gRoad.p.length; k += 3) p.push(gRoad.p[k], SIDEWALK_Y, gRoad.p[k + 2]); for (const k of gRoad.i) i.push(k + n);
+    opening.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); opening.setIndex(i); pack(THREE, opening, ['position']); opening.computeBoundingSphere(); }
+  const cutter = add3(opening, new THREE.ShaderMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth,
+    vertexShader: 'void main(){ gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' }), 'street opening', -1.5);
+  cutter.receiveShadow = false;
   add3(gRoad.geo(), M.road, 'roads', -1);
-  const kerbMesh = add3(gKerb.geo(), decalMat(M.kerb), 'kerbs'); // the kerb top lies level with the pavement: never let the two fight
-  kerbMesh.castShadow = true;
+  add3(pack(THREE, gGutter.geo(), ['position', 'color']), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor }), 'gutters', -.9).receiveShadow = false;
+  add3(pack(THREE, gKerb.geo(), ['position', 'normal', 'uv', 'color']), kerbMat(M.kerb), 'kerbs').castShadow = !opts.mobile;
   if (!gWhite.empty) add3(gWhite.geo(), decalMat(M.white), 'markings-white');
   if (!gYellow.empty) add3(gYellow.geo(), decalMat(M.yellow), 'markings-yellow');
 
@@ -804,14 +808,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     }
     if ((x-state.x)**2 + (z-state.z)**2 < .25) { state.x = x; state.z = z; }
   }
-  function pavementY(x,z) {
-    const cell = pathRoads.get(Math.floor(x/PRC)*65536+Math.floor(z/PRC));
-    if (cell) for (let k = 0; k < cell.length; k++) {
-      const a = cell[k][0], b = cell[k][1], w = cell[k][2] - .3, ux = b[0]-a[0], uz = b[1]-a[1];
-      const t = Math.max(0, Math.min(1, ((x-a[0])*ux + (z-a[1])*uz)/(ux*ux+uz*uz || 1)));
-      if ((x-a[0]-ux*t)**2 + (z-a[1]-uz*t)**2 <= w*w) return 0;
-    }
-    return SIDEWALK_Y;
+  function pavementY(x,z,ref) {
+    return street.level(x, z, ref !== undefined);
   }
 
   // extra solid footprints (bays, stoops, fences, parked cars); ring [[x,z],...] open or closed
@@ -904,7 +902,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   return {
     group, buildingGroup, bounds, materials: M,
     pieces, junctions, buildings: kept, vacant, facades,
-    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
+    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, street, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
     stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
   };
 }

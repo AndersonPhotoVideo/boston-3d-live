@@ -1,5 +1,5 @@
 import { SURF, PROFILE, beam } from './kit.js';
-import { edges, slab, pane, glazed, awning, railing, course } from './stuart-parts.js';
+import { edges, slab, pane, awning, railing, course } from './stuart-parts.js';
 import { xyz, archWindow } from './theatres-parts.js';
 import { signAtlas, label } from './sign-atlas.js';
 
@@ -81,12 +81,12 @@ const lafayette = {
   build(k) {
     const west = pick(LAF, 316, 115.5), south = pick(LAF, 308, 184.4), T = 25.2, G = 5.4, A21 = 21.6;
     const A = signAtlas(k, 512, cells({ lcc: [0, 458, 512, 54, (c, w, h) => label(c, w, h, 'Lafayette City Center', { bg: '#4b4f52', fg: '#f4f5f2', size: .72, font: '500 {}px Arial, sans-serif' })] }), { glow: .42 });
-    const skin = { wall: brick, finish: SURF.BRICK, glass: aqua, refl: .5, bay: 6.2, floor: 4.05, win: [.64, .62], recess: .4, bars: [2, 1], metal: .1 };
+    const skin = { seed: -1, wall: brick, finish: SURF.BRICK, glass: aqua, refl: .5, bay: 6.2, floor: 4.05, win: [.64, .62], recess: .4, bars: [2, 1], metal: .1 };
     const rear = { wall: '#77685e', finish: SURF.BRICK, glass: '#48585c', refl: .4, bay: 6.2, floor: 4.3, win: [.4, .42], recess: .25, bars: [1, 0] };
     const street = a => same(west, a) || same(south, a);
     k.prism(LAF, 0, G, (i, a) => street(a) ? { wall: '#5d5954', finish: SURF.GRANITE, blank: true } : rear, false);
     k.prism(LAF, G, A21, (i, a) => street(a) ? skin : rear, false);
-    k.prism(LAF, A21, T, (i, a) => street(a) ? { wall: metal, glass: '#5d9098', refl: .6, bay: 1.55, floor: 3.6, win: [.93, .82], recess: .08, bars: [0, 1], metal: .7 } : rear, { floor: '#98958d', wall: metal, height: .7 });
+    k.prism(LAF, A21, T, (i, a) => street(a) ? { seed: -2, wall: metal, glass: '#5d9098', refl: .6, bay: 1.55, floor: 3.6, win: [.93, .82], recess: .08, bars: [0, 1], metal: .7 } : rear, { floor: '#98958d', wall: metal, height: .7 });
     for (const f of [west, south]) {
       const at = from(f, PROW), sl = (a, b, ...r) => slab(k, f, ...at(a, b), ...r);
       sl(-1.3, f.L, 0, 1.5, T - .1, T + .45, '#c3c9ca', { metal: true, bottom: true });
@@ -102,7 +102,7 @@ const lafayette = {
         for (let j = 0; j < 4; j++) sl(s + .95, s + w - .95, 0, .26, G + 4.05 * j + .55, G + 4.05 * j + .72, '#d2b49d', { finish: SURF.ASHLAR });
       }
       const [g0, g1] = at(0, 12.2);
-      k.wall(f.at(g0, .55), f.at(g1, .55), G, A21 + .2, { wall: '#8f9b9e', glass: '#4b7a88', refl: .8, bay: 2.03, floor: 4.05, win: [.96, .72], recess: .06, bars: [0, 1], metal: .75 });
+      k.wall(f.at(g0, .55), f.at(g1, .55), G, A21 + .2, { seed: -3, wall: '#8f9b9e', glass: '#4b7a88', refl: .8, bay: 2.03, floor: 4.05, win: [.96, .72], recess: .06, bars: [0, 1], metal: .75 });
       sl(12.1, 12.45, 0, .9, 0, T, metal, { metal: true });
       for (let j = 0; j <= 4; j++) sl(j ? -.95 : -.8, 12.45, .4, j ? 1.35 : 1.1, G + 4.05 * j - .22, G + 4.05 * j + .12, '#c9cfd0', { metal: true, bottom: true });
       if (k.lod < 2) for (let i = 1; i < 6; i++) sl(i * 2.03 - .05, i * 2.03 + .05, .55, .72, G, A21, '#c3cacc', { metal: true });
@@ -133,12 +133,12 @@ const millennium = {
   build(k) {
     const T = 47, G = 4.8, n = 14, F = (T - G) / n, A = signAtlas(k, 512, cells({ lx: [0, 458, 256, 54, (c, w, h) => label(c, w, h, 'LEGAL CROSSING', { bg: '#15171a', fg: '#ff4a3a', size: .62 })], mp: [256, 458, 256, 54, (c, w, h) => label(c, w, h, 'MILLENNIUM PLACE', { bg: '#23282e', fg: '#efe6d2', size: .5, font: '500 {}px Georgia, serif' })] }), { glow: .42 });
     const N = pick(MP, 296, 200), W = [pick(MP, 263.2, 191), pick(MP, 252.7, 217), pick(MP, 247.5, 240.6)], all = edges(MP);
-    const glass = { wall: '#343c44', glass: '#64808f', refl: .34, bay: 1.4, floor: F, win: [.95, .8], recess: .07, bars: [0, 3], metal: .6 };
-    const ashlar = { wall: sand, finish: SURF.ASHLAR, glass: '#3c4a54', refl: .4, bay: 4.6, floor: F, win: [.26, .42], recess: .35, bars: [0, 0] };
+    const glass = { seed: -4, wall: '#343c44', glass: '#64808f', refl: .34, bay: 1.4, floor: F, win: [.95, .8], recess: .07, bars: [0, 3], metal: .6 };
+    const ashlar = { seed: -5, wall: sand, finish: SURF.ASHLAR, glass: '#3c4a54', refl: .4, bay: 4.6, floor: F, win: [.26, .42], recess: .35, bars: [0, 0] };
     k.prism(MP, 0, G, { wall: '#2b2e32', finish: SURF.GRANITE, blank: true }, false);
     k.prism(MP, G, T, (i, a) => W.some(f => same(f, a)) ? glass : ashlar, { floor: '#a3a098', wall: '#5c5f60', height: 1.1 });
     const bay = (f, s0, s1, out, y1) => {
-      k.wall(f.at(s0, out), f.at(s1, out), G, y1, { ...glass, bay: (s1 - s0) / Math.max(1, Math.round((s1 - s0) / 1.4)), floor: (y1 - G) / Math.round((y1 - G) / F) });
+      k.wall(f.at(s0, out), f.at(s1, out), G, y1, { ...glass, seed: -6 - Math.round(s0 + out * 10) % 23, bay: (s1 - s0) / Math.max(1, Math.round((s1 - s0) / 1.4)), floor: (y1 - G) / Math.round((y1 - G) / F) });
       for (const s of [s0, s1]) slab(k, f, s - .13, s + .13, 0, out + .28, G - .1, y1 + .3, steel, { metal: true });
       slab(k, f, s0, s1, 0, out + .2, y1, y1 + .35, steel, { metal: true });
       if (k.lod > 1) return;
@@ -170,15 +170,15 @@ const millennium = {
   },
 };
 
-const RITZ = [[207.8, 193.3], [232.5, 193.4], [239.2, 196.5], [232.9, 207.3], [223.1, 227.2], [220.3, 226.8], [220.1, 226], [210, 225.9], [210, 229.7], [189.6, 228.8], [190.4, 213], [192.5, 213.1], [193.9, 192.9]];
-const SHAFT = [[207.8, 193.4], [214.5, 193.4], [214.5, 225.9], [210, 225.9], [210, 229.7], [189.6, 228.8], [190.4, 213], [192.5, 213.1], [193.9, 193]];
+const RITZ = [[207.8, 193.3], [232.5, 193.4], [239.2, 196.5], [232.9, 207.3], [223.1, 227.2], [220.3, 226.8], [220.1, 226], [189.8, 225.7], [190.4, 213], [192.5, 213.1], [193.9, 192.9]];
+const SHAFT = [[207.8, 193.4], [214.5, 193.4], [214.5, 225.95], [189.8, 225.7], [190.4, 213], [192.5, 213.1], [193.9, 193]];
 const ritz = {
   name: 'Ritz-Carlton Residences, north tower', home: 'common', wide: true, clear: true, anchor: [233, 206], height: 138, outline: [RITZ], error: [.2, 1, 3.5],
   build(k) {
     const T = 21.4, H = 135, G = 5, n = 5, F = (T - G) / n, A = signAtlas(k, 512, cells({}), { glow: .42 });
     const e1 = pick(RITZ, 236, 202), e2 = pick(RITZ, 228, 217.3), S = pick(RITZ, 215, 226), low = [e1, e2];
-    const glass = { wall: '#aebabc', glass: '#6b8d8c', refl: .34, bay: 1.45, floor: F, win: [.94, .78], recess: .07, bars: [0, 3], metal: .6 };
-    const shaft = { wall: '#7f97a8', glass: '#5a86a6', refl: .85, bay: 1.45, floor: 3.45, win: [.94, .74], recess: .05, bars: [0, 0], metal: .7 };
+    const glass = { seed: -31, wall: '#aebabc', glass: '#6b8d8c', refl: .34, bay: 1.45, floor: F, win: [.94, .78], recess: .07, bars: [0, 3], metal: .6 };
+    const shaft = { seed: -32, wall: '#7f97a8', glass: '#5a86a6', refl: .85, bay: 1.45, floor: 3.45, win: [.94, .74], recess: .05, bars: [0, 0], metal: .7 };
     k.prism(RITZ, 0, G, { wall: '#4a4c4e', finish: SURF.GRANITE, blank: true }, false);
     k.prism(RITZ, G, T, glass, { floor: '#a29f97', wall: '#b9c1c2', height: 1.1 });
     k.prism(SHAFT, T, H - 7, shaft, false);
@@ -196,7 +196,7 @@ const ritz = {
       const y = G + F * j + .3, [a, b] = sp(.25, 4.2);
       slab(k, e1, a, b, 0, 1.5, y - .2, y, '#c9ced0', { bottom: true });
       if (k.lod > 1) continue;
-      glazed(k, e1, a + .4, b - .3, y, y + 2.4, { cols: 2, frame: '#4a5356', glass: '#4d7076', refl: .5, d: .18 });
+      k.wall(e1.at(a + .4, .18), e1.at(b - .3, .18), y, y + 2.4, { seed: -41 - j, wall: '#4a5356', glass: '#4d7076', refl: .34, bay: (b - a - .7) / 2, floor: 2.4, win: [.93, .93], recess: .07, bars: [0, 0], metal: .6 });
       railing(k, e1, a, b, y, 1.05, 1.44, '#697276', .3);
       for (const s of [a, b]) slab(k, e1, s - .03, s + .03, .1, 1.45, y + .95, y + 1.05, '#697276', { metal: true });
     }
@@ -212,14 +212,14 @@ const temple = {
   build(k) {
     const T = 34.7, G = 4.5, M = 7.6, U = 12.6, n = 6, F = (T - 1.6 - U) / n, white = '#dcdad2', green = '#2c3d37', S = { finish: SURF.ASHLAR }, A = signAtlas(k, 512, cells({}), { glow: .42 });
     const fronts = [pick(TEMPLE, 322.8, 79.6), pick(TEMPLE, 320.2, 60.6)], street = a => fronts.some(f => same(f, a));
-    const glass = { wall: '#c9c7be', finish: SURF.ASHLAR, glass: '#3f5358', refl: .5, bay: 1.95, floor: F, win: [.74, .74], recess: .22, bars: [0, 1] };
+    const glass = { seed: -33, wall: '#c9c7be', finish: SURF.ASHLAR, glass: '#3f5358', refl: .5, bay: 1.95, floor: F, win: [.74, .74], recess: .22, bars: [0, 1] };
     k.prism(TEMPLE, 0, U, (i, a) => street(a) ? { wall: green, blank: true } : { wall: '#a4877a', finish: SURF.BRICK, blank: true }, false);
     k.prism(TEMPLE, U, T, (i, a) => street(a) ? glass : { wall: '#a4877a', finish: SURF.BRICK, glass: '#3a464c', refl: .3, bay: 4.2, floor: F, win: [.3, .5], recess: .2, bars: [1, 1] }, { floor: '#98958d', wall: white, height: 1 });
     fronts.forEach((f, q) => {
       const m = Math.max(1, Math.round(f.L / 3.9)), w = f.L / m;
       shopfronts(k, f, A, .2, f.L - .2, G, { every: 7.4, first: q * 3, frame: green, pier: green, finish: 0, names: false });
       slab(k, f, 0, f.L, 0, .55, G - .35, G + .3, green); slab(k, f, 0, f.L, 0, .45, M - .15, M + .2, green);
-      k.wall(f.at(0, .12), f.at(f.L, .12), G + .3, M - .15, { wall: green, glass: '#50666a', refl: .5, bay: w / 2, floor: M - G - .45, win: [.9, .86], recess: .08, bars: [0, 0], metal: .3 });
+      k.wall(f.at(0, .12), f.at(f.L, .12), G + .3, M - .15, { seed: -34, wall: green, glass: '#50666a', refl: .5, bay: w / 2, floor: M - G - .45, win: [.9, .86], recess: .08, bars: [0, 0], metal: .3 });
       for (let i = 0; i < m; i++) {
         const c = w * (i + .5);
         archWindow(k, f, c, M + .25, w - .95, U - M - .75, { glass: '#3a4c50', stone: green, ring: .2, depth: .3, sill: false, bars: false, finish: 0 });

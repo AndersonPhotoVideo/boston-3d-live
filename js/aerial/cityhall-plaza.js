@@ -1,4 +1,4 @@
-import { SURF, beam, circle, inset, inside, rng, tidy, area } from './kit.js';
+import { SURF, ledge, beam, circle, inset, inside, rng, tidy, area } from './kit.js';
 import { nightOnly } from './hub.js';
 import { foliageAtlas } from '../canopy.js';
 import { lawnCuts } from '../lawns.js';
@@ -206,7 +206,7 @@ function jfk(k) {
     if (!mid) return;
     for (let q = 0; q <= n; q++) { const s = Math.min(f.L - .4, Math.max(.4, q * m)); slab(k, f, s - .4, s + .4, -.05, .42, 0, H + 1.7, '#cbc6bb', { finish: SURF.CONCRETE }); if (near) slab(k, f, s - .4, s + .4, -1.2, -.05, 0, 4.2, '#aaa59b', { finish: SURF.CONCRETE }); }
     for (let y = 0; y < 5; y++) k.sweep([a, b], 4.2 + y * 3.75, [[0, -.32], [.26, -.32], [.26, .3], [0, .42]], '#cbc6bb', { finish: SURF.CONCRETE, closed: false });
-    if (near && !k.mobile) for (let y = 0; y < 4; y++) for (let q = 0; q < n * 4; q++) if (q % 4) { const s = q * m / 4; k.poly([xyz(f, s - .07, .13, 5 + y * 3.75), xyz(f, s + .07, .13, 5 + y * 3.75), xyz(f, s + .07, .13, 7.5 + y * 3.75), xyz(f, s - .07, .13, 7.5 + y * 3.75)], '#d2cdc2', 0, [f.n[0], 0, f.n[1]]); }
+    if (near && !k.mobile) for (let y = 0; y < 4; y++) for (let q = 0; q < n * 4; q++) if (q % 4) { const s = q * m / 4; ledge(k, f.at(s - .07, 0), f.at(s + .07, 0), .13, 5 + y * 3.75, 7.5 + y * 3.75, '#d2cdc2'); }
   });
   for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, near4 = p => court.reduce((m, c) => Math.hypot(c[0] - p[0], c[1] - p[1]) < Math.hypot(m[0] - p[0], m[1] - p[1]) ? c : m); k.poly([out[i], out[j], near4(out[j]), near4(out[i])].map(p => [p[0], H + .3, p[1]]), '#d6d5cf', SURF.MEMBRANE, UP); k.wall(court[j], court[i], 0, H + .8, { ...spec, floor: 4 }); }
   for (const r of [[[-166.1, -210.4], [-137.2, -229.3], [-122.4, -207], [-151.3, -188]], [[-203.9, -185.7], [-224.4, -172.2], [-209.6, -149.9], [-189.1, -163.3]]]) k.prism(r, H, H + 3.8, { wall: '#aaa69d', finish: SURF.CONCRETE, blank: true }, { floor: '#dad9d3', wall: '#aaa69d', height: .4, thick: .3 });

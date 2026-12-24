@@ -72,7 +72,7 @@ export const oldstatehouse = [{
       // Two fluted columns carry a small pediment over a fanlit double door; three granite steps in front.
       for (const [w, h, d1] of [[3.2, .3, 3.1], [2.8, .6, 2.5], [2.5, .9, 1.9]]) F.box(t, w, 0, h, 0, d1, GRANITE);
       F.arch(t, .9, 1.4, 3.2, .04, '#2e4a40', lod ? 5 : 10);
-      F.band(t, .9, 1.4, 3.2, .16, .08, TRIM, lod ? 5 : 10);
+      F.surround(t, .9, 1.4, 3.2, .16, .04, .14, TRIM, lod ? 5 : 10);
       for (const s of [-1, 1]) k.cyl(...F.P(t + s * 1.1, 1.55), .21, .19, .9, 4.15, TRIM, { seg: 9 });
       F.box(t, 3.0, 4.15, 4.6, 0, 1.75, TRIM);
       F.poly([[t - 1.55, 4.6], [t + 1.55, 4.6], [t, 5.5]], 1.75, TRIM);

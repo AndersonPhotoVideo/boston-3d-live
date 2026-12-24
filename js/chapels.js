@@ -1,3 +1,7 @@
+import { LANDMARKS } from './landmarks-data.js';
+
+const FAIRMONT=LANDMARKS.find(l=>l.slug==='fairmont-copley-plaza').outline[0];
+
 // Fine Old South masonry is a separate proximity mesh. The original porch,
 // windows and tower remain in the permanent skyline batch.
 export function southTrim({facade,red,pale},lin){
@@ -47,7 +51,7 @@ export function southTrim({facade,red,pale},lin){
 
 // Secondary Back Bay landmarks. Details share the same vertex-colour batch
 // as the primary stonework and use the original OSM axes.
-export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dome,arlington=true}){
+export function chapels({facade,walls,limestone,glass,red,pale,copper}, {lin,cyl,g,dome,arlington=true}){
   const trim=lin('#a68663'), wall=lin('#876a54'),slate=lin('#444747'),cream=lin('#dcd8cc'),granite=lin('#958d86');
   const pi=Math.PI;
   // Old South. Nested pointed orders over the south entrance.
@@ -90,14 +94,15 @@ export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dom
   if(arlington)arlingtonStreet({facade,red,pale},{lin});
   // Fairmont entrance canopy beneath the central bay, and dormered mansard.
   const hotel=facade(97.84,124.31,-.071,-1);
-  hotel.block(0,69.42,24.61,.78,.81,limestone,1.12);
-  hotel.poly([[-34,25.32,.38],[34,25.32,.38],[32,29.2,-1.56],[-32,29.2,-1.56]],slate,4);
-  hotel.block(0,64.2,25.33,3.89,-1.54,slate,14,4);
+  const front=walls(FAIRMONT,-.071,-1), eaves=facade(99.26,125.565,-.0692,-1);
+  eaves.block(0,74.2,24.61,.78,.81,limestone,1.12);
+  eaves.poly([[-36.6,25.32,.38],[36.6,25.32,.38],[34.6,29.2,-1.56],[-34.6,29.2,-1.56]],slate,4);
+  eaves.block(0,69.2,25.33,3.89,-1.54,slate,14,4);
   for(let i=-9;i<=9;i++){
-    const u=i*3.27;
-    hotel.block(u,1.69,25.38,2.06,.28,limestone,1.5);
-    hotel.block(u,1.28,25.43,1.89,.34,glass,.2);
-    hotel.gable(u,2,27.4,.84,.47,trim,limestone);
+    const u=i*3.5;
+    eaves.block(u,1.69,25.38,2.06,.28,limestone,1.5);
+    eaves.block(u,1.28,25.43,1.89,.34,glass,.2);
+    eaves.gable(u,2,27.4,.84,.47,trim,limestone);
   }
   for(let i=-5;i<=5;i++){
     const a=i*.159;
@@ -116,16 +121,17 @@ export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dom
     hotel.block(i*2.8,.09,.05,3.54,3.13,trim,.16);
     hotel.block(i*2.8,2.46,2.72,.14,3.13,trim,.16);
   }
-  for(const i of [-1,1])for(let j=0;j<5;j++)hotel.portal(i*(13.47+j*4.23),.31,3.99,2.61,1.11,trim,limestone,.24);
-  for(const side of [-1,1])for(let i=0;i<5;i++){
-    const u=side*(14.1+i*4.21);
-    hotel.block(u+side*1.88,.43,4.31,19.8,.58,limestone,.85);
+  for(const {f,w} of front)for(let i=0,n=Math.max(1,Math.round(w/4.5));i<n;i++){
+    const u=((i+.5)/n-.5)*w;
+    f.portal(u,.31,3.99,2.61,.1,trim,limestone,.24);
+    if(n>1)f.block((i/n-.5)*w+(i?0:.24),.43,4.31,20.3,.58,limestone,.85);
+    if(n>1&&i===n-1)f.block(w/2-.24,.43,4.31,20.3,.58,limestone,.85);
     for(let j=0;j<6;j++){
       const y=4.8+j*3.21;
-      hotel.block(u,1.53,y,2.07,.36,glass,.42);
-      hotel.block(u,.087,y,2.07,.41,cream,.11);
-      hotel.block(u,1.58,y+1.22,.09,.43,cream,.13);
-      hotel.block(u,1.95,y-.18,.2,.66,limestone,.58);
+      f.block(u,1.53,y,2.07,.1,glass,.16);
+      f.block(u,.087,y,2.07,.15,cream,.11);
+      f.block(u,1.58,y+1.22,.09,.17,cream,.13);
+      f.block(u,1.95,y-.18,.2,.42,limestone,.48);
     }
   }
   for(const u of [-4.4,4.4])hotel.column(u,.03,3.54,.28,3.38,limestone,pale);

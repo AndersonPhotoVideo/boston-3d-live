@@ -14,6 +14,7 @@ import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
 import { stopAtFar } from './far.js';
 import { MAPS, KEYS, out, within, margin, convert, crossing, storeys, southTerrace } from './maps.js';
+import { narrowed } from '../narrow-rows.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from '../facade-data.js';
 
 export { convert, crossing };
@@ -187,13 +188,13 @@ export function holders(key, b, others) {
 // Streets, parks and water of a neighbour, flat, so the pavement past the edge of a map carries on.
 // Drawn like world.js draws its own ground (in order, over the pavement), and never inside the current map.
 const ROADS = 12;   // motorway .. service; footways and plazas stay pavement
-function flats(k, data, keep) {
+function flats(k, key, data, keep) {
   const P = f => { const r = []; for (let i = 0; i < f.length; i += 2) r.push([f[i], f[i + 1]]); return r; };
   const sheet = (f, y, colour, finish) => { const r = P(f); if (r.length > 2 && keep(r)) k.cap(r, y, colour, finish); };
   // The river is left to far.js, which draws all the water there is with the river's own shader.
   for (const f of data.water) sheet(f, -.45, '#33484f', SURF.NONE);
   for (const [, , f] of data.parks) sheet(f, 0, '#435a2c', SURF.GRASS);
-  for (const [type, width, , flags, f] of data.roads) {
+  for (const [type, width, , flags, f] of narrowed(key, data.roads)) {
     if (type > ROADS || flags & 10) continue;     // bridges and roads below ground are not on the pavement
     const r = P(f);
     for (let i = 0; i + 1 < r.length; i++) {
@@ -263,7 +264,7 @@ void main() {
     }
     // The ground in one piece: one draw for all of a neighbour's streets, parks and water.
     const ground = new Kit(T, 2, mobile);
-    flats(ground, data, r => r.some(p => near(...p)));
+    flats(ground, key, data, r => r.some(p => near(...p)));
     const sheet = ground.build(pavement);
     sheet.userData.flat = true;
     add(sheet, 0);

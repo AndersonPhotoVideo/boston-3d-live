@@ -28,12 +28,18 @@ const U = [-.287, .958], V = [.958, .287];                 // along the tracks (
 const O = [264.0, -289.2];                                   // west corner of the yard
 const yard = tidy(YARD), hall = tidy(HALL), lid = hall.map(p => [p[0] + (300 - p[0]) * .08, p[1] + (-300 - p[1]) * .08]);
 
+const edgesOf = r => r.map((p, i) => {
+  const q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n = [-u[1], u[0]];
+  return { p, q, L, u, n: n[0] * (p[0] - C[0]) + n[1] * (p[1] - C[1]) > 0 ? n : [u[1], -u[0]] };
+});
+
 export const southstation = [{
   name: 'South Station', home: 'chinatown', anchor: at(MID), height: TOP, outline: [HEAD],
   build(k) {
     const near = k.lod === 0, mid = k.lod < 2;
     // Base, recessed colonnade storey on the curve, attic.
-    k.prism(ring, 0, BASE, stone(4.5, [.42, .5]), false);
+    const base = stone(4.5, [.42, .5]), plain = { ...base, blank: true, finish: SURF.ASHLAR };
+    k.prism(ring, 0, BASE, (i, p, q) => near && curved(p) && curved(q) ? plain : base, false);
     k.prism(mid ? deep : ring, BASE, COLS, stone(4.5, [.5, .62]), false);
     k.prism(ring, COLS, ROOF, stone(3.3, [.4, .45]), { floor: roofing, wall: granite, height: 1.1, finish: SURF.GRANITE, coping: trim });
     if (mid) {
@@ -47,7 +53,7 @@ export const southstation = [{
       k.sweep(ring, ROOF, PROFILE.cornice, trim, { finish: SURF.GRANITE });
       k.sweep(ring, COLS + .6, PROFILE.band, trim, { finish: SURF.GRANITE });
       k.sweep(ring, BASE, PROFILE.band, trim, { finish: SURF.GRANITE });
-      k.sweep(ring, 4.6, PROFILE.band, shade, { finish: SURF.GRANITE });
+      if (!near) k.sweep(ring, 4.6, PROFILE.band, shade, { finish: SURF.GRANITE });
       // Unfluted Ionic columns across the curve, a balustrade between their feet.
       const n = 14;
       for (let i = 0; i <= n; i++) {
@@ -82,12 +88,28 @@ export const southstation = [{
     if (mid) k.box(ex + n[0] * .35, ez + n[1] * .35, .32, .4, 27.9, 28.35, shade, { rot: t });
     if (!near) return;
     // Arched doorways in the entrance bay, arched windows along the rest of the curve, steps to the square.
+    const gaps = new Map(), opening = (e, s, w, h, foot, out, sill, glass) => {
+      gaps.set(e.p, [...gaps.get(e.p) || [], [s - w / 2 + .05, s + w / 2 - .05]]);
+      const P = d => [e.p[0] + e.u[0] * s + e.n[0] * d, e.p[1] + e.u[1] * s + e.n[1] * d], [u, v] = P(.02), [x, z] = P(.05);
+      arch(k, u, sill, v, w, h, e.n, trim, { rim: .3, foot, out }); arch(k, x, sill + foot, z, w - .6, h - foot - .3, e.n, glass);
+      const a = P(.04).map((c, i) => c - e.u[i] * .7), b = P(.04).map((c, i) => c + e.u[i] * .7);
+      k.wall(...(e.u[0] * e.n[1] - e.u[1] * e.n[0] > 0 ? [a, b] : [b, a]), 7, 8.4, { wall: trim, finish: SURF.GRANITE, glass: '#2c353e', refl: .25, bay: 1.4, floor: 1.4, win: [.76, .76], recess: .12, bars: [1, 1] });
+    };
+    const bent = edgesOf(ring).filter(e => curved(e.p) && curved(e.q) && e.L > 2.95), spot = p => bent.map(e => { const s = (p[0] - e.p[0]) * e.u[0] + (p[1] - e.p[1]) * e.u[1], t = Math.max(1.92, Math.min(e.L - 1.92, s)); return { e, s: t, off: Math.abs(s - t) + Math.abs((p[0] - e.p[0]) * e.n[0] + (p[1] - e.p[1]) * e.n[1]) }; }).sort((a, b) => a.off - b.off)[0];
+    const doors = new Map();
     for (let i = -1; i <= 1; i++) {
-      const a = MID + i * 4.8 / R, [x, z] = at(a, R + .06);
-      arch(k, x, .45, z, 3.4, 6.2, out(a), dark);
-      for (let s = 0; s < 3; s++) k.prism(arc(C, R + 2.2 - s * .7, a - 2.4 / R, a + 2.4 / R, 3).concat(arc(C, R + .02, a + 2.4 / R, a - 2.4 / R, 3)), 0, .15 * (s + 1), trim, trim);
+      const a = MID + i * 4 / R, { e, s } = spot(at(a));
+      doors.set(e, Math.max(s, doors.get(e) || 0)); opening(e, s, 3.8, 6.3, .04, .32, .45, dark);
+      for (let s = 0; s < 3; s++) k.prism(arc(C, R + 2.2 - s * .7, a - 2 / R, a + 2 / R, 3).concat(arc(C, R - .9, a + 2 / R, a - 2 / R, 3)), 0, .15 * (s + 1), trim, trim);
     }
-    for (let a = A0 + 2.2 / R; a < A1; a += 4.7 / R) if (Math.abs(a - MID) > 7.5 / R) { const [x, z] = at(a, R + .06); arch(k, x, 1.4, z, 2.2, 4.6, out(a), '#2c353e'); }
+    for (const e of bent) { const from = doors.has(e) ? doors.get(e) + 1.92 : 0, room = e.L - from, n = from ? Math.floor(room / 3.2) : Math.max(1, Math.round(room / 3.7)); for (let i = 0; i < n; i++) opening(e, from + room * (i + .5) / n, 2.8, 5.1, .2, .26, 1.2, '#2c353e'); }
+    const course = p => k.sweep(p, 4.6, PROFILE.band, shade, { finish: SURF.GRANITE, closed: false });
+    let run = [];
+    for (const e of [...edgesOf(ring), null]) {
+      if (!e) { run.push(ring[0]); course(run); break; }
+      run.push(e.p);
+      for (const [from, to] of (gaps.get(e.p) || []).sort((a, b) => a[0] - b[0])) { const P = s => [e.p[0] + e.u[0] * s, e.p[1] + e.u[1] * s]; if (from > .06) course([...run, P(from)]); run = [P(to)]; }
+    }
   },
 }, {
   // Takes away only the map's one big 21 m block over the tracks (its middle is at 292.7, -263.8);

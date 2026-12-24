@@ -363,7 +363,7 @@ function hemenway(k, r) {
   k.dome(...c, 3.1, eave + 2.8, 2.6, '#7fa08d', { seg: 14 });
   if (!k.lod) for (let y = 5; y < eave; y += 3.15) for (let i = -2; i <= 2; i++) {
     const t = Math.atan2(a.n[1] + b.n[1], a.n[0] + b.n[0]) + i * .5, n = [Math.cos(t), Math.sin(t)], p = [c[0] + n[0] * 3.03, c[1] + n[1] * 3.03], g = front([p[0] - n[1] * .5, p[1] + n[0] * .5], [p[0] + n[1] * .5, p[1] - n[0] * .5]);
-    pane(k, g, 0, 1, y, y + 1.8, '#3a4a50', { d: .03, finish: SURF.WINDOW }); pane(k, g, -.1, 1.1, y - .15, y, stone, { d: .06 }); pane(k, g, 0, 1, y + .9, y + .95, '#cfc8ba', { d: .05 });
+    slab(k, g, -.12, 1.12, -.2, .02, y - .12, y + 1.92, stone); pane(k, g, 0, 1, y, y + 1.8, '#3a4a50', { d: .03, finish: SURF.WINDOW }); slab(k, g, -.18, 1.18, -.2, .1, y - .15, y, stone, { bottom: true }); pane(k, g, 0, 1, y + .9, y + .95, '#cfc8ba', { d: .05 });
   }
 }
 

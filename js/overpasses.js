@@ -288,7 +288,7 @@ export function planOverpasses(B, held = null) {
       n.h = best.h; n.dz = best.dz; n.R = best.R;
     }
   }
-  if (held) for (const comp of crossing) for (const id of comp.nodes) { const n = nodes[id], h = held(n.x, n.z); if (h !== null) { n.was = n.h; n.h = h; n.own = true; } }
+  if (held) for (const comp of crossing) for (const id of comp.nodes) { const n = nodes[id], h = held(n.x, n.z, comp.road || !!comp.ways[0].absorbed); if (h !== null) { n.was = n.h; n.h = h; n.own = true; } }
   const planned = crossing.flatMap(c => c.ways.map(w => (w.pts = w.ids.map(id => nodes[id]), w.absorbed = !!w.absorbed, w)));
   // widths: a road deck reaches out to the sidewalks beside it
   const absorbedNodes = planned.filter(w => w.absorbed).flatMap(w => w.pts);
@@ -607,7 +607,7 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
   }
   const found = [];
   world.pavementY = (x, z, ref) => {
-    const g = base(x, z);
+    const g = base(x, z, ref);
     if (ref === undefined) return g;
     found.length = 0;
     deckHeights(x, z, found);

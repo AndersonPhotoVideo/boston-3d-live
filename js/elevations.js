@@ -1,7 +1,7 @@
 // Render-only choices. Never change the architectural plan used by placement.
 import { front, slab, pane, xyz } from './aerial/theatres-parts.js';
 import { SURF } from './surfaces.js';
-import { inside } from './aerial/kit.js';
+import { inside, ledge } from './aerial/kit.js';
 import { MAPS, out } from './aerial/maps.js';
 
 const CAMPUS = [[-2100,1590],[-1962,1628],[-1880,1645],[-1845,1625],[-1775,1590],[-1735,1640],[-1690,1700],[-1670,1735],[-1760,1830],[-1830,1900],[-1900,2100],[-2240,2110],[-2280,1850],[-2170,1790],[-2110,1740]];
@@ -65,9 +65,9 @@ export function relief(k,P,open,shopAt) {
     // its underside through a culled wall in flight and on split parcels.
     const project=(a,b,d0,d1,y0,y1,c,options)=>P.kind==='row'
       ? slab(k,f,a,b,d0,d1,y0,y1,c,options)
-      : pane(k,f,a,b,y0,y1,c,{d:d1});
+      : y0>24 ? pane(k,f,a,b,y0,y1,c,{d:d1}) : ledge(k,f.at(a),f.at(b),d1,y0,y1,c);
     const cap=seed%3===1?dark:trim;
-    const band=(y,h,d,c)=>k.lod || k.mobile ? pane(k,f,0,w,y,y+h,c,{d:.07}) : project(0,w,-.06,d,y,y+h,c,{bottom:true});
+    const band=(y,h,d,c)=>k.lod || k.mobile ? pane(k,f,0,w,y,y+h,c,{d:.05}) : project(0,w,-.06,d,y,y+h,c,{bottom:true});
     if(!store && top>5 && !(row && P.fl1<3 && P.floors.length===1)) band(row && P.fl1<3 ? (P.floors[1]||3.5)-.25 : row?3.69:4.28,.25,.26,trim);
     if(top<5 && shopAt(e.f,w/2)) continue;
     band(top-.55,.44,.33,cap);
@@ -77,7 +77,7 @@ export function relief(k,P,open,shopAt) {
       const count=Math.max(2,Math.round(w/(.64+.16*(seed%4))));
       for(let i=0;i<count;i++){
         const u=w*(i+.5)/count;
-        project(u-.09,u+.09,.19,.47,top-.53,top-.1,trim,{bottom:true});
+        project(u-.09,u+.09,0,.47,top-.53,top-.1,trim,{bottom:true});
       }
     }
     const levels=row ? P.floors.map(y=>y-.15).filter(y=>y>2.7 && y<top-1.9) : [];

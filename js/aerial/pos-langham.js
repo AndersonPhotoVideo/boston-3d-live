@@ -71,7 +71,7 @@ export const pos_langham = [{
         const P = (o, yy) => [x + nn[0] * o, yy, z + nn[1] * o];
         // ground floor: a stone-framed arched window, the glass set slightly back of the frame
         if (!door) glow.push(d);
-        if (!door) arch(k, x + nn[0] * .03, Y.base + .75, z + nn[1] * .03, 3.0, 5.6, nn, TRIM);
+        if (!door) arch(k, x + nn[0] * .03, Y.base + .75, z + nn[1] * .03, 3.0, 5.6, nn, TRIM, { rim: .4, foot: .25, out: .28 });
         if (!door) arch(k, x + nn[0] * .07, Y.base + 1.0, z + nn[1] * .07, 2.2, 4.85, nn, DARK);
         if (hi && !door) {
           k.box(x + nn[0] * .22, z + nn[1] * .22, 3.4, .5, Y.base + .55, Y.base + .85, TRIM, { rot: ang });
@@ -86,7 +86,7 @@ export const pos_langham = [{
         // the three rows of upper windows: awnings on the centre bays of the front, and thinning out down the sides
         // Round heads and keystones under the upper cornice.
         const spring=Y.cor-3.7;
-        arch(k,x+nn[0]*.11,spring-1.3,z+nn[1]*.11,2.46,2.62,nn,TRIM);
+        arch(k,x+nn[0]*.11,spring-1.3,z+nn[1]*.11,2.46,2.62,nn,TRIM,{rim:.22,out:.16});
         arch(k,x+nn[0]*.14,spring-1.3,z+nn[1]*.14,2.02,2.34,nn,DARK);
         k.box(x+nn[0]*.16,z+nn[1]*.16,.27,.37,spring+1,spring+1.71,TRIM,{rot:ang});
         if (hi || front) {
@@ -124,7 +124,7 @@ export const pos_langham = [{
     if (front >= 0 && mid) {
       const p = ring[front], q = ring[(front + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), e = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], nn = [-e[1], e[0]], nb = Math.max(1, Math.round(L / 4.6)), bay = L / nb;
       const cx = p[0] + e[0] * L / 2, cz = p[1] + e[1] * L / 2, ang = Math.atan2(e[1], e[0]), at2 = (d, o) => [cx + e[0] * d + nn[0] * o, cz + e[1] * d + nn[1] * o];
-      arch(k, cx + nn[0] * .03, 0, cz + nn[1] * .03, 3.9, 6.2, nn, TRIM);
+      arch(k, cx + nn[0] * .03, 0, cz + nn[1] * .03, 3.9, 6.2, nn, TRIM, { rim: .4, out: .3 });
       arch(k, cx + nn[0] * .08, 0, cz + nn[1] * .08, 3.1, 5.4, nn, '#1b2125');
       // the red canopy over the door, with its lit valance, sign and bulbs
       const cc = at2(0, 1.4);
