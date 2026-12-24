@@ -78,50 +78,7 @@ function markings(white,yellow) {
   }
 }
 
-function joinKerbs(g){
-  if(!g?.index)return;
-  const {position:p,normal:n}=g.attributes, ix=g.index.array, ends=[], extra=[];
-  // Adjacent five-point kerb sections share four quads. Only join open
-  // ends whose pavement sides agree and which point toward one another.
-  const run=(s)=>Math.floor(ix[s]/5)*5;
-  for(let j=0;j<ix.length;j+=24){
-    const i=run(j);
-    for(const sign of [-1,1]){
-      if(j+24*sign>=0 && j+24*sign<ix.length && run(j+24*sign)===i+5*sign)continue;
-      const k=sign<0?i:i+5, a=point(p,k);
-      const t=sub(a,point(p,k-5*sign)), l=Math.hypot(...t)||1;
-      ends.push({k,a,u:[t[0]/l,t[1]/l],normal:[n.getX(k),n.getZ(k)]});
-    }
-  }
-  const grid=new Map();
-  for(const e of ends){
-    const key=cell(...e.a);
-    if(!grid.has(key))grid.set(key,[]);
-    grid.get(key).push(e);
-  }
-  for(const e of ends){
-    if(e.used)continue;
-    let match, best=1.85;
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const b of grid.get(cell(...e.a)+65536*i+j)||[]){
-      if(b===e || b.used)continue;
-      const d=dist(e.a,b.a), v=sub(b.a,e.a);
-      if(d>=best || dot(e.normal,b.normal)<-.12 || Math.abs(p.getY(e.k)-p.getY(b.k))>.25)continue;
-      if(d>.08 && (dot(e.u,v)<-.12*d || dot(b.u,v)>.12*d))continue;
-      best=d;match=b;
-    }
-    if(!match)continue;
-    e.used=match.used=true;
-    if(best<.002 && dist(point(p,e.k+4),point(p,match.k+4))<.01)continue;
-    let a=e.k,b=match.k;
-    const v=sub(match.a,e.a);
-    if(v[1]*e.normal[0]-v[0]*e.normal[1]>0)[a,b]=[b,a];
-    for(let i=0;i<4;i++,a++,b++) extra.push(a,b,b+1,a,b+1,a+1);
-  }
-  if(extra.length)g.setIndex(Array.from(ix).concat(extra));
-}
-
 export function finishCrossings(world){
   const mesh=name=>world.group.getObjectByName(name)?.geometry;
   markings(mesh('markings-white'),mesh('markings-yellow'));
-  joinKerbs(mesh('kerbs'));
 }

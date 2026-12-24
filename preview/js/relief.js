@@ -4,6 +4,16 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
   const rose=lin('#a77d6c'), red=lin('#673c31'), pale=lin('#cfb190'), limestone=lin('#c0b1a2');
   const dark=lin('#211b1b'), bronze=lin('#514137'), glass=lin('#293642'), copper=lin('#435954');
   const pi=Math.PI;
+  function walls(ring,nx,nz,least=4){
+    let area=0;
+    ring.forEach((p,i)=>{const q=ring[(i+1)%ring.length];area+=p[0]*q[1]-q[0]*p[1];});
+    return ring.flatMap((p,i)=>{
+      const q=ring[(i+1)%ring.length],w=Math.hypot(q[0]-p[0],q[1]-p[1]),s=area>0?1:-1;
+      if(w<least)return [];
+      const mx=(q[1]-p[1])/w*s,mz=(p[0]-q[0])/w*s;
+      return mx*nx+mz*nz>.96*Math.hypot(nx,nz) ? [{w,f:facade((p[0]+q[0])/2,(p[1]+q[1])/2,mx,mz)}] : [];
+    });
+  }
   function facade(x,z,nx,nz){
     const l=Math.hypot(nx,nz);nx/=l;nz/=l;
     const P=(u,y,d=0)=>[x+nz*u+nx*d,.15+y,z-nx*u+nz*d];
@@ -249,5 +259,5 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
     }
   }
   if(landmarks){trinity();if(!replaced?.has('prudential-tower'))prudential();}
-  return {facade,red,rose,limestone,glass,dark,copper,pale};
+  return {facade,walls,red,rose,limestone,glass,dark,copper,pale};
 }

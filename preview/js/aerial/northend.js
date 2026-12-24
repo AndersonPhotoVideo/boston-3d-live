@@ -16,7 +16,7 @@ function opening(k, p, n, y0, w, h, { louvre = false, door = false } = {}) {
   if (k.lod > 1) return;
   const q = d => [p[0] + n[0] * d, p[1] + n[1] * d];
   const a = q(.035), b = q(.07);
-  arch(k, a[0], y0 - .1, a[1], w + .6, h + .42, n, WHITE);
+  arch(k, a[0], y0 - .1, a[1], w + .6, h + .42, n, WHITE, { rim: .3, foot: .1 });
   arch(k, b[0], y0, b[1], w, h, n, door ? '#7a211b' : louvre ? LOUVRE : GLASS);
   if (k.lod > 0) return;
   const rot = wallRot(n), c = q(.1), t = across(n), straight = h - w / 2;
@@ -91,7 +91,7 @@ function church(k) {
       }
     }
     // Chancel window.
-    const ap = at(12.25, -.3); opening(k, ap, U, 2.2, 1.7, 4.8);
+    const ap = at(12.25, -.3); k.box(...at(12.1, -.3), 2.4, .3, 1.8, 7.5, BRICK, { rot: wallRot(U), finish: SURF.BRICK }); opening(k, ap, U, 2.2, 1.7, 4.8);
     // Tower faces.
     const w = tp(-3.5, 0), wn = [-U[0], -U[1]];
     opening(k, w, wn, 0, 1.75, 3.6, { door: true });

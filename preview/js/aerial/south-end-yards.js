@@ -1,5 +1,5 @@
 import { MAPS, convert, out } from './maps.js';
-import { rect, rng, SURF } from './kit.js';
+import { beam, rect, rng, SURF } from './kit.js';
 
 const HOME = 'northeastern', N = MAPS[HOME], CELL = 75, DEEP = 9;
 const WOOD = ['#7d6248', '#8c7f70', '#6a4f3a', '#94846e', '#5b5751'];
@@ -67,12 +67,13 @@ function yard(k, a, b, depth, seed, deckAt) {
       const gap = k.mobile ? .34 : .17;
       for (let s = s0 + gap; s < s1; s += gap) slab(s - .023, s + .023, d - .08, d - .03, y, y + .95, iron);
       for (let i = 0; i < 9; i++) slab(s1 + .02 + i * .24, s1 + .28 + i * .24, d - .95, d - .1, y - .3 - i * .27, y - .24 - i * .27, '#8a7358');
+      for (const o of [d - .9, d - .15]) { const p = at(s1 + .02, o), q = at(s1 + 2.12, o); beam(k, [p[0], y - .36, p[1]], [q[0], .06, q[1]], .1, '#6f5a44', { ends: true }); }
     }
   }
   if (kind === 'patio' && depth > 3.6 && !k.lod) {
     const [px, pz] = at(w * .6, depth * .55);
     k.cyl(px, pz, .5, .5, .68, .72, '#d9d4c8', { seg: 12 }); k.cyl(px, pz, .04, .04, 0, .7, iron, { seg: 6 });
-    for (const q of [0, 2.1, 4.2]) { const cx = px + Math.cos(q) * .85, cz = pz + Math.sin(q) * .85; k.box(cx, cz, .42, .42, .4, .45, '#4a4f50', { rot: q }); k.box(cx + Math.cos(q) * .2, cz + Math.sin(q) * .2, .05, .42, .45, .9, '#4a4f50', { rot: q }); }
+    for (const q of [0, 2.1, 4.2]) { const cx = px + Math.cos(q) * .85, cz = pz + Math.sin(q) * .85; k.box(cx, cz, .42, .42, .4, .45, '#4a4f50', { rot: q, bottom: true }); for (const i of [-.18, .18]) for (const j of [-.18, .18]) k.box(cx + Math.cos(q) * i - Math.sin(q) * j, cz + Math.sin(q) * i + Math.cos(q) * j, .06, .06, 0, .4, iron, { rot: q }); k.box(cx + Math.cos(q) * .2, cz + Math.sin(q) * .2, .05, .42, .45, .9, '#4a4f50', { rot: q }); }
   }
 }
 function plots(world, key, cell) {

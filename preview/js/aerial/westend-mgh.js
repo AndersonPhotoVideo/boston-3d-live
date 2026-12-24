@@ -299,7 +299,7 @@ const bulfinch = hero('Bulfinch Building and the Ether Dome', 'zakim', [[[-.7, -
   for (const [s, y0, y1] of [[2.8, 21.4, 25.6], [18, 21.4, 25.6]]) { const [p] = at([bp(s, -12)]); k.box(p[0], p[1], 1.6, 3, ent, y1, W, { rot, finish: g }); }
   k.sweep(box(-.3, 20.8, -5.6, 1.2), ent, PROFILE.cornice, T, { finish: g });
   const F = at([bp(-.3, 1.75), bp(20.8, 1.75)]);
-  for (const [w, d, c] of [[3.2, .06, T], [2.6, .12, '#4b5458']]) { const q = along(F[0], F[1], 10.55, d); arch(k, q[0], ent + 1.2, q[1], w, w / 2 + .02, BUL.n, c, { seg: 12 }); }
+  for (const [w, d, c] of [[3.2, .06, T], [2.6, .12, '#4b5458']]) { const q = along(F[0], F[1], 10.55, d); arch(k, q[0], ent + 1.2, q[1], w, w / 2 + .02, BUL.n, c, { seg: 12, rim: c === T ? .3 : 0, out: .22 }); }
   for (const s of [2.4, 18.1]) for (let i = 0; i < 9; i++) { const [p] = at([bp(s, 1.4 + (9 - i) * .36)]); k.box(p[0], p[1], 3.2, .42, 0, .4 * (i + 1), T, { rot, finish: g }); }
   const B = at([bp(.4, -5.3), bp(20.2, -5.3)]);
   for (const t of [3.2, 16.6]) { const q = along(B[0], B[1], t, .1); disc(k, q[0], 7.4, q[1], 1, BUL.n, '#2f4140'); k.wall(along(B[0], B[1], t - 1, .1), along(B[0], B[1], t + 1, .1), 3.6, 7.4, '#2f4140'); }

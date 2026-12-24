@@ -183,7 +183,7 @@ export const macys = {
       const n = Math.max(1, Math.round(e.L / 5.4));
       for (let i = 0; i < n; i++) {
         const c = along(e, e.L * (i + .5) / n, .07), c2 = along(e, e.L * (i + .5) / n, .12), c3 = along(e, e.L * (i + .5) / n, .17);
-        arch(k, c[0], .35, c[1], 3.6, 4.8, e.n, '#e0d8c5', { finish: SURF.ASHLAR });
+        arch(k, c[0], .35, c[1], 3.6, 4.8, e.n, '#e0d8c5', { finish: SURF.ASHLAR, rim: .3, foot: .2, out: .3 });
         arch(k, c2[0], .55, c2[1], 3.0, 4.4, e.n, '#27343b');
         if (k.lod < 1) { const rot = Math.atan2(e.u[1], e.u[0]); k.box(c3[0], c3[1], .09, .05, .55, 3.7, '#cfc6b2', { rot }); k.box(c3[0], c3[1], 3.0, .05, 2.5, 2.6, '#cfc6b2', { rot }); }
       }
@@ -262,6 +262,12 @@ export const street = {
   signs(k, far) {
     const T = k.T, R = rng(11), pos = [], uv = [], idx = [];
     const quad = (P, rect) => { const n = pos.length / 3; for (const p of P) pos.push(...p); const [u0, v0, u1, v1] = rect; uv.push(u0, v0, u1, v0, u1, v1, u0, v1); idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+    const board = (a, b, y0, y1, n, rect) => {
+      const A = [a[0] - n[0] * .3, a[1] - n[1] * .3], B = [b[0] - n[0] * .3, b[1] - n[1] * .3], P = (p, y) => [p[0], y, p[1]], u = rect[0] + .004, v = rect[3] - .006, edge = [u, v, u + .001, v + .001];
+      quad([P(a, y0), P(b, y0), P(b, y1), P(a, y1)], rect);
+      quad([P(A, y0), P(a, y0), P(a, y1), P(A, y1)], edge); quad([P(b, y0), P(B, y0), P(B, y1), P(b, y1)], edge);
+      quad([P(a, y1), P(b, y1), P(B, y1), P(A, y1)], edge); quad([P(A, y0), P(B, y0), P(b, y0), P(a, y0)], edge);
+    };
     const cell = i => { const x = i % 4 * 512, y = Math.floor(i / 4) * 256; return [x / 2048, 1 - (y + 256) / 1024, (x + 512) / 2048, 1 - y / 1024]; };
     const flag = i => [i * 256 / 2048, 0, (i + 1) * 256 / 2048, .5];
     for (const f of FRONTS) {
@@ -269,9 +275,9 @@ export const street = {
       // The first front is the Park Street station house (street-blocks.js), no shop: it spends its random numbers, so the others keep their signs, and draws nothing.
       const station = f === FRONTS[0], was = [pos.length, uv.length, idx.length];
       const w = Math.min(usable * .86, 9), s0 = (e.L - w) / 2, a = along(e, s0, .12), b = along(e, s0 + w, .12), y0 = 4.15, y1 = 5.05;
-      quad([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], cell(Math.floor(R() * SIGNS.length)));
+      board(a, b, y0, y1, e.n, cell(Math.floor(R() * SIGNS.length)));
       if (e.H > 10 && e.L > 12) for (const q of [.12, .88]) { const c = along(e, e.L * q, .1), d = along(e, e.L * q + 1.0, .1), bl = along(e, e.L * q, .62), id = Math.floor(R() * BANNERS.length);
-        quad([[c[0], 6.2, c[1]], [d[0], 6.2, d[1]], [d[0], 8.3, d[1]], [c[0], 8.3, c[1]]], flag(id)); }
+        board(c, d, 6.2, 8.3, e.n, flag(id)); }
       if (R() < .4 && k.lod === 0) { const ac = along(e, e.L / 2, 1.0), rot = Math.atan2(e.u[1], e.u[0]); const cloth = R() < .5 ? '#c4571f' : '#1f4f86'; if (!station) k.box(ac[0], ac[1], Math.min(usable * .7, 7), 2.0, 3.5, 3.6, cloth, { rot }); }
       if (station) [pos, uv, idx].forEach((v, i) => { v.length = was[i]; });
     }

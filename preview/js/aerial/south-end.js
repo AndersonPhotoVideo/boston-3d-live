@@ -1,4 +1,5 @@
-import { rect, tidy, SURF, PROFILE, arch, beam } from './kit.js';
+import { rect, tidy, SURF, PROFILE, arch, beam, reveal } from './kit.js';
+import { pointed } from './stonework.js';
 import { front, pane, slab, face, xyz, archBand } from './theatres-parts.js';
 import { place, shop, label, masonry } from './avenue.js';
 
@@ -47,9 +48,10 @@ function cathedral(k){
   k.pitched(nave,23,33,slate,{gable:stone,gableFinish:SURF.ASHLAR});
   k.pitched(block(m,48,67,15,0,21),21,30,slate,{gable:stone});
   function lancet(wall,s,y,w,h){
-    const p=(u,v)=>xyz(wall,s+u,.14,y+v),a=p(-w/2,h-w*.83),b=p(w/2,h-w*.83),t=p(0,h);
-    k.poly([p(-w/2,0),p(w/2,0),b,t,a],'#242c39',0,[wall.n[0],0,wall.n[1]]);
-    for(const [l,r] of [[p(-w/2,0),a],[a,t],[t,b],[b,p(w/2,0)]])beam(k,l,r,.19,ash);
+    const p=(u,v)=>xyz(wall,s+u,.14,y+v),t=p(0,h),inner=pointed(w,h),outer=pointed(w+.64,h+.34).map(([u,v])=>[u,v||-.2]);
+    k.poly(inner.map(q=>p(...q)),'#242c39',0,[wall.n[0],0,wall.n[1]]);
+    if(!k.lod)reveal(k,(u,v,d)=>xyz(wall,s+u,d,y+v),wall.n,outer,inner,0,.42,ash);
+    else for(let i=0;i<inner.length;i++)beam(k,p(...inner[i]),p(...inner[(i+1)%inner.length]),.19,ash);
     if(k.lod<2)beam(k,p(0,0),t,.09,ash);
   }
   for(const side of [-1,1]){

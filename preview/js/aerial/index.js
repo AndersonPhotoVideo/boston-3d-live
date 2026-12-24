@@ -218,7 +218,6 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
   // `to(x, z)` turns the hero's home-district metres into this district's.
   const settle = streets => {
     if (!world) return;
-    streets.narrow?.(streets);
     for (const r of late.splice(0)) world.addObstacle(r);
     for (const e of list) e.h.after?.(world, streets, (x, z) => e.h.home === home ? [x, z] : convert(e.h.home, home, x, z));
   };

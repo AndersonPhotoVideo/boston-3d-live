@@ -114,7 +114,7 @@ function portal(k, S) {
 function windows(k, r, out, flip) {
   const rich = k.lod === 0;
   for (let j = 0; j < BAYS; j++) {
-    const f = flip ? front(at(r, j + 1), at(r, j)) : front(at(r, j), at(r, j + 1)), n = [f.n[0], 0, f.n[1]], u = [f.u[0], 0, f.u[1]], m = u.map(q => -q), hidden = !flip && (j === PORTAL || j === PORTAL + 1) ? 1 : 0;
+    const lift = flip ? .04 : out, f = flip ? front(at(r, j + 1), at(r, j)) : front(at(r, j), at(r, j + 1)), n = [f.n[0], 0, f.n[1]], u = [f.u[0], 0, f.u[1]], m = u.map(q => -q), hidden = !flip && (j === PORTAL || j === PORTAL + 1) ? 1 : 0;
     k.wall(f.a, f.b, BASE, TOP, { wall: brick, finish: SURF.BRICK, glass: '#33424c', refl: .42, bay: f.L / 3, floor: STOREY, win: [.5, .7], recess: .3, bars: [0, 0], seed: j % 13 + (flip ? 3 : 0) });
     if (!rich) continue;
     const w = f.L / 3 * .25, W = w + .27, h = STOREY * .35, H = h + .27;
@@ -122,7 +122,7 @@ function windows(k, r, out, flip) {
       const s = f.L * (i + .5) / 3, c = BASE + STOREY * (y + .5), P = (a, b, d) => xyz(f, s + a, d, c + b);
       for (const [a, b, A, B, q, e] of [[-w, -h, -W, -H, w, -h], [w, -h, W, -H, w, h], [w, h, W, H, -w, h], [-w, h, -W, H, -w, -h]]) {
         const Q = q > 0 ? W : -W, E = e > 0 ? H : -H, side = Math.abs(a - q) < .01;
-        k.poly([P(A, B, out), P(Q, E, out), P(q, e, out), P(a, b, out)], cast, SURF.CONCRETE, n);
+        k.poly([P(A, B, lift), P(Q, E, lift), P(q, e, lift), P(a, b, lift)], cast, SURF.CONCRETE, n);
         if (flip) continue;
         k.poly([P(a, b, out), P(q, e, out), P(q, e, -.04), P(a, b, -.04)], castDark, SURF.CONCRETE, side ? (a > 0 ? m : u) : [0, b > 0 ? -1 : 1, 0]);
         if (!k.mobile) k.poly([P(A, B, 0), P(Q, E, 0), P(Q, E, out), P(A, B, out)], cast, SURF.CONCRETE, side ? (a > 0 ? u : m) : [0, b > 0 ? 1 : -1, 0]);

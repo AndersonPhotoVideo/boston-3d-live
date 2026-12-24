@@ -1,4 +1,4 @@
-import { SURF, PROFILE, tidy, inset, circle, arch, disc, beam } from './kit.js';
+import { SURF, PROFILE, tidy, inset, circle, arch, disc, beam, reveal } from './kit.js';
 import { convert } from './maps.js';
 
 export const place = (home, ring) => home === 'beacon' ? ring : ring.map(p => convert('beacon', home, ...p));
@@ -86,7 +86,7 @@ export function signOn(k, a, b, t, y, w, h, text, colour, opt = {}) {
 export function archWindow(k, a, b, t, y0, w, h, { frame = '#cfc6ae', glass = '#39454d', trim = '#b9b7b1', bars = true, proud = .06 } = {}) {
   if (k.lod > 1) return;
   const n = facing(a, b), p = along(a, b, t, proud), q = along(a, b, t, proud + .05);
-  arch(k, p[0], y0 - .18, p[1], w + .7, h + .53, n, trim);
+  arch(k, p[0], y0 - .18, p[1], w + .7, h + .53, n, trim, { rim: .35, foot: .18, out: .24 });
   arch(k, q[0], y0, q[1], w, h, n, glass);
   if (k.lod || !bars) return;
   const o = proud + .1, at = (u, y) => { const r = along(a, b, t + u, o); return [r[0], y, r[1]]; };
@@ -100,6 +100,8 @@ export function rose(k, a, b, t, y, r) {
   const n = facing(a, b), at = d => along(a, b, t, d), p = at(.08), q = at(.14);
   disc(k, p[0], y, p[1], r + .55, n, '#c2c0ba'); disc(k, q[0], y, q[1], r, n, '#3a3d3e');
   if (k.lod) return;
+  const ring = q => Array.from({ length: 24 }, (_, i) => [Math.cos(i / 24 * Math.PI * 2) * q, Math.sin(i / 24 * Math.PI * 2) * q]);
+  reveal(k, (u, v, d) => { const c = along(a, b, t + u, d); return [c[0], y + v, c[1]]; }, n, ring(r + .55), ring(r), .08, .36, '#c2c0ba');
   const m = at(.2);
   for (let i = 0; i < 6; i++) { const s = i / 6 * Math.PI * 2, c = along(a, b, t + Math.cos(s) * r * .58, .19); disc(k, c[0], y + Math.sin(s) * r * .58, c[1], r * .27, n, '#7d6a55', { seg: 10 }); }
   disc(k, m[0], y, m[1], r * .27, n, '#8a7359', { seg: 10 });

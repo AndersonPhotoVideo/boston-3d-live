@@ -19,7 +19,7 @@
 //   unitised  One Post Office Square, Winthrop Center         clear unitised glass with dark shadow-box spandrels
 //   brown     One Beacon Street                               brown precast with dark window ribbons
 import { districtStyle } from './frontages.js';
-import { SURF, PROFILE, inset, obb, rect, circle, rng, area, tidy, inside } from './kit.js';
+import { SURF, PROFILE, inset, ledge, obb, rect, circle, rng, area, tidy, inside } from './kit.js';
 
 // ---------- colour ----------
 const hx = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -192,7 +192,7 @@ function plant(k, R, ring, y, ctx, r, o = {}) {
       if (b) k.cyl(b.x, b.z, 1.2, 1.2, y + 3.2, y + 3.45, DARK, { seg: 10 });
     }
     for (let i = 0; i < 2 + Math.floor(r() * 3); i++) unit();
-    if (r() < .5) { const w = 9 + r() * 8, d = put(w, .8, 8); if (d) k.box(d.x, d.z, w, .8, y + .5, y + 1.3, '#9ea3a4', { rot }); }
+    if (r() < .5) { const w = 9 + r() * 8, d = put(w, .8, 8); if (d) k.box(d.x, d.z, w, .8, y, y + .9, '#9ea3a4', { rot }); }
     if (r() < .35) { const m = put(1, 1, 6); if (m) k.cyl(m.x, m.z, .28, .08, y, y + 26 + r() * 22, '#a9adaf', { seg: 6 }); }
   } else {
     const nu = Math.min(6, Math.floor(A / 150) + 1 + Math.floor(r() * 3));
@@ -480,7 +480,7 @@ function block(k, R, F, seed, ctx, y0, P) {
         for(let j=0;j<Math.min(nf,8);j++) {
           const y=yA+j*h;
           for(const v of [y+off-.17,y+h-off])
-            k.wall(point(u-r,.13),point(u+r,.13),v,v+.18,trim);
+            ledge(k,point(u-r,0),point(u+r,0),.13,v,v+.18,trim,{top:v<10});
         }
         if (P.detail.loft && u>pitch && u+pitch<w && baseH) {
           const [x,z]=point(u-pitch/2,.12);
@@ -651,7 +651,7 @@ function rowRoof(k, P, ring, y, district, r) {
   // stair head toward the middle of the house
   if (W > 4.2 && r() < .8) {
     const w = Math.min(2.5, W * .45), d = 2.4 + r() * .7, p = put(w, d, .34, .62);
-    if (p) { bx(p, w, d, 2.35 + r() * .4, r() < .6 ? tone('#6a645c', .9) : wallCol); k.box(p.x, p.z, w + .24, d + .24, y + 2.35, y + 2.52, '#8d877c', { rot }); }
+    if (p) { bx(p, w, d, 2.35 + r() * .4, r() < .6 ? tone('#6a645c', .9) : wallCol); k.box(p.x, p.z, w + .24, d + .24, y + 2.35, y + 2.52, '#8d877c', { rot, bottom: true }); }
   }
   if (r() < .5) { const p = put(.85, .85, .2, .8); if (p) bx(p, .85, .85, .5, '#2b2e31'); }
   const sk = r() < .55 ? 1 + Math.floor(r() * 2) : 0;

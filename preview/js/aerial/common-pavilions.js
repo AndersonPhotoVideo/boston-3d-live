@@ -97,7 +97,7 @@ const kiosk = (name, ring, doorsAt = 0) => ({
     k.cap(eave, H - .22, '#8d8f8c', 0, true);
     k.loft(eave.slice(0, n), H + .08, top.slice(0, n), H + .95, '#b9bab4', SURF.MEMBRANE);
     k.prism(top, H + .9, H + 1.5, { wall: dark, glass: '#59686c', bay: .8, floor: .6, win: [.8, .7], recess: .05, fit: true }, false);
-    k.cap(inset(top, -.18), H + 1.62, '#6e7270'); k.prism(inset(top, -.18), H + 1.48, H + 1.62, '#4a4f51', false);
+    k.cap(inset(top, -.18), H + 1.62, '#6e7270'); k.cap(inset(top, -.18), H + 1.48, '#4a4f51', 0, true); k.prism(inset(top, -.18), H + 1.48, H + 1.62, '#4a4f51', false);
   },
 });
 const headhouses = [

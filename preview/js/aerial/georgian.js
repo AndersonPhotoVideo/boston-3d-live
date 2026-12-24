@@ -6,7 +6,7 @@
 //   const b = house(k, cx, cz, rot, W, D)     b.E b.W b.N b.S are Faces; b.at(u, v) turns plan metres into x, z
 //   Face: t runs left to right as seen from outside, measured from the middle of the wall; y is height;
 //         d is distance out from the wall (negative goes into the wall). rot 0 means W runs along +x.
-import { SURF } from './kit.js';
+import { SURF, reveal } from './kit.js';
 
 export const arcPath = (t, y0, w, h, seg, grow = 0) => {     // outline of a round-headed opening, left foot to right foot
   const r = w / 2 + grow, ys = y0 + h - w / 2, p = [[t - r, y0], [t - r, ys]];
@@ -35,6 +35,10 @@ export function face(k, a, b) {
     const A = arcPath(t, y0, w, h, seg), B = arcPath(t, y0, w, h, seg, th);
     for (let i = 0; i < A.length - 1; i++) F.poly([A[i], A[i + 1], B[i + 1], B[i]], d, col);
   };
+  F.surround = (t, y0, w, h, th, d, out, col, seg = 10, fin = 0) => {
+    if (k.lod) return F.band(t, y0, w, h, th, d + .04, col, seg);
+    reveal(k, F.P3, F.n, arcPath(t, y0, w, h, seg, th).reverse(), arcPath(t, y0, w, h, seg).reverse(), d, d + out, col, fin, true);
+  };
   F.disc = (t, y, r, d, col, seg = 14) => F.poly(Array.from({ length: seg }, (_, i) => { const q = i / seg * Math.PI * 2; return [t + Math.cos(q) * r, y + Math.sin(q) * r]; }), d, col);
   F.ring = (t, y, r0, r1, d, col, seg = 14) => {
     for (let i = 0; i < seg; i++) {
@@ -61,7 +65,7 @@ export function face(k, a, b) {
     if (k.lod > 1) return;
     const { glass = '#2b3743', trim = '#e6dfcc', bars = [3, 7], keystone = true, fw = .14, d = 0, fin = 0, seg = k.lod ? 6 : 12 } = o;
     F.arch(t, y0, w, h, d + .03, glass, seg);
-    F.band(t, y0, w, h, fw, d + .07, trim, seg);
+    F.surround(t, y0, w, h, fw, d + .03, Math.min(.16, .03 + fw * .9), trim, seg, fin);
     const r = w / 2, ys = y0 + h - r;
     if (k.lod < 1) {
       const top = x => ys + Math.sqrt(Math.max(0, r * r - x * x));

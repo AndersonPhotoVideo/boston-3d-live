@@ -76,7 +76,7 @@ export function skins(k, S) {
   // Round-headed ground window with a cream surround and green sash (Jersey St / Yawkey Way).
   const archedWindow = (f, i, s, y0, w, h) => {
     const n = f.N[i], p = d => f.at(i, s, d);
-    arch(k, ...[p(.03)[0], y0 - .3, p(.03)[1]], w + .6, h + .55, n, cream);
+    arch(k, ...[p(.03)[0], y0 - .3, p(.03)[1]], w + .6, h + .55, n, cream, { rim: .3, foot: .3 });
     arch(k, ...[p(.07)[0], y0, p(.07)[1]], w, h, n, glass);
     if (L0) {
       const spring = h - w / 2, rot = f.rot(i);

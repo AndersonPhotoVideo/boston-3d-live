@@ -75,7 +75,25 @@ const FACADE = `
     sHeight *= wallShare; sSlope *= wallShare;
     fShade = wallShare * mix(1., .42, reveal / max(.001, wallShare)) + pane * mix(.16, 1., sunOnGlass);
     fBend = (U * (h1 - .5) + vec3(0., 1., 0.) * (h2 - .5)) * .016 * near * fGlass;
-    if (uNight > 0.) {
+    if (uNight > 0. && seed < 0.) {
+      vec2 flatId = vec2(floor(id.x / 3.), id.y);
+      float k1 = sHash(flatId * 1.31 + seed * 2.17), k2 = sHash(id * 2.71 + seed * 5.3), k3 = sHash(id.yx * 1.93 + seed * 1.1 + 4.);
+      float share = .13 + .55 * k1 * k1 * k1 + .1 * step(.8, k1);
+      float up = clamp((p1.y + hm.y) / (2. * hm.y), 0., 1.), side = clamp((p1.x + hm.x) / (2. * hm.x), 0., 1.);
+      vec2 back = p1 + vec2(dot(E, U), E.y) / max(.2, -dot(E, N)) * 2.6;
+      float overhead = smoothstep(hm.y - .05, hm.y + .12, back.y);
+      vec2 lampAt = (p1 - vec2((k3 - .5) * hm.x * 1.3, hm.y * (.1 + .5 * k2))) / vec2(.55, .7);
+      float body = mix(.1, .42, smoothstep(.05, .75, up)) + .85 * exp(-dot(lampAt, lampAt)) + .3 * overhead;
+      float drop = 1. - (.12 + .75 * k3), shade = smoothstep(drop - .015, drop + .015, up) * step(.45, k2);
+      float slat = .82 + .18 * smoothstep(.2, .5, abs(fract(p1.y * 9.) - .5) * 2.);
+      body = mix(body, (.42 + .2 * up) * mix(1., slat, near), shade);
+      float cloth = step(.62, k1) * (1. - smoothstep(.2, .24, k3 > .5 ? side : 1. - side));
+      body = mix(body, .3 + .1 * sin(p1.x * 42.), cloth * (1. - shade));
+      vec3 homeC = mix(vec3(1., .44, .14), vec3(1., .68, .38), k2);
+      homeC = mix(homeC, vec3(.62, .76, 1.), step(.93, k3) * .7);
+      float glow = (.35 + .9 * k3 * k3) * body;
+      sEmit += homeC * uNight * .52 * mix(share * .2, step(1. - share, k2 * .6 + h2 * .4) * glow, near) * fGlass;
+    } else if (uNight > 0.) {
       // Lit windows by night. Each building lights its own share (a third to two thirds), leaning by storey;
       // shopfronts at street level are the brightest. Glass towers and tall blocks read as offices: cool white.
       float bs = sHash(vec2(seed, .37));

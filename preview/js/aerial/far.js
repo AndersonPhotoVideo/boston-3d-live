@@ -225,11 +225,13 @@ void main(){
 }`;
 // Flat ground outside the district on screen: the last of the land, parks, water and islands.
 const FLAT_V = VERT + `
-uniform float level; attribute vec2 at; varying vec3 vWorld; varying vec2 vShared;
-void main(){ vShared = at; vWorld = (modelMatrix * vec4(at.x, 0., at.y, 1.)).xyz; vWorld.y = level; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); setDepth(gl_Position, 0.); }`;
+uniform float level; attribute vec2 at; varying vec3 vWorld; varying vec2 vShared, vInSight;
+void main(){ vShared = at; vWorld = (modelMatrix * vec4(at.x, 0., at.y, 1.)).xyz; vWorld.y = level; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); setDepth(gl_Position, 0.);
+  float over = max(.85, cameraPosition.y - level); vInSight = vec2(-projectionMatrix[2][2], projectionMatrix[3][2] * over / ((over - .75) * .5)); }`;
 const CUT = `
 uniform vec4 cutBox; uniform float picture, sea, lift;
-varying vec2 vShared;
+varying vec2 vShared, vInSight;
+void inSight(){ gl_FragDepth = min(.99999, (vInSight.x + vInSight.y * gl_FragCoord.w) * .5 + .5); }
 bool mine(){ return all(greaterThan(vShared, cutBox.xy)) && all(lessThan(vShared, cutBox.zw)); }
 // The drawn picture of roads and coast (world.js) covers the middle once you are up in the air.
 float rim(vec3 w){ return smoothstep(.40, .435, length(w.xz) / picture); }
@@ -316,10 +318,10 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
       g.setAttribute('at', at); g.setAttribute('position', at); g.setIndex(new T.BufferAttribute(all.slice(from, from + count), 1));
       const o = add(parts.flats, g, m, order); o.frustumCulled = false; return o;
     };
-    const blend = { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, depthFunc: T.AlwaysDepth, depthWrite: false, side: T.DoubleSide };
+    const blend = { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, depthWrite: false, side: T.DoubleSide };
     const land = (alpha, colour) => shader(FLAT_V, COMMON + CUT + `varying vec3 vWorld;
       void main(){ float r = distance(vWorld.xz, cameraPosition.xz), a = max((1. - lift) * ${alpha}, rim(vWorld)); if (a < .004 || mine()) discard;
-        vec3 c; ${colour} gl_FragColor = vec4(c * lightOn(vec3(0., 1., 0.), vWorld), a); }`, blend);
+        inSight(); vec3 c; ${colour} gl_FragColor = vec4(c * lightOn(vec3(0., 1., 0.), vWorld), a); }`, blend);
     const grass = land('1.', 'c = vec3(.058, .1, .027) * (.86 + .28 * hash1(floor(vShared / 23.)));');
     // Beyond the sheet and the picture a district brings, all the way out.
     const last = new T.BufferGeometry(); last.setAttribute('at', new T.BufferAttribute(new Float32Array([-6e4, -6e4, 6e4, -6e4, 6e4, 6e4, -6e4, 6e4]), 2)); last.setAttribute('position', last.attributes.at); last.setIndex(QUAD);
@@ -330,7 +332,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     const river = light.water(), water = { ...river.uniforms, river: basin, level: { value: -.6 } };
     for (const k of ['cutBox', 'picture', 'sea', 'lift', 'farLimit']) water[k] = u[k];
     sheet(0, shader(FLAT_V.replace('varying vec3 vWorld;', 'varying vec3 vWorld, p;').replace('gl_Position =', 'p = vWorld; gl_Position ='),
-      '#define main farWater\n' + river.fragmentShader + '\n#undef main\n' + CUT + 'void main(){ float a = max(1. - sea, rim(p)); if (a < .004 || mine()) discard; farWater(); gl_FragColor.a = a; }', blend, water), -5.35);
+      '#define main farWater\n' + river.fragmentShader + '\n#undef main\n' + CUT + 'void main(){ float a = max(1. - sea, rim(p)); if (a < .004 || mine()) discard; inSight(); farWater(); gl_FragColor.a = a; }', blend, water), -5.35);
     sheet(1, grass, -5.34);
     // The veil: the haze over ground that far away, and its depth, which the sheets above do not keep past the far plane.
     for (const past of [false, true]) {

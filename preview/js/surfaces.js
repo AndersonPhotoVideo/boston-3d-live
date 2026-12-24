@@ -589,6 +589,29 @@ const GROUND = /* glsl */`
       sHeight = 0.0024 * tar + 0.0014 * mottle;
       sSlope = slope * 0.28 * (1.0 - smoothstep(0.0, 0.5, puddle));
     }
+    #if defined(BOSTON_KERB) && defined(USE_COLOR)
+    if (k == 7) {
+      if (p.y < 0.9) {
+        vec4 b = sBond(p + vec2(0.0, 1.0), fw, vec2(1.95, 10.0), 0.011, 0.0, false);
+        float speck = 1.0 - smoothstep(0.004, 0.02, footprint), face = 1.0 - smoothstep(0.13, 0.155, p.y);
+        vec2 blot = texture2D(uMineral, p * 0.37 + b.y * 0.7).gr - 0.5;
+        c *= (0.84 + 0.24 * b.y) * (1.0 + 1.5 * grain + 0.9 * blot.x + 0.3 * mottle + speck * (0.5 * smoothstep(0.16, 0.32, grain) - 0.5 * smoothstep(0.13, 0.22, -grain - 0.4 * blot.x)));
+        c *= mix(vec3(1.0), vec3(1.1, 1.0, 0.78), 0.75 * smoothstep(-0.02, 0.2, blot.y + 0.6 * mottle));
+        c *= (1.0 - 0.62 * b.x * b.w) * mix(1.0, mix(0.5, 0.9, smoothstep(0.0, 0.085, p.y + 0.03 * mottle)), face);
+        sHeight = -0.007 * b.x * b.w;
+        sSlope = 0.42 * slope;
+      } else if (p.y < 10.0) {
+        c *= 0.98 + 0.4 * grain + 0.24 * mottle;
+        sSlope = 0.3 * slope;
+      } else {
+        vec2 cell = abs(fract(p / 0.0605) - 0.5) * 0.0605;
+        float d = length(cell), shown = 1.0 - smoothstep(0.012, 0.03, footprint), dome = (1.0 - smoothstep(0.009, 0.016 + footprint, d)) * shown;
+        c *= (0.9 + 0.3 * mottle + 0.25 * grain) * (1.0 + 0.2 * dome - 0.24 * shown * smoothstep(0.014, 0.018, d) * (1.0 - smoothstep(0.019, 0.024, d)));
+        sHeight = 0.004 * dome;
+        sSlope = 0.16 * slope;
+      }
+    }
+    #else
     if (k == 7) {
       vec4 b = sBond(p + vec2(0.0, 1.0), fw, vec2(1.8, 10.0), 0.008, 0.0, false);
       c *= (0.94 + 0.73 * grain + 0.18 * mottle + 0.55 * smoothstep(0.23, 0.4, grain))
@@ -611,6 +634,7 @@ const GROUND = /* glsl */`
         }
       #endif
     }
+    #endif
     if (k == 9 || k == 10) {
       if (k == 9) {
         float dry = smoothstep(0.56, 0.81, wide.r + 0.21 * mottle);
@@ -623,7 +647,7 @@ const GROUND = /* glsl */`
       wet *= 0.20;
     }
     #if defined(BOSTON_EDGE) && defined(BOSTON_KERB)
-      if (k == 7) {
+      if (k == 7 && vMUv.y < 0.9) {
         c = sWear(c, max(0.0, abs(vMUv.y - 0.155) - 0.008), max(0.0, vMUv.y), mineral, vein.x, footprint);
       }
     #endif

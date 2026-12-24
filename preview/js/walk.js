@@ -8,6 +8,7 @@ import {createBuildings} from './buildings.js';
 import {streetscapeSteps,treesTo} from './streetscape.js';
 import * as dissolve from './dissolve.js';
 import {propsSteps} from './props.js';
+import {crest,HILLSIDE} from './crest.js';
 import {stripLandmarks,landmarkSteps} from './landmarks.js';
 import {clearLent,lentSteps} from './lent.js';
 import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
@@ -360,6 +361,7 @@ function* districtSteps(key,data,seam=null){
   claim(data,key);
   const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(key==='zakim'?[-.01497,.00733,4.36]:[0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
   if(height!==flat)drape(world.group,height);
+  if(HILLSIDE.has(key))crest(T,world.group);
   group.add(world.group);
   world.submerged=waterfront(world,data,group);
   yield;
@@ -396,6 +398,7 @@ function* districtSteps(key,data,seam=null){
   yield;
   const streets=yield* streetscapeSteps(T,BGU,world,data,opts);
   streets.setCarsVisible(cars);
+  streets.narrow?.(streets);
   const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)

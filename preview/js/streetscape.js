@@ -375,6 +375,19 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const PALETTE = [[0.6, 0.6, 0.59], [0.6, 0.6, 0.59], [0.03, 0.03, 0.035], [0.03, 0.03, 0.035], [0.3, 0.31, 0.33], [0.3, 0.31, 0.33], [0.12, 0.13, 0.14],
     [0.04, 0.07, 0.16], [0.3, 0.025, 0.025], [0.42, 0.41, 0.37], [0.07, 0.1, 0.07], [0.36, 0.26, 0.16]];
   const parked = [], carObstacles = [];   // obstacles kept so setCarsVisible(false) can lift them
+  const lean = (x, z) => opts.elevation && new V3(elevation(x - 0.5, z) - elevation(x + 0.5, z), 1, elevation(x, z - 0.5) - elevation(x, z + 0.5)).normalize();
+  function block(car) {
+    if (!world.addObstacle) return;
+    const { x, z, h } = car, K = carKinds[car.kind], fx = Math.sin(h), fz = -Math.cos(h), hx = Math.cos(h), hz = Math.sin(h), hl = K.len / 2, hw = K.width / 2;
+    carObstacles.push(car.solid = world.addObstacle([[x + fx * hl + hx * hw, z + fz * hl + hz * hw], [x + fx * hl - hx * hw, z + fz * hl - hz * hw], [x - fx * hl - hx * hw, z - fz * hl - hz * hw], [x - fx * hl + hx * hw, z - fz * hl + hz * hw]]));
+  }
+  function moveCar(car, x, z) {
+    const was = car.solid, up = was?.minH;
+    if (was) { was.minH = 99; was.gone = true; }
+    Object.assign(car, { x, z, y: elevation(x, z), slope: lean(x, z) });
+    block(car);
+    if (was) car.solid.minH = up;
+  }
   // A parking slot belongs to its own street's kerb lane. Where it falls inside a different street's carriageway
   // (a cross street's lanes, an alley mouth, a junction) the car would sit across traffic, so the slot stays empty.
   const CC = 25, laneIndex = new Map();
@@ -418,14 +431,8 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
           const hd = Math.atan2(dx, -dz) + (faceFwd ? 0 : Math.PI);
           const col = PALETTE[Math.floor(r() * PALETTE.length)];
           if ((lifted && lifted(x, z) > world.overpass.ground) || (laneIndex.size && acrossOtherStreet(x, z, pc))) { s += K.len + 1.0 + r() * 1.8; continue; }   // no parking on the deck or across another street (same random draws as before)
-          const slope = opts.elevation && new V3(
-            elevation(x - 0.5, z) - elevation(x + 0.5, z), 1,
-            elevation(x, z - 0.5) - elevation(x, z + 0.5)).normalize();
-          parked.push({ x, z, y: elevation(x, z), slope, h: hd, kind, col });
-          if (world.addObstacle) {
-            const fx = Math.sin(hd), fz = -Math.cos(hd), hx = Math.cos(hd), hz = Math.sin(hd), hl = K.len / 2, hw = K.width / 2;
-            carObstacles.push(parked.at(-1).solid = world.addObstacle([[x + fx * hl + hx * hw, z + fz * hl + hz * hw], [x + fx * hl - hx * hw, z + fz * hl - hz * hw], [x - fx * hl - hx * hw, z - fz * hl - hz * hw], [x - fx * hl + hx * hw, z - fz * hl + hz * hw]]));
-          }
+          parked.push({ x, z, y: elevation(x, z), slope: lean(x, z), h: hd, kind, col });
+          block(parked.at(-1));
         }
         s += K.len + 1.0 + r() * 1.8;
       }
@@ -591,5 +598,5 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   for (const o of world.shopObstacles || []) o.minH = 99;
   for (const o of world.shopBays || []) world.addObstacle(o);
   const narrow = opts.district ? yield* narrowSteps(THREE, BGU, world, B, opts) : null;
-  return { settle, group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible, narrow };
+  return { settle, group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible, moveCar, narrow };
 }

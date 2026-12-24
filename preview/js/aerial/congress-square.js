@@ -90,7 +90,7 @@ export const congressSquare = [{
       if (north) {                                                         // arched windows under its cornice
         k.wall(p, q, 37.2, TOP, { ...sash, blank: true, wall: '#c2b8a4' });
         const L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.round(L / 2.9);
-        if (mid) for (let j = 0; j < m; j++) { const t = (j + .5) / m; arch(k, p[0] + (q[0] - p[0]) * t + n[0] * .04, 37.4, p[1] + (q[1] - p[1]) * t + n[1] * .04, 1.75, 2.9, n, '#34414b'); }
+        if (mid) for (let j = 0; j < m; j++) { const t = (j + .5) / m; arch(k, p[0] + (q[0] - p[0]) * t + n[0] * .02, 37.25, p[1] + (q[1] - p[1]) * t + n[1] * .02, 2.15, 3.25, n, '#cfc6b4', { rim: .2, foot: .15, out: .2 }); arch(k, p[0] + (q[0] - p[0]) * t + n[0] * .04, 37.4, p[1] + (q[1] - p[1]) * t + n[1] * .04, 1.75, 2.9, n, '#34414b'); }
       }
     });
     // the low middle of the Water Street front: four giant columns in front of tall lit windows, two office storeys, a terrace on top
