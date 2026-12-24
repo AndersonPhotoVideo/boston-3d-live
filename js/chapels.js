@@ -8,7 +8,7 @@ export function southTrim({facade,red,pale},lin){
   for(const u of [-1.16,1.16])for(const y of [1,2.94])porch.block(u,1.88,y,1.58,.57,lin('#41291e'),.07);
   porch.ring(0,7.11,1.29,.24,1.33,wall,true,pale);
   porch.ring(0,7.11,1.53,.15,1.37,trim,true,pale);
-  for(const [x,z,n] of [[-27.15,9.12,3],[6.04,7.82,5]]){
+  for(const [x,z,n] of [[-27.15,9.12,3]]){
     const aisle=facade(x,z,.07,1);
     for(const y of [1.66,6.27,9.66,11.57]){
       aisle.block(0,n*3.46,y,.18,.51,red,.61);
@@ -83,17 +83,11 @@ export function chapels({facade,limestone,glass,red,pale,copper}, {lin,cyl,g,dom
     cyl(g,p[0],p[2],.71,.68,61.8,65.1,wall,8);
     cyl(g,p[0],p[2],.81,.06,65.1,69,slate,8);
   }
-  for(const [x,z,n] of [[-27.15,9.12,3],[6.04,7.82,5]]){
+  for(const [x,z,n] of [[-27.15,9.12,3]]){
     const front=facade(x,z,.07,1);
     for(let j=0;j<n;j++)front.portal((j-(n-1)*.5)*3.46,2,11,2.08,.36,red,trim,.36);
   }
   if(arlington)arlingtonStreet({facade,red,pale},{lin});
-  for(let j=0;j<4;j++){
-    const a=j*pi/2;
-    const south=facade(5.53+Math.sin(a)*3.26,-6.65+Math.cos(a)*3.26,Math.sin(a),Math.cos(a));
-    for(const u of [-1.3,1.3])south.portal(u,26.1,35.52,1.54,.21,trim,copper,.24);
-    south.block(0,6.97,37.45,.74,.44,copper,.97);
-  }
   // Fairmont entrance canopy beneath the central bay, and dormered mansard.
   const hotel=facade(97.84,124.31,-.071,-1);
   hotel.block(0,69.42,24.61,.78,.81,limestone,1.12);
