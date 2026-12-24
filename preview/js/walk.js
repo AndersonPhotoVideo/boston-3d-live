@@ -578,7 +578,7 @@ function show(c){
 }
 let trimmed=0;
 const mates=[];
-let room=mobile?1:2;
+const room=mobile?1:2;
 function shut(c,on){const o=c.world.group.getObjectByName('Distant Boston');if(o){o.userData.shut=on;if(on)o.visible=false;}}
 function settle(c){
   shut(c,false);
@@ -932,7 +932,6 @@ function frame(now){
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
     for(const m of [...mates])if(seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
     const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap);
-    if(mobile)room=round.filter(n=>seamOf(city.key,n.key).phone!=='fade')[1]?.gap<(room>1?210:130)?2:1;
     if(mates.length>room)part(mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0][0]);
     const line=round.slice(0,room);
     let want=line.find(n=>!mates.some(m=>m.city.key===n.key));
