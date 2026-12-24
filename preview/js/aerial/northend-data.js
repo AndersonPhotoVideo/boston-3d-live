@@ -1,6 +1,7 @@
 // Where the North End shopfronts of northend-shops.js stand, in civic metres. Data only (buildings.js and world.js read it too).
 // Each wall is the map's own footprint line, listed left to right as seen from the street, so its normal points out over the pavement.
 // How each was matched (OpenStreetMap address and place points, then the photographs): _review/northend-shops/SOURCES.txt.
+import { HANOVER } from './hanover-data.js';
 export const WALLS = {
   mikes: [[213.4, -477.3], [220.3, -485.9]],                  // 300 Hanover St
   vittoria: [[204.2, -464.9], [213.8, -477]],                 // 290-296 Hanover St
@@ -16,7 +17,7 @@ export const WALLS = {
 // The walls in one district's metres. buildings.js leaves out the house door, its step and the cellar vents it would put there.
 let cache = {};
 export function claims(district, convert) {
-  return cache[district] ||= Object.values(WALLS).flatMap(l => l.slice(1).map((b, i) => [convert('civic', district, ...l[i]), convert('civic', district, ...b)]));
+  return cache[district] ||= [WALLS, HANOVER].flatMap((set, slim) => Object.values(set).flatMap(l => l.slice(1).map((b, i) => Object.assign([convert('civic', district, ...l[i]), convert('civic', district, ...b)], { slim }))));
 }
 export const claimed = (list, x, z) => list.some(([a, b]) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), s = ((x - a[0]) * dx + (z - a[1]) * dz) / L;

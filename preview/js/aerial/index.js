@@ -53,6 +53,7 @@ import { signs } from './signs.js';
 import { seaport } from './seaport.js';
 import { northend } from './northend.js';
 import { northendShops } from './northend-shops.js';
+import { hanoverShops } from './hanover-shops.js';
 import { statuesWest } from './statues-west.js';
 import { libraryStatues } from './library-statues.js';
 import { symphony } from './symphony.js';
@@ -83,6 +84,7 @@ import { avenue } from './avenue.js';
 import { greenway } from './greenway.js';
 import { streetBlocks } from './street-blocks.js';
 import { theatreRow } from './theatre-row.js';
+import { washingtonStreet } from './washington-street.js';
 import { commonRow } from './common-row.js';
 import { highStreetBuildings } from './high-street.js';
 import { commonPavilions } from './common-pavilions.js';
@@ -94,7 +96,7 @@ import { harborGrounds } from './harbor-grounds.js';
 import { greenwaySouth } from './greenway-south.js';
 import { dewey } from './dewey.js';
 import { huntingtonSide } from './huntington-side.js';
-export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket, ...marketBlocks, ...marketplace, ...rowesWharf, ...columbusPark, ...harborGrounds, ...greenwaySouth, ...dewey, ...hynes, ...boylstonStations, ...transitBuilding, ...berkeley, ...backStreet];
+export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...washingtonStreet, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...hanoverShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket, ...marketBlocks, ...marketplace, ...rowesWharf, ...columbusPark, ...harborGrounds, ...greenwaySouth, ...dewey, ...hynes, ...boylstonStations, ...transitBuilding, ...berkeley, ...backStreet];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -172,11 +174,14 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
       // Sample the ground at the base instead so the landmark stays level.
       if (world && e.h.home !== home) {
         const [x,z] = e.h.anchor ? convert(e.h.home, home, ...e.h.anchor) : [e.x,e.z];
-        const probes = new T.Group();
+        const probes = new T.Group(), parts = [];
         e.made[lod].traverse(m => {
-          if (m.material) probes.add(new T.Mesh(new T.BufferGeometry().setFromPoints([new T.Vector3(x,0,z)]), m.material));
+          if (!m.material) return;
+          parts.push(m);
+          probes.add(new T.Mesh(new T.BufferGeometry().setFromPoints([new T.Vector3(x,0,z)]), m.material));
         });
         wire(probes);
+        parts.forEach((m, i) => { m.material = probes.children[i].material; m.customDepthMaterial ??= probes.children[i].customDepthMaterial; });
         e.holder.position.y = probes.children[0]?.geometry.attributes.position.getY(0) || 0;
         for (const p of probes.children) p.geometry.dispose();
       } else wire(e.made[lod]);

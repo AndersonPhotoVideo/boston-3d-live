@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { FLY } from './aerial/flyover-data.js';
 
 // South approach of the Zakim Bridge and the north portal of the O'Neill Tunnel (I-93).
 //
@@ -182,17 +183,20 @@ export function zakimRamp(group, world) {
 
   // Inside: the road and walls fade to black, so the mouth reads as a tunnel.
   const fade = s => Math.max(0, 1 - (portal - s) / 52) ** 1.6;
-  const lit = (hex, f) => new T.Color(hex).multiplyScalar(f);
+  const lit = (hex, f) => new T.Color(hex).multiplyScalar(f), through = FLY.names.includes('O\'Neill Tunnel'), bay = through ? 22.65 : t0, sides = through ? [[bay, EAST], [t1, neg(EAST)]] : [[t0, EAST], [t1, neg(EAST)], [-1, neg(EAST)], [1, EAST]], lights = through ? [27] : [-11, 11, 27];
   for (let s = portal; s > end + .01; s -= 2) {
     const sb = Math.max(end, s - 2), m = (s + sb) / 2, f = fade(m);
     const P = (ss, t, y) => at(ss, t, y);
-    dark.quad(P(s, t0, floor), P(s, t1, floor), P(sb, t1, floor), P(sb, t0, floor), UP, lit(0x56575b, f));
-    dark.quad(P(s, t0, roof), P(s, t1, roof), P(sb, t1, roof), P(sb, t0, roof), neg(UP), lit(0x6d6a64, f * .9));
-    for (const [t, out] of [[t0, EAST], [t1, neg(EAST)], [-1, neg(EAST)], [1, EAST]]) dark.quad(P(s, t, floor), P(sb, t, floor), P(sb, t, roof), P(s, t, roof), out, lit(0x8b887f, f * .8));
-    for (const t of SOLID) dark.quad(P(s, t - .085, floor + .03), P(s, t + .085, floor + .03), P(sb, t + .085, floor + .03), P(sb, t - .085, floor + .03), UP, lit(lineColor(t), f));
-    if (Math.round(s) % 6 === 0) for (const t of [-11, 11, 27]) dark.quad(P(s, t - .5, roof - .03), P(s, t + .5, roof - .03), P(s - 1.2, t + .5, roof - .03), P(s - 1.2, t - .5, roof - .03), neg(UP), lit(0xfff1c8, Math.min(1, f * 2.2)));
+    dark.quad(P(s, bay, floor), P(s, t1, floor), P(sb, t1, floor), P(sb, bay, floor), UP, lit(0x56575b, f));
+    dark.quad(P(s, bay, roof), P(s, t1, roof), P(sb, t1, roof), P(sb, bay, roof), neg(UP), lit(0x6d6a64, f * .9));
+    for (const [t, out] of sides) dark.quad(P(s, t, floor), P(sb, t, floor), P(sb, t, roof), P(s, t, roof), out, lit(0x8b887f, f * .8));
+    for (const t of SOLID.filter(t => t > bay)) dark.quad(P(s, t - .085, floor + .03), P(s, t + .085, floor + .03), P(sb, t + .085, floor + .03), P(sb, t - .085, floor + .03), UP, lit(lineColor(t), f));
+    if (Math.round(s) % 6 === 0) for (const t of lights) dark.quad(P(s, t - .5, roof - .03), P(s, t + .5, roof - .03), P(s - 1.2, t + .5, roof - .03), P(s - 1.2, t - .5, roof - .03), neg(UP), lit(0xfff1c8, Math.min(1, f * 2.2)));
   }
-  dark.quad(at(end, t0, floor), at(end, t1, floor), at(end, t1, roof), at(end, t0, roof), NORTH, 0x000000);
+  dark.quad(at(end, bay, floor), at(end, t1, floor), at(end, t1, roof), at(end, bay, roof), NORTH, 0x000000);
+  const skirt = new T.Color().setRGB(.1, .11, .115), tile = new T.Color().setRGB(.86, .82, .68);
+  if (through) for (const [a, b, c, d, o] of [[p0, bay, -330.7, 18.8, neg(EAST)], [p1, t0 + 1.2, -330.7, -20.9, EAST]])
+    for (const [y0, y1, k] of [[floor, floor + 1, skirt], [floor + 1, floor + 3.6, tile], [floor + 3.6, roof, skirt]]) dark.quad(at(a, b, y0), at(c, d, y0), at(c, d, y1), at(a, b, y1), o, k);
 
   const std = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
   const ramp = new T.Mesh(solid.geometry(), std);

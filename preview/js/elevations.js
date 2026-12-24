@@ -69,6 +69,7 @@ export function relief(k,P,open,shopAt) {
     const cap=seed%3===1?dark:trim;
     const band=(y,h,d,c)=>k.lod || k.mobile ? pane(k,f,0,w,y,y+h,c,{d:.07}) : project(0,w,-.06,d,y,y+h,c,{bottom:true});
     if(!store && top>5 && !(row && P.fl1<3 && P.floors.length===1)) band(row && P.fl1<3 ? (P.floors[1]||3.5)-.25 : row?3.69:4.28,.25,.26,trim);
+    if(top<5 && shopAt(e.f,w/2)) continue;
     band(top-.55,.44,.33,cap);
     if(k.lod) continue;
     project(-.06,w+.06,-.08,.54,top-.12,top+.09,dark,{bottom:true});

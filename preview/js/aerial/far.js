@@ -338,7 +338,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
         void main(){ float z = 1. / gl_FragCoord.w; if (z ${past ? '<' : '>='} farLimit) discard;
           vec3 d = vWorld - cameraPosition; gl_FragColor = vec4(hazeSky(d), hazeAt(length(d))); ${past ? 'gl_FragDepth = farDepth(z + 12.);' : ''} }`,
       { ...blend, depthFunc: past ? T.AlwaysDepth : T.LessEqualDepth, depthWrite: past }), past ? -.59 : -.6);
-      o.frustumCulled = false;
+      o.frustumCulled = false; parts.flats.push(o);
     }
   }
 
@@ -409,6 +409,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     u.ownFrom.value = high ? 1e6 : driving ? 700 : mobile ? 230 : 400;
     u.ownFrom2.value = trees ?? (high ? (mobile ? 500 : 880) : (mobile ? 255 : 460) * (driving ? 1.7 : 1));   // where the district's own trees start to dissolve
     parts.lamps.visible = n > .05;
+    for (const o of parts.flats) o.visible = p.y > 0;
   }
   return {
     root, mirror, uniforms: u, parts, enter, update, toRiver,

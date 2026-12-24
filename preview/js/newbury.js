@@ -9,7 +9,26 @@ const SIGN_NAMES = ['MAISON LAURENT', 'Newbury Books', 'THE GALLERY', 'Cafe Berk
   'SOLEIL', 'Boutique Sofia', 'Antiques & Estates', 'THE TEA ROOM', 'Garden Flowers', 'HERITAGE', 'Salon & Spa', 'Chocolatier',
   'Copley Home', 'LUMIERE', 'Bistro 1884', 'Cashmere & Co.', 'THE SHOE STUDIO', 'Art & Frame', 'PATISSERIE', 'Vintage Eyewear',
   'Le Petit Bakery', 'FASHION HOUSE', 'Perfumery', 'MODERN LIVING', 'The Wine Shop'];
-const BLADE_NAMES = ['BOOKS', 'CAFE', 'TEA', 'SALON', 'GALLERY', 'WINE', 'FLOWERS', 'OPTICAL'];
+const GENERIC = SIGN_NAMES.length;
+const ROOM_OF = [0, 1, 3, 2, 0, 3, 3, 0, 0, 1, 2, 3, 0, 3, 2, 0, 3, 2, 0, 0, 3, 2, 3, 2, 0, 3, 0, 1];
+const KNOWN = [
+  { x: -749, s: 1, name: 'TRIDENT', style: 3, room: 1, look: 'flush', awning: -1, blade: 0 },
+  { x: -788, s: 1, name: 'NEWBURY COMICS', style: 0, room: 1, look: 'box', awning: -1, blade: -1 },
+  { x: -497, s: -1, name: 'JOHNNY CUPCAKES', style: 0, room: 0, look: 'flush', awning: -1, blade: -1 },
+  { x: -278, s: 1, name: 'JOHN FLUEVOG', style: 7, room: 0, look: 'bay', awning: -1, blade: 11 },
+  { x: -230, s: 1, name: 'ZARA', style: 6, room: 0, look: 'box', awning: -1, blade: -1 },
+  { x: -87, s: -1, name: 'J.P. LICKS', style: 8, room: 2, look: 'bay', awning: -1, blade: 12 },
+  { x: -24, s: 1, name: 'COPLEY SOCIETY OF ART', style: 9, room: 3, look: 'portal', awning: -1, blade: 4 },
+  { x: 258, s: -1, name: 'RALPH LAUREN', style: 9, room: 0, look: 'portal', awning: 0, blade: -1 },
+  { x: 428, s: -1, name: 'VALENTINO', style: 0, room: 0, look: 'flush', awning: -1, blade: -1 },
+];
+for (const k of KNOWN) SIGN_NAMES.push(k.name);
+const BLADE_NAMES = ['BOOKS', 'CAFE', 'TEA', 'SALON', 'GALLERY', 'WINE', 'FLOWERS', 'OPTICAL', 'JEWELRY', 'DENIM', 'TAILOR', 'SHOES', 'ICE CREAM', 'VINTAGE', 'BAKERY', 'PRINTS'];
+const BLADES_FOR = [[3, 9, 10, 11, 13], [0, 5, 6, 15], [1, 2, 14], [4, 7, 8]];
+const BLADE_LOOK = [['#14301f', '#e8d28a'], ['#f2efe6', '#1b1b1b'], ['#f2efe6', '#274a2c'], ['#101112', '#ececec'], ['#efeadd', '#3a4a5c'], ['#4a1414', '#f0e2c4'],
+  ['#f4f1ea', '#7a2140'], ['#142039', '#f4f0e6'], ['#101112', '#d9b45c'], ['#26406b', '#f4f0e6'], ['#efeadd', '#1c1c1c'], ['#a8221c', '#fbf3e6'],
+  ['#3f6ea8', '#ffffff'], ['#c9782c', '#201408'], ['#f4f1ea', '#5a2f14'], ['#26282b', '#ececec']];
+const ROOFS = [[.055, .058, .064], [.178, .247, .19], [.03, .032, .035], [.09, .05, .036]];
 // sign style: board colour, lettering, shopfront frame colour (linear 0..1 for geometry)
 const STYLES = [
   { bg: '#101112', fg: '#d9b45c', frame: [.035, .037, .04] },        // black and gold
@@ -19,6 +38,9 @@ const STYLES = [
   { bg: '#e6e0d0', fg: '#1c1c1c', frame: [.5, .48, .42] },           // cream
   { bg: '#142039', fg: '#f4f0e6', frame: [.06, .09, .17] },          // navy
   { bg: '#26282b', fg: '#ececec', frame: [.09, .09, .1] },           // charcoal
+  { bg: '#a3241d', fg: '#fbf3e6', frame: [.03, .03, .033] },
+  { bg: '#3f6ea8', fg: '#ffffff', frame: [.045, .05, .055] },
+  { bg: '#efece4', fg: '#23272d', frame: [.62, .6, .55] },
 ];
 const FABRICS = [['#16223f'], ['#16382a'], ['#5a1a1f'], ['#121212'], ['#d8cfb8'],
   ['#16223f', '#e9e6dc'], ['#16382a', '#e9e6dc'], ['#5a1a1f', '#e6dcc4']];
@@ -27,7 +49,7 @@ const NSIGN = SIGN_NAMES.length;
 export function createNewbury(THREE, h) {
   const { poly, rect, box, ironPoly, turned, W, vN, vU, neg, UP, K, mobile, rng, SY, GB } = h;
   const S = mobile ? .5 : 1;
-  const AW = 2048 * S, AH = 2048 * S, CW = 1024 * S, CH = 120 * S;
+  const AW = 2048 * S, AH = 2048 * S, CW = 512 * S, CH = 120 * S, COLS = 4;
   const NATURAL = CW / CH * .56;            // board width at natural scale for a 0.56 m tall board
 
   // ---------- sign atlas: boards, awning fabrics, blade signs ----------
@@ -36,19 +58,21 @@ export function createNewbury(THREE, h) {
   g.fillStyle = '#222'; g.fillRect(0, 0, AW, AH);
   const SERIF = 'Georgia, "Times New Roman", serif', SANS = '"Segoe UI", Arial, sans-serif';
   const fit = (txt, font, maxW, size) => { for (; size > 8; size -= 2) { g.font = font.replace('#', size); if (g.measureText(txt).width <= maxW) break; } return size; };
+  const styleOf = i => i >= GENERIC ? KNOWN[i - GENERIC].style : i % 7;
   for (let i = 0; i < NSIGN; i++) {
-    const st = STYLES[i % STYLES.length], x0 = (i % 2) * CW, y0 = Math.floor(i / 2) * CH;
+    const st = STYLES[styleOf(i)], x0 = (i % COLS) * CW, y0 = Math.floor(i / COLS) * CH;
     g.fillStyle = st.bg; g.fillRect(x0, y0, CW, CH);
     g.strokeStyle = st.fg; g.globalAlpha = .55; g.lineWidth = 3 * S;
-    g.strokeRect(x0 + CW * .22, y0 + CH * .1, CW * .56, CH * .8); g.globalAlpha = 1;
-    const txt = SIGN_NAMES[i], serif = i % 3 !== 1, font = (serif ? 'bold # ' : '600 # ') + (serif ? SERIF : SANS);
-    const px = fit(txt, font, CW * .5, 74 * S);
-    g.font = font.replace('#', px + 'px'); g.fillStyle = st.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (i % 4 === 0 && i < GENERIC) g.strokeRect(x0 + CW * .03, y0 + CH * .1, CW * .94, CH * .8);
+    g.globalAlpha = 1;
+    const txt = SIGN_NAMES[i], serif = i % 3 !== 1, font = (serif ? 'bold #px ' : '600 #px ') + (serif ? SERIF : SANS);
+    const px = fit(txt, font, CW * .86, 74 * S);
+    g.font = font.replace('#', px); g.fillStyle = st.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
     if ('letterSpacing' in g) g.letterSpacing = (i % 3 === 0 ? 4 : 1) * S + 'px';
     g.fillText(txt, x0 + CW / 2, y0 + CH / 2 + 3 * S);
     if ('letterSpacing' in g) g.letterSpacing = '0px';
   }
-  const FY = Math.ceil(NSIGN / 2) * CH, FWd = 256 * S, FHt = 128 * S;
+  const FY = Math.ceil(NSIGN / COLS) * CH, FWd = 256 * S, FHt = 128 * S;
   FABRICS.forEach(([a, b], i) => {
     const x0 = i * FWd, y0 = FY;
     g.fillStyle = a; g.fillRect(x0, y0, FWd, FHt);
@@ -56,14 +80,24 @@ export function createNewbury(THREE, h) {
   });
   const BY = FY + FHt, BWd = 256 * S, BHt = 192 * S;
   BLADE_NAMES.forEach((txt, i) => {
-    const st = STYLES[(i * 3 + 1) % STYLES.length], x0 = i * BWd, y0 = BY;
-    g.fillStyle = st.bg; g.fillRect(x0, y0, BWd, BHt);
-    g.strokeStyle = st.fg; g.lineWidth = 6 * S; g.strokeRect(x0 + 8 * S, y0 + 8 * S, BWd - 16 * S, BHt - 16 * S);
-    g.fillStyle = st.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold ' + fit(txt, 'bold #px ' + SERIF, BWd - 40 * S, 52 * S) + 'px ' + SERIF;
-    g.fillText(txt, x0 + BWd / 2, y0 + BHt * .56);
+    const [bg, fg] = BLADE_LOOK[i], x0 = (i % 8) * BWd, y0 = BY + Math.floor(i / 8) * BHt, serif = i % 3 !== 1 ? SERIF : SANS;
+    g.fillStyle = bg; g.fillRect(x0, y0, BWd, BHt);
+    g.strokeStyle = fg; g.lineWidth = 5 * S; if (i % 2 === 0) g.strokeRect(x0 + 9 * S, y0 + 9 * S, BWd - 18 * S, BHt - 18 * S);
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold ' + fit(txt, 'bold #px ' + serif, BWd - 44 * S, 56 * S) + 'px ' + serif;
+    g.fillText(txt, x0 + BWd / 2, y0 + BHt * .52);
+    g.fillRect(x0 + BWd * .3, y0 + BHt * .76, BWd * .4, 4 * S);
     g.beginPath(); g.arc(x0 + BWd / 2, y0 + BHt * .24, 13 * S, 0, 7); g.fill();
   });
+  const LY = BY + 2 * BHt;
+  ['#d9a45c', '#1d2a24', '#e9e4d6'].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * 256 * S, LY, 256 * S, 96 * S); });
+  const chalk = (x, colour, rows) => {
+    g.save(); g.translate(x * S, LY); g.scale(4.2 * S, S); g.fillStyle = colour;
+    for (const [txt, y, px] of rows) { g.font = 'bold ' + px + 'px ' + SERIF; g.fillText(txt, 0, y); }
+    g.restore();
+  };
+  chalk(384, '#f2efe4', [['OPEN', 26, 19], ['please', 52, 14], ['come in', 72, 14]]);
+  chalk(640, '#5a1a1f', [['SALE', 32, 21], ['inside', 60, 15]]);
   const atlas = new THREE.CanvasTexture(canvas);
   atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 8; atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
   const uvAt = (x, y) => [x / AW, 1 - y / AH];
@@ -72,11 +106,19 @@ export function createNewbury(THREE, h) {
   signMat.onBeforeCompile = sh => {
     sh.uniforms.uNightSign = night;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNightSign;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uNightSign * .9;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uNightSign * .55;');
   };
   signMat.customProgramCacheKey = () => 'newbury-sign';
   // shop glass: the interior-mapped k == 25 branch of the glass shader; weakly metallic so the room behind shows
   const shopMat = h.applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .06, metalness: .02, envMapIntensity: 1 }), 'glass');
+  const drawGlass = shopMat.onBeforeCompile, glassKey = shopMat.customProgramCacheKey;
+  shopMat.onBeforeCompile = (sh, r) => {
+    drawGlass(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('vec3 nW = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));', 'vec3 nW = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);')
+      .replace('if (k == 28) room = mix(', 'if (k == 25) room = mix(room, vec3(dot(room, vec3(.3, .59, .11))) * vec3(1.06, .94, .8), mix(.34, .58, uNight)) * mix(vec3(1.), vec3(.82, .68, .5), uNight);\n      if (k == 28) room = mix(')
+      .replace('sEmit = room * (0.38 + 2.2 * uNight)', 'sEmit = room * (0.38 + .9 * uNight)');
+  };
+  shopMat.customProgramCacheKey = () => glassKey.call(shopMat) + '-newbury';
   const materials = { shop: shopMat, sign: signMat };
 
   // ---------- small geometry ----------
@@ -91,9 +133,10 @@ export function createNewbury(THREE, h) {
     const i = [gb.v(...p[0], ...n, ...a, col), gb.v(...p[1], ...n, ...b, col), gb.v(...p[2], ...n, ...c, col), gb.v(...p[3], ...n, ...d, col)];
     gb.tri(i[0], i[1], i[2], ...n); gb.tri(i[0], i[2], i[3], ...n);
   };
+  const themed = (theme, type) => { const t = theme * 7.3, n = Math.floor(t); return (n % 7 + (type + .08 + .84 * (t - n)) / 4) / 7.3; };
   // interior-mapped pane: local uv in metres from the run's lower-left, colour = [theme, width/16, height/8]
   const pane = (gb, f, ua, ub, ya, yb, d, runU0, runY0, runW, runH, theme, sgn, room) => {
-    const col = [theme, runW / 16, runH / 8]; col.k = room === undefined ? 25 : 27 + room;
+    const own = room === undefined || room >= 10, col = [room >= 10 ? themed(theme, room - 10) : theme, runW / 16, runH / 8]; col.k = own ? 25 : 27 + room;
     const lx = u => sgn > 0 ? u - runU0 : runU0 - u;           // runU0 is the u edge where local x == 0
     const pts = [[ua, ya], [ub, ya], [ub, yb], [ua, yb]];
     const n = vN(f), idx = pts.map(([u, y]) => { const p = W(f, u, d, y); return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], lx(u), y - runY0, col); });
@@ -104,13 +147,14 @@ export function createNewbury(THREE, h) {
   const PAVER = K([.34, .24, .19], SURF.PAVING), EDGE = K([.36, .35, .33], SURF.GRANITE);
   const SOIL = [.08, .06, .045], PLANTER = K([.07, .075, .08], SURF.PAINT);
   const frameOf = i => { const c = STYLES[i].frame.slice(); return K(c, SURF.PAINT); };
+  const roofs = ROOFS.map((c, i) => K(c, i === 1 ? SURF.COPPER : SURF.PAINT));
   const frames = STYLES.map((_, i) => frameOf(i));
 
   // ---------- planning (deterministic per building and module; never draws from the building's own stream) ----------
   // Chooses what each module of a Newbury Street frontage is. Sets M.nb, and M.door for raised shops (their stoop).
   function planModule(P, e, F, M, mi) {
     const mw = M.m1 - M.m0, rr = rng(P.seed * 7919 + mi * 104729 + 11), t = rr();
-    const nb = { kind: 'grade', parts: [], style: Math.floor(rr() * STYLES.length), sign: Math.floor(rr() * NSIGN), awning: -1, blade: -1,
+    const nb = { kind: 'grade', parts: [], style: Math.floor(rr() * STYLES.length), sign: Math.floor(rr() * GENERIC), awning: -1, blade: -1,
       theme: rr(), side: rr() < .5 ? -1 : 1, planter: rr() < .3, y0: P.y0, rise: 0 };
     if (mw >= 5.4 && t < .38) nb.kind = 'stoop';
     else if (mw >= 5 && t >= .38 && t < .46) nb.kind = 'cafe';
@@ -135,13 +179,79 @@ export function createNewbury(THREE, h) {
         nb.parts.push(p);
       }
     }
-    M.nb = nb;
+    M.nb = nb; dressPlan(P, e, M, mi, nb);
+  }
+
+  const street = new Map(); let ranked = false;
+  const middle = (f, u) => [f.P0[0] + f.U[0] * u, f.P0[1] + f.U[1] * u];
+  const sideOf = f => f.N[1] < 0 ? 1 : -1;
+  function knownAt(f, u0, u1) {
+    if (h.district !== 'backbay') return -1;
+    const a = middle(f, u0)[0], b = middle(f, u1)[0], lo = Math.min(a, b) - .4, hi = Math.max(a, b) + .4;
+    return KNOWN.findIndex(k => k.s === sideOf(f) && k.x >= lo && k.x < hi);
+  }
+  function dressPlan(P, e, M, mi, nb) {
+    const r = rng(P.seed * 6151 + mi * 7907 + 5), f = e.f, y0 = P.y0, fronts = nb.fronts = [];
+    const got = knownAt(f, M.m0, M.m1), known = KNOWN[got];
+    if (known && nb.kind === 'cafe') { nb.kind = 'grade'; nb.parts[0].doorU = (nb.parts[0].u0 + nb.parts[0].u1) / 2; nb.parts[0].doorW = 1.7; }
+    nb.known = got; nb.roof = Math.floor(r() * ROOFS.length); nb.lit = r();
+    const looks = r();
+    nb.parts.forEach((p, k) => {
+      const front = { ...p, part: p, k, sign: 0 }, w = p.u1 - p.u0;
+      let look = nb.kind === 'cafe' ? (r() < .5 ? 'portal' : 'flush') : looks < .5 ? 'bay' : looks < .68 ? 'box' : looks < .84 ? 'portal' : 'flush';
+      if (known && k === 0) look = known.look;
+      if (look === 'bay' && nb.kind === 'cafe') look = 'flush';
+      if (look === 'bay' && nb.kind === 'grade') {
+        if (w < 4.4) look = 'portal';
+        else {
+          const dw = 1.55, left = r() < .5;
+          p.doorU = left ? p.u0 + dw / 2 : p.u1 - dw / 2; p.doorW = 1.16; p.bay = .85;
+          fronts.push({ k, part: p, look: 'door', sign: -1, u0: left ? p.u0 : p.u1 - dw, u1: left ? p.u0 + dw : p.u1, v0: p.v0, v1: p.v1, doorU: p.doorU, doorW: p.doorW });
+          front.u0 = left ? p.u0 + dw + .12 : p.u0; front.u1 = left ? p.u1 : p.u1 - dw - .12;
+          delete front.doorU;
+        }
+      }
+      if (look === 'bay' && front.u1 - front.u0 < 2.3) look = 'flush';
+      front.look = look; front.p = look === 'bay' ? .72 + r() * .2 : look === 'box' ? .3 + r() * .18 : 0;
+      if (look === 'box') p.bay = front.p;
+      if (nb.pit && look === 'bay') front.p = .62;
+      fronts.push(front);
+      const c = middle(f, (p.u0 + p.u1) / 2);
+      front.key = sideOf(f) + ':' + Math.round(c[0] * 4) + ':' + Math.round(c[1] * 4);
+      street.set(front.key, { x: c[0], s: sideOf(f), known: known && k === 0 ? GENERIC + got : -1, old: P.newFront === e ? -1 : (nb.sign + k * 5) % GENERIC, i: -1 }); ranked = false;
+    });
+    nb.blade = known ? known.blade : r() < .72 ? 0 : -1; nb.bladePick = r();
+    if (known) nb.awning = known.awning; else if (nb.awning < 0 && r() < .22) nb.awning = Math.floor(r() * FABRICS.length);
+    nb.board = r() < .3; nb.pots = r() < .45;
+  }
+  function named(nb, front) {
+    if (front.sign < 0) return front;
+    if (!ranked) {
+      const all = [...street.values()].sort((a, b) => a.x - b.x || a.s - b.s);
+      const room = (v, i) => all.reduce((m, o) => o !== v && o.i === i ? Math.min(m, Math.abs(o.x - v.x) + (o.s === v.s ? 0 : 45)) : m, 1e9);
+      for (const v of all) v.i = v.known;
+      for (const v of all) if (v.i < 0 && v.old >= 0 && room(v, v.old) >= 45) v.i = v.old;
+      for (const v of all) if (v.i < 0) { let best = -1; for (let i = 0; i < GENERIC; i++) { const d = room(v, i); if (d > best) { best = d; v.i = i; } } }
+      ranked = true;
+    }
+    front.sign = nb.known >= 0 && front.k === 0 ? GENERIC + nb.known : street.get(front.key)?.i ?? 0;
+    front.room = front.sign >= GENERIC ? KNOWN[front.sign - GENERIC].room : ROOM_OF[front.sign];
+    front.style = styleOf(front.sign);
+    if (front.k === 0) {
+      nb.style = front.style;
+      if (nb.blade >= 0 && nb.known < 0) { const list = BLADES_FOR[front.room]; nb.blade = list[Math.floor(nb.bladePick * list.length)]; }
+    }
+    return front;
   }
 
   // openings handed to wall(): shop windows ('sf'), the stoop entrance and the basement lights under a raised shop
   function shopOps(P, M, ops, winCol, r) {
     const nb = M.nb, y0 = P.y0;
-    for (const p of nb.parts) ops.push({ u0: p.u0, u1: p.u1, v0: p.v0, v1: p.v1, depth: .3, kind: 'sf', nb, part: p });
+    for (const q of nb.fronts) if (q.look !== 'door') named(nb, q);
+    for (const q of nb.fronts) {
+      const lead = nb.fronts.find(o => o.k === q.k && o.look !== 'door');
+      ops.push({ u0: q.u0, u1: q.u1, v0: q.v0, v1: q.v1, depth: .3, kind: 'sf', part: q, base: y0, nb: { kind: nb.kind, side: nb.side, theme: nb.theme, pit: nb.pit, roof: nb.roof, style: lead.style, type: lead.room } });
+    }
     if (nb.kind === 'stoop') {
       const u = M.door.u, bottom = M.door.floor;
       ops.push({ u0: u - .64, u1: u + .64, v0: bottom, v1: Math.min(bottom + 2.88, P.fl1 - .12), depth: .41, kind: 'door', arch: false, col: P.door });
@@ -158,7 +268,13 @@ export function createNewbury(THREE, h) {
 
   // ---------- the shopfront inside its opening ----------
   function storefront(T, f, o, wallCol) {
-    const nb = o.nb, p = o.part, st = nb.style, fr = frames[st], dg = -.26, trim = T.trim;
+    if (o.part.look === 'bay') return bayFront(T, f, o);
+    if (o.part.look === 'box') return boxFront(T, f, o, wallCol);
+    glazed(T, f, o, wallCol);
+    if (o.part.look === 'portal') portal(T, f, o);
+  }
+  function glazed(T, f, o, wallCol) {
+    const nb = o.nb, p = o.part, st = nb.style, fr = frames[st], dg = -.26, trim = T.trim, room = nb.room ?? nb.type + 10;
     const { u0, u1, v0, v1 } = o, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1;
     // reveal
     poly(T.body, [W(f, u0, 0, v0), W(f, u0, dg, v0), W(f, u0, dg, v1), W(f, u0, 0, v1)], vU(f), trim);
@@ -175,8 +291,8 @@ export function createNewbury(THREE, h) {
       box(T.body, f, a, b, vg - .05, vg, dg - .02, dg + .1, fr, true);
       // glass: one room behind the whole run
       const rw = b - a, left = sgn > 0 ? a : b;
-      pane(T.shop, f, a, b, vg, vt, dg, left, vg, rw, vt - vg, theme + (a === u0 ? 0 : .31), sgn, nb.room);
-      pane(T.shop, f, a, b, vt + .08, v1 - .06, dg, left, vt + .08, rw, v1 - .06 - vt - .08, theme + .15, sgn, nb.room);
+      pane(T.shop, f, a, b, vg, vt, dg, left, vg, rw, vt - vg, theme + (a === u0 ? 0 : .31), sgn, room);
+      pane(T.shop, f, a, b, vt + .08, v1 - .06, dg, left, vt + .08, rw, v1 - .06 - vt - .08, theme + .15, sgn, room);
       // mullions
       const n = Math.max(1, Math.round(rw / 1.65));
       for (let k = 0; k <= n; k++) {
@@ -200,55 +316,135 @@ export function createNewbury(THREE, h) {
       poly(T.body, [W(f, dc - hw, dg, v0), W(f, dc + hw, dg, v0), W(f, dc + hw, dd, v0), W(f, dc - hw, dd, v0)], UP, GRANITE);
       poly(T.body, [W(f, dc - hw, dg, top), W(f, dc + hw, dg, top), W(f, dc + hw, dd, top), W(f, dc - hw, dd, top)], [0, -1, 0], fr);
       const dw = hw - .02;
-      pane(T.shop, f, dc - dw, dc + dw, v0 + .3, top - .14, dd, sgn > 0 ? dc - dw : dc + dw, v0 + .3, dw * 2, top - .14 - v0 - .3, theme + .6, sgn, nb.room);
+      pane(T.shop, f, dc - dw, dc + dw, v0 + .3, top - .14, dd, sgn > 0 ? dc - dw : dc + dw, v0 + .3, dw * 2, top - .14 - v0 - .3, theme + .6, sgn, room);
       for (const s of [-1, 1]) box(T.body, f, dc + s * dw - (s > 0 ? .05 : 0), dc + s * dw + (s < 0 ? .05 : 0), v0, top, dd, dd + .06, fr);
       box(T.body, f, dc - dw, dc + dw, v0, v0 + .3, dd, dd + .05, fr, true);
       box(T.body, f, dc - dw, dc + dw, top - .14, top, dd, dd + .06, fr, true);
-      pane(T.shop, f, dc - hw, dc + hw, top + .08, v1 - .06, dg, sgn > 0 ? dc - hw : dc + hw, top + .08, hw * 2, v1 - .06 - top - .08, theme + .2, sgn, nb.room);
+      pane(T.shop, f, dc - hw, dc + hw, top + .08, v1 - .06, dg, sgn > 0 ? dc - hw : dc + hw, top + .08, hw * 2, v1 - .06 - top - .08, theme + .2, sgn, room);
       const hx = dc + (nb.side < 0 ? -1 : 1) * (dw - .12);
       box(T.body, f, hx - .015, hx + .015, v0 + .85, v0 + 1.3, dd + .06, dd + .1, BRASS, true);
     }
+  }
+
+  function turn(f, a, b) {
+    const du = b[0] - a[0], dd = b[1] - a[1], L = Math.hypot(du, dd), cu = du / L, cd = dd / L;
+    return { P0: [f.P0[0] + f.U[0] * a[0] + f.N[0] * a[1], f.P0[1] + f.U[1] * a[0] + f.N[1] * a[1]],
+      U: [f.U[0] * cu + f.N[0] * cd, f.U[1] * cu + f.N[1] * cd], N: [f.N[0] * cu - f.U[0] * cd, f.N[1] * cu - f.U[1] * cd], L };
+  }
+  function bayShape(f, q) {
+    const c = Math.min(.68, (q.u1 - q.u0) * .2), pts = [[q.u0, 0], [q.u0 + c, q.p], [q.u1 - c, q.p], [q.u1, 0]];
+    return { pts, faces: [0, 1, 2].map(i => turn(f, pts[i], pts[i + 1])) };
+  }
+  const handed = f => (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1;
+  function hip(T, f, q, y, top, col, over) {
+    const c = Math.min(.68, (q.u1 - q.u0) * .2), a = [[q.u0 - over, 0], [q.u0 + c - over * .5, q.p + over], [q.u1 - c + over * .5, q.p + over], [q.u1 + over, 0]];
+    const b = [[q.u0 + .12, 0], [q.u0 + c, .06], [q.u1 - c, .06], [q.u1 - .12, 0]], th = .11;
+    for (let i = 0; i < 3; i++) {
+      const g0 = turn(f, a[i], a[i + 1]), P = (p, yy) => W(f, p[0], p[1], yy);
+      rect(T.body, g0, 0, g0.L, y, y + th, 0, frames[q.st]);
+      const v = [P(a[i], y + th), P(a[i + 1], y + th), P(b[i + 1], top), P(b[i], top)];
+      let n = nrm(v[0], v[1], v[2]); if (n[1] < 0) n = neg(n);
+      poly(T.body, v, n, col);
+    }
+    poly(T.body, a.map(p => W(f, p[0], p[1], y)), [0, -1, 0], frames[q.st]);
+  }
+  function levels(o) {
+    const q = o.part, y0 = o.base, raised = q.v0 > y0 + .3;
+    return { y0, raised, low: o.nb.pit ? y0 + .5 : SY + .02, vg: raised ? q.v0 + .16 : y0 + .52, vf: y0 + 3.02, vc: y0 + 3.52, top: y0 + 3.9 };
+  }
+  function bayFront(T, f, o) {
+    const q = o.part, nb = o.nb, { y0, raised, low, vg, vf, vc, top } = levels(o), { pts, faces } = bayShape(f, q);
+    q.st = nb.style;
+    const fr = frames[nb.style], stone = raised ? T.base : DARK_GRANITE, vt = vf - .5, sgn = handed(f), foot = mobile ? 0 : .05;
+    faces.forEach((F, i) => {
+      const L = F.L, n = i === 1 ? Math.max(1, Math.round(L / 1.7)) : 1;
+      rect(T.body, F, 0, L, low, vg - .1, 0, stone);
+      if (raised && !nb.pit) for (let k = 0; k < n; k++) { const m = L * (k + .5) / n, hw = Math.min(.42, L / n * .32); pane(T.shop, F, m - hw, m + hw, y0 + .14, vg - .3, .012, sgn > 0 ? m - hw : m + hw, y0 + .14, hw * 2, vg - .44 - y0, nb.theme + .53, sgn, nb.type + 10); }
+      box(T.body, F, -foot, L + foot, vg - .1, vg, -.02, .07, fr, true);
+      pane(T.shop, F, 0, L, vg, vt, -.02, sgn > 0 ? 0 : L, vg, L, vt - vg, nb.theme, sgn, nb.type + 10);
+      pane(T.shop, F, 0, L, vt + .07, vf, -.02, sgn > 0 ? 0 : L, vt + .07, L, vf - vt - .07, nb.theme + .15, sgn, nb.type + 10);
+      box(T.body, F, 0, L, vt, vt + .07, -.02, .05, fr, true);
+      for (let k = 0; k <= n; k++) { const m = L * k / n, e = k === 0 || k === n ? .06 : .03; box(T.body, F, Math.max(0, m - e), Math.min(L, m + e), vg, vf, -.02, .04, fr); }
+      if (!mobile) for (let k = 1; k < n * 4; k++) if (k % 4) { const m = L * k / (n * 4); if (i === 1) box(T.body, F, m - .012, m + .012, vt + .07, vf, -.02, .025, fr); }
+      rect(T.body, F, 0, L, vf, vc, .02, fr);
+    });
+    if (nb.pit) poly(T.body, pts.map(([u, d]) => W(f, u, d, low)), [0, -1, 0], stone);
+    else for (const F of faces) box(T.body, F, -foot, F.L + foot, low, low + .16, 0, .05, GRANITE);
+    hip(T, f, q, vc, top, roofs[nb.roof], .13);
+  }
+  function bayFar(T, f, o) {
+    const q = o.part, nb = o.nb, { low, vg, vf, vc, top } = levels(o), { faces } = bayShape(f, q), sgn = handed(f);
+    q.st = nb.style;
+    for (const F of faces) {
+      rect(T.body, F, 0, F.L, low, vg, 0, DARK_GRANITE);
+      pane(T.shop, F, 0, F.L, vg, vf, 0, sgn > 0 ? 0 : F.L, vg, F.L, vf - vg, nb.theme, sgn, nb.type + 10);
+      rect(T.body, F, 0, F.L, vf, vc, .02, frames[nb.style]);
+    }
+    hip(T, f, q, vc, top, roofs[nb.roof], .13);
+  }
+  const shifted = (f, D) => ({ ...f, P0: [f.P0[0] + f.N[0] * D, f.P0[1] + f.N[1] * D] });
+  function boxFront(T, f, o, wallCol) {
+    const q = o.part, D = q.p, { y0 } = levels(o), fr = frames[o.nb.style], a = o.u0 - .16, b = o.u1 + .16, bottom = o.nb.pit ? o.v0 - .12 : y0;
+    const F = shifted(f, D);
+    glazed(T, F, { ...o, v1: o.v1 - .02 }, fr);
+    box(T.body, f, a, o.u0, bottom, y0 + 3.86, 0, D + .04, fr, true); box(T.body, f, o.u1, b, bottom, y0 + 3.86, 0, D + .04, fr, true);
+    box(T.body, f, o.u0, o.u1, o.v1 - .02, y0 + 3.86, 0, D, fr, true);
+    if (o.v0 > y0 + .1) box(T.body, f, o.u0, o.u1, bottom, o.v0, 0, D, fr, true);
+    box(T.body, f, a - .06, b + .06, y0 + 3.8, y0 + 3.9, 0, D + .12, fr, true);
+    const w = o.u1 - o.u0, n = Math.round(w / .3), ya = o.v1 - .5;
+    if (!mobile) for (let k = 1; k < n; k++) { const u = o.u0 + w * k / n; box(T.body, F, u - .028, u + .028, ya, o.v1 - .04, -.24, -.15, fr); }
+  }
+  function portal(T, f, o) {
+    const { y0 } = levels(o), fr = frames[o.nb.style], lo = o.nb.pit || o.v0 > y0 + .3 ? o.v0 - .1 : y0;
+    for (const x of [o.u0 - .15, o.u1 + .15]) {
+      box(T.body, f, x - .15, x + .15, lo, y0 + 3.16, 0, .15, fr, true);
+      box(T.body, f, x - .19, x + .19, lo, lo + .32, 0, .2, fr, true);
+      box(T.body, f, x - .19, x + .19, y0 + 3.02, y0 + 3.16, 0, .21, fr, true);
+      if (!mobile) for (const s of [-.07, 0, .07]) box(T.body, f, x + s - .014, x + s + .014, lo + .4, y0 + 2.94, .15, .17, fr);
+    }
+    const a = o.u0 - .36, b = o.u1 + .36;
+    box(T.body, f, a, b, y0 + 3.74, y0 + 3.86, 0, .34, fr, true);
+    if (!mobile) for (let u = a + .1; u < b - .1; u += .24) box(T.body, f, u, u + .11, y0 + 3.65, y0 + 3.74, .1, .26, fr, true);
   }
 
   // distant version: one pane and a frame colour
   function flat(T, f, o) {
     const nb = o.nb, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1, fr = frames[nb.style];
     const vg = o.v0 + .55, left = sgn > 0 ? o.u0 : o.u1;
+    const room = nb.room ?? nb.type + 10;
+    if (o.part?.look === 'bay') return bayFar(T, f, o);
     if (nb.room !== undefined) {
       // Single quad in the existing glass batch, just in front of the uncut middle-distance wall.
-      pane(T.glass, f, o.u0, o.u1, o.v0, o.v1, .03, left, o.v0, o.u1 - o.u0, o.v1 - o.v0, nb.theme, sgn, nb.room);
+      pane(T.glass, f, o.u0, o.u1, o.v0, o.v1, .03, left, o.v0, o.u1 - o.u0, o.v1 - o.v0, nb.theme, sgn, room);
       return;
     }
     rect(T.body, f, o.u0, o.u1, o.v0, vg, .02, DARK_GRANITE);
-    pane(T.shop, f, o.u0, o.u1, vg, o.v1, -.1, left, vg, o.u1 - o.u0, o.v1 - vg, nb.theme, sgn, nb.room);
+    pane(T.shop, f, o.u0, o.u1, vg, o.v1, -.1, left, vg, o.u1 - o.u0, o.v1 - vg, nb.theme, sgn, room);
     box(T.body, f, o.u0, o.u1, o.v1 - .08, o.v1, -.1, .02, fr);
   }
 
   // ---------- fascia boards with lettering, awnings, blade signs ----------
   // true when u grows to the right as seen from the street (atlas x then grows with u)
   const rightIsU = f => (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) < 0;
-  function sign(T, f, u0, u1, yb, yt, d, idx) {
-    const st = STYLES[idx % STYLES.length], hb = yt - yb, wn = NATURAL * hb / .56, w = u1 - u0, cx = (idx % 2) * CW, cy = Math.floor(idx / 2) * CH;
-    box(T.body, f, u0, u1, yb, yt, 0, d, K(st.frame.map(c => c * .9), SURF.PAINT), true);
-    const front = d + .004, n = vN(f), r = rightIsU(f);
-    const face = (a, b, ua, ub) => {
-      const p = [W(f, a, front, yb), W(f, b, front, yb), W(f, b, front, yt), W(f, a, front, yt)];
-      quad(T.sign, r ? p : [p[1], p[0], p[3], p[2]], n, cx + ua * CW, cy, cx + ub * CW, cy + CH);
+  function sign(T, f, u0, u1, yb, yt, d, idx, plain = false) {
+    const st = STYLES[styleOf(idx)], w = u1 - u0, cx = (idx % COLS) * CW, cy = Math.floor(idx / COLS) * CH, n = vN(f), r = rightIsU(f);
+    const hb = Math.min(yt - yb, w * CH / CW), wn = hb * CW / CH, m = (u0 + u1) / 2, ym = (yb + yt) / 2;
+    if (!plain) box(T.body, f, u0, u1, yb, yt, 0, d, K(st.frame.map(c => c * .9), SURF.PAINT), true);
+    const face = (a, b, ya, yy, dd, x0, x1, ta, tb) => {
+      const p = [W(f, a, dd, ya), W(f, b, dd, ya), W(f, b, dd, yy), W(f, a, dd, yy)];
+      quad(T.sign, r ? p : [p[1], p[0], p[3], p[2]], n, cx + x0, cy + ta, cx + x1, cy + tb);
     };
-    if (w <= wn) { const k = w / wn / 2; face(u0, u1, .5 - k, .5 + k); }
-    else {
-      const m = (u0 + u1) / 2, a = m - wn / 2, b = m + wn / 2;
-      face(a, b, 0, 1);
-      const edge = (x0, x1, px) => { const p = [W(f, x0, front, yb), W(f, x1, front, yb), W(f, x1, front, yt), W(f, x0, front, yt)];
-        quad(T.sign, r ? p : [p[1], p[0], p[3], p[2]], n, cx + px, cy, cx + px + 1, cy + CH); };
-      edge(u0, a, r ? 1 : CW - 3); edge(b, u1, r ? CW - 3 : 1);
-    }
+    const l = m - wn / 2, q = m + wn / 2, lo = ym - hb / 2, hi = ym + hb / 2, D = d + .006, blank = (a, b, c, e) => face(a, b, c, e, D, 2, 4, CH * .5, CH * .5 + 2);
+    face(l, q, lo, hi, D, 3 * S, CW - 3 * S, 2 * S, CH - 2 * S);
+    if (l - u0 > .01) { blank(u0, l, yb, yt); blank(q, u1, yb, yt); }
+    if (lo - yb > .01) { blank(l, q, yb, lo); blank(l, q, hi, yt); }
+    if (plain) return;
     // cap moulding
     box(T.body, f, u0 - .05, u1 + .05, yt, yt + .09, 0, d + .07, K(st.frame.map(c => c * .9 + .02), SURF.PAINT), true);
   }
 
-  function awning(T, f, u0, u1, y, fab, lod) {
-    const w = u1 - u0, drop = .62, out = 1.3, n = vN(f), fx = FWd * (fab % FABRICS.length), fy = FY;
+  function awning(T, f, u0, u1, y, fab, lod, out = 1.3) {
+    const w = u1 - u0, drop = .62 * out / 1.3, n = vN(f), fx = FWd * (fab % FABRICS.length), fy = FY;
     const top = [W(f, u0, 0, y), W(f, u1, 0, y)], front = [W(f, u0, out, y - drop), W(f, u1, out, y - drop)];
     const slope = nrm(top[0], front[0], top[1]);
     const nn = [n[0] * drop, out, n[2] * drop], l = Math.hypot(...nn), nrmU = nn.map(x => x / l);
@@ -266,7 +462,7 @@ export function createNewbury(THREE, h) {
   }
 
   function blade(T, f, u, y, idx) {
-    const n = vN(f), bx = BWd * (idx % BLADE_NAMES.length), by = BY;
+    const n = vN(f), bx = BWd * (idx % 8), by = BY + BHt * Math.floor(idx / 8);
     box(T.iron === undefined ? T.body : T.body, f, u - .02, u + .02, y + .6, y + .65, 0, .85, IRON, true);
     for (const s of [-1, 1]) {
       const d = .55, p = [W(f, u + s * .02, d, y), W(f, u + s * .02, d + .65, y), W(f, u + s * .02, d + .65, y + .5), W(f, u + s * .02, d, y + .5)];
@@ -281,15 +477,48 @@ export function createNewbury(THREE, h) {
     const f = e.f, y0 = P.y0;
     for (const M of e.fac.mods) {
       const nb = M.nb; if (!nb) continue;
-      nb.parts.forEach((p, k) => {
-        sign(T, f, p.u0 - .1, p.u1 + .1, y0 + 3.18, y0 + 3.74, .13, (nb.sign + k * 5) % NSIGN);
-        if (lod === 0 && nb.awning >= 0 && (nb.kind === 'cafe' || k === 0)) awning(T, f, p.u0 + .1, p.u1 - .1, y0 + 3.05, nb.awning, lod);
-      });
+      for (const q of nb.fronts) {
+        if (q.look === 'door') { box(T.body, f, q.u0 - .04, q.u1 + .04, y0 + 3.1, y0 + 3.26, 0, .16, frames[nb.style], true); continue; }
+        named(nb, q);
+        const own = STYLES[q.style], fab = nb.awning, yes = lod === 0 && fab >= 0 && (nb.kind === 'cafe' || q.k === 0);
+        if (q.look === 'bay') {
+          const F = bayShape(f, q).faces;
+          sign(T, F[1], .04, F[1].L - .04, y0 + 3.05, y0 + 3.49, .02, q.sign, true);
+          if (yes) for (const G of F) awning(T, G, G === F[1] ? 0 : .05, G === F[1] ? G.L : G.L - .05, y0 + 3.04, fab, lod, .6);
+        } else {
+          sign(T, f, q.u0 - .1, q.u1 + .1, y0 + 3.18, y0 + 3.74, .13 + (q.look === 'box' ? q.p : 0), q.sign);
+          if (yes) awning(T, q.look === 'box' ? shifted(f, q.p) : f, q.u0 + .1, q.u1 - .1, y0 + 3.05, fab, lod);
+        }
+        if (lod === 0 && !mobile && nb.lit < .6 && q.look !== 'bay') {
+          const D = .13 + (q.look === 'box' ? q.p : 0), n = Math.max(2, Math.round((q.u1 - q.u0) / 1.5));
+          for (let i = 0; i < n; i++) spot(T, f, q.u0 + (q.u1 - q.u0) * (i + .5) / n, y0 + 3.86, D);
+        }
+        void own;
+      }
+      if (lod === 0 && nb.kind === 'stoop') entrance(T, f, M, nb, y0);
       if (lod === 0 && !mobile && nb.blade >= 0 && nb.parts.length) {
         const p = nb.parts[0], u = nb.kind === 'stoop' ? (nb.side < 0 ? p.u1 + .02 : p.u0 - .02) : (nb.side < 0 ? p.u0 - .17 : p.u1 + .17);
-        blade(T, f, u, y0 + 2.5, nb.blade);
+        blade(T, f, u, y0 + 2.55, nb.blade);
       }
     }
+  }
+  const glow = (gb, p, n) => quad(gb, p, n, 8 * S, LY + 8 * S, 24 * S, LY + 24 * S);
+  function spot(T, f, u, y, D) {
+    box(T.body, f, u - .012, u + .012, y, y + .024, D, D + .42, IRON, true);
+    box(T.body, f, u - .06, u + .06, y - .08, y + .03, D + .36, D + .5, IRON);
+    glow(T.sign, [W(f, u - .055, D + .365, y - .081), W(f, u + .055, D + .365, y - .081), W(f, u + .055, D + .495, y - .081), W(f, u - .055, D + .495, y - .081)], [0, -1, 0]);
+  }
+  function lantern(T, f, u, y) {
+    box(T.body, f, u - .015, u + .015, y + .3, y + .33, 0, .16, IRON, true);
+    box(T.body, f, u - .1, u + .1, y + .27, y + .33, .04, .24, IRON, true);
+    box(T.body, f, u - .07, u + .07, y - .05, y, .07, .21, IRON, true);
+    const F = shifted(f, .22), l = turn(f, [u - .08, .06], [u - .08, .22]), k = turn(f, [u + .08, .22], [u + .08, .06]);
+    const face = (g0, a, b, n) => glow(T.sign, [W(g0, a, 0, y), W(g0, b, 0, y), W(g0, b, 0, y + .27), W(g0, a, 0, y + .27)], n);
+    face(F, u - .07, u + .07, vN(f)); face(l, 0, l.L, vN(l)); face(k, 0, k.L, vN(k));
+  }
+  function entrance(T, f, M, nb, y0) {
+    const u = M.door.u, y = M.door.floor;
+    if (!mobile) lantern(T, f, u + nb.side * 1.06, y + 1.75);
   }
 
   // ---------- the strip between wall and kerb: pavement, granite edging, planters, patios ----------
@@ -336,15 +565,38 @@ export function createNewbury(THREE, h) {
     for (const M of F.mods) {
       const nb = M.nb; if (!nb) continue;
       const m0 = M.m0, m1 = M.m1;
-      const beds = g >= 2.6 && nb.kind !== 'cafe' ? bedSpans(M, nb) : [];
-      if (beds.length && !nb.pit) for (const [ua, ub] of beds) bed(T, f, ua, ub, g, P.seed * 31 + (m0 * 10 | 0) + (ua * 7 | 0));
+      const beds = g >= 2.6 && nb.kind !== 'cafe' ? bedSpans(M, nb) : [], reach = nb.parts[0]?.bay || 0;
+      if (beds.length && !nb.pit) for (const [ua, ub] of beds) bed(T, f, ua, ub, g, P.seed * 31 + (m0 * 10 | 0) + (ua * 7 | 0), reach);
       else if (nb.planter && nb.kind !== 'cafe' && g > 1.5) {
         const u = nb.kind === 'stoop' ? (nb.side < 0 ? m1 - .8 : m0 + .8) : (nb.side < 0 ? m1 - .9 : m0 + .9);
         if (nb.kind === 'stoop') { /* the window side of a raised shop only */ }
-        planter(T, f, u, .62, 1.1 + (nb.theme * 4 | 0) * .1, P.seed * 13 + (m0 | 0));
+        planter(T, f, u, reach + .62, 1.1 + (nb.theme * 4 | 0) * .1, P.seed * 13 + (m0 | 0));
       }
+      if (!mobile && g > 2.4) props(T, f, M, nb, P, g);
       if (nb.kind === 'cafe' && g > 3.2 && !mobile) patio(T, f, M, nb, P);
       if (nb.pit) areaway(T, f, nb.pit, nb.theme);
+    }
+  }
+
+  function props(T, f, M, nb, P, g) {
+    const y = SY + .03, p = nb.parts[0]; if (!p) return;
+    if (nb.kind === 'grade' && nb.pots && p.doorU !== undefined) for (const s of [-1, 1]) {
+      const u = p.doorU + s * .98, d = p.bay ? p.bay + .35 : .42, rr = rng(P.seed * 17 + (M.m0 | 0));
+      if (u < M.m0 + .2 || u > M.m1 - .2) continue;
+      if (p.bay && u > p.u0 + 1.6 && u < p.u1 - 1.6) continue;
+      turned(T.body, f, u, d, y, [[0, .15], [.38, .21], [.42, .23]], PLANTER, 10);
+      if (nb.lit < .5) { box(T.body, f, u - .015, u + .015, y + .4, y + .8, d - .015, d + .015, IRON); ball(T.body, f, u, d, y + .68, .24, rr); }
+      else cone(T.body, f, u, d, y + .34, .2, 1, rr);
+    }
+    if (nb.board && g > 3 && p.doorU !== undefined) {
+      const u = p.doorU + (nb.side > 0 ? 1.45 : -1.45), d = Math.min(g - .7, 2.5), q = nb.lit < .5 ? 256 : 512, a = turn(f, [u, d - .32], [u, d + .32]);
+      const c = [f.U[0], f.U[1]];
+      for (const s of [-1, 1]) {
+        const foot = s * .24, n = [c[0] * s * .97, .24, c[1] * s * .97], P4 = [W(f, u + foot, d - .3, y), W(f, u + foot, d + .3, y), W(f, u, d + .3, y + .95), W(f, u, d - .3, y + .95)];
+        const flip = (s > 0) === (rightIsU(f));
+        quad(T.sign, flip ? [P4[1], P4[0], P4[3], P4[2]] : P4, n, q * S, LY, (q + 256) * S, LY + 96 * S);
+      }
+      void a;
     }
   }
 
@@ -361,7 +613,8 @@ export function createNewbury(THREE, h) {
   }
   const IVY = K([.05, .17, .05], SURF.SHRUB), BOX = K([.05, .16, .07], SURF.SHRUB);
   const BLOOM = [[.82, .35, .5], [.9, .88, .85], [.55, .3, .7], [.85, .18, .2], [.92, .75, .2], [.95, .55, .6]];
-  function bed(T, f, ua, ub, g, seed) {
+  function bed(T, f0, ua, ub, g0, seed, reach) {
+    const f = reach ? shifted(f0, reach - .3) : f0, g = reach ? g0 - reach + .3 : g0;
     const rr = rng(seed), d1 = Math.min(g - .9, 1.5 + rr() * .6), y = SY + .03, v = Math.floor(rr() * 3), len = ub - ua;
     const fh = .7, curb = .12;
     // soil, a low granite kerb and the iron fence on the street side and at both ends
@@ -414,37 +667,45 @@ export function createNewbury(THREE, h) {
     poly(T.body, [W(f, w.u0, 0, y), W(f, w.u1, 0, y), W(f, w.u1, g, y), W(f, w.u0, g, y)], UP, PAVER);
     poly(T.body, [W(f, w.u0, 0, y + .004), W(f, w.u1, 0, y + .004), W(f, w.u1, .42, y + .004), W(f, w.u0, .42, y + .004)], UP, EDGE);
   }
+  const LIME = K([.5, .47, .4], SURF.ASHLAR), SLATS = K([.03, .032, .036], SURF.PAINT);
   function slabShops(P, e, T, lod, a, b, o) {
-    const f0 = e.f, L = b - a, y0 = P.y0, D = o.D, top = o.top, r = rng(P.seed * 977 + Math.round(e.l * 10) + Math.round(a * 7));
+    const f0 = e.f, L = b - a, y0 = P.y0, D = o.D, top = o.top, r = rng(P.seed * 977 + Math.round(e.l * 10) + Math.round(a * 7)), look = rng(P.seed * 1451 + Math.round(a * 7) + 3);
     if (L < 4.6) return;
     const f = { ...f0, P0: [f0.P0[0] + f0.N[0] * D, f0.P0[1] + f0.N[1] * D] };
-    const style = Math.floor(r() * STYLES.length), signIdx = Math.floor(r() * NSIGN), side = r() < .5 ? -1 : 1;
+    const style = Math.floor(r() * STYLES.length), signIdx = Math.floor(r() * GENERIC), side = r() < .5 ? -1 : 1;
     const end = 1.0, gap = .8;
     let n = Math.max(1, Math.floor((L - 2 * end + gap) / (4.6 + gap)));
     let bw = (L - 2 * end - (n - 1) * gap) / n;
     while (bw < 2.4 && n > 1) { n--; bw = (L - 2 * end - (n - 1) * gap) / n; }
     if (bw < 2.4) return;
+    const known = Array.from({ length: n }, (_, i) => knownAt(f0, a + end + i * (bw + gap), a + end + i * (bw + gap) + bw)).find(k => k >= 0);
+    const face = known >= 0 ? (KNOWN[known].look === 'portal' ? 1 : 2) : o.canopy ? Math.floor(look() * 3) : 0;
+    const PIER = face === 1 ? LIME : face === 2 ? SLATS : GRANITE, PLINTH = face === 1 ? GRANITE : DARK_GRANITE, cloth = Math.floor(look() * 4);
     const door = o.door === 'low' ? 0 : o.door === 'high' ? n - 1 : Math.floor(r() * n), v0 = o.v0, v1 = o.v1;
-    box(T.body, f0, a, a + end, y0, top, 0, D, GRANITE, true);
-    box(T.body, f0, b - end, b, y0, top, 0, D, GRANITE, true);
-    box(T.body, f0, a - .05, b + .05, top, top + .2, 0, D + .15, GRANITE, true);
+    box(T.body, f0, a, a + end, y0, top, 0, D, PIER, true);
+    box(T.body, f0, b - end, b, y0, top, 0, D, PIER, true);
+    box(T.body, f0, a - .05, b + .05, top, top + .2, 0, D + .15, PIER, true);
     for (let i = 0; i < n; i++) {
       const u0 = a + end + i * (bw + gap), u1 = u0 + bw;
-      if (i < n - 1) box(T.body, f0, u1, u1 + gap, y0, top, 0, D, GRANITE, true);
-      box(T.body, f0, u0, u1, y0, v0, 0, D, DARK_GRANITE, true);
-      box(T.body, f0, u0, u1, v1, top, 0, D, GRANITE, true);
+      if (i < n - 1) box(T.body, f0, u1, u1 + gap, y0, top, 0, D, PIER, true);
+      box(T.body, f0, u0, u1, y0, v0, 0, D, PLINTH, true);
+      box(T.body, f0, u0, u1, v1, top, 0, D, PIER, true);
       const part = { u0, u1, v0, v1 }, nb = { kind: 'grade', style: Math.floor(r() * STYLES.length), theme: r(), side, parts: [part] };
       nb.style = i === 0 ? style : nb.style;
+      const got = knownAt(f0, u0, u1), tag = got >= 0 ? GENERIC + got : (signIdx + i * 5) % GENERIC;
+      nb.type = got >= 0 ? KNOWN[got].room : ROOM_OF[tag];
       const o2 = { u0, u1, v0, v1, nb, part };
       if (i === door) { part.doorU = (u0 + u1) / 2 + side * Math.min(.5, bw * .12); part.doorW = 1.9; }
       if (lod === 0) storefront(T, f, o2, P.wallCol); else flat(T, f, o2);
+      if (face === 1 && lod === 0 && !(o.canopy && i === door)) awning(T, f, u0 + .05, u1 - .05, v1 + .04, got >= 0 ? Math.max(0, KNOWN[got].awning) : cloth, lod, 1.1);
+      if (face === 2 && lod === 0 && !mobile) for (let k = 1, c = Math.round(bw / .34); k < c; k++) box(T.body, f, u0 + bw * k / c - .03, u0 + bw * k / c + .03, v1 - .52, v1 - .05, -.24, -.14, SLATS);
       if (o.canopy && i === door && lod === 0) {
         const cu0 = Math.max(u0, part.doorU - 1.5), cu1 = Math.min(u1, part.doorU + 1.5), out = 1.6;
-        box(T.body, f0, cu0, cu1, v1 + .05, v1 + .17, D, D + out, DARK_GRANITE, true);
-        box(T.body, f0, cu0, cu1, v1 - .08, v1 + .3, D + out - .1, D + out, DARK_GRANITE, true);
-        if (!mobile) for (const x of [cu0 + .08, cu1 - .08]) box(T.body, f0, x - .03, x + .03, y0 + .1, v1 + .05, D + out - .1, D + out - .04, DARK_GRANITE, true);
+        box(T.body, f0, cu0, cu1, v1 + .05, v1 + .17, D, D + out, PLINTH, true);
+        box(T.body, f0, cu0, cu1, v1 - .08, v1 + .3, D + out - .1, D + out, PLINTH, true);
+        if (!mobile) for (const x of [cu0 + .08, cu1 - .08]) box(T.body, f0, x - .03, x + .03, y0 + .1, v1 + .05, D + out - .1, D + out - .04, PLINTH, true);
       }
-      if (o.signAll || i === door) sign(T, f0, u0, u1, o.sy[0], o.sy[1], D + .1, (signIdx + i * 5) % NSIGN);
+      if (o.signAll || (i + door) % 2 === 0 || got >= 0) sign(T, f0, u0, u1, o.sy[0], o.sy[1], D + .1, tag);
     }
   }
 
@@ -516,6 +777,11 @@ export function createNewbury(THREE, h) {
   }
   function dispose() { atlas.dispose(); signMat.dispose(); shopMat.dispose(); }
   void GB; void turned; void P_UNUSED;
-  return { materials, planModule, shopOps, storefront, flat, fasciaAndAwnings, forecourt, blockBase, cornerWrap, wrapSpan, wrapGround, burnShop, burnGarden, dispose };
+  function bays(e) {
+    const out = [];
+    for (const M of e.fac?.mods || []) for (const q of M.nb?.fronts || []) if (q.p) out.push((q.look === 'bay' ? bayShape(e.f, q).pts : [[q.u0 - .16, 0], [q.u0 - .16, q.p], [q.u1 + .16, q.p], [q.u1 + .16, 0]]).map(([u, d]) => { const w = W(e.f, u, d, 0); return [w[0], w[2]]; }));
+    return out;
+  }
+  return { materials, bays, planModule, shopOps, storefront, flat, fasciaAndAwnings, forecourt, blockBase, cornerWrap, wrapSpan, wrapGround, burnShop, burnGarden, dispose };
 }
 const P_UNUSED = 0;

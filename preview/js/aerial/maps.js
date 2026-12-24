@@ -48,7 +48,7 @@ export const corners = (key, gap = 0) => { const m = MAPS[key], [a, b, c, d] = m
 // The neighbour that holds a point past the edge of `from`, or null.
 const LINKS = [
   { keys: ['beacon', 'kendall'], a: [-728, -665], b: [-1141, -710], half: 22 },
-  { keys: ['backbay', 'fenway'], a: [-2192, 437], b: [-2356, 512], half: 60 },
+  { keys: ['backbay', 'fenway'], a: [-2192, 437], b: [-2397, 531], half: 60 },
   { keys: ['kendall', 'eastcambridge'], a: [-1141, -615], b: [-1081, -803], half: 70 },
 ];
 export function link(from, x, z) {

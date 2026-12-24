@@ -151,7 +151,7 @@ export function frontages(k, P, district, shopAt) {
     const style = districtStyle(district,x,z,road);
     if (style && P.Hw>8) commercial(k,{...f,store:e.fac.stores || e.fac.shop},P,style,seed);
     if ((district==='northend' || district==='civic' && z < -320 && x > -60 && x < 440) && sideStreet.test(road)) {
-      if (shopAt(e.f,0) || shopAt(e.f,e.l/2) || shopAt(e.f,e.l)) continue;
+      if ([.9,e.l/2,e.l-.9].some(u=>shopAt(e.f,u))) continue;
       tenement(k,f,P,seed,!e.fac.stores && !e.fac.shop && !e.fac.mods?.some(m=>m.bay || m.step!==undefined) && P.edges.some(q=>q.fac?.road && q.fac.road!==road));
     }
   }

@@ -7,6 +7,7 @@ import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
 import { carry, bridged } from './aerial/decks.js';
+import { carried } from './aerial/flyovers.js';
 import { finish, pace } from './steps.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps(THREE, BGU, B, opts)); }
@@ -177,6 +178,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const KERB = [[0, 0], [0, 0.12], [0.009, 0.141], [0.03, 0.15], [0.3, 0.15]]; // [outward, up]
   function kerb(gb, line, outwardSign, opt = {}) { // kerb whose road face sits on `line`
     if (line.length < 2) return;
+    const runs = !opt.whole && overpass?.kerbs?.(line, opt.normals);
+    if (runs) { for (const r of runs) kerb(gb, r.line, outwardSign, { normals: r.normals, whole: true }); return; }
     const off = opt.normals ? null : offsets(line, opt.prevDir, opt.nextDir), L = lengths(line);
     let prev = null;
     for (let i = 0; i < line.length; i++) {
@@ -199,7 +202,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   // Bridges over Storrow Drive stand on their own decks (overpasses.js). Every way stays in this network, so
   // junctions, parking and trees come out exactly as before; only the road surface under a deck is left out.
   // The bridges over the Charles (aerial/decks.js) count as decks too.
-  const overpass = carry(B, opts.district, held => planOverpasses(B, held));
+  const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, held)));
   yield;
   B.roads.forEach(([t, w, ni, fl, flat], ri) => {
     if (fl & 12) return;
@@ -439,7 +442,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     for (let s = 0; ; s = Math.min(total, s + 1)) {
       let i = 1; while (i < L.length - 1 && L[i] < s) i++;
       const t = (s - L[i - 1]) / ((L[i] - L[i - 1]) || 1), p = add(line[i - 1], mul(sub(line[i], line[i - 1]), Math.min(1, Math.max(0, t))));
-      const up = lifted(p[0], p[1]) > overpass.ground;
+      const up = Math.abs(lifted(p[0], p[1])) > overpass.ground;
       if (up) { any = true; if (from !== null && s - 1 - from > 1.5) spans.push([from, s - 1]); from = null; }
       else if (from === null) from = s === 0 ? 0 : Math.max(0, s - 1);
       if (s >= total) break;
@@ -456,6 +459,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const placed = [], placedArms = new Set();
   for (const { J, list } of junctions) {
     yield;
+    if (overpass?.aloft && list.every(e => overpass.aloft(e.pc.ri, J[0], J[1]))) continue;
     const ring = [];
     const corner = e => { // C (clockwise side) and A (counter-clockwise side) of the arm mouth
       // Join a curved arm where the trimmed ribbon actually ends, instead

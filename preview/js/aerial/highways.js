@@ -4,6 +4,7 @@ import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { MAPS, convert } from './maps.js';
 import { rng } from './kit.js';
 import { RAMP, toST } from '../zakim-ramp.js';
+import { built } from './flyovers.js';
 
 const DECK = .28;
 const ASPHALT = '#4a4b4c', MARK = '#d8d4c8', PIER = '#8a8782', GIRDER = '#86847d';
@@ -113,6 +114,26 @@ function outside(line) {
   return out;
 }
 
+function unbuilt(line, ys) {
+  const runs = [], common = p => convert('civic', 'common', p[0], p[1]);
+  let run = null;
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9)), at = k => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n];
+    const [e0, s0] = common(a), [e1, s1] = common(b), d = Math.hypot(e1 - e0, s1 - s0) || 1;
+    for (let k = 0; k < n; k++) {
+      const q = (k + .5) / n;
+      if (built(e0 + (e1 - e0) * q, s0 + (s1 - s0) * q, (e1 - e0) / d, (s1 - s0) / d)) { run = null; continue; }
+      if (!run) { run = { line: [at(k)], ys: [ys[i] + (ys[i + 1] - ys[i]) * k / n] }; runs.push(run); }
+      else if (run.line.length > 1 && k > 0) { run.line.pop(); run.ys.pop(); }
+      run.line.push(at(k + 1)); run.ys.push(ys[i] + (ys[i + 1] - ys[i]) * (k + 1) / n);
+    }
+  }
+  return runs.filter(r => {
+    const P = r.line, long = P.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0, 0);
+    return long > 30 || !P.some((p, i) => i && built(...common([(p[0] + P[i - 1][0]) / 2, (p[1] + P[i - 1][1]) / 2])));
+  });
+}
+
 function offsets(line) {
   const o = [];
   for (let i = 0; i < line.length; i++) {
@@ -154,9 +175,11 @@ export async function createHighways(T, scene, { mobile, wire }) {
     }
     for (const line of pieces) {
       // one height, or a real profile with a height at every point (_tools/highway_profiles.py); only tunnels are ever cut
-      const ys = Array.isArray(yDeck) ? yDeck : line.map(() => yDeck);
-      deckG.deck(line, ys, w / 2, asphalt, girder);
-      if (!mobile && w > 9) lanes(T, markG, line, ys, w, !!(fl & 1));
+      const heights = Array.isArray(yDeck) ? yDeck : line.map(() => yDeck);
+      for (const { line: part, ys } of unbuilt(line, heights)) {
+        deckG.deck(part, ys, w / 2, asphalt, girder);
+        if (!mobile && w > 9) lanes(T, markG, part, ys, w, !!(fl & 1));
+      }
     }
   }
   const nearDropped = (x, z) => dropped.some(([line, r]) => line.some((p, i) => {
@@ -169,7 +192,7 @@ export async function createHighways(T, scene, { mobile, wire }) {
   for (const [x, z, yTop] of data.cols) {
     if (mobile && rand() < .5) continue;
     const [s, t] = st(x, z);
-    if (inBox(s, t) || nearDropped(x, z)) continue;
+    if (inBox(s, t) || nearDropped(x, z) || built(...convert('civic', 'common', x, z))) continue;
     pierG.column(x, z, yTop - .1, pier);
   }
   const parts = [deckG.finish(), markG.finish(), pierG.finish()].filter(Boolean);

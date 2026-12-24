@@ -167,8 +167,9 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     if (opts.bridge) { const [u, v] = opts.bridge, L = Math.hypot(v[0] - u[0], v[1] - u[1]), under = q => { const x = q[0] - u[0], z = q[1] - u[1], t = (x * (v[0] - u[0]) + z * (v[1] - u[1])) / L; return t > -1 && t < L + 1 && Math.abs(x * (v[1] - u[1]) - z * (v[0] - u[0])) / L < 3.2; };
       for (let m = 0; m < 12; m++) { const b0 = [P[0] - n[0] * (h + 1), P[1] - n[1] * (h + 1)]; if (![0, .25, .5, .75, 1].some(k => under([b0[0] + n[0] * k * Math.min(h + .6, 9.5), b0[1] + n[1] * k * Math.min(h + .6, 9.5)]))) break; P[0] += e.d[0]; P[1] += e.d[1]; } }
     const base = [P[0] - n[0] * (h + 1.0), P[1] - n[1] * (h + 1.0)];
+    for (let m = 0; m < 12 && world.overpass?.foot?.(base[0], base[1]); m++) { base[0] -= n[0]; base[1] -= n[1]; }
     const reach = Math.min(h + 0.6, 9.5);
-    if (!clear(base[0], base[1], 0.4)) continue;
+    if (world.overpass?.aloft?.(e.pc.ri, J[0], J[1]) || !clear(base[0], base[1], 0.4)) continue;
     const anchor = { x: base[0], z: base[1] };
     sigPole.push(anchor);
     sigArm.push({ anchor, x: base[0], z: base[1], y: SY + 5.9, rot: rotTo(n), sx: reach });
