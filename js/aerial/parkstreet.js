@@ -419,23 +419,20 @@ const LOT_TREES = [[297, -174], [304, -179], [282, -185], [300, -190], [315, -19
 const FRONT_S = [[298, -170], [305, -170], [310, -176], [311, -183], [328, -207]];
 const FRONT_N = [[328, -207], [334, -214], [349, -225], [351, -229], [351, -235], [350, -245]];
 const GATE = [328.5, -207];
-const slab = '#70767a', slab2 = '#82827a', slab3 = '#9a968b', lawn = '#6c7b46';
+const slab = '#70767a', slab2 = '#82827a', slab3 = '#9a968b';
 
 const segDist = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz); };
 const nearLine = (p, line, d) => line.some((a, i) => i && segDist(p, line[i - 1], a) < d);
 const unit2 = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
 // A polyline shortened by d at one end or the other.
 const trimEnd = (line, d) => { const a = line[line.length - 2], b = line[line.length - 1], u = unit2(a, b); return [...line.slice(0, -1), [b[0] - u[0] * d, b[1] - u[1] * d]]; };
+const fine = line => line.flatMap((b, i) => { if (!i) return [b]; const a = line[i - 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3); return Array.from({ length: n }, (_, j) => [a[0] + (b[0] - a[0]) * (j + 1) / n, a[1] + (b[1] - a[1]) * (j + 1) / n]); });
 const trimStart = (line, d) => { const a = line[0], b = line[1], u = unit2(a, b); return [[a[0] + u[0] * d, a[1] + u[1] * d], ...line.slice(1)]; };
 
 parkstreet.push({
-  name: 'Granary Burying Ground', home: 'common', wide: true, open: true, anchor: [318, -215], height: 8, outline: [LOT], error: [.25, 1.2, 5],
+  name: 'Granary Burying Ground', home: 'common', wide: true, open: true, anchor: [318, -215], height: 8, outline: [LOT], lawn: [LOT], drape: true, error: [.25, 1.2, 5],
   build(k) {
     const lod = k.lod, mid = lod < 2, near = lod === 0 && !k.mobile;
-    // lawn
-    k.cap(LOT, .03, lawn, 0);
-    // the lot's own footpaths, laid again on top of the lawn so it does not hide them
-    for (const line of LAWN_PATHS.slice(1)) k.sweep(line, .03, [[-.95, 0], [.95, 0], [.95, .02], [-.95, .02], [-.95, 0]], '#8f7f68', { closed: false });
 
     // ---- headstones: rows running along Tremont Street, facing it, each kept clear of paths and trees ----
     const R = rng(1660), T = [.71, -.71], N = [.71, .71];
@@ -460,9 +457,9 @@ parkstreet.push({
 
     // ---- fence along Tremont Street: low granite wall, iron rail and bars, granite posts ----
     const fence = line => {
-      k.sweep(line, -.3, [[-.16, 0], [.16, 0], [.16, .85], [-.16, .85], [-.16, 0]], '#8d8982', { finish: SURF.GRANITE, closed: false });
-      k.sweep(line, 1.9, [[-.04, -.05], [.04, -.05], [.04, .05], [-.04, .05], [-.04, -.05]], iron, { closed: false, metal: true });
-      k.sweep(line, .95, [[-.04, -.05], [.04, -.05], [.04, .05], [-.04, .05], [-.04, -.05]], iron, { closed: false, metal: true });
+      k.sweep(fine(line), -.3, [[-.16, 0], [.16, 0], [.16, .85], [-.16, .85], [-.16, 0]], '#8d8982', { finish: SURF.GRANITE, closed: false });
+      k.sweep(fine(line), 1.9, [[-.04, -.05], [.04, -.05], [.04, .05], [-.04, .05], [-.04, -.05]], iron, { closed: false, metal: true });
+      k.sweep(fine(line), .95, [[-.04, -.05], [.04, -.05], [.04, .05], [-.04, .05], [-.04, -.05]], iron, { closed: false, metal: true });
       if (!k.mobile || lod === 0) line.forEach((a, i) => {
         if (!i) return;
         const b = line[i - 1], l = Math.hypot(a[0] - b[0], a[1] - b[1]), u = unit2(b, a), m = Math.floor(l / (near ? .42 : 1.2));
@@ -471,13 +468,19 @@ parkstreet.push({
         for (let j = 0; j <= n; j++) { const s = j * l / n; k.box(b[0] + u[0] * s, b[1] + u[1] * s, .4, .4, .55, 2.1, '#8d8982', { rot: Math.atan2(u[0], -u[1]), finish: SURF.GRANITE }); }
       });
     };
-    const dA = unit2(FRONT_S[FRONT_S.length - 2], FRONT_S[FRONT_S.length - 1]), dB = unit2(FRONT_N[0], FRONT_N[1]);
     fence(trimEnd(FRONT_S, 4.6));
     fence(trimStart(FRONT_N, 4.6));
-    // ---- the gate ----
+  },
+});
+
+parkstreet.push({
+  name: 'Granary Burying Ground gate', home: 'common', bare: true, open: true, anchor: GATE, height: 7, outline: [rect(...GATE, 9.6, 3, Math.PI / 4)], error: [.12, .7, 3],
+  build(k) {
+    const near = k.lod === 0 && !k.mobile;
+    const dA = unit2(FRONT_S[FRONT_S.length - 2], FRONT_S[FRONT_S.length - 1]), dB = unit2(FRONT_N[0], FRONT_N[1]);
     const pylon = (x, z, d) => {
       const rt = Math.atan2(d[1], d[0]), n = [-d[1], d[0]];
-      k.loft(rect(x, z, 2.7, 2.2, rt), -.3, rect(x, z, 2.1, 1.7, rt), 5.9, '#8a867e', SURF.GRANITE);
+      k.loft(rect(x, z, 2.7, 2.2, rt), -1.4, rect(x, z, 2.1, 1.7, rt), 5.9, '#8a867e', SURF.GRANITE);
       k.loft(rect(x, z, 2.2, 1.8, rt), 5.9, rect(x, z, 3.1, 2.5, rt), 6.5, '#8a867e', SURF.GRANITE);   // the flared cavetto cornice
       k.box(x, z, 3.2, 2.6, 6.5, 6.75, '#8a867e', { rot: rt, finish: SURF.GRANITE });
       if (near) { k.box(x + n[0] * 1.15, z + n[1] * 1.15, 1.3, .08, 1.6, 5.0, '#7a766f', { rot: rt, finish: SURF.GRANITE }); }

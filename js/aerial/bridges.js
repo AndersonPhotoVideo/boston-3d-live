@@ -10,7 +10,7 @@
 import { Kit, createMaterials, SURF, circle } from './kit.js';
 import { SURF_U } from '../surfaces.js';
 import { onTod } from '../night.js';
-import { MAPS, convert, within } from './maps.js';
+import { MAPS, convert, out, within } from './maps.js';
 import { LONG, HARV, axis, deck } from './decks.js';
 
 const UP = .15;      // the kit stands everything on the pavement, this far up; heights here are above the street
@@ -200,7 +200,7 @@ export function createBridges(T, { mobile, light }) {
         const d = axis(A.track[i - 1], A.track[i]), Z = pen(body, d), w = 2.75, H = 6.2;
         Z.quad([0, -w, H], [0, w, H], [d.L, w, H], [d.L, -w, H], [0, 1, 0], '#55504a', SURF.GRAVEL); Z.quad([0, -w, H - .9], [0, w, H - .9], [d.L, w, H - .9], [d.L, -w, H - .9], [0, -1, 0], '#2b2e2d');
         for (const k of [-1, 1]) { Z.bar([0, k * w, H - .3], [d.L, k * w, H - .3], .2, 1.4, STEEL); for (const r of [.55, 1.95]) Z.bar([0, k * r, H + .1], [d.L, k * r, H + .1], .09, .14, '#6f6a64', 0, 13); }
-        for (let x = 8; x < d.L; x += 14) for (const k of [-1, 1]) Z.post(x, k * 2.2, .5, .5, 0, H - .9, STEEL);
+        for (let x = 8; x < d.L; x += i < 4 ? 14 : 28) for (const k of [-1, 1]) Z.post(x, k * 2.2, .5, .5, 0, H - .9, STEEL);
       }
     });
   }
@@ -261,15 +261,16 @@ export function createBridges(T, { mobile, light }) {
 
   // ---------------------------------------------------------------- Lechmere Viaduct, in front of the Charles River Dam
   {
-    const A = axis([-206, -1256], [-640, -1525]), top = 9.4, pitch = 17.2, n = Math.floor((A.L - 4) / pitch), C = '#b0aa9c';
-    for (let c = 0; c < n; c += 7) stretch('Lechmere ' + c, null, (body, thin) => {
-      const Q = pen(body, A), e = Math.min(n, c + 7);
+    const A = LECH, top = 9.4, C = '#b0aa9c', half = 1.1, foot = 3.1, w = 4.1;
+    for (let c = 0; c + 1 < A.piers.length; c += 7) stretch('Lechmere ' + c, null, (body, thin) => {
+      const Q = pen(body, A), e = Math.min(A.piers.length - 1, c + 7);
       for (let i = c; i < e; i++) {
-        const a = i * pitch, b = a + pitch, w = 4.1, X = steps(a + 1.1, b - 1.1, mobile ? 1.9 : 1.25), mid = (a + b) / 2, half = pitch / 2 - 1.1, foot = 3.1, at = x => foot + (top - 1.7 - foot) * Math.sqrt(Math.max(0, 1 - ((x - mid) / half) ** 2));
-        Q.post(a, 0, 2.2, w * 2, -1.5, foot, C, SURF.CONCRETE); Q.post(a, 0, 2.9, w * 2 + 1, -1.5, .9, C, SURF.CONCRETE);
+        const a = A.piers[i], b = A.piers[i + 1], p = half, mid = (a + b) / 2, long = (b - a) / 2 - p, X = steps(a + p, b - p, mobile ? 1.9 : 1.25), at = x => foot + (top - 1.7 - foot) * Math.sqrt(Math.max(0, 1 - ((x - mid) / long) ** 2));
+        Q.post(a, 0, p * 2, w * 2, -1.5, foot, C, SURF.CONCRETE); Q.post(a, 0, p * 2 + .7, w * 2 + 1, -1.5, .9, C, SURF.CONCRETE);
+        if (i + 2 === A.piers.length) Q.post(b, 0, p * 2, w * 2 + .6, -1.5, top + 1.2, C, SURF.CONCRETE);
         for (const g of [-1, 1]) {
           for (let k = 1; k < X.length; k++) Q.quad([X[k - 1], g * w, at(X[k - 1])], [X[k], g * w, at(X[k])], [X[k], g * w, top], [X[k - 1], g * w, top], [0, 0, g], C, SURF.CONCRETE);
-          Q.quad([a - 1.1, g * w, foot], [a + 1.1, g * w, foot], [a + 1.1, g * w, top], [a - 1.1, g * w, top], [0, 0, g], C, SURF.CONCRETE);
+          Q.quad([a - p, g * w, foot], [a + p, g * w, foot], [a + p, g * w, top], [a - p, g * w, top], [0, 0, g], C, SURF.CONCRETE);
           Q.bar([a, g * (w + .2), top - .1], [b, g * (w + .2), top - .1], .6, .4, C, SURF.CONCRETE); Q.bar([a, g * w, top + .65], [b, g * w, top + .65], .3, 1.1, C, SURF.CONCRETE, 13);
           Q.post(a, g * (w + .1), 1.5, .5, foot, top + 1.4, C, SURF.CONCRETE);
         }
@@ -277,7 +278,7 @@ export function createBridges(T, { mobile, light }) {
         Q.quad([a, -w, top], [a, w, top], [b, w, top], [b, -w, top], [0, 1, 0], '#6a655d', SURF.GRAVEL);
       }
     });
-    viaduct = Array.from({ length: n }, (_, i) => A.at(i * pitch, 0)).map(p => ({ p, u: A.u, v: A.v, w: 2.9, d: 9.2 }));
+    viaduct = A.piers.map((s, i) => ({ p: A.at(s, 0), u: A.u, v: A.v, w: half * 2 + .7, d: 9.2 }));
   }
 
   // ---------------------------------------------------------------- BU Bridge, a low steel arch between concrete ones
@@ -368,8 +369,14 @@ export function createBridges(T, { mobile, light }) {
       root.position.set(x, 0, z); root.rotation.y = -m.angle; root.scale.set(1 / m.k, 1, 1); root.updateMatrixWorld(true);    // mirror hangs in far.js' own, already turned
     },
     // The viaduct's piers are solid. Added once the streetscape stands, so no tree, lamp or car rolls another place.
-    solid(world, key) {
+    solid(world, key, streets) {
       const m = MAPS[key];
+      for (const [list, pad] of [[streets.trees, 7.5], [streets.lamps, 5]]) for (let i = list.length - 1; i >= 0; i--) {
+        const o = list[i], [e, s] = out(m, o.x, o.z), x = e - LECH.p[0], z = s - LECH.p[1], along = x * LECH.u[0] + z * LECH.u[1];
+        if (along < 0 || along > LECH.L || Math.abs(x * LECH.v[0] + z * LECH.v[1]) > pad) continue;
+        if (o.solid) { o.solid.minH = 99; o.solid.gone = true; }
+        list.splice(i, 1);
+      }
       for (const { p, u, v, w, d } of viaduct) { const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => convert('common', key, ...[0, 1].map(i => p[i] + u[i] * a * w / 2 + v[i] * b * d / 2))); if (ring.every(q => within(m, ...q))) world.addObstacle(ring); }
     },
     // Once a frame. Away from the river nothing here is drawn or moved.
@@ -383,6 +390,7 @@ export function createBridges(T, { mobile, light }) {
   };
 }
 let viaduct = [];
+const LECH = { ...axis([-206, -1259.2], [-633.7, -1553]), p: [-206, -1259.2], piers: [0, ...Array.from({ length: 22 }, (_, i) => 41.5 + i * 17.6), 439, 456, 473, 489, 521.5] };
 
 // One car of the Red Line: white over grey, the red band, dark windows that light up at night.
 function redLine(T, mobile) {

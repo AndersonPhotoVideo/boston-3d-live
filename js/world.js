@@ -12,6 +12,7 @@ import { finish, pace } from './steps.js';
 import { paving, outline, leave, placeRamps, drawKerbs, levels, pack } from './kerbs.js';
 import { isNarrow } from './narrow-rows.js';
 import { JOINS } from './kerb-joins.js';
+import { refine } from './crest.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps(THREE, BGU, B, opts)); }
 // The same, a piece at a time (js/steps.js): walk.js builds the next district this way while you walk towards it.
@@ -585,7 +586,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   { const p = [...gCut.p], i = [...gCut.i], n = p.length / 3; for (let k = 0; k < gRoad.p.length; k += 3) p.push(gRoad.p[k], SIDEWALK_Y, gRoad.p[k + 2]); for (const k of gRoad.i) i.push(k + n);
     opening.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); opening.setIndex(i); pack(THREE, opening, ['position']); opening.computeBoundingSphere(); }
   const cutter = add3(opening, new THREE.ShaderMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth,
-    vertexShader: 'void main(){ gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' }), 'street opening', -1.5);
+    vertexShader: 'void main(){ vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=(projectionMatrix*mvPosition).xyww; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' }), 'street opening', -1.5);
   cutter.receiveShadow = false;
   add3(gRoad.geo(), M.road, 'roads', -1);
   add3(pack(THREE, gGutter.geo(), ['position', 'color']), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
@@ -593,6 +594,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   add3(pack(THREE, gKerb.geo(), ['position', 'normal', 'uv', 'color']), kerbMat(M.kerb), 'kerbs').castShadow = !opts.mobile;
   if (!gWhite.empty) add3(gWhite.geo(), decalMat(M.white), 'markings-white');
   if (!gYellow.empty) add3(gYellow.geo(), decalMat(M.yellow), 'markings-yellow');
+
+  if (opts.elevation) for (const m of group.children) if (['ground', 'river', 'ponds', 'paths', 'street opening', 'roads', 'gutters', 'markings-white', 'markings-yellow'].includes(m.name)) refine(THREE, m.geometry, opts.elevation).translate(0, /gutters|markings/.test(m.name) ? .016 : 0, 0);
 
   // ---------- buildings (plain extrusions; S2/S3 replace the walls and roofs) ----------
   const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
@@ -1077,15 +1080,17 @@ function flightContext(T, B, opts, group, ground) {
     const level=!opts.elevation;
     const plane = new T.Mesh(new T.PlaneGeometry(96000,96000).rotateX(-Math.PI/2),
       new T.ShaderMaterial({
-        uniforms:{...river.uniforms,atlas:{value:map},atlasSpan:{value:span},lift,sea,uNight:SURF_U.uNight},depthWrite:level,depthTest:level,depthFunc:T.AlwaysDepth,
+        uniforms:{...river.uniforms,atlas:{value:map},atlasSpan:{value:span},lift,sea,uNight:SURF_U.uNight},depthWrite:level,depthFunc:level?T.AlwaysDepth:T.LessEqualDepth,
+        ...(level?{}:{stencilWrite:true,stencilRef:8,stencilWriteMask:8,stencilZPass:T.ReplaceStencilOp}),
         defines:level?{LEVEL:1}:{},
         blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
-        vertexShader:`varying vec3 p; varying vec2 far;
-          void main(){p=position-vec3(0.,.6,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);far=gl_Position.zw;gl_Position=gl_Position.xyww;}`,
+        vertexShader:`varying vec3 p; varying vec2 far, inSight;
+          void main(){p=position-vec3(0.,.6,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);far=gl_Position.zw;gl_Position=gl_Position.xyww;
+            float over=max(1.,cameraPosition.y+.6);inSight=vec2(-projectionMatrix[2][2],projectionMatrix[3][2]*over/((over-.85)*.5));}`,
         fragmentShader:`#define main distantWater
           ${river.fragmentShader}
           #undef main
-          uniform sampler2D atlas; uniform float atlasSpan; uniform float lift; uniform float sea; uniform float uNight; varying vec2 far;
+          uniform sampler2D atlas; uniform float atlasSpan; uniform float lift; uniform float sea; uniform float uNight; varying vec2 far, inSight;
           void main(){
             vec2 xz=p.xz;
             // No radial warp: roads and shorelines stay aligned with the
@@ -1112,6 +1117,8 @@ function flightContext(T, B, opts, group, ground) {
             #ifdef LEVEL
               if(gl_FragColor.a<.01)discard;
               gl_FragDepth=clamp(far.x/far.y*.5+.5,0.,1.);
+            #else
+              gl_FragDepth=min(.99999,(inSight.x+inSight.y*gl_FragCoord.w)*.5+.5);
             #endif
           }`
       }));
@@ -1125,7 +1132,7 @@ function flightContext(T, B, opts, group, ground) {
       const wet = plane.clone();
       wet.material = plane.material.clone();
       wet.material.uniforms = plane.material.uniforms;
-      Object.assign(wet.material, {defines:{LEVEL:1,WET:1},depthWrite:true,depthTest:true});
+      Object.assign(wet.material, {defines:{LEVEL:1,WET:1},depthWrite:true,depthFunc:T.AlwaysDepth,stencilRef:8,stencilFuncMask:8,stencilWriteMask:0,stencilFunc:T.EqualStencilFunc});
       wet.renderOrder = -5.4;
       context.add(wet);
     }

@@ -231,7 +231,7 @@ export function planOverpasses(B, held = null) {
       if (comp.crosses) spread(comp, n => n.seed, 'dseed', 150);
     }
   }
-  const rings = (B.buildings || []).map(b => ({ h: b[0], minH: b[1], r: b[8] })).filter(b => b.r && b.minH < 1 && b.h > 3.5);
+  const rings = (B.buildings || []).map(b => ({ h: b[0], minH: b[1], r: b[8] })).filter(b => b.r && b.minH < 1 && b.h > 3.5).concat((B.stands || []).map(r => ({ h: 9, minH: 0, r })));
   for (const b of rings) { b.x0 = b.z0 = Infinity; b.x1 = b.z1 = -Infinity; for (let i = 0; i < b.r.length; i += 2) { b.x0 = Math.min(b.x0, b.r[i]); b.x1 = Math.max(b.x1, b.r[i]); b.z0 = Math.min(b.z0, b.r[i + 1]); b.z1 = Math.max(b.z1, b.r[i + 1]); } }
   // A point clearly outside a footprint's box is outside the footprint: skip the full test (the answer is the same, much sooner).
   const outBox = (x, z, b) => x < b.x0 - 1e-6 || x > b.x1 + 1e-6 || z < b.z0 - 1e-6 || z > b.z1 + 1e-6;
