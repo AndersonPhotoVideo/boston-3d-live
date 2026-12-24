@@ -1,4 +1,4 @@
-import { SURF, beam } from './kit.js';
+import { SURF, beam, spare } from './kit.js';
 import { front, xyz } from './theatres-parts.js';
 import { LETTERS } from './northend-letters.js';
 import { onTod, untilGone } from '../night.js';
@@ -159,7 +159,7 @@ export class Signs {
         g.save(); g.beginPath(); g.rect(c.x - 1, c.y - 1, c.w + 2, c.h + 2); g.clip(); g.translate(c.x, c.y); c.b.draw(g, c.w, c.h, lit); g.restore();
         if (lit && c.b.lit < 1) { g.fillStyle = `rgba(0,0,0,${1 - c.b.lit})`; g.fillRect(c.x - 1, c.y - 1, c.w + 2, c.h + 2); }
       }
-      const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = k.mobile ? 4 : 8; return t;
+      const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = k.mobile ? 4 : 8; return spare(t, k.mobile);
     }, cell = i => { const n = Math.floor(W / CELL); return [i % n * CELL, Math.floor(i / n) * CELL]; };
     const UV = this.UV;
     for (let i = 0; i < UV.length; i += 2) { const [a, b] = cell(-1 - UV[i]); UV[i] = (a + CELL / 2) / W; UV[i + 1] = 1 - (b + CELL / 2) / H; }

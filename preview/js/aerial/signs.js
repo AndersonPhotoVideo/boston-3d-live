@@ -1,4 +1,4 @@
-import { SURF, inside, beam, inset, tidy, PROFILE } from './kit.js';
+import { SURF, inside, beam, inset, tidy, PROFILE, spare } from './kit.js';
 import { face as gface } from './georgian.js';
 import { convert } from './maps.js';
 import { onTod, untilGone } from '../night.js';
@@ -49,7 +49,7 @@ function panel(k, at, facing, w, h, draw, { px = 512, glow = [.12, 1.1], double 
   cv.width = px; cv.height = Math.max(16, Math.round(px * h / w));
   draw(cv.getContext('2d'), cv.width, cv.height);
   const t = new T.CanvasTexture(cv);
-  t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+  t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; spare(t, k.mobile);
   const m = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: .6, alphaTest: alpha, side: double ? T.DoubleSide : T.FrontSide });
   lits.set(m, glow); untilGone(lits, m); m.emissiveIntensity = glow[0] + (glow[1] - glow[0]) * night;
   const mesh = new T.Mesh(new T.PlaneGeometry(w, h), m);
@@ -204,7 +204,7 @@ function neonSign(k, c, ang, len, base, tall) {
   if (k.lod === 0) {                                                  // the red glow it throws at night: one soft additive plane behind the letters
     const T = k.T, cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round(1024 * tall * 2 / len);
     haloFace(cv.getContext('2d'), cv.width, cv.height);
-    const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace;
+    const t = spare(new T.CanvasTexture(cv), k.mobile); t.colorSpace = T.SRGBColorSpace;
     const m = new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0, side: T.DoubleSide, fog: false });
     glows.set(m, .6); untilGone(glows, m); m.opacity = .6 * night;
     const mesh = new T.Mesh(new T.PlaneGeometry(len, tall * 2), m);

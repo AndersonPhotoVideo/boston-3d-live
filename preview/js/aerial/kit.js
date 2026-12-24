@@ -124,6 +124,7 @@ class Batch {
   }
 }
 
+export const spare = (t, mobile) => { if (mobile) t.onUpdate = () => { t.onUpdate = null; t.image.width = t.image.height = 0; }; return t; };
 export class Kit {
   // lod 0: seen from under about 110 m.  1: to about 600 m.  2: farther.
   constructor(T, lod, mobile = false) {
@@ -201,6 +202,17 @@ export class Kit {
   pitched(ring, y0, y1, colour, { hip = 0, finish = SURF.SLATE, gable = '#9b5b45', gableFinish = SURF.BRICK, eaves = .35 } = {}) {
     const o = obb(ring), a = o.a + eaves, b = o.b + eaves, k = a - hip * b, h = y1 - y0;
     const P = (s, t, y) => { const p = o.at(s, t); return [p[0], y, p[1]]; };
+    const q = hip > .01 ? [] : tidy(ring);
+    if (q.length === 4) {
+      const along = i => { const p = q[i], r = q[(i + 1) % 4]; return Math.abs((r[0] - p[0]) * o.u[0] + (r[1] - p[1]) * o.u[1]) / (Math.hypot(r[0] - p[0], r[1] - p[1]) || 1); };
+      const f = along(0) + along(2) >= along(1) + along(3) ? 0 : 1, c = [0, 1, 2, 3].map(i => q[(i + f) % 4]);
+      const mid = (p, r) => [(p[0] + r[0]) / 2, (p[1] + r[1]) / 2], push = (p, from, l) => { const x = p[0] - from[0], z = p[1] - from[1], d = Math.hypot(x, z) || 1; return [p[0] + x / d * l, p[1] + z / d * l]; };
+      const e = c.map((p, i) => push(push(p, c[i ^ 1], eaves), c[3 - i], eaves)), ridge = [mid(e[3], e[0]), mid(e[1], e[2])], V = (p, y) => [p[0], y, p[1]], centre = mid(...ridge);
+      const out = (p, r) => { const x = r[1] - p[1], z = p[0] - r[0], l = Math.hypot(x, z) || 1, m = mid(p, r), s = (m[0] - centre[0]) * x + (m[1] - centre[1]) * z < 0 ? -1 : 1; return [x / l * s, z / l * s]; };
+      for (const [i, j, A, B] of [[0, 1, 0, 1], [2, 3, 1, 0]]) { const n = out(e[i], e[j]); this.poly([V(e[i], y0), V(e[j], y0), V(ridge[B], y1), V(ridge[A], y1)], colour, finish, [n[0] * h, b, n[1] * h]); }
+      for (const [i, j, A] of [[1, 2, 1], [3, 0, 0]]) { const n = out(e[i], e[j]); this.poly([V(e[i], y0), V(e[j], y0), V(ridge[A], y1)], gable, gableFinish, [n[0], 0, n[1]]); }
+      return;
+    }
     for (const s of [-1, 1]) {
       this.poly([P(-a, s * b, y0), P(a, s * b, y0), P(k, 0, y1), P(-k, 0, y1)], colour, finish, [o.v[0] * s * h, b, o.v[1] * s * h]);
       const end = [P(s * a, -b, y0), P(s * a, b, y0), P(s * k, 0, y1)];
@@ -291,7 +303,7 @@ export class Kit {
     cv.width = px; cv.height = Math.max(16, Math.round(px * h / w));
     draw(cv.getContext('2d'), cv.width, cv.height);
     const t = new T3.CanvasTexture(cv);
-    t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 8;
+    t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 8; spare(t, this.mobile);
     const m = new T3.Mesh(new T3.PlaneGeometry(w, h), new T3.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: glow, roughness: .6, alphaTest: .4 }));
     m.position.set(x, y + GROUND, z); m.rotation.y = Math.atan2(facing[0], facing[1]);
     this.extras.push(m);
