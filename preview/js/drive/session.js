@@ -7,7 +7,7 @@ import { createVehicle } from './vehicle.js';
 import { findVehicle } from '../vehicles/index.js';
 import { createRace } from './race.js';
 import { createRadio } from '../radio.js';
-import { crossing, within, MAPS } from '../aerial/maps.js';
+import { crossing, link, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
 import { createSmoke } from './smoke.js';
 
@@ -50,9 +50,9 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
       // Free anywhere on a map: this district's own box, or any neighbour's. The old test (the data's edge, else 60 m inside
       // a neighbour) left a band between the two where the car stopped dead: the invisible walls on Boylston, Comm Ave and
       // Beacon Street at Fenway. The handover itself (walk.js cross) happens further on, once the next district is ready.
-      if (within(MAPS[city.key], x, z) || crossing(city.key, x, z, 0)) return { x, z, clamped: false };
+      if (within(MAPS[city.key], x, z) || crossing(city.key, x, z, 0) || link(city.key, x, z)) return { x, z, clamped: false };
       // Off every map: hold where it was, if that was on one (no jump back to the data's edge)
-      if (car && Number.isFinite(car._px) && (within(MAPS[city.key], car._px, car._pz) || crossing(city.key, car._px, car._pz, 0)))
+      if (car && Number.isFinite(car._px) && (within(MAPS[city.key], car._px, car._pz) || crossing(city.key, car._px, car._pz, 0) || link(city.key, car._px, car._pz)))
         return { x: car._px, z: car._pz, clamped: true };
       const ix = Math.min(40, (B.x1 - B.x0) * 0.25), iz = Math.min(40, (B.z1 - B.z0) * 0.25);
       const cx = Math.min(B.x1 - ix, Math.max(B.x0 + ix, x));

@@ -1,6 +1,7 @@
 // Downtown waterfront, from Long Wharf out. Coordinates: the 'civic' district.
 // References (real photos, see _review/refs/harbour/SOURCES.md) are named in each building's comment.
 import { SURF, PROFILE, inset, obb, rect, circle, tidy, rng } from './kit.js';
+import { customHouse } from './custom-house.js';
 
 export const harbour = [];
 
@@ -497,80 +498,7 @@ harbour.push({
   },
 });
 
-// ---------- 5. Custom House Tower (Peabody & Stearns, 1915) on the Greek Revival Custom House (Ammi B. Young, 1847) ----------
-// Photos: ht-custom-2017 (east face), ht-2024, rw-skyline. Granite; a Doric temple front north and south; the tower rises from the
-// middle in a shaft, a colonnade, a clock stage with a clock on each face, a copper cornice and a steep stone pyramid.
-const CHT = [[263.5, 109.6], [260.6, 98.6], [259.5, 98.8], [254.5, 79.6], [255.5, 79.3], [252.5, 68.0], [276.6, 61.7], [279.6, 73.1], [280.6, 72.8], [285.7, 92.0], [284.6, 92.3], [287.5, 103.3]];
-const CHT_T = [[280.6, 72.8], [254.5, 79.6], [259.5, 98.8], [285.7, 92.0]];
-const clockFace = (ctx, W, H) => {
-  const c = W / 2, r = c - 6;
-  ctx.fillStyle = '#e9e4d4'; ctx.beginPath(); ctx.arc(c, c, r, 0, 7); ctx.fill();
-  ctx.lineWidth = W * .05; ctx.strokeStyle = '#3d3a33'; ctx.stroke();
-  ctx.lineWidth = W * .012; ctx.strokeStyle = '#2b2924';
-  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; ctx.beginPath(); ctx.moveTo(c + Math.sin(a) * r * .82, c - Math.cos(a) * r * .82); ctx.lineTo(c + Math.sin(a) * r * .94, c - Math.cos(a) * r * .94); ctx.stroke(); }
-  ctx.fillStyle = '#2b2924'; ctx.font = `bold ${Math.round(W * .13)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (let i = 1; i <= 12; i++) { const a = i / 12 * 6.2832; ctx.fillText(['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][i - 1], c + Math.sin(a) * r * .68, c - Math.cos(a) * r * .68); }
-  ctx.lineWidth = W * .028; ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c - r * .42, c - r * .3); ctx.stroke();
-  ctx.lineWidth = W * .02; ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + r * .2, c - r * .66); ctx.stroke();
-};
-harbour.push({
-  name: 'Custom House Tower', home: 'civic', outline: [CHT], height: 156, error: [.2, 1, 3.5],
-  build(k) {
-    const o = obb(CHT_T), ang = Math.atan2(o.u[1], o.u[0]), a = o.a, b = o.b, G = '#cbc9c2', GR = { wall: G, finish: SURF.GRANITE, glass: '#38424a', refl: .25 };
-    const tier = (da, db, y0, y1, spec, roof = false) => k.prism(slab(o, -(a - da), a - da, -(b - db), b - db), y0, y1, spec, roof);
-    // the Greek Revival house: central block, north and south temple fronts
-    tier(0, 0, 0, 26, { ...GR, bay: 3.6, floor: 4.3, win: [.36, .6], recess: .45 }, '#8d8f8b');
-    k.sweep(tidy(slab(o, -a, a, -b, b)), 26, PROFILE.cornice, '#b9b7ae');
-    for (const [ring, front] of [[[[252.5, 68.0], [276.6, 61.7], [279.6, 73.1], [255.5, 79.3]], [[252.5, 68.0], [276.6, 61.7]]], [[[284.6, 92.3], [260.6, 98.6], [263.5, 109.6], [287.5, 103.3]], [[263.5, 109.6], [287.5, 103.3]]]]) {
-      k.prism(ring, 0, 12, { ...GR, bay: 3.8, floor: 4.0, win: [.3, .55], recess: .5 }, false);
-      k.pitched(ring, 12, 18.6, '#7a7d7b', { hip: 0, eaves: .5, gable: G, gableFinish: SURF.ASHLAR, finish: SURF.NONE });
-      if (k.lod < 2) {   // Doric columns across the front
-        const [p, q] = front, L = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, nx = uz, nz = -ux;
-        const cx = (p[0] + q[0]) / 2 - ring.reduce((s, r) => s + r[0], 0) / 4, cz = (p[1] + q[1]) / 2 - ring.reduce((s, r) => s + r[1], 0) / 4, sg = Math.sign(nx * cx + nz * cz);
-        for (let i = 0; i < 6; i++) { const t = (i + .5) / 6 * L; k.cyl(p[0] + ux * t + sg * nx * 1.6, p[1] + uz * t + sg * nz * 1.6, .85, .72, 0, 11.4, '#b4b2aa', { seg: 10 }); }
-      }
-    }
-    // tower (ht-2024): a plain shaft at the full tower width with small paired windows in clear columns, a tall colonnade of the same width,
-    // a heavy cornice with eagles at the corners, the narrower clock stage with a small dial in a stone surround, a green balustrade and a
-    // pale stone pyramid with rows of small dormers
-    const sq = h => slab(o, -h, h, -h, h), PALE = '#d6d4cd';
-    const SH = slab(o, -(a - 1.2), a - 1.2, -(b - 1.4), b - 1.4), SH2 = slab(o, -(a - 1.5), a - 1.5, -(b - 1.7), b - 1.7);
-    k.prism(SH, 26, 73, { ...GR, bay: 3.3, floor: 3.6, win: [.5, .62], recess: .4, bars: [1, 1] }, false);
-    piers(k, SH, 26, 73, 3.3, { w: .5, out: .22, colour: PALE, finish: SURF.GRANITE });
-    k.sweep(tidy(SH), 73, PROFILE.band, PALE);
-    k.prism(SH2, 73, 90, { ...GR, glass: '#2f4a44', refl: .2, bay: 3.6, floor: 17, win: [.6, .86], recess: .9, bars: [1, 0] }, false);
-    piers(k, SH2, 73, 90, 3.6, { w: 1.1, out: .75, colour: PALE, finish: SURF.GRANITE });
-    k.sweep(tidy(slab(o, -(a - .6), a - .6, -(b - .8), b - .8)), 90, PROFILE.grand, PALE);
-    k.prism(sq(8.0), 91.2, 97, { wall: PALE, finish: SURF.GRANITE, glass: '#2d343a', refl: .2, bay: 3, floor: 6, win: [.3, .4], recess: .4 }, false);
-    k.sweep(tidy(sq(8.0)), 97, PROFILE.cornice, PALE);
-    if (k.lod < 2) for (const [e, f] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const pp = o.at(e * 7.4, f * 7.4); k.box(pp[0], pp[1], 1.7, 1.7, 97, 98.4, '#c3c1b8', { rot: ang }); k.box(pp[0], pp[1], 1.3, 1.3, 98.4, 101.2, '#b9b6ac', { rot: ang }); }
-    k.prism(sq(6.2), 97, 122, { wall: G, finish: SURF.GRANITE, glass: '#2d343a', refl: .2, bay: 2.7, floor: 25, win: [.34, .16], recess: .4, bars: [1, 0] }, false);
-    k.sweep(tidy(sq(6.2)), 122, PROFILE.grand, '#7aa396');
-    if (k.lod < 2) railing(k, sq(6.5), 123.2, { h: 1.1, every: 1.2, colour: '#7fa595' });
-    k.prism(sq(5.8), 122.6, 128.6, { wall: G, finish: SURF.GRANITE, glass: '#2d343a', refl: .2, bay: 2.5, floor: 6, win: [.34, .5], recess: .4 }, false);
-    k.sweep(tidy(sq(5.8)), 128.6, PROFILE.cornice, PALE);
-    k.pyramid(sq(5.9), 128.9, 150, '#d4d2ca', 0, o.c);
-    k.cyl(o.c[0], o.c[1], .5, .1, 150, 155.4, '#8a8a84', { seg: 6, cap: false });
-    if (k.lod < 2) for (const [e, f] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {   // rows of small dormers up each pyramid face
-      const rad = y => 5.9 * (150 - y) / 21.1, side = (c, y, w) => { const lat = c, pp = o.at(e * (rad(y) - .15) + (f ? lat : 0), f * (rad(y) - .15) + (e ? lat : 0)); k.box(pp[0], pp[1], f ? w : 1.3, f ? 1.3 : w, y - .8, y + .9, '#c4c2b8', { rot: ang }); };
-      for (const [y, w] of [[131.6, 1.5], [135, 1.3], [138.2, 1.1], [141.2, .9]]) side(0, y, w);
-      for (const y of [133.3, 136.8]) { side(-1.6 * (150 - y) / 21.1 * 1.3, y, .8); side(1.6 * (150 - y) / 21.1 * 1.3, y, .8); }
-    }
-    // Close the ledges between the shaft, the clock pavilion and the pyramid.
-    k.cap(slab(o,-a+.6,a-.6,-b+.8,b-.8),90.18,'#858884');
-    k.prism(sq(8.05),90,91.25,PALE,false);
-    k.cap(sq(8),97,'#8e958e');
-    k.cap(sq(6.2),122,'#70978a');
-    k.prism(sq(5.9),128.55,128.91,PALE,false);
-    // Recessed clock faces with projecting hoods and sill courses.
-    if (k.lod < 2) for (const [e, f] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const p = o.at(e * 6.45, f * 6.45), q = o.at(e * 6.2, f * 6.2), n = [o.u[0] * e + o.v[0] * f, o.u[1] * e + o.v[1] * f];
-      k.box(q[0], q[1], f ? 5.4 : .5, f ? .5 : 5.4, 110.3, 115.7, '#dedcd5', { rot: ang });
-      for(const h of [110.1,115.9])k.box(q[0],q[1],f?6.2:1,f?1:6.2,h-.24,h+.24,PALE,{rot:ang});
-      k.sign(p[0]+n[0]*.065,113,p[1]+n[1]*.065,4.85,4.85,n,clockFace,{glow:.12,px:256});
-    }
-  },
-});
+harbour.push(customHouse);
 
 // ---------- 6a. International Place: the pink granite cylinder and its crown ----------
 // Photos: ht-ip-2017, ht-2024, rw-skyline. Round shaft of small arched windows, a crenellated rim, a metal pyramid.

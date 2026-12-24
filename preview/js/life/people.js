@@ -14,7 +14,7 @@ import { convert } from '../aerial/maps.js';
 const GO = 0, POST = 1, DODGE = 2, BACK = 3, DOWN = 4;         // what someone is doing
 export const DOING = { GO, POST, DODGE, BACK, DOWN };
 const { sin, cos, sqrt, min, max, abs, hypot, floor } = Math;
-const SEE = { desktop: 190, phone: 95 }, NEAR = { desktop: 11, phone: 0 }, MID = { desktop: 38, phone: 22 }, MOST = { desktop: 4400, phone: 1100 };
+const SEE = { desktop: 190, phone: 95 }, NEAR = { desktop: 14, phone: 9 }, MID = { desktop: 38, phone: 22 }, MOST = { desktop: 4400, phone: 1100 };
 const HIT = .22;                                               // how near the middle of a body comes to a wall or a trunk
 
 // How someone takes a car that comes at them, fixed for life: 0 alert, jumps aside in time; 1 slow, sees it late; 2 not looking.
@@ -23,9 +23,10 @@ const NOTICE = [1.5, .55, 0], CRAWL = 2;                       // seconds before
 
 // Everyday clothes and hair, as seen (sRGB). 0 keeps what the figure wears.
 export const TOPS = [0x2b3442, 0x8d949b, 0xd9d6cd, 0x6b2f33, 0x3d5a4a, 0xb9a583, 0x23262b, 0x5b7590, 0xc98f7e, 0x7d7a52, 0x9aa9b5, 0xe4dfd3, 0x4a3b52, 0xa8573e, 0x31557a];
+const DEEP = [0x2b3442, 0x23262b, 0x3d4650, 0x4a2a2e, 0x2f4238, 0x3a3344, 0x4b4238, 0x28405a];
 const WARM = [0xb9a583, 0xc98f7e, 0x7d7a52, 0xa8573e, 0x6b2f33, 0xa97f45];        // for a shirt whose own orange shows in the folds
 export const LOWS = [0x2c3a52, 0x47586f, 0x24272d, 0x8a7d66, 0x4b4d50, 0x1e2126, 0xb3a78e, 0x5d6f86, 0x39352f];
-const HAIRS = [0x1c1714, 0x2d211a, 0x47321f, 0x6d4b2a, 0x8f6a3c], SILVER = [...HAIRS, 0x7c7872];
+const HAIRS = [0x1c1714, 0x2d211a, 0x47321f, 0x5c432d, 0x7a5c41], SILVER = [...HAIRS, 0x7c7872];
 
 let live = null;                                               // the district whose people were last on screen, for the hand-over at a border
 
@@ -46,7 +47,7 @@ export function* peopleSteps(T, ctx) {
     if (f === not) f = (f + 1 + floor(rand() * (figs.length - 1))) % figs.length;
     const F = figs[f], r = rand(), arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
     const a = { id: all.length, fig: f, B: bodies[f], F, size: .965 + rand() * .07, r: .26, rank: rand(), on: true,
-      top: F.lum[0] && rand() > .22 ? pick(F.warm ? WARM : TOPS) : 0, low: F.lum[1] && rand() > .3 ? pick(LOWS) : 0, hair: F.lum[2] && F.dye && rand() > .4 ? pick(F.silver ? SILVER : HAIRS) : 0,
+      top: F.lum[0] && rand() > .22 ? pick(F.warm ? WARM : F.sport || F.lum[0] > .05 ? TOPS : DEEP) : 0, low: F.lum[1] && rand() > .3 ? pick(LOWS) : 0, hair: F.lum[2] && F.dye && rand() > .4 ? pick(F.silver ? SILVER : HAIRS) : 0,
       does: GO, e: null, was: null, old: null, dir: 1, s: 0, next: null, nextDir: 1, lane: .12 + rand() * .62, want: (F.slow ? .98 : 1.3) + (rand() - .5) * .34, jog: false, go: false, ask: 0, waited: 0, jam: 0,
       x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, sideV: 0, px: 0, pz: 0, mate: null, gap: .6, calm: false, talk: 0, post: false, homeX: 0, homeZ: 0, homeH: 0,
       ph: rand(), still: 0, held: 0, steps: 0, fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0],
@@ -379,7 +380,7 @@ export function* peopleSteps(T, ctx) {
     let look = a.lookTo; const reach = (x, y, z, out) => { L.x += (x * H - L.x) * quick; L.y += (y * H - L.y) * quick; L.z += (z * H - L.z) * quick; L.out = out; };
     if (a.item === PHONE) { if (sin(a.t * .11 + a.seed) > (a.does === POST ? -.8 : .1) && a.e.kind !== CROSS) { k = 1; reach(.085, .02, -.30, .55); nod = -.38; look = 0; } }
     else if (a.item === CUP) { const sip = smooth((sin(a.t * .31 + a.seed) - .93) / .05); k = 1; reach(mix(.17, .05, sip), mix(-.09, .20, sip), mix(-.27, -.20, sip), .5 + sip * .6); nod = sip * .18; }
-    else if (a.item === TOTE) { k = .86; reach(.15, .03, -.13, .5); }
+    else if (a.item === TOTE) { k = .86; reach(.215, -.40, -.15, .5); }
     if (a.talk && a.does === POST) {
       const on = smooth(sin(a.t * .42) * (a.talk === 1 ? 3 : -3)); g = on * .9; R.x = (.15 + .05 * sin(a.t * 2.3)) * H; R.y = (-.06 + .06 * sin(a.t * 3.1 + 1)) * H; R.z = (-.27 - .04 * sin(a.t * 2.7)) * H; R.out = .6;
       look = .08 * sin(a.t * .9); nod = -.04 + .05 * sin(a.t * 4.1) * on - .05 * (1 - on) * smooth(sin(a.t * 1.3) * 4 - 3); chest = .07 * sin(a.t * .8) * on;

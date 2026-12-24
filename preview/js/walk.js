@@ -1,4 +1,4 @@
-import {parkland,preparePark,prepareRamp,zakim} from './river-parks.js';
+import {parkland,preparePark,prepareRamp,stateFront,zakim} from './river-parks.js';
 import {waterfront, reflection} from './waterfront.js';
 import {buildOverpasses} from './overpasses.js';
 import * as T from 'three';
@@ -380,6 +380,10 @@ function* districtSteps(key,data,seam=null){
   const heroes=createHeroes(T,world,key,{mobile,wire:opts.onTile,materials:opts.aerial});
   group.add(heroes.group);
   world.heroes=heroes;
+  if(key!=='common'&&key!=='beacon'){
+    const e=heroes.list.find(e=>e.h.name==='Massachusetts State House');
+    if(e)stateFront(e.holder,e.h.anchor[0],0,e.h.anchor[1],ring=>world.addObstacle(ring.map(q=>convert(e.h.home,key,...q))));
+  }
   { const e=heroes.list.find(e=>e.h.name==='Christian Science Reflecting Pool'); if(e)world.poolCentre={x:e.x,z:e.z}; }
   for(const {h,rings} of heroes.list)for(const ring of rings)walls.push({ring,h:h.height,style:'stone'});
   yield;
@@ -664,7 +668,7 @@ function heading(dt){
   const reach=Math.min(1600,Math.max(mobile?70:110,speed*(mobile?14:11)));
   for(let d=0;d<=reach;d+=10){
     const px=x+Math.sin(dir)*d, pz=z-Math.cos(dir)*d;
-    if(!within(MAPS[city.key],px,pz,40))return crossing(city.key,px,pz);
+    if(!within(MAPS[city.key],px,pz,40))return crossing(city.key,px,pz,60,true);
   }
   return null;
 }
