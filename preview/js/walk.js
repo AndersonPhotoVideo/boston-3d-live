@@ -83,6 +83,10 @@ const back=(()=>{
     return lost&&spot&&MAPS[spot.key]&&Date.now()-spot.at<900000&&Object.hasOwn(places,spot.id)&&places[spot.id][2]===spot.key?spot:null;
   }catch{return null;}
 })();
+const lean=(()=>{
+  if(!mobile)return null;
+  try{if(back&&!memo.getItem('lean'))memo.setItem('lean','page closed');return memo.getItem('lean');}catch{return null;}
+})();
 const forget=()=>{try{memo?.removeItem('open');}catch{}};
 addEventListener('pagehide',forget);
 addEventListener('pageshow',e=>{if(e.persisted)try{memo?.setItem('open','1');}catch{}});
@@ -578,7 +582,7 @@ function show(c){
 }
 let trimmed=0;
 const mates=[];
-const room=mobile?1:2;
+const room=mobile?lean?0:1:2;
 function shut(c,on){const o=c.world.group.getObjectByName('Distant Boston');if(o){o.userData.shut=on;if(on)o.visible=false;}}
 function settle(c){
   shut(c,false);
@@ -968,7 +972,7 @@ function showCoords(now){
   if(!coordsOn){coordsEl.textContent='';coordsEl.className='off';return;}
   const car=state.drive&&session?.car,p=car||state,yaw=car?car.heading:state.yaw;
   const deg=Math.round(((yaw*180/Math.PI)%360+360)%360),alt=state.fly&&!car?Math.round(state.alt):0;
-  coordsEl.className='';coordsEl.textContent=`${city.key}  x ${p.x.toFixed(0)}  z ${p.z.toFixed(0)}${alt?`  alt ${alt}`:''}  ${deg}°${state.overview?'  overview':''}`;
+  coordsEl.className='';coordsEl.textContent=`${city.key}  x ${p.x.toFixed(0)}  z ${p.z.toFixed(0)}${alt?`  alt ${alt}`:''}  ${deg}°${state.overview?'  overview':''}${lean?`  light mode (${lean})`:''}`;
 }
 function toggleCoords(){coordsOn=!coordsOn;coordsAt=0;}
 coordsEl.addEventListener('click',toggleCoords);
@@ -1019,7 +1023,7 @@ addEventListener('pagehide',e=>{
   renderer.dispose();
 });
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;$('load').classList.remove('done');$('progress').textContent='Restoring the view';});
-renderer.domElement.addEventListener('webglcontextrestored',()=>{try{memo?.setItem('open','1');removeEventListener('pagehide',forget);}catch{}location.reload();});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{try{memo?.setItem('open','1');memo?.setItem('lean','graphics lost');removeEventListener('pagehide',forget);}catch{}location.reload();});
 const indoors=inside.PLACES.find(p=>'#inside-'+p.id===location.hash);
 const first=()=>indoors?go(doorstep(indoors)).then(()=>visit(indoors.id)):go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start);
 (back?go(back.id,back.drive?{x:back.x,z:back.z,heading:back.yaw*180/Math.PI,street:places[back.id][1]}:null).then(()=>{if(!back.drive)Object.assign(state,{x:back.x,z:back.z,yaw:back.yaw,fly:back.fly,alt:back.alt});}).catch(e=>{console.error(e);return first();}):first()).then(()=>requestAnimationFrame(frame)).catch(fail);

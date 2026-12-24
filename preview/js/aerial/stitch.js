@@ -163,10 +163,12 @@ export function prep(key) {   // also read by _tools/stitch_check.mjs
     claim(data, key);
     const list = records(data, key), grid = new Map();
     for (const b of list) { b.s = out(MAPS[key], ...b.c); const c = slot(b.s); (grid.get(c) || grid.set(c, []).get(c)).push(b); }
+    texts.delete(key);
     return { data, list, grid };
   }).catch(e => { prepared.delete(key); throw e; }));
   return prepared.get(key);
 }
+const unprep = keep => { for (const k of [...prepared.keys()]) if (!keep.includes(k)) { prepared.delete(k); texts.delete(k); } };
 const box = k => { const m = MAPS[k], [a, b, c, d] = m.box; return [a + m.e, b + m.s, c + m.e, d + m.s]; };
 // Metres from a shared point to a map's box, 0 inside it.
 export const gap = (k, e, s) => { const [a, b, c, d] = box(k); return Math.hypot(Math.max(a - e, 0, e - c), Math.max(b - s, 0, s - d)); };
@@ -365,7 +367,7 @@ void main() {
       const m = MAPS[key], [a, b, c, d] = m.box;
       cut.cutBox.value.set(a, b, c, d);
       cut.cutTurn.value.set(Math.cos(m.angle), Math.sin(m.angle), m.k);
-      if (mobile) for (const e of [...made.values()]) if (e.band !== key) release(e);
+      if (mobile) { for (const e of [...made.values()]) if (e.band !== key) release(e); unprep([key, ...touching(key), ...touching(key).flatMap(touching)]); }
       seat();
       for (const e of made.values()) place(e);
       for (const a of air || []) a.enter(key);

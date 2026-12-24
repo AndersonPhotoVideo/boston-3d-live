@@ -104,12 +104,12 @@ blank.needsUpdate = true;
 const owned = new WeakMap();
 
 const named = k => () => k;
-const masks = new Map();
-function maskFor(key, mobile) {
-  if (!masks.has(key)) masks.set(key, fetch('data/city/owner/' + key + (mobile ? '-m' : '') + '.bin.gz').then(r => { if (!r.ok) throw Error('Could not load the owner map of ' + key); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })
-    .then(b => { const [width, height] = new Uint32Array(b, 0, 2); return { width, height, data: new Uint8Array(b, 8) }; }).catch(e => { masks.delete(key); throw e; }));
-  return masks.get(key);
-}
+const maskFor = async (key, mobile) => {
+  const r = await fetch('data/city/owner/' + key + (mobile ? '-m' : '') + '.bin.gz');
+  if (!r.ok) throw Error('Could not load the owner map of ' + key);
+  const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), [width, height] = new Uint32Array(b, 0, 2);
+  return { width, height, data: new Uint8Array(b, 8) };
+};
 export async function createSide(key, mobile) {
   await loadSeams();
   if (!matesOf(key).length) return null;
