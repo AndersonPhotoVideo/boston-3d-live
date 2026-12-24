@@ -1,0 +1,110 @@
+import { drawSteps, HEAD_TEXELS } from './life/people-draw.js';
+import { feet, step, pose } from './life/people-motion.js';
+import { gear, wear } from './inside/gear.js';
+
+const TAU = Math.PI * 2, { sin, cos, min, max, hypot, atan2 } = Math;
+const near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
+const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
+const FIGURE = 'm1', EYE = 1.68;
+
+export function createWalker(T, { scene, state, mobile, getCity, reduced }) {
+  const button = document.getElementById('viewBtn');
+  let third = localStorage.getItem('boston.third') === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null;
+
+  async function load() {
+    asked = true;
+    try {
+      const g = drawSteps(T, mobile, [1, 0, 0]);
+      let r = g.next();
+      while (!r.done) r = g.next(await r.value);
+      D = r.value;
+      const fig = D.meta.figures.findIndex(f => f.name === FIGURE);
+      F = D.meta.figures[fig];
+      a = { fig, B: D.bodies[fig], size: 1, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: 0, seed: 1.3, lean: 0, crouch: 0, look: 0, nod: 0, chest: 0,
+        fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0],
+        swing: 1, bend: .1, wide: .01, stride: 1, foot: 1, toe: .09, sway: .9, sit: 0, seat: .45, hurt: 0, armL: arm(), armR: arm() };
+      D.group.name = 'Walker';
+      D.group.visible = false;
+      scene.add(D.group);
+      home = null; if (look) dress(look);
+    } catch (e) { asked = false; console.warn(e); }
+  }
+  function dress(l) {
+    look = l; if (!D) return;
+    const fig = max(0, D.meta.figures.findIndex(f => f.name === (l?.fig || FIGURE)));
+    F = D.meta.figures[fig]; a.fig = fig; a.B = D.bodies[fig]; home = null;
+    if (hat) { hat.removeFromParent(); hat.geometry.dispose(); hat = null; }
+    if (l?.hat) { hat = gear(T, l.hat); hat.frustumCulled = false; D.group.add(hat); }
+  }
+  function set(on) {
+    third = on;
+    localStorage.setItem('boston.third', on ? 'on' : 'off');
+    button.setAttribute('aria-pressed', on);
+  }
+  button.setAttribute('aria-pressed', third);
+  button.onclick = e => { e.currentTarget.blur(); set(!third); };
+  addEventListener('keydown', e => {
+    if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.altKey && !e.ctrlKey && !state.drive && !state.fly && !state.overview) set(!third);
+  });
+
+  let floor = 0;
+  const solid = (world, x, y, z) => { const b = world.buildingAt(x, z); return !!b && (b.h ?? 1e9) > y - floor - .2; };
+  function clear(world, x, y, z, dx, dy, dz, far, gap) {
+    if (world.reach) return max(0, world.reach(x, y, z, dx, dy, dz, far + gap) - gap);
+    for (let s = .15; s < far + gap; s += .15) if (solid(world, x + dx * s, y + dy * s, z + dz * s)) return max(0, s - .15 - gap);
+    return far;
+  }
+
+  function body(dt, y, city) {
+    const { x, z } = state, world = city.world;
+    const ground = (px, pz) => { const h = city.height(px, pz); return h + world.pavementY(px, pz, y - h); };
+    const jump = home !== world || hypot(x - a.x, z - a.z) > 2;
+    const vx = jump || !dt ? 0 : (x - a.x) / dt, vz = jump || !dt ? 0 : (z - a.z) / dt, v = hypot(vx, vz);
+    a.x = x; a.y = y; a.z = z; a.t += dt;
+    if (jump) { home = world; a.h = state.yaw; a.v = 0; feet(a, a.B, ground); }
+    a.v += (v - a.v) * (1 - Math.exp(-dt * 14));
+    const want = v > .25 ? near(atan2(vx, -vz) - a.h) : 0, turned = want * (1 - Math.exp(-dt * 9));
+    a.h += turned;
+    a.wh = dt ? turned / dt : 0;
+    const gaze = near(state.yaw - a.h), front = Math.abs(gaze) < 1.9;
+    a.look += ((front ? max(-1, min(1, -gaze)) : 0) - a.look) * (1 - Math.exp(-dt * 6));
+    step(a, a.B, dt, vx, vz, ground);
+    const d = D.data;
+    self.act?.(a, dt);
+    pose(a, a.B, d, HEAD_TEXELS * 4);
+    d[0] = a.x; d[1] = a.y; d[2] = a.z; d[3] = a.size; d[4] = a.fig; d[5] = look?.top || 0; d[6] = look?.low || 0; d[7] = look?.hair || 0;
+    d[8] = 1; d[9] = d[5] ? F.lum[0] : 0; d[10] = d[6] ? F.lum[1] : 0; d[11] = d[7] ? F.lum[2] : 0; if (hat) wear(hat, a, d, HEAD_TEXELS * 4, F.joints);
+    d[12] = F.joints[39]; d[13] = F.joints[41] - .06; d[14] = F.joints[51]; d[15] = 0;
+    D.flush([1, 0, 0]);
+  }
+
+  const self = {
+    act: null,
+    get third() { return third; }, set, dress, get look() { return look; }, get body() { return a; }, get mix() { return mix; },
+    update(dt, camera, y) {
+      const walking = !state.fly && !state.drive && !state.overview, on = third && walking && !document.body.classList.contains('armed');
+      if (on && !asked) load();
+      const to = on && D ? 1 : 0;
+      mix = !walking ? 0 : reduced ? to : max(0, min(1, mix + (to ? 1 : -1) * dt * 3.2));
+      if (!D) return;
+      if (!mix) { D.group.visible = false; home = null; return; }
+      const city = getCity(), world = city.world, k = mix * mix * (3 - 2 * mix);
+      floor = y;
+      body(dt, y, city);
+      const { x, z, yaw, pitch } = state, tall = min(1, camera.aspect), rx = cos(yaw), rz = sin(yaw);
+      const wide = clear(world, x, y + 1.5, z, rx, 0, rz, .46 * tall, .25);
+      side += (wide - side) * (wide < side ? 1 : 1 - Math.exp(-dt * 5));
+      const fx = sin(yaw) * cos(pitch), fy = sin(pitch), fz = -cos(yaw) * cos(pitch), px = x + rx * side * k, pz = z + rz * side * k, py = y + EYE - .12 * k;
+      let far = (tall < 1 ? 3.7 : 3.9) * k;
+      far = clear(world, px, py, pz, -fx, -fy, -fz, far, .22);
+      if (fy > 0) far = min(far, (py - y - .35) / fy);
+      reach = far < reach ? far : reach + (far - reach) * (1 - Math.exp(-dt * 5));
+      if (mix < 1) reach = far;
+      camera.position.set(px - fx * reach, py - fy * reach + .22 * k * min(1, reach), pz - fz * reach);
+      const low = world.reach ? y + .25 : city.height(camera.position.x, camera.position.z) + .3;
+      if (camera.position.y < low) camera.position.y = low;
+      D.group.visible = reach > .75;
+    },
+  };
+  return self;
+}

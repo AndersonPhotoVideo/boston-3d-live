@@ -1,0 +1,559 @@
+@font-face{font-family:"G Sign";src:url(../../assets/game/abril.woff) format("woff");font-display:block}
+@font-face{font-family:"G Hub";src:url(../../assets/game/bebas.woff) format("woff");font-display:block}
+@font-face{font-family:"G Print";src:url(../../assets/game/dotrice.woff) format("woff");font-display:swap}
+@font-face{font-family:"G Text";src:url(../../assets/game/atkinson-400.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"G Text";font-weight:700;src:url(../../assets/game/atkinson-700.woff2) format("woff2");font-display:swap}
+:root{--ink:#17120f;--board:#0d3b2c;--deep:#082a1f;--leaf:#f3b62c;--orange:#ff7a1f;--red:#c8281f;--blue:#1d62c4;--grass:#167a41;--white:#fff;--print:#22302b;
+--st:max(12px,env(safe-area-inset-top));--sb:max(14px,env(safe-area-inset-bottom));--sl:max(14px,env(safe-area-inset-left));--sr:max(14px,env(safe-area-inset-right));--side:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));--snap:cubic-bezier(.2,1.3,.4,1);--out:cubic-bezier(.16,1,.3,1)}
+
+html.game #load{z-index:60;background:var(--board);font-family:"G Text",sans-serif}
+html.game #load img{display:none}
+html.game #load strong{font:400 clamp(58px,15vmin,120px)/1 "G Sign",Georgia,serif;font-size:0;margin:0 0 26px;color:var(--leaf)}
+html.game #load strong::after{content:"Masshole";font-size:clamp(58px,15vmin,120px);text-shadow:0 3px 0 var(--ink),0 5px 0 var(--ink)}
+html.game #load #bar{height:14px;border-radius:3px;background:var(--deep);border:2px solid #fff}
+html.game #load #bar i{border-radius:0;background:var(--orange)}
+html.game #load small{font:400 16px/1.4 "G Text",sans-serif;letter-spacing:0;text-transform:none;color:#fff}
+html.game #load::after{content:var(--tip,"");margin-top:14px;max-width:min(420px,80vw);text-align:center;font:400 15px/1.4 "G Text",sans-serif;color:#cfe3d6}
+html.game:not(.up) #load.done{opacity:1;visibility:visible;pointer-events:auto}
+
+html.game body>:is(header,footer,.panel),html.game :is(#driveHud,#raceHud,#touchHint,#doorTip,#saved,#viewBtn,#flyTouch,#driveTools,.radioHud,#g-cam,#g-road){display:none!important}
+html:not(.game) :is(#g-hud,#g-say,#g-bars,#g-flash){display:none!important}
+html:is(.titled,.menu,.bars,.choosing) :is(#stick,#look,#driveTouch,#gunTouch,#aim){display:none!important}
+html:is(.titled,.bars) #g-hud{display:none}
+html.menu #g-hud{visibility:hidden}
+
+#game-ui{word-spacing:.05em;font:400 16px/1.35 "G Text",system-ui,sans-serif;color:var(--ink);-webkit-text-size-adjust:none}
+:where(#game-ui) :is(header,footer){position:static;display:block;pointer-events:auto}
+:where(#game-ui) footer::before{content:none}
+:where(#game-ui) small{display:inline;font:inherit;font-size:.86em;letter-spacing:0;text-transform:none;color:inherit}
+:where(#game-ui) strong{display:inline;font:inherit;font-weight:700;margin:0}
+:where(#game-ui) :is(h1,h2,h3,p,dl,dd,dt){margin:0;font-weight:400}
+:where(#game-ui) label{margin:0}
+:where(#game-ui) button{color:inherit;font:inherit;touch-action:pan-x pan-y}
+:where(#game-ui) button:hover{color:inherit}
+:where(#game-ui) :is(button,input):focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+:where(#game-ui) kbd{font:400 17px/22px "G Hub",sans-serif;min-width:24px;padding:1px 6px 0;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:4px;margin:0}
+.gi{width:24px;height:24px;stroke-width:2.3;flex:none}
+.gi.gt{display:inline-grid;place-items:center;font:400 22px/1 "G Hub",sans-serif}
+.thump{position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+
+.round{width:44px;height:44px;border-radius:50%;background:var(--ink);color:#fff;border:2px solid #fff;box-shadow:0 0 0 2px var(--ink);pointer-events:auto;position:relative}
+.round b{font:400 30px/1 "G Hub",sans-serif}
+.round:active,.pad:active,.pad.on{background:var(--leaf);color:var(--ink)}
+.btn{min-height:48px;padding:10px 20px 8px;border-radius:6px;background:var(--leaf);color:var(--ink);border:2px solid var(--ink);font:400 23px/1 "G Hub",sans-serif;letter-spacing:.02em;transition:transform .12s var(--out)}
+.btn.small{min-height:44px;font-size:20px;padding:9px 16px 7px}
+.btn:active{transform:scale(.95)}
+.btn.go{background:var(--orange)}
+.btn.danger{background:var(--red);color:#fff}
+
+#g-hud>*,#g-say,#g-bars,#g-flash,#g-fade{position:fixed;z-index:6}
+#g-hud{pointer-events:none;word-spacing:.12em}
+#game-ui :is(.round,.pad,.btn.danger,.app):hover{color:#fff}
+#game-ui :is(.round,.pad):active,#game-ui .pad.on,#game-ui [aria-pressed=true]:hover{color:var(--ink)}
+html.unarmed.game body #gunTouch #gunBtn{display:none}
+html.slammed :is(#g-lane,#g-act),html.choosing :is(.pad,#g-act,#g-speed,#g-tag){display:none!important}
+.soft{transition:opacity .18s,visibility .18s}
+.soft.out{opacity:0;visibility:hidden;pointer-events:none}
+#g-mini{--m:84px;left:var(--sl);top:var(--st);width:var(--m);pointer-events:auto;cursor:pointer}
+#g-mini canvas{display:block;width:var(--m);height:var(--m);cursor:pointer;touch-action:none}
+#g-mini>i{position:absolute;right:-3px;top:-1px;width:20px;height:20px;border-radius:50%;background:var(--ink);border:1.5px solid #fff;color:#fff;font:700 15px/16px "G Text",sans-serif;font-style:normal;text-align:center;pointer-events:none}
+#g-mini .tools{display:none}
+#g-mini .street,#g-station{position:absolute;left:calc(var(--m) + 8px);top:49px;width:max-content;max-width:150px;font:400 16px/1.05 "G Hub",sans-serif;letter-spacing:.02em;color:#fff;text-align:left;text-shadow:0 0 3px #000,0 1px 5px #000,0 0 1px #000;pointer-events:none}
+#g-side{--m:84px;left:var(--sl);top:var(--st);width:0;height:0}
+#g-radio{position:absolute!important;left:calc(var(--m) + 8px);top:0}
+#g-station{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#g-hud:has(#g-station:not(.out)) .street{opacity:0}
+#g-tag{left:var(--sl);top:calc(var(--st) + 86px);height:44px;min-width:44px;padding:0;background:none;border:0;pointer-events:auto;justify-content:flex-start}
+#g-tag span{display:flex;align-items:center;gap:5px;min-height:28px;padding:3px 8px 1px 7px;border-radius:5px;background:var(--grass);border:1.5px solid #fff;box-shadow:0 0 0 1.5px var(--ink);color:#fff}
+#g-tag b{font:400 17px/1 "G Hub",sans-serif;letter-spacing:.02em;white-space:nowrap;padding-top:1px}
+#g-tag svg{width:14px;height:14px;fill:#fff;stroke:none;flex:none;margin-top:-1px}
+#g-tag.long b{white-space:normal;width:78px;text-align:left;font-size:14px}
+html.indoors #g-mini,html.indoors body:not(.armed) #gunTouch #gunBtn{display:none!important}
+html.indoors.touch #g-side{--m:-8px}
+html.indoors.touch #g-tag{top:calc(var(--st) + 46px)}
+html.peek #g-mini{--m:min(220px,calc(100vw - 198px));z-index:8}
+html.peek #g-mini>i,html.peek #g-mini .street,html.peek :is(#g-side,#g-tag){display:none}
+html.peek #g-mini .tools{position:absolute;left:calc(100% + 8px);top:0;display:grid;gap:8px}
+#g-mini .tools button{width:44px;height:44px;border-radius:50%;background:var(--ink);border:2px solid #fff;color:#fff;font:700 24px/1 "G Text",sans-serif;padding:0}
+#g-mini .tools button:last-child{font:400 16px/1 "G Hub",sans-serif;letter-spacing:.02em}
+#g-purse{right:var(--sr);top:var(--st);display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#g-purse .row{display:flex;gap:12px;align-items:center}
+#g-phone i{position:absolute;right:-1px;top:-1px;width:12px;height:12px;border-radius:50%;background:var(--red);border:2px solid #fff;font-size:0}
+#g-cash{font:400 26px/30px "G Hub",sans-serif;letter-spacing:.01em;color:var(--leaf);-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;font-variant-numeric:tabular-nums}
+#g-cash.up{animation:g-up .4s var(--out)}
+#g-cash.down{animation:g-shake .32s}
+#g-purse .money{gap:9px}
+#g-pint{width:24px;height:32px;stroke:none;overflow:visible}
+#g-pint .ale{transform:translateY(var(--drop,0));transition:transform .35s var(--out)}
+#g-pint.hit{animation:g-shake .35s}
+#g-pint.low{animation:g-throb .8s infinite}
+#g-heat{display:flex;gap:2px;height:22px}
+#g-heat svg{width:21px;height:21px;stroke:none;overflow:visible}
+#g-combo{height:26px}
+#g-combo .hs-combo{position:static;padding:0;background:none;border-radius:0;font-family:"G Hub",sans-serif;color:#fff;text-shadow:0 0 3px #000,0 1px 4px #000;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:0 7px;width:max-content;transform:none}
+#g-combo .hs-combo[hidden]{display:none}
+#g-combo .hs-combo p{display:contents}
+#g-combo .hs-combo b{font:400 24px/22px "G Hub",sans-serif;color:var(--orange);min-width:0;-webkit-text-stroke:3px #17120f;paint-order:stroke fill}
+#g-combo .hs-combo strong{font:400 22px/22px "G Hub",sans-serif}
+#g-combo .hs-combo small{display:none}
+#g-combo .hs-combo i{flex:0 0 100%;height:3px;border:0;margin:0}
+#g-lane{left:50%;top:calc(var(--st) + var(--time,0px));transform:translateX(-50%);width:min(400px,calc(100vw - 2*var(--side) - 396px));display:grid;justify-items:center;align-items:start}
+#g-lane>*{grid-area:1/1}
+#g-lane>.ping:not(:last-child),#g-lane:has(.ping) #g-toasts{display:none}
+#g-goal{max-width:100%;padding:6px 14px 4px;border-radius:7px;background:var(--grass);color:#fff;border:2px solid #fff;box-shadow:0 0 0 2px var(--ink);text-align:center}
+#g-goal strong{display:block;font:400 21px/1.08 "G Hub",sans-serif;letter-spacing:.015em;text-wrap:balance}
+#g-goal span{display:block;font-size:14px;line-height:1.25;margin-top:1px}
+#g-time{left:50%;top:var(--st);transform:translateX(-50%);display:grid;justify-items:center;gap:4px}
+#g-clock{position:relative;padding:4px 10px 0;border-radius:5px;background:#17120fd0;color:#fff}
+#g-clock[hidden]{display:none}
+#g-clock small{position:absolute;right:calc(100% + 7px);top:9px;white-space:nowrap;font:400 16px/1 "G Hub",sans-serif;text-shadow:0 0 3px #000,0 1px 4px #000}
+#g-clock b{display:block;font:400 26px/28px "G Hub",sans-serif;font-variant-numeric:tabular-nums;color:var(--leaf);min-width:2.1em;text-align:center}
+#g-clock.low{background:var(--red)}
+#g-clock.low b{color:#fff;font-size:33px;line-height:28px}
+#g-clock.beat b{animation:g-beat .3s var(--out)}
+#g-meters{display:flex;gap:10px}
+#g-meters:empty{display:none}
+.gauge{width:104px;color:#fff;font:400 14px/14px "G Hub",sans-serif;letter-spacing:.02em;text-shadow:0 0 3px #000,0 1px 4px #000}
+.gauge span{display:block;height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.gauge i{display:block;height:6px;border:1px solid #fff;border-radius:3px;background:var(--ink);overflow:hidden}
+.gauge u{display:block;height:100%;background:var(--leaf);transform-origin:left;transition:transform .2s linear}
+.gauge:is([data-tone=bad],[data-tone=red],[data-tone=fail]) u{background:#ff4d3d}
+.gauge:is([data-tone=good],[data-tone=green],[data-tone=pass]) u{background:#46c46a}
+.gauge:is([data-tone=info],[data-tone=blue]) u{background:#4ea3ff}
+#g-toasts{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
+.toast{display:flex;align-items:center;gap:8px;max-width:min(100%,430px);padding:7px 13px 7px 10px;border-radius:5px;background:#fff;color:var(--ink);border:2px solid var(--ink);font-size:15px;line-height:1.2;animation:g-in .18s}
+.toast:not(:has(.gi)){padding-left:13px}
+.toast .gi{width:20px;height:20px}
+.toast.good{background:#bdf0c6}
+.toast.bad{background:#ffd0c8}
+.toast.gone,.ping.gone{opacity:0;transition:opacity .18s}
+.toast.over{position:fixed;z-index:45;left:50%;top:calc(var(--st) + 6px);translate:-50% 0;width:max-content}
+#g-speed{left:50%;bottom:var(--sb);transform:translateX(-50%);display:none;align-items:baseline;gap:5px;color:#fff;font:400 18px/1 "G Hub",sans-serif;text-shadow:0 0 3px #000,0 1px 5px #000}
+html.driving #g-speed{display:flex}
+#g-speed b{font:400 32px/.9 "G Hub",sans-serif;font-variant-numeric:tabular-nums;min-width:1.2em;text-align:right;-webkit-text-stroke:4px var(--ink);paint-order:stroke fill;text-shadow:none}
+#g-speed small{font-size:15px}
+#g-act{--ax:calc(var(--side) + 126px);width:max-content;left:var(--ax);bottom:calc(var(--sb) + 8px);max-width:216px;min-height:44px;padding:3px 14px 3px 4px;gap:8px;border-radius:24px;background:var(--leaf);color:var(--ink);border:2px solid var(--ink);box-shadow:0 0 0 1.5px #fff;pointer-events:auto;font:400 18px/1 "G Hub",sans-serif;letter-spacing:.015em;text-align:left}
+#g-act .disc{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--leaf);flex:none}
+#g-act .disc .gi{width:20px;height:20px}
+html.lefty.touch #g-act{left:auto;right:var(--ax)}
+html.driving #g-act{--ax:var(--side);bottom:calc(var(--sb) + var(--sh,92px) + 14px)}
+#g-act .word{padding-top:3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
+#g-act.drop{animation:g-in .18s}
+#g-act:active,#g-act.hitit{background:#fff}
+html.touch #g-act kbd{display:none}
+html.touch.game #gunHud{display:none!important}
+html.game #gunHud{z-index:6;bottom:var(--sb);padding:5px 12px 2px;border-radius:5px;background:var(--ink);color:#fff;border:2px solid #fff;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font:400 21px/1.1 "G Hub",sans-serif;letter-spacing:.03em}
+html:is(.titled,.menu,.bars,.choosing) #gunHud{display:none}
+#g-pads{display:contents}
+.pad{position:fixed;z-index:6;width:54px;height:54px;border-radius:50%;background:#17120f4d;color:#fff;border:1.5px solid #ffffffd9;pointer-events:auto;touch-action:none}
+.pad .gi{width:27px;height:27px}
+#g-run[aria-pressed=true]{background:var(--leaf);color:var(--ink);border-color:var(--ink)}
+html:not(.touch) :is(#g-side,.pad){display:none}
+html:not(.driving) #g-nitro,html.driving :is(#g-run,#g-reload),html:not(.shooting) #g-reload{display:none}
+
+html.game.touch body :is(#stick,#look){bottom:calc(var(--sb) + 6px);width:112px;height:112px;border:1.5px solid #fff;background:#17120f33;z-index:6;left:auto;right:auto;opacity:.4;transition:opacity .15s}
+html.game.touch body :is(#stick,#look).held{opacity:1}
+html.game.touch body :is(#stick,#look) div{left:32px;top:32px;width:44px;height:44px;background:#ffffffb8;box-shadow:none}
+html.game.touch body :is(#stick,#look).run{border-color:var(--leaf)}
+html.game.touch body :is(#stick,#look).run div{background:var(--leaf)}
+html.game.touch body #stick{inset-inline-start:var(--side)}
+html.game.touch body #look{inset-inline-end:var(--side)}
+html.game.touch body #gunTouch{display:contents}
+html.game.touch body:is(.drive,.fly,.orbit) #gunTouch{display:none}
+html.game.touch body #gunTouch button{position:fixed;z-index:6;inset:auto;margin:0;width:54px;height:54px;background:#17120f4d;color:#fff;border:1.5px solid #ffffffd9}
+html.game.touch body #gunTouch #gunBtn{inset-inline-end:calc(var(--side) + 2px);bottom:calc(var(--sb) + 130px)}
+html.game.touch body #gunTouch #gunBtn[aria-pressed=true]{background:var(--leaf);color:var(--ink);border-color:var(--ink)}
+html.game.touch body #gunTouch #fireBtn{inset-inline-end:calc(var(--side) + 124px);bottom:calc(var(--sb) + 6px);width:78px;height:78px;background:#c8281f66}
+html.game.touch body #gunTouch #fireBtn .gi{width:36px;height:36px}
+html.game.touch body #gunTouch #fireBtn.on{background:var(--orange)}
+#g-reload{inset-inline-end:calc(var(--side) + 210px);bottom:calc(var(--sb) + 6px)}
+#g-reload b{position:absolute;right:-5px;top:-5px;min-width:22px;padding:2px 4px 0;border-radius:4px;background:var(--ink);color:#fff;font:400 17px/18px "G Hub",sans-serif}
+#g-run{inset-inline-start:calc(var(--side) + 29px);bottom:calc(var(--sb) + 130px)}
+html.lefty :is(#stick,#look,#steerPad,#pedals button,#exitBtn,#gunTouch button,.pad){direction:rtl}
+
+html.game body.drive #driveTouch{z-index:6}
+html.game.touch body.drive #driveTouch{display:block}
+html.game.touch body.drive :is(#pedals,#driveTools){display:contents}
+html.game.touch body.drive #steerPad{position:fixed;left:auto;right:auto;inset-inline-start:var(--side);bottom:calc(var(--sb) + 4px);width:var(--sw,172px);height:var(--sh,92px);border-radius:46px;border:1.5px solid #ffffffd9;background:#17120f33;pointer-events:auto}
+html.steer-s{--sw:146px;--sh:82px}
+html.steer-l{--sw:212px;--sh:104px}
+html.game.touch body.drive #steerPad div{left:calc(50% - 31px);top:calc(50% - 31px);width:62px;height:62px;background:#17120f33;border:2.5px solid #fff;box-shadow:none}
+html.game.touch body.drive #steerPad:active div{background:#fff}
+html.game.touch body.drive #pedals button{position:fixed;z-index:6;pointer-events:auto;right:auto;left:auto;color:#fff;border:1.5px solid #ffffffd9;font:400 20px/1 "G Hub",sans-serif;letter-spacing:.02em;text-shadow:0 0 3px #000,0 1px 3px #000;backdrop-filter:none;-webkit-backdrop-filter:none;touch-action:none}
+html.game.touch body.drive #pedals #pedalGas{inset-inline-end:var(--side);bottom:calc(var(--sb) + 2px);width:84px;height:110px;border-radius:16px;background:#167a4138}
+html.game.touch body.drive #pedals #pedalBrake{inset-inline-end:calc(var(--side) + 96px);bottom:calc(var(--sb) + 2px);width:76px;height:84px;border-radius:16px;background:#a9221938}
+html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) + 96px);bottom:calc(var(--sb) + 98px);width:76px;height:54px;border-radius:14px;font-size:16px;background:#17120f33}
+html.game.touch body.drive #pedals button:is(.on,:active){background:var(--leaf);color:var(--ink);border-color:var(--ink);text-shadow:none}
+#g-nitro{inset-inline-end:calc(var(--side) + 12px);bottom:calc(var(--sb) + 124px);width:60px;height:60px;background:conic-gradient(#1d62c499 calc(var(--full,1)*360deg),#17120f33 0)}
+#g-nitro.on{background:var(--leaf)}
+html.calm :is(#g-side,#g-purse,#g-speed,#g-nitro){opacity:.35;transition:opacity .5s}
+html:not(.calm) :is(#g-side,#g-purse,#g-speed){transition:opacity .12s}
+
+#g-say{left:50%;top:calc(var(--st) + var(--time,0px));transform:translateX(-50%);width:min(430px,calc(100vw - 2*var(--side) - 280px));display:flex;align-items:flex-end;pointer-events:auto;cursor:pointer;z-index:22}
+html.talking:not(.bars) :is(#g-lane,.street){visibility:hidden}
+html.touch:not(.bars,.choosing) #g-say .bust{width:51px;height:56px;margin-right:-8px}
+html.touch:not(.bars,.choosing) #g-say .speech{padding:13px 11px 4px 15px}
+html.touch:not(.bars,.choosing) #g-say p{font-size:15px;line-height:1.18}
+html.touch:not(.bars,.choosing) #g-say .speech>b{font-size:16px;top:-9px}
+#g-say.enter{animation:g-drop .32s var(--out)}
+#g-say.gone{opacity:0;transition:opacity .15s}
+.bust .face,.pic .face,svg.face{stroke:none;width:100%;height:100%;display:block;overflow:visible}
+#g-say .bust{flex:none;width:76px;height:84px;margin-right:-10px;z-index:1;position:relative}
+#g-say .speech{flex:1;min-width:0;background:#fff;border:2.5px solid var(--ink);border-radius:8px;padding:15px 14px 9px 18px;position:relative}
+#g-say .speech>b{position:absolute;left:14px;top:-12px;padding:3px 9px 1px;border-radius:4px;color:#fff;border:2px solid var(--ink);font:400 18px/1 "G Hub",sans-serif;letter-spacing:.02em}
+#g-say p{font-size:16px;line-height:1.28;text-wrap:pretty}
+#g-say p.turn{animation:g-in .2s}
+.picks:empty{display:none}
+.picks{display:grid;gap:7px;margin-top:10px}
+.pick{justify-content:flex-start;text-align:left;min-height:46px;padding:7px 12px;gap:10px;border-radius:6px;border:2px solid var(--ink);background:var(--leaf);font-size:16px;font-weight:700;line-height:1.2}
+.pick:is(:hover,:focus-visible){background:#ffd25e}
+html.touch .pick kbd{display:none}
+.face .m1{display:none}
+.talk .face .m0{animation:g-shut .26s steps(1) infinite}
+.talk .face .m1{display:inline;animation:g-open .26s steps(1) infinite}
+.face .blink{transform-box:fill-box;transform-origin:center;animation:g-blink 4.2s infinite}
+html:is(.bars,.choosing) #g-say{top:auto;bottom:calc(var(--sb) + 8px);width:min(720px,calc(100vw - 2*var(--side)))}
+html:is(.bars,.choosing) #g-say .bust{width:clamp(110px,30vmin,190px);height:auto;aspect-ratio:182/200}
+html:is(.bars,.choosing) #g-say .speech{padding:22px 20px 15px 24px;margin-bottom:10px}
+html:is(.bars,.choosing) #g-say p{font-size:19px}
+html:is(.bars,.choosing) #g-say .speech>b{font-size:23px;top:-15px}
+#g-bars{inset:0;pointer-events:none;z-index:20}
+#g-bars i{position:absolute;left:0;right:0;height:11vh;background:var(--ink);transition:transform .4s var(--out)}
+#g-bars i:first-child{top:0;transform:translateY(-100%)}
+#g-bars i:last-child{bottom:0;transform:translateY(100%)}
+html.bars #g-bars i{transform:none}
+#g-fade{inset:0;background:var(--ink);opacity:0;pointer-events:none;transition:opacity .4s;z-index:50}
+#g-fade.on{opacity:1;pointer-events:auto}
+#g-flash{inset:0;opacity:0;pointer-events:none;z-index:19}
+#g-flash.go{animation:g-flash .45s ease-out}
+
+.layer{position:fixed;inset:0;z-index:30;pointer-events:auto;animation:g-in .16s}
+.layer.gone{opacity:0;pointer-events:none;transition:opacity .16s}
+.sheet{display:grid;place-items:center;padding:var(--st) var(--side) var(--sb);background:#082a1fd1}
+.board{width:min(680px,100%);max-height:calc(100dvh - var(--st) - var(--sb));display:flex;flex-direction:column;background:var(--board);color:#fff;border:3px solid var(--leaf);border-radius:10px;box-shadow:0 0 0 4px var(--ink);overflow:hidden;animation:g-rise .3s var(--out);position:relative}
+.board header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 18px 9px}
+.board h2{font:400 clamp(26px,6.4vmin,38px)/1.05 "G Sign",Georgia,serif;color:var(--leaf);text-wrap:balance}
+.board .purse{font:400 28px/1 "G Hub",sans-serif;color:#fff;background:var(--ink);padding:6px 10px 3px;border-radius:5px}
+.board>.sub{padding:0 18px 9px;color:#d9ebe0}
+.board .list{overflow:auto;overscroll-behavior:contain;padding:0 10px 10px;-webkit-overflow-scrolling:touch}
+.ask .bust{position:absolute;right:14px;bottom:0;width:0}
+.item{width:100%;min-height:56px;justify-content:flex-start;text-align:left;gap:12px;padding:8px 12px;border-radius:6px;border-top:1px solid #ffffff2e}
+.item:first-child{border-top-color:transparent}
+.item:is(:hover,:focus-visible,:active){background:var(--deep);color:#fff}
+.item>.gi{color:var(--leaf);width:26px;height:26px}
+.item .what{min-width:0;flex:0 1 auto}
+.item .what b{display:block;font:400 24px/1.05 "G Hub",sans-serif;letter-spacing:.02em}
+.item .what small{display:block;font-size:14.5px;line-height:1.25;color:#cfe3d6}
+.item .dots{flex:1 1 20px;min-width:20px;align-self:flex-end;margin-bottom:12px;border-bottom:3px dotted #ffffff73}
+.item em{font:400 26px/1 "G Hub",sans-serif;color:var(--leaf);white-space:nowrap}
+.item.dear em{color:#ff9b8c}
+.item:disabled{cursor:default}
+.item:disabled>*{opacity:.5}
+.ask .leave{align-self:flex-start;margin:4px 18px 14px;background:#fff;gap:7px;padding-left:12px;flex:none}
+.leave .gi{width:20px;height:20px}
+.list>.line{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:52px;padding:6px 10px;border-top:1px solid #ffffff2e;text-align:left}
+.list>.line:first-child{border-top:0}
+.line .what b{display:block;font-size:17px;line-height:1.2}
+.line .what small{display:block;font-size:14px;line-height:1.25;opacity:.86}
+.line input{width:min(240px,45%);accent-color:var(--leaf);margin:0}
+.toggle{flex:none;width:58px;height:32px;border-radius:17px;border:2px solid currentColor;background:#0003;position:relative}
+.toggle::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:currentColor;transition:transform .18s var(--out)}
+[aria-checked=true]>.toggle{background:var(--grass);border-color:#fff;color:#fff}
+[aria-checked=true]>.toggle::after{transform:translateX(26px)}
+.seg{display:flex;flex:none;border:2px solid currentColor;border-radius:6px;overflow:hidden}
+.seg button{min-height:42px;padding:4px 13px 1px;font:400 20px/1 "G Hub",sans-serif;letter-spacing:.02em}
+.seg [aria-pressed=true]{background:var(--leaf);color:var(--ink)}
+.keylist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:7px 18px;padding:14px 10px;border-top:1px solid #ffffff2e}
+.keylist div{display:flex;gap:10px;align-items:center}
+.keylist kbd{min-width:74px;text-align:center}
+.list>.btn.danger{margin:12px 10px 4px}
+
+.stopsign{width:min(340px,100%);background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:6px;overflow:hidden}
+.stopsign>header{display:flex;align-items:baseline;gap:8px;padding:9px 16px 5px;background:var(--red);color:#fff;font:400 27px/1 "G Hub",sans-serif;letter-spacing:.03em}
+.stopsign>header em{font:400 16px/1 "G Text",sans-serif;letter-spacing:0}
+.tline{position:relative;padding:7px 0}
+.tline::before{content:"";position:absolute;left:23px;top:34px;bottom:34px;width:8px;background:var(--red)}
+.stop{position:relative;width:100%;justify-content:flex-start;text-align:left;gap:14px;min-height:54px;padding:5px 16px 5px 15px}
+.stop i{flex:none;width:24px;height:24px;border-radius:50%;background:#fff;border:5px solid var(--ink);transition:background .1s}
+.stop b{display:block;font:400 27px/1 "G Hub",sans-serif;letter-spacing:.02em}
+.stop small{display:block;font-size:14px;line-height:1.2;color:#453d37}
+.stop:is(:hover,:focus-visible){background:#ffe9b8}
+.stop:is(:hover,:focus-visible,:active) i{background:var(--leaf)}
+.stop:focus-visible{outline-offset:-4px}
+.stop[data-first] b{font-size:36px}
+.pausing .stopsign{animation:g-rise .3s var(--out)}
+.quick{display:flex;gap:8px;padding:10px 12px 2px}
+.quickly{flex:1;flex-direction:column;gap:3px;min-height:62px;padding:7px 2px 3px;border-radius:6px;border:2px solid var(--ink);background:var(--leaf);font:400 18px/1 "G Hub",sans-serif;letter-spacing:.02em;white-space:nowrap}
+.quickly:active{background:#ffd25e}
+.quickly[aria-pressed=false]{background:#d9d4cc}
+
+#g-title{position:fixed;inset:0;z-index:12;display:grid;grid-template-columns:1.25fr 1fr;align-items:center;gap:20px;padding:0 max(26px,env(safe-area-inset-right)) var(--sb) max(26px,env(safe-area-inset-left));transition:opacity .4s}
+#g-title.gone{opacity:0}
+#g-title .stopsign{justify-self:center;width:min(360px,100%);animation:g-rise .6s .25s var(--out) backwards}
+.pub{align-self:start;justify-self:center;width:min(100%,620px);display:grid;justify-items:center;transform-origin:50% 0;animation:g-sway 6s ease-in-out infinite}
+.iron{width:62%;height:clamp(20px,9vh,90px);border-inline:7px solid var(--ink)}
+.sign{position:relative;display:grid;justify-items:center;padding:clamp(8px,2.6vmin,22px) clamp(18px,4.5vmin,44px) clamp(12px,3vmin,26px);background:var(--board);border:clamp(4px,1vmin,8px) solid var(--leaf);border-radius:clamp(20px,6vmin,56px) clamp(20px,6vmin,56px) 12px 12px;box-shadow:0 0 0 clamp(4px,1.1vmin,8px) var(--ink)}
+.sign h1{font:400 clamp(52px,min(17vh,8.6vw),132px)/.98 "G Sign",Georgia,serif;color:var(--leaf);-webkit-text-stroke:clamp(4px,1.3vmin,10px) var(--ink);paint-order:stroke fill;letter-spacing:-.012em}
+.sign p{font:400 clamp(18px,4.6vmin,32px)/1 "G Hub",sans-serif;letter-spacing:.05em;color:#fff;margin-top:clamp(3px,1vmin,10px)}
+.hand{width:auto;height:clamp(88px,28vh,250px);stroke:none;overflow:visible}
+.credit{position:absolute;left:max(26px,env(safe-area-inset-left));bottom:max(8px,calc(var(--sb) - 8px));color:#fff;font-size:12px;text-shadow:0 0 3px #000,0 1px 4px #000}
+.backgame{position:fixed;z-index:7;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);min-height:48px;padding:7px 18px 5px 11px;gap:8px;border-radius:7px;background:var(--leaf);color:var(--ink);border:2.5px solid var(--ink);font:400 24px/1 "G Hub",sans-serif;white-space:nowrap}
+.cone{width:28px;height:28px;stroke:none}
+html.exploring body.drive .backgame,html.exploring .backgame{pointer-events:auto}
+html.exploring body.drive .backgame{left:var(--sl);right:auto;top:var(--st);bottom:auto;transform:none;min-height:44px;padding:6px 13px 4px 8px;font-size:19px}
+
+.phone{background:#082a1fb8}
+.shell{height:min(660px,calc(100dvh - var(--st) - var(--sb)));aspect-ratio:9/17.5;max-width:100%;background:var(--ink);border-radius:34px;padding:9px;border:2px solid #fff;animation:g-phone .34s var(--out)}
+.glassy{position:relative;height:100%;border-radius:26px;overflow:hidden;background:#f2f6f3;display:flex;flex-direction:column}
+.glassy .bar{display:flex;justify-content:space-between;align-items:center;padding:7px 18px 5px;font-size:13px;font-weight:700;background:var(--board);color:#fff;flex:none}
+.bar .juice{color:#ffb3a6}
+.screen.in>header{justify-content:flex-start}
+.glassy .screen{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}
+.screen.front{background:var(--board)}
+.apps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;padding:20px 14px 60px;margin:auto 0}
+.app{flex-direction:column;gap:6px;color:#fff;min-width:0}
+.app span{position:relative;display:grid;place-items:center;width:62px;height:62px;border-radius:15px;background:var(--c);border:2px solid #fff;transition:transform .12s var(--out)}
+.app:active span{transform:scale(.9)}
+.app .gi{width:32px;height:32px}
+.app b{font-size:14px;line-height:1.1}
+.app span i{position:absolute;right:-8px;top:-8px;min-width:24px;height:24px;padding:0 5px;border-radius:13px;background:var(--red);border:2px solid #fff;font:400 16px/21px "G Hub",sans-serif}
+.homebtn{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:150px;height:30px;z-index:2}
+.homebtn::after{content:"";width:104px;height:5px;border-radius:3px;background:currentColor}
+.front~.homebtn{color:#fff}
+.crack{position:absolute;right:0;top:0;width:46%;height:26%;stroke:#fff;stroke-width:.8;opacity:.75;pointer-events:none;mix-blend-mode:difference}
+.screen.in>header{display:flex;align-items:center;gap:4px;padding:5px 12px 5px 4px;background:#fff;border-bottom:2px solid var(--ink);position:sticky;top:0;z-index:1;flex:none}
+.screen.in h2{font:400 28px/1 "G Hub",sans-serif;padding-top:4px;letter-spacing:.02em}
+.backbtn{width:44px;height:44px}
+.screen .body{padding:8px 14px 40px;flex:1}
+.screen .body>.line{display:flex;align-items:center;gap:11px;width:100%;min-height:54px;padding:7px 0;border-bottom:1px solid #17120f2e;text-align:left}
+.body>.line .what{flex:1;min-width:0}
+.body>.line em{font:400 21px/1 "G Hub",sans-serif;white-space:nowrap}
+.body>.line.choice{flex-wrap:wrap}
+.body .seg button{padding-inline:10px}
+.pic{flex:none;width:44px;height:48px}
+.chip{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--c);color:#fff;border:2px solid var(--ink)}
+.empty{padding:26px 8px;text-align:center}
+.body .big{padding:14px 0 12px;text-align:center;border-bottom:2px solid var(--ink)}
+.body .big strong{display:block;font:400 62px/1 "G Hub",sans-serif;color:#0b6335}
+.body h3{font:400 22px/1 "G Hub",sans-serif;padding:16px 0 4px}
+.text{display:flex;gap:8px;align-items:flex-end;padding:7px 0}
+.text p{background:#fff;border:2px solid var(--ink);border-radius:14px 14px 14px 3px;padding:7px 11px;font-size:15px;line-height:1.3}
+.text p b{display:block;font-size:13px}
+.text.new p{background:#ffe9b8}
+.body>.btn.danger{margin:16px 0 8px}
+.ping{pointer-events:auto;width:min(330px,100%);justify-content:flex-start;gap:10px;text-align:left;padding:4px 12px 4px 6px;border-radius:12px;background:#fff;border:2px solid var(--ink);animation:g-in .18s}
+.ping .what{min-width:0}
+.ping .what b{display:block;font-size:15px}
+.ping .what small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.25}
+
+#g-map{padding:0;background:#dfdccf;display:block}
+#g-map canvas{position:absolute;inset:0;cursor:grab}
+.maptop{position:absolute;left:var(--side);right:var(--side);top:var(--st);display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.maptop h2{font:400 clamp(24px,6vmin,34px)/1 "G Sign",Georgia,serif;color:var(--leaf);background:var(--board);border:2px solid var(--leaf);box-shadow:0 0 0 2px var(--ink);border-radius:6px;padding:8px 14px 9px}
+.mapside{position:absolute;right:var(--side);bottom:var(--sb);display:grid;gap:10px;padding:2px}
+.mapcard{position:absolute;left:var(--side);bottom:var(--sb);max-width:min(440px,calc(100vw - 2*var(--side) - 66px));display:flex;align-items:center;gap:8px;padding:9px 10px 9px 15px;background:#fff;border:2.5px solid var(--ink);border-radius:8px;min-height:60px;width:max-content}
+.mapcard>div{flex:1 1 130px;min-width:0}
+.mapcard strong{display:block;font:400 23px/1.05 "G Hub",sans-serif}
+.mapcard span{font-size:14.5px}
+
+.banner{position:fixed;inset:0;z-index:26;display:grid;place-items:center;padding:var(--st) var(--side) var(--sb);cursor:pointer;pointer-events:auto}
+.banner.gone{opacity:0;transform:translateY(40px);transition:.24s}
+.ticket{position:relative;width:min(460px,100%);background:#ffa04d;color:var(--print);border-radius:4px;padding:0 0 10px;rotate:var(--tilt);animation:g-slam .3s cubic-bezier(.5,0,.9,.4);box-shadow:0 14px 30px #0007}
+.ticket::before{content:"";position:absolute;inset:auto 0 -9px;height:10px;background:radial-gradient(circle at 7px 0,#ffa04d 6.5px,#0000 7px) 0 0/14px 10px repeat-x}
+.ticket header{display:flex;justify-content:space-between;align-items:baseline;padding:9px 18px 6px;border-bottom:3px solid var(--print);font:400 25px/1 "G Hub",sans-serif;letter-spacing:.03em}
+.ticket header span{font:400 18px/1 "G Print",monospace}
+.ticket :is(h2,.sub){--room:clamp(150px,44vmin,214px)}
+.ticket h2{padding:12px var(--room) 0 18px;font:400 clamp(34px,9.6vmin,52px)/.95 "G Hub",sans-serif;text-wrap:balance}
+.ticket .sub{padding:4px var(--room) 0 18px;font-size:16px}
+.ticket dl{margin:10px 18px 0;border-top:2px dashed var(--print);padding-top:7px;font:400 21px/1.18 "G Print",monospace}
+.ticket dl div{display:flex;justify-content:space-between;gap:14px}
+.ticket dd{white-space:nowrap}
+.ticket footer{display:flex;align-items:center;gap:12px;margin:10px 18px 0;padding-top:8px;border-top:2px solid var(--print);font-size:13px}
+.bars1{flex:none;width:110px;height:26px;background:repeating-linear-gradient(90deg,var(--print) 0 2px,#0000 2px 5px,var(--print) 5px 9px,#0000 9px 11px,var(--print) 11px 12px,#0000 12px 16px)}
+.fail .ticket{background:#f4f1ec}
+.fail .ticket::before{background-image:radial-gradient(circle at 7px 0,#f4f1ec 6.5px,#0000 7px)}
+.fail .ticket header{background:var(--red);color:#fff;border-color:var(--red);border-radius:4px 4px 0 0}
+.stamp{position:absolute;right:-6px;top:34px;rotate:-13deg;animation:g-stamp .24s .74s cubic-bezier(.5,0,.9,.4) backwards}
+.stamp span{display:block;padding:8px 16px 2px;border:6px solid #b3140c;border-radius:8px;outline:2px solid #b3140c;outline-offset:3px;color:#b3140c;font:400 clamp(44px,13vmin,70px)/.95 "G Hub",sans-serif;letter-spacing:.04em;text-transform:uppercase;opacity:.9}
+.seal{position:absolute;left:-26px;bottom:-22px;width:104px;height:104px;stroke:none;rotate:-9deg;animation:g-stamp .3s 1.05s var(--snap) backwards}
+.seal path{fill:var(--m)}
+.seal circle{fill:none;stroke:var(--ink);stroke-width:2}
+.seal text{font:400 19px "G Hub",sans-serif;fill:var(--ink)}
+.seal.gold{--m:#ffcf3d}
+.seal.silver{--m:#dfe5ea}
+.seal.bronze{--m:#dd9560}
+.banner:has(.seal) :is(footer,dl){margin-left:88px}
+.banner:has(.seal) .bars1{display:none}
+.paper{width:min(500px,100%);background:#eceeea;padding:12px 20px 16px;rotate:var(--tilt);box-shadow:0 14px 30px #0007;animation:g-spin .5s var(--out)}
+.paper header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:4px double var(--ink);padding-bottom:6px}
+.paper header b{font:400 27px/1 "G Sign",Georgia,serif}
+.paper header span{font-size:13px}
+.paper h2{font:400 clamp(44px,15vmin,86px)/.88 "G Hub",sans-serif;margin-top:10px;text-wrap:balance}
+.paper .sub{margin-top:8px;font-size:17px}
+.paper dl{margin-top:10px;border-top:2px solid var(--ink);padding-top:6px}
+.paper dl div{display:flex;justify-content:space-between}
+.paper dd{font-weight:700}
+
+@media(orientation:portrait){
+#g-lane{top:calc(var(--st) + 147px);width:min(430px,calc(100vw - 28px))}
+#g-say{top:calc(var(--st) + 139px);width:min(430px,calc(100vw - 24px))}
+#g-time{left:calc(50% + 14px)}
+#g-clock small{right:auto;left:50%;top:34px;transform:translateX(-50%);font-size:14px}
+#g-meters{position:absolute;top:66px;left:50%;transform:translateX(-50%);display:grid;gap:4px}
+.gauge{width:112px;font-size:16px;line-height:15px}
+.gauge span{height:15px;text-align:left}
+.gauge i{height:9px}
+#g-combo{height:32px;margin-top:4px}
+.ping{padding:3px 10px 3px 6px}
+.ping .pic{width:36px;height:36px}
+#g-combo .hs-combo b{font-size:28px;line-height:27px}
+#g-combo .hs-combo strong{font-size:26px;line-height:27px}
+html.talking #g-combo{display:none}
+html.peek:not(.bars,.choosing) #g-say{top:calc(var(--st) + 232px)}
+html.peek #g-time{left:auto;right:var(--sr);top:calc(var(--st) + 56px);transform:none;justify-items:end}
+html.peek #g-meters{position:static;transform:none}
+html.peek .gauge{width:88px}
+html.peek #g-clock small{display:none}
+html.peek :is(#g-purse .money,#g-heat){display:none}
+.backgame{left:auto;right:14px;transform:none;min-height:44px;padding:6px 13px 4px 8px;font-size:19px}
+.backgame .cone{width:22px;height:22px}
+html.exploring body.drive .backgame{top:calc(var(--st) + 106px)}
+html.peek :is(#g-lane,#g-combo){display:none}
+html:is(.bars,.choosing) #g-say{flex-direction:column;align-items:flex-start}
+html:is(.bars,.choosing) #g-say .bust{margin:0 0 -14px 6px}
+html:is(.bars,.choosing) #g-say .speech{width:100%;flex:none}
+html:is(.bars,.choosing) #g-say .speech>b{left:calc(clamp(110px,30vmin,190px) + 14px)}
+html.bars #g-say{bottom:calc(11vh + 10px)}
+html #g-act,html.driving #g-act{--ax:var(--side);bottom:calc(var(--sb) + 194px);max-width:min(250px,calc(100vw - 2*var(--side) - 122px))}
+html.touch.driving #g-speed{bottom:calc(var(--sb) + 112px);left:calc(var(--side) + 80px)}
+html.touch.driving.lefty #g-speed{left:auto;right:calc(var(--side) + 80px);transform:translateX(50%)}
+html.game.touch body.drive #steerPad{--sw:160px}
+html.game.touch.steer-s body.drive #steerPad{--sw:140px}
+html.game.touch.steer-l body.drive #steerPad{--sw:182px}
+html.game.touch body.drive #pedals #pedalGas{width:78px}
+html.game.touch body.drive #pedals #pedalBrake{inset-inline-end:calc(var(--side) + 88px);width:70px}
+html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) + 88px);width:70px}
+#g-nitro{inset-inline-end:calc(var(--side) + 9px)}
+html.game.touch body #gunTouch #fireBtn{inset-inline-end:var(--side);bottom:calc(var(--sb) + 130px)}
+html.game.touch body #gunTouch #gunBtn{inset-inline-end:calc(var(--side) + 88px)}
+html.game.touch body:not(.armed) #gunTouch #gunBtn{inset-inline-end:calc(var(--side) + 29px)}
+#g-reload{inset-inline-end:calc(var(--side) + 152px);bottom:calc(var(--sb) + 130px)}
+#g-title{grid-template-columns:1fr;grid-template-rows:auto 1fr;padding-inline:20px;gap:0;justify-items:center}
+#g-title .stopsign{align-self:end;margin-bottom:26px}
+.iron{height:clamp(30px,8vh,90px)}
+.sign h1{font-size:clamp(50px,17.5vw,120px)}
+.hand{height:clamp(110px,21vh,240px)}
+.credit{left:0;right:0;text-align:center}
+.mapside{bottom:calc(var(--sb) + 104px)}
+.mapcard{max-width:none;width:auto;right:var(--side)}
+.stamp{right:-4px;top:46px}
+.stamp span{font-size:46px;padding:6px 11px 1px;border-width:5px}
+}
+@media(orientation:portrait) and (max-height:700px){
+html.game #gunHud{font-size:17px;padding:3px 7px 1px}
+}
+@media(orientation:landscape) and (max-height:520px){
+#g-mini,#g-side{--m:72px}
+#g-tag{top:calc(var(--st) + 74px)}
+#g-mini .street,#g-station{max-width:112px}
+html.peek #g-mini{--m:180px}
+html.talking #g-station{visibility:hidden}
+html.peek #g-clock small{display:none}
+html.peek:not(.bars,.choosing) #g-say{left:calc(var(--sl) + 242px);right:calc(var(--sr) + 112px);width:auto;transform:none}
+html.peek #g-lane{width:min(400px,calc(100vw - 2*var(--side) - 480px));left:calc(50% + 40px)}
+html.choosing :is(#g-mini,#g-side,#g-purse){display:none!important}
+.picks:has(.pick:nth-child(3)){grid-template-columns:1fr 1fr}
+.shell{aspect-ratio:auto;width:min(700px,100%);max-height:376px}
+.apps{grid-template-columns:repeat(7,1fr);padding:10px 14px 34px;gap:14px 4px}
+.glassy .crack{width:22%;height:44%}
+.stop{min-height:46px}
+.stop b{font-size:24px}
+.stop[data-first] b{font-size:31px}
+.stop small{font-size:13px}
+.pausing .stopsign{width:min(560px,100%)}
+.pausing .tline{display:grid;grid-template-columns:1fr 1fr;padding:8px}
+.pausing .tline::before{display:none}
+.pausing .stop[data-first]{grid-column:1/-1}
+.ticket h2{font-size:36px;padding-top:9px}
+.ticket dl{font-size:18px;margin-top:6px}
+.ticket footer{margin-top:6px;padding-top:5px}
+.ticket{width:min(560px,100%)}
+.stamp{top:36px}
+.stamp span{font-size:54px}
+.paper h2{font-size:54px}
+}
+@media(orientation:landscape) and (max-height:360px){
+html.game.touch body #gunTouch #gunBtn,#g-run{bottom:calc(var(--sb) + 122px)}
+html.peek :is(#g-run,#g-act){display:none!important}
+html.peek.lefty body #gunTouch #gunBtn{display:none}
+#g-goal span,.gauge span{display:none}
+#g-goal strong{font-size:18px}
+html.touch:not(.bars,.choosing) #g-say .speech>b{top:-15px;font-size:15px;padding-block:3px 1px}
+.ping .pic{width:32px;height:32px}
+.ping{padding:2px 10px 2px 5px}
+#g-say{width:min(430px,calc(100vw - 2*var(--side) - 236px))}
+html.touch:not(.bars,.choosing) #g-say .bust{width:44px;height:49px}
+html.touch:not(.bars,.choosing) #g-say p{font-size:14px;line-height:1.14}
+html.touch:not(.bars,.choosing) #g-say .speech{padding:10px 9px 2px 14px}
+html.steer-l{--sw:200px}
+#g-nitro{bottom:calc(var(--sb) + 116px);width:54px;height:54px}
+html.game #gunHud{font-size:17px;padding:4px 8px 1px}
+}
+@media(orientation:landscape) and (max-width:720px){
+html.peek :is(#g-lane,#g-combo){display:none}
+.gauge{width:80px}
+html.driving #g-act{max-width:186px}
+}
+@media(min-width:1000px) and (min-height:560px){
+#g-mini{--m:150px;top:auto;bottom:var(--sb)}
+#g-mini .street{top:auto;bottom:4px;left:calc(100% + 12px);font-size:21px;max-width:400px}
+#g-side{--m:0px;top:auto;bottom:calc(var(--sb) + 206px);display:block!important}
+#g-side #g-radio{display:none}
+#g-station{left:0;top:0;max-width:300px;font-size:21px}
+#g-tag{top:auto;bottom:calc(var(--sb) + 154px)}
+#g-tag b{font-size:20px}
+#g-mini>i{right:10px;top:8px}
+html.peek #g-mini{--m:300px}
+html.peek #g-side{display:none!important}
+html.peek #g-act{--ax:calc(var(--sl) + 372px)!important}
+#g-lane{width:460px}
+#g-say{width:520px}
+#g-goal strong{font-size:25px}
+#g-goal span{font-size:16px}
+#g-speed{left:auto;right:var(--sr);transform:none}
+#g-speed b{font-size:54px}
+html #g-act,html.driving #g-act{--ax:calc(var(--sl) + 170px);bottom:calc(var(--sb) + 30px);font-size:22px;max-width:320px}
+#g-cash{font-size:36px;line-height:36px}
+#g-pint{width:29px;height:39px}
+#g-heat{height:28px}
+#g-heat svg{width:27px;height:27px}
+.stop b{font-size:30px}
+.stop[data-first] b{font-size:42px}
+.stop small{font-size:15px}
+.stopsign{width:400px}
+#g-title .stopsign{width:400px}
+}
+@keyframes g-drop{from{transform:translateY(-14px);opacity:0}}
+#g-say.enter{animation:g-in .18s}
+@keyframes g-pill{from{transform:scale(.86);opacity:0}}
+@keyframes g-rise{from{transform:translateY(22px);opacity:0}}
+@keyframes g-phone{from{transform:translateY(70%) rotate(5deg)}}
+@keyframes g-ping{from{transform:translateX(40px);opacity:0}}
+@keyframes g-in{from{opacity:0}}
+@keyframes g-up{40%{transform:translateY(-5px) scale(1.12)}}
+@keyframes g-beat{from{transform:scale(1.35)}}
+@keyframes g-shake{20%{transform:translateX(-5px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+@keyframes g-throb{50%{transform:scale(1.16)}}
+@keyframes g-float{0%{transform:translateY(12px);opacity:0}15%,70%{transform:none;opacity:1}100%{transform:translateY(-16px);opacity:0}}
+@keyframes g-flash{from{opacity:.8}}
+@keyframes g-slam{from{transform:scale(2.3);opacity:0}}
+@keyframes g-stamp{from{transform:scale(2.6);opacity:0}}
+@keyframes g-spin{from{transform:rotate(-200deg) scale(.1);opacity:0}}
+@keyframes g-sway{0%,100%{transform:rotate(-.7deg)}50%{transform:rotate(.7deg)}}
+@keyframes g-blink{0%,94%,100%{transform:none}96.5%{transform:scaleY(.08)}}
+@keyframes g-shut{0%{visibility:visible}50%{visibility:hidden}}
+@keyframes g-open{0%{visibility:hidden}50%{visibility:visible}}
+@media(prefers-reduced-motion:reduce){
+#game-ui *,#game-ui{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+#g-fade{transition-duration:.2s!important}
+}

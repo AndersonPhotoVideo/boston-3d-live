@@ -1,0 +1,87 @@
+// Moving traffic. The contract is at the top of js/life/index.js. This file puts the parts together:
+//   traffic-graph.js  the lanes, read off the street network       traffic-sim.js   how the cars drive
+//   traffic-crash.js  boxes touching, and you hitting a car        traffic-cars.js  how they look
+import { laneGraph, kerbCars } from './traffic-graph.js';
+import { createSim } from './traffic-sim.js';
+import { carSteps, KINDS } from './traffic-cars.js';
+import { strike, pushOut } from './traffic-crash.js';
+import { onTod } from '../night.js';
+import { MAPS, margin } from '../aerial/maps.js';
+
+// metres: how much main-street lane there is per car. Phones get fewer cars on fewer blocks.
+const DESKTOP = { max: 64, reach: 230, metres: 34 }, PHONE = { max: 26, reach: 150, metres: 40 };
+
+export function* trafficSteps(T, ctx) {
+  const { key, world, height, props, streets, mobile } = ctx, size = mobile ? PHONE : DESKTOP, map = MAPS[key];
+  const graph = yield* laneGraph(world, height, { signals: props.signals, edge: (x, z) => margin(map, x, z), solid: (x, z, r) => world.collide(x, z, r).hit });
+  yield;
+  // A house between two places on the street: what is behind it cannot be seen.
+  const hides = (ax, az, bx, bz) => {
+    const d = Math.hypot(bx - ax, bz - az);
+    for (let s = 6; s < d - 3; s += 5) if (world.buildingAt(ax + (bx - ax) * s / d, az + (bz - az) * s / d)) return true;
+    return false;
+  };
+  // The cars at the kerb can be switched on and off (V), and are only solid while they show.
+  const spot = streets.parked?.[0]; let clock = 0;
+  const parkedSolid = () => !!spot && world.collide(spot.x, spot.z, .3).hit;
+  const sim = createSim(graph, { ...size, kinds: KINDS, seed: 7719, collide: world.collide, height, hides, parkedSolid });
+  yield* kerbCars(graph, streets.parked);
+  const cars = yield* carSteps(T, { max: size.max, mobile });
+  onTod('traffic-' + key, cars.tod);
+
+  // Is a car in the sun or in the shade of a house? Looked up twice a second and eased, car by car.
+  const lit = new Float32Array(size.max), aim = new Float32Array(size.max), due = new Float64Array(size.max), born = new Float64Array(size.max).fill(-1);
+  function shaded(x, y, z) {
+    const s = cars.sun, flat = Math.hypot(s.x, s.z) || 1, dx = s.x / flat, dz = s.z / flat, rise = s.y / flat;
+    for (let d = 3; d < 90 && d * rise < 70; d += 5) { const b = world.buildingAt(x + dx * d, z + dz * d); if (b && b.h > y + d * rise) return true; }
+    return false;
+  }
+  // Where your car comes to the road: in a lane, pointing the way that lane goes, clear of the cars, the lines and the junctions.
+  function berth(x, z, yaw) {
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw); let best = null, cost = 60;
+    for (const l of graph.links) {
+      if (!l.edge || l.slim || l.halt < 24 || l.shut && parkedSolid()) continue;
+      for (let i = 1; i < l.n - 1; i++) {
+        const px = l.x[i], pz = l.z[i], s = i * l.ds, d = Math.hypot(px - x, pz - z); if (d > cost || s < 8 || s > l.halt - 10) continue;
+        const ux = l.x[i + 1] - px, uz = l.z[i + 1] - pz, n = Math.hypot(ux, uz) || 1, w = d + (ux * fx + uz * fz < 0 ? 12 : 0); if (w >= cost) continue;
+        let free = !world.collide(px, pz, 1.25).hit;
+        for (let k = 0; k < sim.list.length && free; k++) { const c = sim.list[k], a = ((c.x - px) * ux + (c.z - pz) * uz) / n, b = ((c.x - px) * uz - (c.z - pz) * ux) / n; if (Math.abs(b) < 2.4 && a < 12 && a > -11 - c.v * 2.5) free = false; }
+        if (free) { cost = w; best = { x: px, z: pz, heading: Math.atan2(ux, -uz) }; }
+      }
+    }
+    return best;
+  }
+  let dt = 0;
+  function sun(c) {
+    const i = c.id, fresh = born[i] !== c.born;
+    if (fresh || clock > due[i]) { born[i] = c.born; due[i] = clock + .35 + i % 7 * .04; aim[i] = shaded(c.x, c.y, c.z) ? 0 : 1; if (fresh) lit[i] = aim[i]; }
+    return lit[i] += (aim[i] - lit[i]) * Math.min(1, dt * 5);
+  }
+
+  const frustum = new T.Frustum(), both = new T.Matrix4(), ball = new T.Sphere(new T.Vector3(), 5);
+  const look = { x: 0, z: 0, high: false, sees(x, z) { ball.center.set(x, height(x, z) + 1, z); return frustum.intersectsSphere(ball); } };
+  function update(step, view) {
+    const camera = view.camera; dt = step; clock = view.clock;
+    frustum.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    look.x = camera.position.x; look.z = camera.position.z; look.high = view.high;
+    sim.step(step, view, look, ctx.others.people?.list);
+    cars.draw(sim.list, camera, frustum, clock, sun);
+  }
+
+  // Cars are solid to whoever walks: pushed out to the side, but never into a wall.
+  const walk = world.moveWalker;
+  world.moveWalker = (state, dx, dz, radius = .31) => {
+    walk(state, dx, dz, radius);
+    for (let i = 0; i < sim.list.length + sim.guests.length; i++) {
+      const c = sim.list[i] || sim.guests[i - sim.list.length];
+      if (Math.abs(c.x - state.x) + Math.abs(c.z - state.z) < 12 && Math.abs(c.y - height(state.x, state.z)) < 2.5 && pushOut(c, state, radius)) walk(state, 0, 0, radius);
+    }
+  };
+
+  return {
+    group: cars.group, list: sim.list, hit: sim.hit, update, sim,
+    // js/drive/session.js: your car against these, after its own step; the speed of a fresh blow, else 0. And where you left it.
+    strike: (car, me, fromX, fromZ) => strike(car, me, sim.list, fromX, fromZ), setStill: sim.setStill, berth,
+    dispose() { world.moveWalker = walk; },
+  };
+}
