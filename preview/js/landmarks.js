@@ -1,4 +1,5 @@
 import { chapels, southTrim, arlingtonStreet } from './chapels.js';
+import { OLD_SOUTH_PORCH, oldSouthMass, oldSouthPart, oldSouthPiers, oldSouthTrim } from './oldsouth.js';
 import { buildCivic } from './civic.js';
 import { sculpt } from './relief.js';
 import { detailTrinity } from './trinity.js';
@@ -354,7 +355,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
         Object.assign(part,{roofH:4.3,roofColour:'#424748'});
       return part;
     }
-    if(lm.slug==='old-south-church'&&p.h===75)return {...p,roofH:13,roofColour:'#404842'};
+    if(lm.slug==='old-south-church')return oldSouthPart(p);
     // Mother Church: the 1906 extension is pale Bedford limestone, the 1894 church grey Concord granite (Tylers_205854).
     if(lm.slug==='first-church-christ-scientist')return p.wall==='#a9a49c'?{...p,wall:'#958d86',roofColour:'#5d6064',surf:7}:{...p,wall:'#dbd7cd',roofColour:'#d3d0c7'};
     if(lm.slug==='berkeley-building' && p.mat==='stone')return {...p,wall:'#aaa59b',surf:18};
@@ -369,7 +370,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     yield;
     stats.landmarks++;
     for (const p of lm.parts) { const v=revised(p,lm); if(v){emitPart(v,lm); stats.parts++;} }
-    if (world && world.addObstacle) for (const p of lm.parts) if ((p.minH || 0) < 2.5) { world.addObstacle(open(p.ring)); stats.obstacles++; }
+    if (world && world.addObstacle) for (const p of lm.parts) if ((p.minH || 0) < 2.5) for (const ring of p.id === OLD_SOUTH_PORCH ? oldSouthPiers() : [open(p.ring)]) { world.addObstacle(ring); stats.obstacles++; }
   }
   // features need OSM ids for part selection
   for (const lm of selected) { yield; lm._ids = lm.parts.map(p => p.id); if(lm.slug!=='trinity-church'&&lm.slug!==LIBRARY)features(lm); }
@@ -382,8 +383,11 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     if(opts.only.includes('arlington-street-church'))arlingtonStreet(tools,{lin});
   }else{
     chapels(tools,{lin,cyl,g:gbFor(body),dome,arlington:!opts.skip?.includes('arlington-street-church')});
+    oldSouthMass(tools,{lin,cyl,g:gbFor(body),dome});
     const masonry=new GB();
-    southTrim(sculpt({g:masonry,lin,cyl,THREE,extra,landmarks:false}),lin);
+    const near=sculpt({g:masonry,lin,cyl,THREE,extra,landmarks:false});
+    southTrim(near,lin);
+    oldSouthTrim(near,{lin});
     const south=new THREE.LOD(), close=new THREE.Mesh(masonry.geo(),body);
     south.name='Old South ? porch and tower trim';
     south.position.set(-14,0,6);
