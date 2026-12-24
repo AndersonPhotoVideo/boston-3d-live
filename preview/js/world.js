@@ -606,11 +606,11 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   }
   const PALETTE = { brick: [0.42, 0.2, 0.15], brownstone: [0.33, 0.22, 0.17], limestone: [0.62, 0.58, 0.5], glass: [0.33, 0.4, 0.48], stone: [0.55, 0.53, 0.5],
     concrete: [0.5, 0.49, 0.46], metal: [0.5, 0.54, 0.57], clapboard: [0.62, 0.6, 0.53], plaster: [0.64, 0.58, 0.48] };
-  const tiles = new Map(), kept = [];
+  const tiles = new Map(), kept = [], vacant = [];
   const known = MAPS[opts.district] ? builtOf(opts.district, convert) : [];
   for (const b of blds) {
     yield;
-    if (b.h === 0) { if (!b.skip) { rand(); rand(); } continue; }   // a hero stands here (aerial/index.js claim): keep the random sequence
+    if (b.h === 0) { if (!b.skip) { rand(); rand(); vacant.push({ id: b.id, c: b.c }); } continue; }   // a hero stands here (aerial/index.js claim): keep the random sequence
     if (b.skip || b.ring.length < 4 || b.h <= 0.5) continue;
     const pick = rand();
     b.style = b.h > 60 ? 'glass' : b.h > 25 ? 'stone' : pick < 0.5 ? 'brick' : pick < 0.85 ? 'brownstone' : 'limestone';
@@ -899,7 +899,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
 
   return {
     group, buildingGroup, bounds, materials: M,
-    pieces, junctions, buildings: kept, facades,
+    pieces, junctions, buildings: kept, vacant, facades,
     nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
     stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
   };

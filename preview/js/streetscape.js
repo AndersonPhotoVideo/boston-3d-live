@@ -2,12 +2,14 @@
 // createStreetscape(THREE, BGU, world, B, opts) -> { group, update(x, z, force, overview, camera), stats, parked, setCarsVisible(on) }
 // opts.keepClear: [{x, z, r}] areas with no parked cars (spawn). Trees and lamps are instanced with a near/far LOD.
 import { streetView, uploadInstances } from './furniture.js';
+import { LINE_TREES } from './aerial/line-trees.js';
 import { onTod } from './night.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { foliageAtlas, growTree } from './canopy.js';
 import { plantLawns } from './lawns.js';
 import { finish } from './steps.js';
 import { soften, reach, watch, REACH_V, eyeUniform } from './dissolve.js';
+import { narrowSteps } from './narrow.js';
 
 export function createStreetscape(THREE, BGU, world, B, opts = {}) { return finish(streetscapeSteps(THREE, BGU, world, B, opts)); }
 // The same, a piece at a time (js/steps.js).
@@ -434,6 +436,15 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   for (const o of ghosts) o.minH = 99;
   // Trees that heroes ask for (the Prado, Copp's Hill): the same elms and maples, planted last with their own dice.
   { const own = rng(9001); for (let i = 0; i < (B.heroTrees?.length || 0); i += 2) plant(B.heroTrees[i], B.heroTrees[i + 1], null, false, own); }
+  const late = [], line = LINE_TREES[opts.district];
+  if (line) {
+    const solid = (x, z, radius, n) => { const o = world.addObstacle?.(Array.from({ length: n }, (_, k) => { const a = (k + .5) * 2 * Math.PI / n; return [x + Math.cos(a) * radius, z + Math.sin(a) * radius]; })); if (o) { o.minH = 99; late.push(o); } return o; };
+    for (const [x, z, v, s, rot, ...tint] of line.trees) {
+      const rd = world.nearestRoadPoint(x, z), verge = rd.dist - rd.width * .5;
+      trees.push({ x, z, y: SY + elevation(x, z), generated: true, v, grate: verge > .81 && verge < 2.18, rot, s, tint, solid: solid(x, z, [.36, .27, .2][v] * s, 6) });
+    }
+    for (const [x, z, rot] of line.lamps) lamps.push({ x, z, y: SY + elevation(x, z), generated: true, rot, solid: solid(x, z, .2, 4) });
+  }
 
   // ---------- instanced meshes ----------
   yield;
@@ -517,6 +528,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
   function update(x, z, force = false, overview = false, camera, above = 0) {
     lastView = [x, z, true, overview, camera, above];
+    for (const o of late.splice(0)) o.minH = 0;
     if (reachNow !== reachTo) { spread(Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.025); force = true; }
     const end = Math.round(treesTo(mobile, reachNow, above, overview)/4)*4;
     if (end !== treeEnd) { treeEnd = end; force = true; }
@@ -576,5 +588,6 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   });
   // Original stoops kept their places in the collision grid through the last tree, lamp and car.
   for (const o of world.shopObstacles || []) o.minH = 99;
-  return { group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible };
+  const narrow = opts.district ? yield* narrowSteps(THREE, BGU, world, B, opts) : null;
+  return { group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible, narrow };
 }

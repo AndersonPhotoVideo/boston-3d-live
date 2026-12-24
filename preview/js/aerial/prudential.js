@@ -16,12 +16,12 @@ function ledge(k, outer, inner, y, colour, finish = 0) {
   for (let a = 0; a < n; a++) { const b = (a + 1) % n; k.poly([P3(o[a], y), P3(o[b], y), P3(i[b], y), P3(i[a], y)], colour, finish, [0, 1, 0]); }
 }
 // Plain wall (one colour) all the way round a ring.
-function skin(k, ring, y0, y1, colour, finish = 0) {
+export function skin(k, ring, y0, y1, colour, finish = 0) {
   const r = tidy(ring);
   r.forEach((p, i) => k.wall(p, r[(i + 1) % r.length], y0, y1, finish ? { wall: colour, finish, blank: true } : colour));
 }
 // Facade all the way round a ring; spec may be a function (wallIndex) => spec.
-function face(k, ring, y0, y1, spec) {
+export function face(k, ring, y0, y1, spec) {
   const r = tidy(ring);
   r.forEach((p, i) => k.wall(p, r[(i + 1) % r.length], y0, y1, typeof spec === 'function' ? spec(i) : spec, 0, i + 1));
 }
@@ -106,7 +106,7 @@ function skylight(k, x, z, w, d, { y = DECK, rot = 0, h = .9, rise = .9 } = {}) 
   const hw = (long ? d : w) / 2 - .2, half = (long ? w : d) / 2 - .2, ax = long ? [c, s] : [-s, c];
   gable(k, [x - ax[0] * half, z - ax[1] * half], [x + ax[0] * half, z + ax[1] * half], hw, y + h, y + h + rise, { every: 2.2 });
 }
-const hvac = (k, x, z, w = 3, d = 3, h = 1.8, y = DECK) => { k.box(x, z, w, d, y, y + h, '#8f918e'); if (k.lod < 2) k.cyl(x, z, Math.min(w, d) * .32, Math.min(w, d) * .32, y + h, y + h + .08, '#35383a', { seg: 10 }); };
+export const hvac = (k, x, z, w = 3, d = 3, h = 1.8, y = DECK) => { k.box(x, z, w, d, y, y + h, '#8f918e'); if (k.lod < 2) k.cyl(x, z, Math.min(w, d) * .32, Math.min(w, d) * .32, y + h, y + h + .08, '#35383a', { seg: 10 }); };
 
 // ---------- 2. The mall ----------
 const DECK = 11.7;
@@ -412,63 +412,6 @@ function sheraton(k) {
   for (const [x, z] of [[-610, 228], [-570, 224], [-575, 300], [-555, 300]]) hvac(k, x, z, 3.4, 3.4, 2, 100.1);
 }
 prudential.push({ name: 'Sheraton Boston', home: 'backbay', outline: [SHER_BASE, SHER_S, SHER_N], height: 108, error: [.25, 1.2, 4], build: sheraton });
-
-// Hynes Convention Center: pink-tan granite and brick hall, green-roofed Boylston wing, round drum at the north end of the hall.
-const HYNES = [[-534.8, 233.0], [-537.3, 200.3], [-617.5, 206.0], [-646.7, 208.3], [-647.1, 201.4], [-657.5, 202.2], [-661.7, 139.8], [-664.2, 102.6], [-658.2, 102.4], [-658.3, 100.8], [-661.3, 101.0], [-662.1, 89.2], [-536.7, 79.3], [-492.9, 75.9], [-491.7, 90.2], [-490.4, 90.2], [-483.8, 183.6], [-492.0, 184.1], [-487.1, 247.7], [-486.2, 259.2]];
-const HYNES_HALL = rectRing(-611, 135, -545, 205);
-// Photo: Hynes-Convention-Center-Boston. White-tan granite end pavilion with pointed gable and arched door; buff-orange brick wall with
-// a thin stone grid and grouped dark windows; colonnade of tall glazed bays under one continuous eave along Boylston.
-const HY_BRICK = { wall: '#cfa468', glass: '#26292b', refl: .2, bay: 11, floor: 9.25, win: [.36, .6], recess: .35, bars: [1, 1] };
-const HY_STONE = { wall: '#6f6c66', glass: '#1f272b', refl: .3, bay: 4.4, floor: 18.5, win: [.7, .94], recess: .7, bars: [1, 0] };
-const HY_PAV = { wall: '#d6c8aa', glass: '#2f3539', refl: .3, bay: 7.5, floor: 9.25, win: [.42, .7], recess: .45, bars: [1, 1] };
-// Projecting eave strip along a wall a->b (outward = left of a->b as the kit orders it).
-function eave(k, a, b, y, out, thick, colour) {
-  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, n = [-dz / L, dx / L], q = (p, o, yy) => [p[0] + n[0] * o, yy, p[1] + n[1] * o];
-  k.poly([q(a, 0, y), q(b, 0, y), q(b, out, y), q(a, out, y)], colour, 0, [0, -1, 0]);
-  k.poly([q(a, out, y), q(b, out, y), q(b, out, y + thick), q(a, out, y + thick)], colour, 0, [n[0], 0, n[1]]);
-  k.poly([q(a, out, y + thick), q(b, out, y + thick), q(b, 0, y + thick), q(a, 0, y + thick)], colour, 0, [0, 1, 0]);
-}
-prudential.push({
-  name: 'Hynes Convention Center', home: 'backbay', outline: [HYNES], height: 30, error: [.3, 1.4, 4.5],
-  build(k) {
-    const r = tidy(HYNES), H = 18.5;
-    r.forEach((p, i) => {
-      const q = r[(i + 1) % r.length], boy = p[1] < 100 && q[1] < 100 && Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]), west = p[0] < -655 && q[0] < -655;
-      if (west && !boy && ((p[1] - 128) * (q[1] - 128) < 0)) {      // the west wall crosses the pavilion's south edge: split there
-        const t = (128 - p[1]) / (q[1] - p[1]), m = [p[0] + (q[0] - p[0]) * t, 128], a = p[1] < q[1] ? [p, m, m, q] : [m, q, p, m];
-        k.wall(a[0], a[1], 0, H + 3, HY_PAV, 0, i + 1); k.wall(a[2], a[3], 0, H, HY_BRICK, 0, i + 1);
-        return;
-      }
-      const pav = west && p[1] < 128 && q[1] < 128 && p[1] > 100;
-      k.wall(p, q, 0, pav ? H + 3 : H, boy ? HY_STONE : pav ? HY_PAV : HY_BRICK, 0, i + 1);
-      if (boy && k.lod < 2) {                 // granite piers between the tall glazed bays + the continuous eave
-        k.fins(p, q, 0, H, { every: 4.4, w: .8, out: .45, colour: '#cfbf9f' });
-        eave(k, p, q, H - .9, 1.1, .9, '#cdbd9d');
-      }
-    });
-    k.roof(HYNES, H, { floor: '#5b5d5d', wall: '#b9a287', height: 1.1, thick: .4 });
-    k.prism(HYNES_HALL, H, 25.3, { ...HY_BRICK, bay: 9, floor: 7 }, { floor: '#656767', wall: '#b9a287', height: 1 });
-    // end pavilion at the north-west corner: pointed gable roof, dark gable window, big window over a round arched door
-    const PAV = rect(-638, 115, 50, 26, 0);
-    k.pitched(PAV, H + 3, H + 9.5, '#4d5555', { hip: 0, eaves: .5, gable: '#3f4749', gableFinish: 0 });
-    if (k.lod < 2) {
-      const X = -664.2;
-      const arch = (cx, w, y0, y1, c, off) => { const pts = [[X - off, y0, cx - w / 2]]; for (let t = 0; t <= 10; t++) { const a = Math.PI * t / 10; pts.push([X - off, y1 + Math.sin(a) * w / 2 * 1 - w / 2 + 0 , cx - Math.cos(a) * w / 2]); } pts.push([X - off, y0, cx + w / 2]); k.poly(pts, c, 0, [-1, 0, 0]); };
-      arch(115, 6.4, 0, 7.4, '#1f2326', .05);                      // arched doorway
-      k.poly([[X - .12, 12.8, 111.5], [X - .12, 12.8, 118.5], [X - .12, 20, 118.5], [X - .12, 20, 111.5]], '#b8c6cf', 0, [-1, 0, 0]);   // large window above
-      k.poly([[X - .1, H + 3.4, 110], [X - .1, H + 3.4, 120], [X - .1, H + 7, 115]], '#3a4244', 0, [-1, 0, 0]);                   // dark gable light
-    }
-    // round drum and the long skylights
-    k.cyl(-521, 107, 12, 12, H, 22.4, '#b5a086', { seg: 28 });
-    k.cyl(-521, 107, 10.8, 10.8, 22.4, 22.9, '#5d5f5e', { seg: 28 });
-    k.dome(-521, 107, 6.5, 22.9, 3.4, GLASS, { seg: 16, rings: 4 });
-    gable(k, [-536, 143], [-536, 186], 2, H, 20.9, { every: 3 });
-    gable(k, [-631, 105], [-631, 125], 3.6, H, 21.2, { every: 3 });
-    glassPyramid(k, circle(-514, 199, 4.6, 8), H, 22);
-    for (const [x, z, w, d] of [[-640, 145, 7, 7], [-628, 176, 9, 5], [-575, 120, 9, 9], [-600, 190, 10, 5], [-560, 195, 6, 6], [-530, 150, 5, 8]]) k.box(x, z, w, d, H, 21.5, '#8e8f8b');
-    for (const [x, z] of [[-590, 110], [-570, 100], [-545, 120], [-640, 190], [-560, 95]]) hvac(k, x, z, 4, 4, 2, H);
-  },
-});
 
 // ---------- 111 Huntington Avenue ----------
 // Photos: 2017-Prudential-Skywalk---111-Huntington-Avenue-SE (crown), prior-111-huntington-avenue-100-belvidere-street-and-prudential-tower.

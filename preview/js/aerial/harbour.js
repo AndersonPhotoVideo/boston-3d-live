@@ -614,34 +614,6 @@ harbour.push({
   },
 });
 
-// ---------- 6c. Federal Reserve Bank of Boston (Hugh Stubbins, 1976) ----------
-// Photos: fed-2017 (the two broad faces and the void), fed-2. Two solid stone-clad end piers the full height, between them a glass
-// block hung from the top on washboard aluminium floors, a high open void under it, a stone podium round the foot.
-const FED = [[235.3, 814.2], [224.3, 808.1], [219.5, 816.7], [217.1, 815.4], [216.1, 817.2], [217.1, 817.8], [212.4, 826.2], [186.7, 812.0], [191.4, 803.6], [192.7, 804.3], [193.7, 802.5], [191.1, 801.1], [196.0, 792.4], [194.5, 791.6], [202.0, 778.1], [203.5, 778.9], [212.5, 762.8], [215.1, 764.2], [216.1, 762.5], [214.6, 761.7], [219.5, 752.9], [245.4, 767.2], [240.5, 776.0], [239.4, 775.4], [238.5, 777.1], [240.9, 778.4], [231.9, 794.6], [242.2, 800.3], [262.1, 762.8], [243.7, 739.1], [260.5, 708.7], [285.6, 742.0], [287.2, 738.5], [335.6, 802.8], [307.4, 854.8], [297.8, 849.6], [295.8, 853.5], [232.4, 819.6]];
-const fedHero = (home, dx, dz, claimRings) => harbour.push({
-  name: 'Federal Reserve Bank' + (home === 'civic' ? '' : ' (' + home + ')'), home, outline: [FED.map(p => [p[0] + dx, p[1] + dz]), ...claimRings],  height: 190, error: [.2, 1, 3.5],
-  build(k) {
-    const C = [300.2 + dx, 781 + dz], d = [.634, .773], nn = [-.773, .634], at = (s, t) => [C[0] + d[0] * s + nn[0] * t, C[1] + d[1] * s + nn[1] * t];
-    const R = (s0, s1, t0, t1) => [at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)], T = 13.5, lo = k.lod, STONE = '#a2a099', top = 187;
-    k.prism(FED.map(p => [p[0] + dx, p[1] + dz]), 0, 15, { wall: '#9d9b94', finish: SURF.GRANITE, glass: '#2d3a41', refl: .35, bay: 6, floor: 7.5, win: [.5, .5], recess: .5 }, { floor: '#6d6c68', wall: '#9d9b94', height: 1, thick: .5 });
-    // solid stone end piers
-    for (const [a, b] of [[-26, -17], [17, 26]]) k.prism(R(a, b, -T, T), 0, top, STONE, '#85847d');
-    // stone bridge over the void and a stone cap under the roof
-    k.prism(R(-17, 17, -T, T), 56, 62, STONE, false);
-    k.cap(R(-17, 17, -T, T), 56, '#6e6d68', 0, true);
-    k.prism(R(-17, 17, -T, T), 172, top - 4, STONE, '#85847d');
-    // the hung glass block with washboard floors
-    const g = { wall: '#9ca3a5', glass: '#6c8c95', refl: .45, bay: 2.4, floor: 3.9, win: [.94, .6], recess: .2 };
-    k.wall(at(-17, T), at(17, T), 62, 172, g); k.wall(at(17, -T), at(-17, -T), 62, 172, g);
-    for (const e of [-1, 1]) k.poly([at(e * 17, -T), at(e * 17, T), at(e * 17, T), at(e * 17, -T)].map((p, i) => [p[0], i < 2 ? 62 : 172, p[1]]), '#7c8486', 0, [d[0] * e, 0, d[1] * e]);
-    if (lo < 2) for (let y = 62; y < 172; y += 3.9) for (const sg of [1, -1]) {
-      const a = at(-17, sg * T), b = at(17, sg * T), n = [nn[0] * sg, nn[1] * sg], o2 = .9;
-      k.poly([[a[0] + n[0] * o2, y + .1, a[1] + n[1] * o2], [b[0] + n[0] * o2, y + .1, b[1] + n[1] * o2], [b[0], y + 1.6, b[1]], [a[0], y + 1.6, a[1]]], '#a9afb1', 0, [n[0] * 1.5, .9, n[1] * 1.5], true);
-    }
-  },
-});
-fedHero('civic', 0, 0, [[[197, 759], [238, 759], [238, 820], [197, 820]]]);
-
 // ---------- 6d. Granite wharf warehouses: Commercial, Lewis and Union Wharf (no photo of any side: plain, consistent granite) ----------
 const CWA = [[634.2, -216.2], [498.8, -270.1], [498.7, -288.9], [641.0, -233.3]];
 const CWB = [[604.3, -353.3], [495.7, -385.9], [494.4, -408.1], [610.4, -373.3]];

@@ -68,6 +68,7 @@ const HEAD = `uniform mat3 uCutInto, uCutBack; uniform vec4 uCutWorld; uniform f
 vec3 cutInto(vec3 p){ return vec3((uCutInto * vec3(p.xz, 1.)).x, p.y, (uCutInto * vec3(p.xz, 1.)).y); }
 vec3 cutBack(vec3 p){ return vec3((uCutBack * vec3(p.xz, 1.)).x, p.y, (uCutBack * vec3(p.xz, 1.)).y); }
 vec3 cutTurn(vec3 d){ return vec3((uCutInto * vec3(d.xz, 0.)).x, d.y, (uCutInto * vec3(d.xz, 0.)).y); }
+vec3 cutHome(vec3 d){ return vec3((uCutBack * vec3(d.xz, 0.)).x, d.y, (uCutBack * vec3(d.xz, 0.)).y); }
 `;
 const VERTEX = at => `void main(){
 ${at ? `  vec2 cutAt = (modelMatrix * vec4(${at}, 1.)).xz;` : `#ifdef USE_INSTANCING
@@ -133,7 +134,9 @@ export async function createSide(key, mobile) {
       v = v.replace('vSWorld = (modelMatrix * surfacePos).xyz;', 'vSWorld = (modelMatrix * surfacePos).xyz; vSWorld = cutInto(vSWorld);');
       if (wet) v = v.replace('viewMatrix*vec4(p,1.)', 'viewMatrix*vec4(cutBack(p),1.)').replaceAll('cameraPosition', 'cutInto(cameraPosition)');
       if (wet || f.includes('vSWorld')) f = f.replace('reflect(normalize(vSWorld - cameraPosition), inverseTransformDirection(normal, viewMatrix))', 'reflect(normalize(vSWorld - cameraPosition), cutTurn(inverseTransformDirection(normal, viewMatrix)))').replaceAll('cameraPosition', 'cutInto(cameraPosition)');
-      if (wet) f = f.replace('mirrorVP*vec4(p,1.)', 'mirrorVP*vec4(cutBack(p),1.)');
+      f = f.replace('normalize(vFaceN)', 'normalize(cutTurn(vFaceN))').replace('dot(sunset, N)', 'dot(cutTurn(sunset), N)').replace('dot(sunset, U)', 'dot(cutTurn(sunset), U)').replace('mat3(viewMatrix) * fBend', 'mat3(viewMatrix) * cutHome(fBend)');
+      f = f.replace('stepA = ray.xz', 'stepA = cutTurn(ray).xz').replace('stepB = ray.xz', 'stepB = cutTurn(ray).xz').replace('float turn = atan(rd.z, rd.x) * 15.;', 'vec3 rdIn = cutTurn(rd); float turn = atan(rdIn.z, rdIn.x) * 15.;');
+      if (wet) f = f.replace('mirrorVP*vec4(p,1.)', 'mirrorVP*vec4(cutBack(p),1.)').replace('vec3 r=reflect(-v,n);', 'vec3 r=cutHome(reflect(-v,n));').replaceAll('dot(slope,sunset.xz)', 'dot(slope,cutTurn(sunset).xz)').replace('mat3(viewMatrix)*vec3(slope.x,0.,slope.y)', 'mat3(viewMatrix)*cutHome(vec3(slope.x,0.,slope.y))');
       sh.vertexShader = HEAD + v.replace(MAIN, VERTEX(m.userData.cutAt));
       sh.fragmentShader = HEAD + f.replace(MAIN, FRAGMENT);
     };

@@ -17,6 +17,11 @@
 import { Kit, createMaterials, inside, tidy } from './kit.js';
 import { harbour } from './harbour.js';
 import { prudential } from './prudential.js';
+import { hynes } from './hynes.js';
+import { boylstonStations } from './boylston-stations.js';
+import { transitBuilding } from './transit-building.js';
+import { berkeley } from './berkeley.js';
+import { backStreet } from './back-street.js';
 import * as fabric from './fabric.js';
 import { KEYS, MAPS, convert, within } from './maps.js';
 
@@ -87,8 +92,9 @@ import { rowesWharf } from './roweswharf.js';
 import { columbusPark } from './columbus-park.js';
 import { harborGrounds } from './harbor-grounds.js';
 import { greenwaySouth } from './greenway-south.js';
+import { dewey } from './dewey.js';
 import { huntingtonSide } from './huntington-side.js';
-export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket, ...theatreRow, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...marketBlocks, ...marketplace, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...rowesWharf, ...columbusPark, ...harborGrounds, ...greenwaySouth];
+export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket, ...marketBlocks, ...marketplace, ...rowesWharf, ...columbusPark, ...harborGrounds, ...greenwaySouth, ...dewey, ...hynes, ...boylstonStations, ...transitBuilding, ...berkeley, ...backStreet];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -143,7 +149,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
   const group = new T.Group();
   group.name = 'Aerial heroes';
   // Without a world this is a neighbour drawn from afar: the first district that covers a building shows it.
-  const mine = world ? here(home) : here(home).filter(h => !KEYS.slice(0, KEYS.indexOf(home)).some(k => here(k).includes(h)));
+  const taken = new Set(world ? [] : KEYS.slice(0, KEYS.indexOf(home)).flatMap(here)), mine = here(home).filter(h => !taken.has(h));
   const late = [];   // collision walls of `ghost` heroes, added by settle() once the streets are planned
   const list = mine.map(h => {
     const rings = moved(h, home), pts = rings.flat(), [x, z] = spot({ outline: rings });
@@ -207,6 +213,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
   // `to(x, z)` turns the hero's home-district metres into this district's.
   const settle = streets => {
     if (!world) return;
+    streets.narrow?.(streets);
     for (const r of late.splice(0)) world.addObstacle(r);
     for (const e of list) e.h.after?.(world, streets, (x, z) => e.h.home === home ? [x, z] : convert(e.h.home, home, x, z));
   };

@@ -307,6 +307,13 @@ function drape(obj,height){
     o.geometry.computeBoundingSphere();
   });
 }
+function perch(g){
+  const hill=terrain('beacon'), at=(x,z)=>convert('backbay','beacon',x,z), on=([e,s])=>e>-365&&e<-197&&s>8&&s<296;
+  const box=new T.Box3().setFromObject(g);
+  const [e,s]=at((box.min.x+box.max.x)/2,(box.min.z+box.max.z)/2), r=Math.hypot(box.max.x-box.min.x,box.max.z-box.min.z)/2;
+  if(!(e+r>-365&&e-r<-197&&s+r>8&&s-r<296))return;
+  drape(g,(x,z)=>on(at(x,z))?hill(...at(x,z)):0);
+}
 // Real floodlit landmarks, as cheap radial lights (js/light.js floodLight). Positions are the district's local metres.
 function floodlit(key,data){
   const lights={
@@ -329,7 +336,7 @@ function* districtSteps(key,data,seam=null){
   const height=terrain(key);
   const opts={mobile,district:key,edgeRoad:seam?.road||null,far:()=>!far.failed,elevation:height===flat?null:height,sunDir:light.dir,
     keepClear:Object.values(places).filter(p=>p[2]===key).map(p=>({x:p[3],z:p[4],r:6})),
-    onTile(g){if(height!==flat)drape(g,height); light.wire(g); seam?.wire(g);}};
+    onTile(g){if(height!==flat)drape(g,height); else if(key==='backbay')perch(g); light.wire(g); seam?.wire(g);}};
   if(key==='backbay')stripLandmarks(data);
   if(key==='backbay'){
     const i=data.roads.findIndex(r=>data.names[r[2]]==='Public Garden Foot Bridge'&&(r[3]&2));
@@ -349,6 +356,7 @@ function* districtSteps(key,data,seam=null){
   if(over&&height!==flat)drape(over.group,height);
   yield;
   const mirror=data.river.length?reflection(renderer,world,camera,light,mobile,key,CHARLES.has(key)?far.mirror:null):null;
+  if(!mirror)for(const n of ['river','ponds']){const m=world.group.getObjectByName(n)?.material;if(m)m.uniforms={...m.uniforms,hasMirror:{value:false}};}
   if(key==='zakim')zakim(group,world);
   const floods=collectFloods(()=>floodlit(key,data));   // put up when the district comes on screen
   if(key==='common'||key==='beacon')parkland(group,world,data,height);
@@ -881,10 +889,29 @@ function update(dt,force=false,soft=false){
   if(light.twist&&!light.hold){const t=Math.atan2(Math.sin(light.twist),Math.cos(light.twist)),d=dt*.05;light.turn(Math.abs(t)<=d?0:t-Math.sign(t)*d);}
   overhead=high;
 }
+const lent=new T.Matrix4(), lentEye=camera.clone(); let lender=null;
+function reflect(banks){
+  const c=city.mirror?city:mates.find(m=>m.city.mirror)?.city, vp=light.reflection.mirrorVP.value;
+  if(!c){light.reflection.hasMirror.value=false;lender=null;return;}
+  if(lender)vp.copy(lent);
+  const see=(x,z)=>!state.overview && !overhead && (banks||(c.key==='backbay'?z< -425:c.key==='zakim'||x>365));
+  if(c===city){lender=null;c.mirror.refresh(see(state.x,state.z),banks);return;}
+  const [x,z]=convert(city.key,c.key,state.x,state.z), shore=far.mirror, back=c.group.matrix.clone().invert();
+  lentEye.copy(camera,false);
+  const turn=MAPS[c.key].angle-MAPS[city.key].angle, was=shore.matrixWorld.clone();
+  [camera.position.x,camera.position.z]=convert(city.key,c.key,camera.position.x,camera.position.z);
+  camera.quaternion.premultiply(mateTurn.setFromAxisAngle(UP,-turn));
+  camera.updateMatrixWorld();
+  shore.matrixAutoUpdate=false;shore.matrix.premultiply(back);
+  c.mirror.refresh(see(x,z),banks);
+  shore.updateMatrix();shore.matrixAutoUpdate=true;shore.matrixWorld.copy(was);
+  camera.position.copy(lentEye.position);camera.quaternion.copy(lentEye.quaternion);camera.updateMatrixWorld();
+  lent.copy(vp);vp.multiply(back);lender=c;
+}
 function draw(){
   renderer.info.reset();
   const banks=far.toRiver(camera.position.x,camera.position.z)<140;   // beside or over the Charles: the boats and the far shore move in it
-  if(!inside.on)city.mirror?.refresh(!state.overview && !overhead && (banks||(city.key==='backbay'?state.z< -425:city.key==='zakim'||state.x>365)),banks);
+  if(!inside.on)reflect(banks);
   post.render();
 }
 function frame(now){
@@ -942,7 +969,20 @@ function showCoords(now){
 }
 function toggleCoords(){coordsOn=!coordsOn;coordsAt=0;}
 coordsEl.addEventListener('click',toggleCoords);
-const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city,setEye:y=>{eye=y;},
+const insideView=new T.OrthographicCamera(-1,1,1,-1,-1,1);
+insideView.layers.set(PROBE);
+function sendInside(o,group){
+  const lights=[],culled=o.frustumCulled;
+  scene.traverseVisible(l=>{if(l.isLight&&l.layers.test(camera.layers)&&!l.layers.isEnabled(PROBE))lights.push(l);});
+  for(const l of lights)l.layers.enable(PROBE);
+  o.traverse(x=>x.layers.enable(PROBE));o.frustumCulled=false;
+  if(group)scene.add(group);
+  post.upload(insideView);
+  if(group)scene.remove(group);
+  o.traverse(x=>x.layers.disable(PROBE));o.frustumCulled=culled;
+  for(const l of lights)l.layers.disable(PROBE);
+}
+const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city,setEye:y=>{eye=y;},send:sendInside,compile:o=>{const list=[...post.compile(o)];return()=>list.every(m=>{const p=renderer.properties.get(m).currentProgram;return !p||p.isReady();});},
   light:{sun:scene.children.find(o=>o.isDirectionalLight&&o.name!=='Distant shadows'),fill:scene.children.find(o=>o.isHemisphereLight)},
   onEnter:p=>{$('district').textContent=p.label;$('street').textContent=p.street;},
   onLeave:()=>{tod.apply();light.position(state.x,0,state.z,false,true);eye=city.height(state.x,state.z)+city.world.pavementY(state.x,state.z);$('district').textContent=places[active][0];$('street').textContent=places[active][1];if(location.hash.startsWith('#inside-'))history.replaceState(null,'','#'+active);}});

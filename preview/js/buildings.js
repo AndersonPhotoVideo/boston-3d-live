@@ -746,6 +746,34 @@ export function createBuildings(THREE, world, opts = {}) {
     neighbours.get(key).push({ x, z, room, paint });
     return paint;
   }
+  function takeTurns(street, seed, p0, U, mods) {
+    const list = [];
+    for (const m of mods) {
+      const parts = m.m1 - m.m0 > 9 ? 2 : 1;
+      for (let i = 0; i < parts; i++) {
+        const u = m.m0 + (i + .5) * (m.m1 - m.m0) / parts;
+        const x = p0[0] + U[0] * u, z = p0[1] + U[1] * u;
+        const pick = rng(seed * 3571 + Math.round(10 * (x + z * 37)));
+        const food = street === 'Hanover Street' || street === 'Salem Street';
+        const count = (totals.get(street) || 0) + 1;
+        totals.set(street, count);
+        let room = count % 12 === 0 ? 1 : food || pick() < .38 ? 2 : pick() < .55 ? 0 : 3;
+        // Adjacent display bays on a long frontage should not show the same fixtures.
+        if (!food && list.at(-1)?.room === room) room = room === 3 ? 2 : room === 2 ? 0 : 3;
+        const paint = fascia(x, z, room, pick);
+        list.push({ street, room, paint, side: pick() < .5 ? -1 : 1, style: Math.floor(pick() * 6),
+          theme: pick() * .39, kind: room === 2 ? 'cafe' : 'shop' });
+      }
+    }
+    return list;
+  }
+  const oldShops = (world.vacant || []).flatMap(v => HEROES.filter(h => h.oldShops).flatMap(h => {
+    const at = p => h.home === opts.district ? p : convert(h.home, opts.district, ...p), { spot, street, wall, bays } = h.oldShops;
+    const [x, z] = at(spot);
+    if (Math.hypot(v.c[0] - x, v.c[1] - z) > 1) return [];
+    const [a, b] = wall.map(at), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [{ id: v.id, street, p0: a, U: [(b[0] - a[0]) / l, (b[1] - a[1]) / l], mods: Array.from({ length: bays }, (_, i) => ({ m0: l * i / bays, m1: l * (i + 1) / bays })) }];
+  }));
   function planStores(P, e) {
     if (P.kind !== 'row' || P.chinaEdge || (e.wrapNb && !e.fac) || P.Hw - P.y0 < 3.9) return;
     let F = e.fac;
@@ -759,26 +787,8 @@ export function createBuildings(THREE, world, opts = {}) {
         shopWalls.some(([a, b]) => claimed([[e.p0, e.p1]], ...a) || claimed([[e.p0, e.p1]], ...b))) return;
     for (const index of F.fences || []) retired.add(P.obstacles[index]);
     const street = road || F.road;
-    const list = [];
-    for (const m of F.mods) {
-      if (m.step !== undefined) retired.add(P.obstacles[m.step]);
-      const parts = m.m1 - m.m0 > 9 ? 2 : 1;
-      for (let i = 0; i < parts; i++) {
-        const u = m.m0 + (i + .5) * (m.m1 - m.m0) / parts;
-        const [x, , z] = W(e.f, u, 0, 0);
-        const pick = rng(P.seed * 3571 + Math.round(10 * (x + z * 37)));
-        const food = street === 'Hanover Street' || street === 'Salem Street';
-        const count = (totals.get(street) || 0) + 1;
-        totals.set(street, count);
-        let room = count % 12 === 0 ? 1 : food || pick() < .38 ? 2 : pick() < .55 ? 0 : 3;
-        // Adjacent display bays on a long frontage should not show the same fixtures.
-        if (!food && list.at(-1)?.room === room) room = room === 3 ? 2 : room === 2 ? 0 : 3;
-        const paint = fascia(x, z, room, pick);
-        list.push({ street, room, paint, side: pick() < .5 ? -1 : 1, style: Math.floor(pick() * 6),
-          theme: pick() * .39, kind: room === 2 ? 'cafe' : 'shop' });
-      }
-    }
-    stores.set(e.p0, list);
+    for (const m of F.mods) if (m.step !== undefined) retired.add(P.obstacles[m.step]);
+    stores.set(e.p0, takeTurns(street, P.seed, e.p0, e.U, F.mods));
   }
 
   function emitRowFacade(P, e, lod, T, r) {
@@ -1317,6 +1327,7 @@ export function createBuildings(THREE, world, opts = {}) {
   const dataGhosts = [];
   const ghosts = [];   // Chinatown: the stoop, bay and fence footprints the shopfronts no longer have
   for (const b of world.buildings) {
+    for (; oldShops[0]?.id < b.id; oldShops.shift()) { const s = oldShops[0]; takeTurns(s.street, s.id, s.p0, s.U, s.mods); }
     const mapped = facadesOf.has(b.id);
     if (!mapped && !['civic', 'northend', 'common', 'beacon'].includes(opts.district)) continue;
     const P = plan(b);
