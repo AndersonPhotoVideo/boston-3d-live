@@ -273,13 +273,15 @@ function terrain(key){
   if(!['beacon','common','civic'].includes(key))return flat;
   return (x,z)=>{
     const [east,south]=convert(key,'beacon',x,z);
+    const [bx,bz]=convert(key,'backbay',x,z), toe=Math.max(24*T.MathUtils.smoothstep(-bz,585,606),.5*Math.max(0,-640-bz)), rise=T.MathUtils.smoothstep(bx-toe,705,795);
+    if(!rise)return 0;
     const r=((east-164)/283)**2+((south-18)/238)**2;
     if(r>=4)return 0;
     const t=Math.min(1,(4-r)/3);
     const hill=21*Math.exp(-r)*t*t*(3-2*t);
     const d=Math.hypot(Math.max(0,Math.abs(east-358)-76),Math.max(0,Math.abs(south+37)-84));
     const u=Math.min(1,d/145);
-    return 12+(hill-12)*u*u*(3-2*u);
+    return rise*(12+(hill-12)*u*u*(3-2*u));
   };
 }
 function drape(obj,height){

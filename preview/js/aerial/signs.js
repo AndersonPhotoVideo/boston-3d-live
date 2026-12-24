@@ -482,22 +482,15 @@ export const cheers = {
     const fw = outer(west, B([-273.2, 240.8]), ring84);                                 // the flank on Brimmer Street
     const wc = Math.hypot(fw.a[0] - west[0], fw.a[1] - west[1]) < 1 ? 0 : fw.L, wd = wc ? -1 : 1, S = t => wc + wd * t;   // s measured from the corner
     const span = (fr, t0, t1) => [Math.min(S(t0), S(t1)), Math.max(S(t0), S(t1))];
-    // ---- paving: the map's street runs right up to this whole row of walls, so lay the sidewalk the photographs show, in the world's own brick and granite,
-    // level with the pavement the rest of the map has (the surface 4 mm up, the kerb top 12 mm up and its face down to the road at 0.15 m, like world.js's kerbs).
-    // It runs the length of the block, from the Brimmer Street corner to the side street, with a kerb return at each end, so it starts and stops where a sidewalk does.
-    const PAVE = '#7a4535', KERB = '#9a978f', END = 115, DEPTH = 3.4, FLANK = 2.6;
+    const PAVE = '#7a4535', END = 115, DEPTH = 3.4, FLANK = 2.6;
     const walk = (fr, s0, s1, d1) => {
       k.poly([xyz(fr, s0, 0, .004), xyz(fr, s1, 0, .004), xyz(fr, s1, d1, .004), xyz(fr, s0, d1, .004)], PAVE, SURF.PAVING, [0, 1, 0]);
-      slab(k, fr, s0, s1, d1 - .3, d1, -.15, .012, KERB, { finish: SURF.GRANITE });
     };
     walk(f, -.4, END, DEPTH);
-    slab(k, f, END, END + .3, 0, DEPTH, -.15, .012, KERB, { finish: SURF.GRANITE });                      // the kerb return where the block ends
     walk(fw, ...span(fw, 0, 11.5), FLANK);
     { const C = f.at(0, 0), K = [C[0] + f.n[0] * DEPTH + fw.n[0] * FLANK, C[1] + f.n[1] * DEPTH + fw.n[1] * FLANK];                   // the corner between the two walks
       const up = q => [q[0], .004, q[1]];
-      k.poly([up(C), up(f.at(0, DEPTH)), up(K), up(fw.at(wc, FLANK))], PAVE, SURF.PAVING, [0, 1, 0]);
-      k.box(K[0], K[1], .36, .36, -.15, .012, KERB, { rot: f.rot, finish: SURF.GRANITE }); }
-    slab(k, fw, ...span(fw, 11.5, 11.8), 0, FLANK, -.15, .012, KERB, { finish: SURF.GRANITE });           // the kerb return at the far end of the flank walk
+      k.poly([up(C), up(f.at(0, DEPTH)), up(K), up(fw.at(wc, FLANK))], PAVE, SURF.PAVING, [0, 1, 0]); }
     if (k.lod > 1) return;
     // ---- the limestone base with a granite plinth, and a string course under the balcony
     pane(k, f, 0, L, 0, 4.35, stone, { d: .05, finish: SURF.ASHLAR });
