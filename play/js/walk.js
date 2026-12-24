@@ -1048,7 +1048,7 @@ async function carry(spot,yaw){
 }
 async function startGame(){
   if(!wanted||game)return;
-  const {createGame}=await import('./game/index.js');
+  const {createGame}=await import('./game/index.js').catch(e=>{if(!window.startAgain?.())throw e;return new Promise(()=>{});});
   game=await createGame({T,scene,camera,renderer,state,mobile,light,guns,walker,inside,tod,places,params,visit,go,fly,travel:carry,setDrive,enterDrive,exitDrive,modes,post,city:()=>city,session:()=>session,mates:()=>mates.map(m=>m.city),ready:()=>ready});
   window.boston.game=game;
   if(!game.mods.ui)document.documentElement.classList.remove('game');

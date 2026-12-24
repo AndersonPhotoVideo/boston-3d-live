@@ -149,7 +149,7 @@ html:is(.titled,.menu,.bars,.choosing) #gunHud{display:none}
 .pad .gi{width:27px;height:27px}
 #g-run[aria-pressed=true]{background:var(--leaf);color:var(--ink);border-color:var(--ink)}
 html:not(.touch) :is(#g-side,.pad){display:none}
-html:not(.driving) #g-nitro,html.driving :is(#g-run,#g-reload),html:not(.shooting) #g-reload{display:none}
+html:not(.driving) :is(#g-nitro,#g-out),html.driving :is(#g-run,#g-reload),html:not(.shooting) #g-reload{display:none}
 
 html.game.touch body :is(#stick,#look){bottom:calc(var(--sb) + 6px);width:112px;height:112px;border:1.5px solid #fff;background:#17120f33;z-index:6;left:auto;right:auto;opacity:.4;transition:opacity .15s}
 html.game.touch body :is(#stick,#look).held{opacity:1}
@@ -186,6 +186,8 @@ html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) 
 html.game.touch body.drive #pedals button:is(.on,:active){background:var(--leaf);color:var(--ink);border-color:var(--ink);text-shadow:none}
 #g-nitro{inset-inline-end:calc(var(--side) + 12px);bottom:calc(var(--sb) + 124px);width:60px;height:60px;background:conic-gradient(#1d62c499 calc(var(--full,1)*360deg),#17120f33 0)}
 #g-nitro.on{background:var(--leaf)}
+#g-out{inset-inline-end:calc(var(--side) + 96px);bottom:calc(var(--sb) + 160px);width:76px;height:46px;border-radius:14px;font:400 16px/1.05 "G Hub",sans-serif;text-transform:uppercase;background:#17120f33;border-width:1px;text-shadow:0 0 3px #000}
+#g-out.call{background:var(--leaf);color:var(--ink);border:2px solid var(--ink);box-shadow:0 0 0 1.5px #fff;text-shadow:none}
 html.calm :is(#g-side,#g-purse,#g-speed,#g-nitro){opacity:.35;transition:opacity .5s}
 html:not(.calm) :is(#g-side,#g-purse,#g-speed){transition:opacity .12s}
 
@@ -434,6 +436,7 @@ html.game.touch body.drive #pedals #pedalGas{width:78px}
 html.game.touch body.drive #pedals #pedalBrake{inset-inline-end:calc(var(--side) + 88px);width:70px}
 html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) + 88px);width:70px}
 #g-nitro{inset-inline-end:calc(var(--side) + 9px)}
+#g-out{inset-inline-end:calc(var(--side) + 88px);width:70px}
 html.game.touch body #gunTouch #fireBtn{inset-inline-end:var(--side);bottom:calc(var(--sb) + 130px)}
 html.game.touch body #gunTouch #gunBtn{inset-inline-end:calc(var(--side) + 88px)}
 html.game.touch body:not(.armed) #gunTouch #gunBtn{inset-inline-end:calc(var(--side) + 29px)}
@@ -484,6 +487,7 @@ html.choosing :is(#g-mini,#g-side,#g-purse){display:none!important}
 }
 @media(orientation:landscape) and (max-height:360px){
 html.game.touch body #gunTouch #gunBtn,#g-run{bottom:calc(var(--sb) + 122px)}
+#g-out{inset-inline-end:calc(var(--side) + 178px);bottom:calc(var(--sb) + 98px)}
 html.peek :is(#g-run,#g-act){display:none!important}
 html.peek.lefty body #gunTouch #gunBtn{display:none}
 #g-goal span,.gauge span{display:none}

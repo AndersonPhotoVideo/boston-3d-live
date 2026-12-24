@@ -69,11 +69,17 @@ export async function createGame(host) {
 
   addEventListener('pagehide', write);
   document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
-  const only = params.get('mods')?.split(',');
+  const only = params.get('mods')?.split(','), lost = [], pause = ms => new Promise(ok => setTimeout(ok, ms));
+  const load = async name => {
+    for (let i = 0; ; i++) try { return await import('./' + name + '.js'); } catch (e) {
+      if (i > 1 || e instanceof SyntaxError) throw e; await pause(500 * (i + 1));
+    }
+  };
   for (const name of MODULES) {
     if (only && !only.includes(name)) continue;
-    try { mods[name] = await (await import('./' + name + '.js')).create(G); } catch (e) { console.error('game module ' + name, e); }
+    let kit = null; try { kit = await load(name); mods[name] = await kit.create(G); } catch (e) { if (!kit) lost.push(name); console.error('game module ' + name, e); }
   }
+  if (!lost.length || !window.startAgain?.()) window.startedWell?.();
   sense(0); emit('ready', G);
   return Object.assign(G, { update });
 }

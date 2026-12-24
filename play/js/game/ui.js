@@ -52,12 +52,12 @@ export function create(G) {
   const tag = make('button', 'soft out', `<span><svg viewBox="0 0 20 20"><path d="M10 1.5 17 17l-7-3.6L3 17Z"/></svg><b>Job</b></span>`, hud); tag.id = 'g-tag'; tag.setAttribute('aria-label', 'What am I doing?');
   const speed = make('div', '', '<b>0</b><small>mph</small>', hud); speed.id = 'g-speed';
   const act = make('button', '', `<span class="disc"></span><span class="word"></span><kbd>E</kbd>`, hud); act.id = 'g-act'; act.hidden = true;
-  const pads = make('div', 'pads', `<button type="button" id="g-nitro" class="pad" aria-label="Boost" hidden>${icon('nitro')}</button><button type="button" id="g-run" class="pad" aria-label="Run" aria-pressed="false">${icon('run')}</button><button type="button" id="g-reload" class="pad" aria-label="Reload">${icon('reload')}<b></b></button>`, hud); pads.id = 'g-pads';
+  const pads = make('div', 'pads', `<button type="button" id="g-nitro" class="pad" aria-label="Boost" hidden>${icon('nitro')}</button><button type="button" id="g-out" class="pad" aria-label="Get out of the car">Get<br>out</button><button type="button" id="g-run" class="pad" aria-label="Run" aria-pressed="false">${icon('run')}</button><button type="button" id="g-reload" class="pad" aria-label="Reload">${icon('reload')}<b></b></button>`, hud); pads.id = 'g-pads';
   const curtain = make('div'); curtain.id = 'g-fade';
   const bands = make('div', '', '<i></i><i></i>'); bands.id = 'g-bars';
   const spark = make('div'); spark.id = 'g-flash';
 
-  const relabel = { pedalGas: ['Gas'], pedalBrake: ['Brake'], pedalHand: ['Hand<br>brake'], exitBtn: [icon('out') + '<span>Get out</span>'], gunBtn: [icon('gun')], fireBtn: [icon('fire')], viewBtn: [icon('view')] }, old = {};
+  const relabel = { pedalGas: ['Gas'], pedalBrake: ['Brake/<br>rvrs'], pedalHand: ['Hand<br>brake'], exitBtn: [icon('out') + '<span>Get out</span>'], gunBtn: [icon('gun')], fireBtn: [icon('fire')], viewBtn: [icon('view')] }, old = {};
   for (const [id, [inner]] of Object.entries(relabel)) { const e = $(id); old[id] = e.innerHTML; e.innerHTML = inner; }
   const press = (code, on) => dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code }));
   const touchy = (id, down, up) => { const e = $(id); e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); e.setPointerCapture(ev.pointerId); e.classList.add('on'); buzz(10); down?.(); }); const end = () => { if (!e.classList.contains('on')) return; e.classList.remove('on'); up?.(); }; e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end); e.addEventListener('lostpointercapture', end); e.addEventListener('contextmenu', ev => ev.preventDefault()); };
@@ -109,6 +109,7 @@ export function create(G) {
   }
   function honk(on) { if (on && !horn.on) { horn.on = G.mods.sound?.loop?.('horn', { vol: .8 }) || true; G.emit('horn', { on: true }); } else if (!on && horn.on) { horn.on.stop?.(); horn.on = null; G.emit('horn', { on: false }); } }
   let boost = null;
+  $('g-out').onclick = () => ui.getOut();
   touchy('g-nitro', () => boost?.run?.(true), () => boost?.run?.(false));
   let running = false;
   const run = on => { running = on; $('g-run').setAttribute('aria-pressed', on); press('ShiftLeft', on); };
@@ -182,7 +183,7 @@ export function create(G) {
     for (const o of offers.values()) list.push([o.spot ? G.dist(o.spot) : o.near ?? 1, o]);
     if (!G.me.car && tip && !tip.hidden) list.push([1.2, { id: 'door', label: doorWord(tip.textContent), icon: 'in', door: true, run: () => tip.click() }]);
     if (!G.me.car && !G.me.inside && s?.nearParked?.(G.me.x, G.me.z, 5)) list.push([Math.hypot(s.parked.x - G.me.x, s.parked.z - G.me.z) * .6, { id: 'car', label: 'Get in', icon: 'car', run: () => G.host.setDrive(true) }]);
-    if (needOut(.12)) list.push([G.mods.motors?.wrecked || G.mods.motors?.damage >= 1 ? -1 : 1.3, { id: 'out', label: 'Get out', icon: 'out', run: ui.getOut }]);
+    const off = needOut(.12); if (touch) $('g-out').classList.toggle('call', off); else if (off) list.push([G.mods.motors?.wrecked || G.mods.motors?.damage >= 1 ? -1 : 1.3, { id: 'out', label: 'Get out', icon: 'out', run: ui.getOut }]);
     list.sort((a, b) => a[0] - b[0] || (b[1].n || 0) - (a[1].n || 0)); const next = list[0]?.[1] || null;
     if (next && now && next.id === now.id && next.label === now.label) { now = next; return; }
     if (!next && !now) return; now = next; act.hidden = !now; if (!now) return;
@@ -232,6 +233,7 @@ export function create(G) {
     else if (e.code === 'KeyI') { stop(); ui.phone.open(); }
     else if (e.code === 'KeyN' && !G.me.car) { stop(); radio(); }
     else if (e.code === 'KeyE' && now) { if (!now.door) { stop(); act.click(); } }
+    else if (e.code === 'KeyE' && G.me.car) { stop(); ui.getOut(); }
     else if (now?.key && e.code === 'Key' + now.key.toUpperCase()) { stop(); act.click(); }
     else if (e.code === 'KeyR' && !G.me.car) { stop(); G.host.guns?.reload?.(); }
     else if (e.code === 'KeyH') { stop(); held = true; honk(true); }
@@ -249,7 +251,7 @@ export function create(G) {
     if (busy) wake(); else if ((calm += dt) > 6) html.classList.add('calm');
   }
 
-  const safe = ui.safe = { l: 0, t: 0, r: innerWidth, b: innerHeight, on: false }, tops = ['g-mini', 'g-tag', 'g-purse', 'g-lane'], lows = ['g-act', 'g-speed', 'g-run', 'g-reload', 'g-nitro', 'stick', 'look', 'gunBtn', 'fireBtn', 'punchBtn', 'tossBtn', 'gunHud', 'steerPad', 'pedalHand', 'g-mini'];
+  const safe = ui.safe = { l: 0, t: 0, r: innerWidth, b: innerHeight, on: false }, tops = ['g-mini', 'g-tag', 'g-purse', 'g-lane'], lows = ['g-act', 'g-speed', 'g-run', 'g-reload', 'g-nitro', 'g-out', 'stick', 'look', 'gunBtn', 'fireBtn', 'punchBtn', 'tossBtn', 'gunHud', 'steerPad', 'pedalHand', 'g-mini'];
   const boxOf = e => { const r = e?.getBoundingClientRect(); return r && r.width > 2 && r.height > 2 ? r : null; };
   let gauge = 0; new ResizeObserver(() => html.style.setProperty('--talk', $('g-say').offsetHeight + 'px')).observe($('g-say'));
   new ResizeObserver(() => html.style.setProperty('--time', time.offsetHeight ? time.offsetHeight + 6 + 'px' : '0px')).observe(time);
