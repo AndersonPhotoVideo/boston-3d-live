@@ -335,13 +335,15 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
       '#define main farWater\n' + river.fragmentShader + '\n#undef main\n' + CUT + 'void main(){ float a = max(1. - sea, rim(p)); if (a < .004 || mine()) discard; inSight(); farWater(); gl_FragColor.a = a; }', blend, water), -5.35);
     sheet(1, grass, -5.34);
     // The veil: the haze over ground that far away, and its depth, which the sheets above do not keep past the far plane.
-    for (const past of [false, true]) {
-      const o = add(null, new T.RingGeometry(past ? 900 : HAZE_FROM, past ? 3e5 : 12000, 64, 1).rotateX(-Math.PI / 2), shader(VEIL_V, COMMON + DEEP + `varying vec3 vWorld;
-        void main(){ float z = 1. / gl_FragCoord.w; if (z ${past ? '<' : '>='} farLimit) discard;
-          vec3 d = vWorld - cameraPosition; gl_FragColor = vec4(hazeSky(d), hazeAt(length(d))); ${past ? 'gl_FragDepth = farDepth(z + 12.);' : ''} }`,
-      { ...blend, depthFunc: past ? T.AlwaysDepth : T.LessEqualDepth, depthWrite: past }), past ? -.59 : -.6);
+    const ring = (past, main, state, order) => {
+      const o = add(null, new T.RingGeometry(past ? 900 : HAZE_FROM, past ? 3e5 : 12000, 64, 1).rotateX(-Math.PI / 2), shader(VEIL_V, COMMON + DEEP + `varying vec3 vWorld; uniform mat4 projectionMatrix;
+        void main(){ float z = 1. / gl_FragCoord.w; if (z ${past ? '<' : '>='} farLimit) discard; ${main} }`, { ...blend, ...state }), order);
       o.frustumCulled = false; parts.flats.push(o);
-    }
+    };
+    const haze = 'vec3 d = vWorld - cameraPosition; gl_FragColor = vec4(hazeSky(d), hazeAt(length(d)));', open = { stencilWrite: true, stencilRef: 32, stencilFuncMask: 32, stencilWriteMask: 32 };
+    ring(false, haze, {}, -.6);
+    ring(true, 'gl_FragColor = vec4(0.); gl_FragDepth = (projectionMatrix[3][2] / (farLimit * .9) - projectionMatrix[2][2]) * .5 + .5;', { ...open, colorWrite: false, stencilZPass: T.ReplaceStencilOp }, -.595);
+    ring(true, haze + ' gl_FragDepth = farDepth(z + 12.);', { ...open, stencilFunc: T.EqualStencilFunc, depthFunc: T.AlwaysDepth, depthWrite: true }, -.59);
   }
 
   function plants(part) {

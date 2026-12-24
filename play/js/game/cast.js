@@ -14,6 +14,7 @@ export function create(G) {
   const ride = createRide(G, people, beasts, fight, player);
   beasts.fight = fight; let mid = 0, shots = 0, carry = 0;
 
+  G.host.guns?.also?.(() => [...people.all, ...(beasts?.all || []).filter(b => !b.spec.pet)]);
   function hook() {
     const p = G.life?.people; if (!p || p.pedHit) return; const { hit, shot, struck } = p; p.pedHit = hit;
     p.hit = (x, z, r) => people.hit(x, z, r) || beasts?.hit(x, z, r) || hit(x, z, r);
@@ -22,7 +23,7 @@ export function create(G) {
   }
   const shotAt = (a, dx, dz, push = 3) => { const l = hypot(dx, dz) || 1; return a.hurtBy(18 + push * 5, dx / l, dz / l, { push: push * .8, by: 'gun', floor: push > 4.5 }); };
   function wild() {
-    const n = G.host.guns.stats.shots; if (n === shots) return; shots = n; if (G.life?.people) return; const c = G.camera, d = c.getWorldDirection(new G.T.Vector3());
+    const n = G.host.guns.stats.shots; if (n === shots) return; shots = n; if (G.life?.people) return; const c = G.camera, d = G.host.guns.line;
     for (let t = .6; t < 90; t += .3) { const x = c.position.x + d.x * t, y = c.position.y + d.y * t, z = c.position.z + d.z * t, g = G.ground(x, z); if (y < g || G.city.world.buildingAt(x, z)) return; const a = people.hit(x, z, .02) || beasts?.hit(x, z, .02); if (a && y < g + a.height) { shotAt(a, d.x, d.z); return; } }
   }
   function drive(dt) {

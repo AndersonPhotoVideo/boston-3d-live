@@ -58,7 +58,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   const ammo = GUNS.map(g => g.mag), dir = new T.Vector3(), at = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3(), stats = { shots: 0, people: 0, cars: 0, walls: 0, ground: 0 };
   const walking = () => !state.inside && !state.fly && !state.drive && !state.overview;
   function hud() {
-    const on = now >= 0; document.body.classList.toggle('armed', on); $('gunHud').hidden = $('aim').hidden = !on;
+    const on = now >= 0; document.body.classList.toggle('armed', on); $('gunHud').hidden = $('aim').hidden = !on; if (!on) { mark = null; state.steady = 1; $('aim').classList.remove('on', 'foe'); }
     $('gunBtn').setAttribute('aria-pressed', on); if (on) $('gunHud').textContent = `${GUNS[now].name}  ${loading > 0 ? 'reloading' : ammo[now] + ' / ' + (rule ? rule.spare(now) : GUNS[now].mag)}`;
   }
   function pick(i) { if (i >= 0 && !walking()) return; if (rule && i >= 0) { while (i < GUNS.length && !rule.has(i)) i++; if (i >= GUNS.length && now < 0) { rule.none?.(); return; } } now = i >= GUNS.length ? -1 : i; held = false; loading = now >= 0 && !ammo[now] ? GUNS[now].reload : 0; wait = .25; swing = 1; models.forEach((m, k) => { m.visible = k === now; }); if (now >= 0) wake(); hud(); }
@@ -74,17 +74,45 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     }
     return null;
   }
+  const marks = [], eye = new T.Vector3(), to = new T.Vector3(), line = new T.Vector3(); let mark = null, seek = 0, more = null, help = null;
+  const touch = () => help ?? document.documentElement.classList.contains('touch');
+  const chest = (a, out) => out.set(a.x, (a.y || 0) + (a.height || 1.75 * (a.size || 1)) * .64, a.z);
+  const swingTo = a => { chest(a, to).sub(camera.position); const far = to.length(); camera.getWorldDirection(eye); let dx = Math.atan2(to.x, -to.z) - Math.atan2(eye.x, -eye.z); dx -= Math.round(dx / 6.28318) * 6.28318; return { far, dx, dy: Math.asin(to.y / far) - Math.asin(eye.y) }; };
+  const wide = a => a.hostile ? .3 : .085;
+  function find(range) {
+    marks.length = 0; const crowd = getCity().life?.people?.all; if (more) for (const a of more()) marks.push(a); if (crowd) for (const a of crowd) marks.push(a);
+    let best = null, score = 1;
+    for (const a of marks) {
+      if (a.down || a.body || a.hidden || a.indoors || a.freed || a.solid === false || a.does === 4 || !a.hostile && (a.friend || a.tough)) continue;
+      const x = a.x - camera.position.x, z = a.z - camera.position.z; if (x * x + z * z > range * range) continue;
+      const s = swingTo(a); if (s.far < 1 || s.far > range) continue;
+      const room = wide(a) + .5 / s.far, k = Math.hypot(s.dx, s.dy * .7) / room * (a === mark ? .75 : 1) + s.far / range * .15; if (k < score) { score = k; best = a; }
+    }
+    if (!best) return null; chest(best, to).sub(camera.position); const far = to.length(), end = trace(camera.position, to.normalize(), far); return end && (end.kind === 'wall' || end.kind === 'ground') ? null : best;
+  }
+  function assist(dt) {
+    if (!touch()) { mark = null; state.steady = 1; return; }
+    seek -= dt; if (seek <= 0 || mark && (mark.down || mark.body || mark.hidden)) { seek = .12; const was = mark; mark = loading > 0 ? null : find(GUNS[now].range); if (mark !== was) { $('aim').classList.toggle('on', !!mark); $('aim').classList.toggle('foe', !!mark?.hostile); } }
+    state.steady = mark ? .5 : 1; if (!mark) return;
+    const s = swingTo(mark), off = Math.hypot(s.dx, s.dy), pull = 1 - Math.exp(-dt * (held ? 9 : 3.2) * (mark.hostile ? 1 : .5)); if (off > wide(mark) * 1.6 + .5 / s.far) { seek = 0; return; }
+    state.yaw += s.dx * pull; state.pitch = Math.max(-1.27, Math.min(1.5, state.pitch + s.dy * pull));
+  }
+  function aimed() {
+    camera.getWorldDirection(line); if (!mark || !touch()) return line;
+    const s = swingTo(mark); if (Math.hypot(s.dx, s.dy) < (mark.hostile ? .13 : .06) + .35 / s.far) { chest(mark, line).sub(camera.position).normalize(); } return line;
+  }
   function shoot() {
     const g = GUNS[now], people = getCity().life?.people; ammo[now]--; stats.shots++; wait = 1 / g.rate; recoil = 1; glow = .045; play(g.tail + .05, 6500, 260, g.loud, g.low);
     flash.rotation.z = Math.random() * 6; const size = now === 2 ? 1.9 : 1; flash.scale.setScalar(size * (.8 + Math.random() * .5));
+    aimed(); const loose = mark && touch() ? .45 : 1;
     for (let i = 0; i < g.pellets; i++) {
-      camera.getWorldDirection(dir); side.set(1, 0, 0).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion);
-      const r = g.spread * Math.sqrt(Math.random()), a = Math.random() * 6.283; dir.addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+      dir.copy(line); side.set(1, 0, 0).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      const r = g.spread * loose * Math.sqrt(Math.random()), a = Math.random() * 6.283; dir.addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
       const end = trace(camera.position, dir, g.range); if (!end) continue;
       puff(at, end.kind); if (end.kind === 'person') { if (people.shot(end.a, dir.x, dir.z, g.push)) stats.people++; } else stats[end.kind === 'car' ? 'cars' : end.kind === 'wall' ? 'walls' : 'ground']++;
     }
     if (scare <= 0) { people?.bang(state.x, state.z); scare = .6; }
-    state.pitch = Math.min(1.5, state.pitch + g.kick * (.7 + Math.random() * .6)); state.yaw += (Math.random() - .5) * g.kick * .7;
+    state.pitch = Math.min(1.5, state.pitch + g.kick * (loose < 1 ? .5 : 1) * (.7 + Math.random() * .6)); state.yaw += (Math.random() - .5) * g.kick * .7;
     if (!ammo[now]) { loading = g.reload; play(.09, 2600, 900, .12); } hud();
   }
   const fire = on => { held = on; if (on) { again = true; wake(); } }, canvas = document.querySelector('#viewport canvas') || document.querySelector('canvas');
@@ -101,12 +129,12 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   const b = $('fireBtn'); b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); fire(true); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { held = false; };
 
   return {
-    guns: GUNS, stats, pick, fire, hud, rule(r) { rule = r; if (r) ammo.forEach((_, i) => { ammo[i] = r.clip(i); }); if (now >= 0 && r && !r.has(now)) pick(-1); hud(); }, reload() { if (now < 0 || loading > 0 || ammo[now] === GUNS[now].mag || rule && !rule.spare(now)) return; loading = GUNS[now].reload; play(.09, 2600, 900, .12); hud(); }, get now() { return now; }, get ammo() { return ammo; },
+    guns: GUNS, stats, line, pick, fire, hud, also(f) { more = f; }, assist(v) { help = v; }, get mark() { return mark; }, rule(r) { rule = r; if (r) ammo.forEach((_, i) => { ammo[i] = r.clip(i); }); if (now >= 0 && r && !r.has(now)) pick(-1); hud(); }, reload() { if (now < 0 || loading > 0 || ammo[now] === GUNS[now].mag || rule && !rule.spare(now)) return; loading = GUNS[now].reload; play(.09, 2600, 900, .12); hud(); }, get now() { return now; }, get ammo() { return ammo; },
     update(dt) {
       for (const m of puffs) if (m.visible) { const u = m.userData; u.t -= dt; u.v.y -= 9 * dt; m.position.addScaledVector(u.v, dt); m.scale.setScalar(u.s * Math.min(1, u.t * 4)); if (u.t <= 0) m.visible = false; }
       if (now >= 0 && !walking()) pick(-1);
       root.visible = now >= 0; if (now < 0) return;
-      const g = GUNS[now]; wait -= dt; scare -= dt;
+      const g = GUNS[now]; wait -= dt; scare -= dt; assist(dt);
       if (loading > 0) { loading -= dt; if (loading <= 0) { ammo[now] = rule ? rule.draw(now, g.mag) : g.mag; if (!ammo[now]) { rule.empty?.(now); pick(-1); return; } play(.07, 3800, 1200, .16); hud(); } }
       else if (held && wait <= 0 && (g.auto || again)) { again = false; shoot(); }
       glow -= dt; recoil = Math.max(0, recoil - dt * (now === 2 ? 3.2 : 9)); swing = Math.max(0, swing - dt * 4);

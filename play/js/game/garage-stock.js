@@ -17,6 +17,15 @@ export const STOCK = [
   { id: 'swandive', price: 0, line: 'It chose you. It hisses at everybody else.', bars: [5, 7, 8, 8], paints: [0x16181b, 0xf3a6c4, 0xe0b23c], secret: 'Something in the Public Garden lagoon likes a good honk. Or fill the lot with six cars and wait.' },
 ];
 
+export const DREAM = 'storrow-gt';
+export const NUDGES = [
+  [0.1, 'The blue one looked at you. Ten percent there.'],
+  [0.25, 'A quarter of the way to the Storrow GT. That is one door.'],
+  [0.5, 'Halfway to the Storrow GT. Stop buying iced coffee.'],
+  [0.75, 'Three quarters there. The salesman learned your name.'],
+  [1, 'You can afford the Storrow GT. Go get your goddamn car.'],
+];
+
 export const PARTS = {
   engine: { name: 'Engine', icon: 'gear', steps: ['Stock', 'Louder', 'Illegal in Maine', 'NASA called'], cost: [0.12, 0.2, 0.32] },
   tyres: { name: 'Tires', icon: 'wrench', steps: ['Bald', 'Less bald', 'Actual rubber', 'Chewing gum'], cost: [0.08, 0.13, 0.2] },

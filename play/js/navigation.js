@@ -85,7 +85,7 @@ export function installControls(s,canvas,reset,view,{fly,cars,drive}){
   // The right stick turns for as long as it is held: gentle near the middle for aiming, quick at the rim.
   function turnView(dt){
     const h=Math.hypot(look.x,look.y),r=h<.1?0:((h-.1)/.9)**1.5/h*(1+.8*look.rim),k=1-Math.exp(-dt*16);
-    turn+=(look.x*r*1.9-turn)*k;nod+=(look.y*r*1.2-nod)*k;
+    const calm=s.steady||1;turn+=(look.x*r*1.9*calm-turn)*k;nod+=(look.y*r*1.2*calm-nod)*k;
     if(Math.abs(turn)+Math.abs(nod)<.001)return;
     s.yaw+=turn*dt;s.pitch=clamp(s.pitch+nod*dt,-1.27,1.51);
   }

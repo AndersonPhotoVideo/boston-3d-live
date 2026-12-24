@@ -4,6 +4,7 @@ import { STRANDS, PIERS, medianOn, surfaces, covered, PARAPET, SLAB, GIRDER, LID
 import { Kit, SURF, createMaterials, spare } from './kit.js';
 import { anchor } from './bridges.js';
 import { onTod } from '../night.js';
+import { hole } from '../crest.js';
 import { RAMP, toST } from '../zakim-ramp.js';
 
 const UP = .15, FILL = 3.4, ROAD = '#4b4b4d', STONE = '#aaa69b', SLABS = '#8f8b82', GREEN = '#728a7c', RUST = '#6a493a', UNDER = '#3b3a38', WALL = '#93877a', PIER = '#a5a196', PAINT = '#c9c7bf', YELLOW = '#c79a35', JOINT = '#2d2d2f', POLE = '#7d8587', FRAME = '#5f8a63', CUT = '#98948a', TILE = [.86, .82, .68], DARK = [.1, .11, .115], NIGHT = [.085, .087, .092], LAMP = [2.4, 2.25, 1.85], BALLAST = '#6b645b', RAILS = '#8d8a86';
@@ -180,7 +181,7 @@ export function createFlyovers(T, { mobile, light }) {
   }
 
   for (const l of lamps) { const K = cell(l.p[0], l.p[1]).trim; prism(K, ring(l.p[0], l.p[1], 1, 0, .2, .2), l.y + .5, l.y + 9.3, POLE); beam(K, [l.p[0], l.p[1], l.y + 9.2], [l.head[0], l.head[1], l.y + 9.5], .1, .1, POLE); }
-  const punchMat = new T.ShaderMaterial({ colorWrite: false, depthFunc: T.AlwaysDepth, depthWrite: true, side: T.DoubleSide, vertexShader: 'void main(){ gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' });
+  const punch = hole(T);
   const thinAt = mobile ? 260 : 520, big = [];
   let triangles = 0;
   for (const c of cells.values()) {
@@ -188,7 +189,7 @@ export function createFlyovers(T, { mobile, light }) {
       if (!batch.i.length) continue;
       const m = new T.Mesh(batch.geometry(), M[part]); m.name = thin ? 'Flyover trim' : 'Flyover'; m.receiveShadow = true; m.castShadow = !mobile && !thin; root.add(m); triangles += batch.i.length / 3; (thin ? near : big).push(m);
     }
-    if (c.low.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(c.low, 3)); g.computeBoundingSphere(); const m = new T.Mesh(g, punchMat); m.name = 'Ramp foot'; m.renderOrder = -.5; root.add(m); big.push(m); }
+    if (c.low.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(c.low, 3)); g.computeBoundingSphere(); const m = punch(g); m.name = 'Ramp foot'; root.add(m); big.push(m); }
   }
   cells.clear();
   const litMat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, fog: false });

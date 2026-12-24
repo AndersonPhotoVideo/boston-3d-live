@@ -1,4 +1,4 @@
-import { STOCK, PARTS, HORNS, partPrice, paintPrice } from './garage-stock.js';
+import { STOCK, PARTS, HORNS, DREAM, NUDGES, partPrice, paintPrice } from './garage-stock.js';
 import { findVehicle } from '../vehicles/index.js';
 import { setCoat } from '../vehicles/forge.js';
 
@@ -8,7 +8,7 @@ const LAGOON = { k: 'backbay', x: 765, z: -252 };
 const TUNE = [[0, 1], [0.16, 1.26], [0.32, 1.5], [0.5, 2], [0.78, 1.5], [0.94, 2]];
 
 export function create(G) {
-  const mine = G.keep('garage', { cars: {}, current: '', honks: 0, secret: false });
+  const mine = G.keep('garage', { cars: {}, current: '', honks: 0, secret: false, nudge: 0 });
   const byId = new Map(STOCK.map(c => [c.id, { ...c, name: c.id === 'storrow-gt' ? 'Storrow GT' : findVehicle(c.id)?.name || c.id }]));
   const base = new WeakMap(); let rig = null, shop = null, calling = null, honked = 0, told = 0;
   const has = id => Object.hasOwn(mine.cars, id), kit = id => mine.cars[id] || null;
@@ -94,7 +94,7 @@ export function create(G) {
   }
 
   async function open(id) {
-    if (shop?.on) return; const kitFile = await import('./garage-shop.js'); shop ||= kitFile.createShop(G, api); return shop.open(id || mine.current || 'southie-smidge');
+    if (shop?.on) return; const kitFile = await import('./garage-shop.js'); shop ||= kitFile.createShop(G, api); return shop.open(id || (has(DREAM) ? mine.current : DREAM));
   }
 
   const QUIET = { move() {}, vol() {}, stop() {} }; let wail = null, bar = null;
@@ -105,6 +105,11 @@ export function create(G) {
     s.loop = (name, o) => { if (name === 'horn' && cop()) { siren(!wail); return QUIET; } const h = name === 'horn' && G.me.car && kit(drivenId())?.horn; if (!h || h === 'horn') return loop.call(s, name, o); toot(h); return QUIET; };
   }
   G.on('ready', () => { hookHorn(); G.mods.ui?.phone?.app?.('garage', { name: 'Garage', icon: 'wrench', colour: '#1d62c4', order: 4, instead: () => open() }); });
+  const dream = () => { const c = byId.get(DREAM); return has(DREAM) ? null : { id: DREAM, name: c.name, price: c.price, cash: G.cash, part: Math.max(0, Math.min(1, G.cash / c.price)) }; };
+  G.on('cash', e => {
+    const d = e.n > 0 && dream(); if (!d) return; let n = mine.nudge || 0; while (n < NUDGES.length && d.part >= NUDGES[n][0]) n++;
+    if (n === (mine.nudge || 0)) return; mine.nudge = n; G.dirty(); const talk = () => { if (G.busy) return void G.after(4, talk); say(NUDGES[n - 1][1], { tone: 'good', ms: 4600 }); }; G.after(3, talk);
+  });
   G.on('swap', () => { rig = null; });
   G.on('horn', e => { if (e?.on === false || mine.secret) return; if (G.dist(LAGOON) < 70 && G.time - honked < 12) mine.honks++; else mine.honks = G.dist(LAGOON) < 70 ? 1 : 0; honked = G.time; if (mine.honks >= 3) reveal(); });
   G.on('play', () => { if (mine.current && has(mine.current) && !told) { told = 1; G.after(3, () => { if (!G.me.car && !G.busy) say(`Your ${byId.get(mine.current).name} is in the Garage app.`, { ms: 3600 }); }); } });
@@ -113,7 +118,7 @@ export function create(G) {
   const api = {
     lot, stock: byId, parts: PARTS, horns: HORNS, partPrice, paintPrice, kerb, open, buy, call, paint, upgrade, horn, toot, siren, reveal, fit, wear,
     owned: () => Object.keys(mine.cars), has, kit, gift(id, o) { if (!byId.has(id) || has(id)) return false; own(id, o); return true; }, close: () => shop?.close(),
-    get current() { return mine.current; }, get driving() { return drivenId(); }, get on() { return !!shop?.on; }, get shop() { return shop; },
+    get dream() { return dream(); }, get current() { return mine.current; }, get driving() { return drivenId(); }, get on() { return !!shop?.on; }, get shop() { return shop; },
     update() { const v = G.session?.vehicle; if (v && v !== rig) { rig = v; fit(); } if (wail && cop() !== bar) siren(false); shop?.update?.(); },
   };
   return api;

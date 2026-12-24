@@ -257,7 +257,7 @@ export function create(G) {
   new ResizeObserver(() => html.style.setProperty('--time', time.offsetHeight ? time.offsetHeight + 6 + 'px' : '0px')).observe(time);
   function measure() {
     const W = innerWidth, H = innerHeight, tall = H > W, [mini, side, money, mid] = tops.map(id => boxOf($(id))); safe.on = ui.screen === 'play' && !layers.length;
-    safe.l = 0; safe.r = W; safe.t = Math.max(boxOf(time)?.bottom || 0, mid && !$('g-goal').classList.contains('out') || $('g-toasts').childElementCount || $('g-lane').querySelector('.ping') ? mid.bottom : 0); safe.b = H * .84;
+    safe.l = 0; safe.r = W; safe.t = Math.max(boxOf(time)?.bottom || 0, mid && (!$('g-goal').classList.contains('out') || $('g-toasts').childElementCount || $('g-lane').querySelector('.ping')) ? mid.bottom : 0); safe.b = H * .84;
     if (tall) safe.t = Math.max(safe.t, mini?.bottom || 0, side?.bottom || 0, money?.bottom || 0); else { if (mini && (mini.top < H / 2 || !touch)) safe.l = mini.right; if (side) safe.l = Math.max(safe.l, side.right); if (money) safe.r = money.left; }
     const near = lows.map(id => boxOf($(id))).filter(r => r && r.top > H * .3), over = r => r.right > safe.l + 4 && r.left < safe.r - 4;
     for (const r of near) if (over(r) && r.top < safe.t + 84) { if (r.left + r.right < W) safe.l = Math.max(safe.l, r.right); else safe.r = Math.min(safe.r, r.left); }

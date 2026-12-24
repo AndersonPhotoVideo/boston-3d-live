@@ -220,13 +220,16 @@ export function createStitch(T, scene, { mobile, wire, linked }) {
   function surfaces() {
     if (materials) return;
     materials = createMaterials(T, mobile);
-    const m = applySurface(T, new T.MeshStandardMaterial({ vertexColors: true, roughness: .9, depthFunc: T.AlwaysDepth }), 'attr'), surf = m.onBeforeCompile;
+    const m = applySurface(T, new T.MeshStandardMaterial({ vertexColors: true, roughness: .9, depthWrite: false }), 'attr'), surf = m.onBeforeCompile;
     pavement = { body: m };
     m.onBeforeCompile = (sh, r) => {
       surf(sh, r);
       Object.assign(sh.uniforms, cut);
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform vec4 cutBox, cutPlan, cutMate[2]; uniform vec3 cutTurn;
+      sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec2 vInSight;\nvoid main() {').replace('#include <project_vertex>', `#include <project_vertex>
+  float over = max(.85, cameraPosition.y - (modelMatrix * vec4(transformed, 1.)).y); vInSight = vec2(-projectionMatrix[2][2], projectionMatrix[3][2] * over / ((over - .75) * .5));`);
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform vec4 cutBox, cutPlan, cutMate[2]; uniform vec3 cutTurn; varying vec2 vInSight;
 void main() {
+  gl_FragDepth = min(.99999, (vInSight.x + vInSight.y * gl_FragCoord.w) * .5 + .5);
   vec2 cutAt = vec2((cutTurn.x * vSWorld.x + cutTurn.y * vSWorld.z) * cutTurn.z, cutTurn.x * vSWorld.z - cutTurn.y * vSWorld.x);
   if (all(greaterThan(cutAt, cutBox.xy)) && all(lessThan(cutAt, cutBox.zw))) discard;
   for (int i = 0; i < 2; i++) if (all(greaterThan(cutAt + cutPlan.xy, cutMate[i].xy)) && all(lessThan(cutAt + cutPlan.xy, cutMate[i].zw))) discard;`);
@@ -322,7 +325,7 @@ void main() {
     KEYS.slice(0, KEYS.indexOf(e.key)).forEach((k, i) => { if (made.has(k)) skip |= 1 << i; });
     for (const t of e.tiles) {
       t.userData.off = !!(t.userData.mask & skip) || !!t.userData.lent && (current === 'backbay' || joined.includes('backbay'));
-      if (t.userData.flat) t.traverse(o => { if (o.isMesh) o.renderOrder = current === 'beacon' ? -6.5 : -4.5; });   // under the draped hill
+      if (t.userData.flat) t.traverse(o => { if (o.isMesh) o.renderOrder = ['beacon', 'common', 'civic'].includes(current) ? -6.5 : -4.5; });   // under the draped hill
     }
     for (const h of e.heroes?.list || []) h.base = !within(here, ...convert(e.key, current, h.x, h.z)) && !joined.some(k => within(MAPS[k], ...convert(e.key, k, h.x, h.z)));
     e.group.visible = e.key !== current && !joined.includes(e.key);

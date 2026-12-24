@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { FLY } from './aerial/flyover-data.js';
+import { hole as opened } from './crest.js';
 
 // South approach of the Zakim Bridge and the north portal of the O'Neill Tunnel (I-93).
 //
@@ -215,14 +216,9 @@ export function zakimRamp(group, world) {
   const quad = [at(SG, m0, GROUND), at(SG, m1, GROUND), at(portal, m1, GROUND), at(portal, m0, GROUND)].flat();   // exactly the ground's height, or the edge slides at a low angle
   hole.setAttribute('position', new T.Float32BufferAttribute(quad, 3));
   hole.setIndex([0, 1, 2, 0, 2, 3]);
-  const punch = new T.Mesh(hole, new T.ShaderMaterial({
-    colorWrite: false, depthFunc: T.AlwaysDepth, depthWrite: true, side: T.DoubleSide,
-    vertexShader: 'void main(){ gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww; }',
-    fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }',
-  }));
+  const punch = opened(T)(hole);
   punch.name = 'Cut through the street';
-  punch.renderOrder = -.5;
-  punch.frustumCulled = false;
+  punch.frustumCulled = punch.children[0].frustumCulled = false;
   group.add(punch, ramp, tunnel);
 
   // Walkers stay out of the cut and the fill, and off the piers.

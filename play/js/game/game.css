@@ -288,6 +288,12 @@ html.bars #g-bars i{transform:none}
 .quickly{flex:1;flex-direction:column;gap:3px;min-height:62px;padding:7px 2px 3px;border-radius:6px;border:2px solid var(--ink);background:var(--leaf);font:400 18px/1 "G Hub",sans-serif;letter-spacing:.02em;white-space:nowrap}
 .quickly:active{background:#ffd25e}
 .quickly[aria-pressed=false]{background:#d9d4cc}
+.dream{display:grid;grid-template-columns:100%;gap:6px;width:calc(100% - 24px);margin:8px 12px 10px;padding:8px 12px 10px;border-radius:6px;border:2px solid var(--ink);background:#d7e9f8;color:var(--ink);text-align:left}
+.dream .what{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.dream b{font:400 19px/1 "G Hub",sans-serif;letter-spacing:.02em}
+.dream small{font-size:15px;font-variant-numeric:tabular-nums}
+.dream i{display:block;height:8px;border-radius:4px;background:#17120f33;overflow:hidden}
+.dream u{display:block;height:100%;background:#1d62c4}
 
 #g-title{position:fixed;inset:0;z-index:12;display:grid;grid-template-columns:1.25fr 1fr;align-items:center;gap:20px;padding:0 max(26px,env(safe-area-inset-right)) var(--sb) max(26px,env(safe-area-inset-left));transition:opacity .4s}
 #g-title.gone{opacity:0}
