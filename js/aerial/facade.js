@@ -27,7 +27,7 @@ const FACADE = `
     float opening = cover.x * cover.y;
     float near = 1. - smoothstep(.10, .42, max(px.x, px.y));
     // Follow the eye through the opening to the recessed glass, and the sun back out of it.
-    vec3 E = normalize(vSWorld - cameraPosition);
+    vec3 E = inverseTransformDirection(-vViewPosition, viewMatrix);
     vec2 eye = vec2(dot(E, U), E.y) / max(.12, -dot(E, N)) * recess;
     vec2 p1 = p0 + eye;
     vec2 seen = clamp(1. - abs(eye) / (2. * hm), 0., 1.);

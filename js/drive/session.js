@@ -120,7 +120,8 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     for (const l of carGroup.userData.lights || []) spots.push(l);
   } else if (built.lamps) {
     for (const lamp of built.lamps) {
-      const spot = new THREE.SpotLight(0xfff1d6, 46, 34, 0.5, 0.5, 1.4);
+      const spot = new THREE.SpotLight(0xfff1d6, 0, 34, 0.5, 0.5, 1.4);
+      spot.visible = false;
       spots.push(spot);
       spot.position.set(lamp.x, lamp.y, lamp.z);
       spot.target.position.set(lamp.aimX ?? lamp.x * 0.25, lamp.aimY ?? 0.2, lamp.aimZ ?? lamp.z + 14);
@@ -129,7 +130,8 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     }
   } else {
     for (const x of [-0.62, 0.62]) {
-      const spot = new THREE.SpotLight(0xfff1d6, 46, 34, 0.5, 0.5, 1.4);
+      const spot = new THREE.SpotLight(0xfff1d6, 0, 34, 0.5, 0.5, 1.4);
+      spot.visible = false;
       spots.push(spot);
       spot.position.set(x, 0.66, dyn.aCG + 0.35);
       spot.target.position.set(x * 0.3, 0.25, dyn.aCG + 16);
@@ -363,7 +365,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   }
   // Headlights reach farther and brighter at night (the time of day lives in js/tod.js; 0 by day).
   let night = 0, lit = false;
-  function beams() { for (const sp of spots) { sp.intensity = lit ? 46 + 120 * night : 0; sp.distance = 34 + 34 * night; } }
+  function beams() { for (const sp of spots) { sp.visible = lit && night > .04; sp.intensity = lit ? 46 + 120 * night : 0; sp.distance = 34 + 34 * night; } }
   onTod('player-car', cur => { night = cur.night; smoke.setNight(cur.night); if (lit) beams(); });
   function lights(on) {
     lit = on;

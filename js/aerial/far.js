@@ -13,6 +13,7 @@ import { growTree, foliageAtlas } from '../canopy.js';
 import { SURF_U } from '../surfaces.js';
 import { atmosphere, DEPTH } from '../light.js';
 import { MAPS, KEYS, convert, margin, out } from './maps.js';
+import { mixOf } from '../seam.js';
 
 const HAZE_FROM = 450, END = 10400, AWAY = 'gl_Position = vec4(2., 2., 2., 1.)';
 
@@ -166,20 +167,28 @@ const SOLID_F = COMMON + `
 varying vec3 vWorld, vNormal0, vColour; varying float vKind, vOwn;
 void main(){
   if (distance(vWorld.xz, cameraPosition.xz) < vOwn) discard;      // by the pixel: long pieces reach across the line
+  if (vKind > .05 && vKind < .2 && dot(vNormal0, cameraPosition - vWorld) < 0.) discard;
   vec3 n = normalize(vNormal0), c = vColour * lightOn(n, vWorld);
   if (vKind > .9) c = c * .35 + vColour * atmosphere(reflect(normalize(vWorld - cameraPosition), n), .35) * .75;      // metal
   else if (vKind > .3) c += vec3(.03, .10, .30) * uNight;                                                             // the Zakim's stays
   gl_FragColor = vec4(hazed(c, vWorld), 1.);
 }`;
+const AMONG = `uniform vec4 cutBox, cutMate[2];
+bool among(vec2 q){
+  bool a = all(greaterThan(q, cutBox.xy)) && all(lessThan(q, cutBox.zw));
+  for (int i = 0; i < 2; i++) a = a || all(greaterThan(q, cutMate[i].xy)) && all(lessThan(q, cutMate[i].zw));
+  return a;
+}`;
 // Trees: one upright card each, turned to the eye, with the street tree's own crown on it and a round crown's light.
 const TREE_V = VERT + `
 attribute vec2 at; attribute vec4 look;
-uniform float ownFrom2; uniform vec2 ownRange; uniform vec4 cutBox;
+uniform float ownFrom2; uniform vec2 ownRange;
+${AMONG}
 varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot;
 void main(){
   vec3 o = (modelMatrix * vec4(at.x * .125, 0., at.y * .125, 1.)).xyz; vec2 f = o.xz - cameraPosition.xz; float d = length(f), id = float(gl_InstanceID);
   vec2 q = at * .125;                                                        // a neighbour's tree on this district's ground counts as its own
-  bool own = id >= ownRange.x && id < ownRange.y || all(greaterThan(q, cutBox.xy)) && all(lessThan(q, cutBox.zw));
+  bool own = id >= ownRange.x && id < ownRange.y || among(q);
   if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
   float size = look.x * 2.55; vSide = vec3(-f.y, 0., f.x) / max(d, .01);
   if (own) size *= smoothstep(ownFrom2, ownFrom2 + 25., d);                 // past the near crowns' reach they grow in, so none appears at once
@@ -198,11 +207,12 @@ void main(){
   gl_FragColor = vec4(hazed(t.rgb / max(t.a, .05) * vTint * lightOn(n, vWorld) * (1.05 - .6 * uNight), vWorld), 1.);
 }`;
 const LAMP_V = VERT + `
-attribute vec2 at; uniform float lampFrom, pixels; uniform vec2 ownRange; uniform vec4 cutBox; varying float vGlow; varying vec3 vWorld;
+attribute vec2 at; uniform float lampFrom, pixels; uniform vec2 ownRange; varying float vGlow; varying vec3 vWorld;
+${AMONG}
 void main(){
   vec4 w = modelMatrix * vec4(at.x * .125, 4.3, at.y * .125, 1.); float d = distance(w.xyz, cameraPosition), id = float(gl_VertexID);
   gl_PointSize = 1.; ${AWAY}; vGlow = 0.; vWorld = w.xyz;
-  bool own = id >= ownRange.x && id < ownRange.y || all(greaterThan(at * .125, cutBox.xy)) && all(lessThan(at * .125, cutBox.zw));     // a neighbour's list reaches in here too
+  bool own = id >= ownRange.x && id < ownRange.y || among(at * .125);     // a neighbour's list reaches in here too
   if (own && d < lampFrom || d > 5200.) return;
   gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, .2);
   float s = 1.7 * pixels / gl_Position.w; gl_PointSize = clamp(s, 2., 24.); vGlow = min(1., s * s / 4. + .16);
@@ -242,7 +252,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   const u = { ...light.uniforms, uNight: SURF_U.uNight, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
     sunCol: { value: new T.Vector3() }, hemiSky: { value: new T.Vector3() }, hemiGround: { value: new T.Vector3() }, farLimit: { value: 2250 }, farHaze: { value: 1 / 9000 },
     farFlood: { value: flood }, farFloodCol: { value: floodCol }, show: { value: Array.from({ length: 32 }, () => new T.Vector4()) }, ownFrom: { value: 400 }, ownFrom2: { value: 450 }, lampFrom: { value: 120 },
-    ownRange: { value: new T.Vector2() }, pixels: { value: 900 }, crowns: { value: null }, cutBox: { value: new T.Vector4() }, picture: { value: mobile ? 7800 : 21600 }, sea: { value: 0 }, lift: { value: 0 }, level: { value: 0 } };
+    ownRange: { value: new T.Vector2() }, pixels: { value: 900 }, crowns: { value: null }, cutBox: { value: new T.Vector4() }, cutMate: { value: [new T.Vector4(), new T.Vector4()] }, picture: { value: mobile ? 7800 : 21600 }, sea: { value: 0 }, lift: { value: 0 }, level: { value: 0 } };
   const lampU = { ...u, ownRange: { value: new T.Vector2() } };
   const shader = (vertexShader, fragmentShader, more = {}, uniforms = u) => new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...more });
   const mirror = new T.Group();     // the same far shore for the reflection in the river (waterfront.js)
@@ -371,13 +381,23 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     if (!head) return;
     FLOODS.forEach(([k, px, y, pz, r, rgb, i], n) => { const p = k === key ? [px, pz] : convert(k, key, px, pz); flood[n].set(p[0], y, p[1], r); floodCol[n].fromArray(rgb).multiplyScalar(i); });
     const me = KEYS.indexOf(key);
-    head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask >> me & 1 ? kind ? 2 : 1 : 0));
+    drawn = 0; hide();
     const [tree, trees] = head.trees[me] || [0, 0], [lamp, lamps] = head.lamps[me] || [0, 0];
     u.ownRange.value.set(tree, tree + trees); lampU.ownRange.value.set(lamp, lamp + lamps);
+  }
+  let drawn = 0;
+  function hide() {
+    const here = KEYS.reduce((m, k, i) => k === current || mixOf(k) >= 1 ? m | 1 << i : m, 0);
+    if (here === drawn) return;
+    drawn = here;
+    const mates = KEYS.filter((k, i) => k !== current && here >> i & 1);
+    u.cutMate.value.forEach((v, i) => { const m = MAPS[mates[i]]; if (m) v.set(m.box[0] + m.e, m.box[1] + m.s, m.box[2] + m.e, m.box[3] + m.s); else v.set(0, 0, 0, 0); });
+    head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask & here ? kind ? 2 : 1 : 0));
   }
   // Once a frame. y: height above the ground; high: the district is drawn whole, however far (walk.js).
   function update(camera, y, high, driving, trees) {
     if (state !== 'ready' || !current) return;
+    hide();
     const n = u.uNight.value, smooth = T.MathUtils.smoothstep, p = camera.position;
     vec(u.sunCol, sun.color, sun.intensity); vec(u.hemiSky, fill.color, fill.intensity); vec(u.hemiGround, fill.groundColor, fill.intensity);
     u.farHaze.value = n > .5 ? 1 / 16000 : n > 0 ? 1 / 12000 : 1 / 9000;

@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from '../../vendor/three.module.min.js';
 
 export const KIND = { plain: 0, wood: 1, planks: 2, marble: 3, tiles: 4, brick: 5, carpet: 6, books: 7, terrazzo: 8, metal: 9, plaster: 10, treads: 11, ashlar: 12, fabric: 13, sky: 15 };
 const { hypot, cos, sin, ceil, max, min, PI, abs } = Math, TAU = PI * 2;

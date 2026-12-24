@@ -31,6 +31,7 @@ export function createCrowd(T, { scene, mobile }) {
   const spot = (a, s) => { let i = 1; while (i < a.at.length - 1 && a.at[i] < s) i++; const p = a.pts[i - 1], q = a.pts[i], l = a.at[i] - a.at[i - 1] || 1, t = (s - a.at[i - 1]) / l; return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, (q[0] - p[0]) / l, (q[2] - p[2]) / l]; };
   return {
     show(it) { place = it; if (it?.kit.paths.length) { if (!asked) load(); else fill(); } else folk = []; if (D) D.group.visible = !!it; },
+    ready() { if (!asked) load(); }, get group() { return D?.group; },
     get folk() { return folk; },
     update(dt, feetAt, camera, toCity, toRoom) {
       if (!D || !place) return; D.group.visible = true; dt = min(dt, .05);

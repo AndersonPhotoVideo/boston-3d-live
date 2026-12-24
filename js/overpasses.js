@@ -165,11 +165,27 @@ export function planOverpasses(B, held = null) {
   };
   // distances over a structure: from its free ends (deF), to the deck zone (dz), and from anything that must stay on
   // the ground (de): a free end, or a stretch lying along the lanes without crossing them (a ramp peeling off Storrow)
+  function corners(comp) {
+    const found = [];
+    for (const [k, id] of byKey) {
+      const n = nodes[id];
+      if (!comp.nodes.has(id) || n.zone || !n.adj.length) continue;
+      const m = nodes[n.adj[0][0]], along = unit(n.x, n.z, m.x, m.z);
+      for (const { g, i } of around.get(k) || []) {
+        if (g.path || g.used) continue;
+        const q = g.line[i + 1] || g.line[i - 1], d = unit(n.x, n.z, ...q);
+        if (Math.abs(d[0] * along[0] + d[1] * along[1]) < 0.7) found.push([n, g.w / 2 + 4]);
+      }
+    }
+    return found;
+  }
   function levels(comp) {
     spread(comp, n => n.adj.length === 1, 'deF');
     for (const id of comp.nodes) nodes[id].zone = zoneOf(comp, nodes[id]);
-    spread(comp, n => n.zone, 'dz');
-    for (const id of comp.nodes) { const n = nodes[id]; n.gnd = comp.road && !n.zone && n.dseed > DSEED.road + 40 && laneEdge(n) < n.hw + 2.1; }
+    const flat = comp.road ? corners(comp) : [];
+    for (const id of comp.nodes) { const n = nodes[id]; n.corner = !n.zone && flat.some(([c, r]) => Math.hypot(c.x - n.x, c.z - n.z) < r); }
+    spread(comp, n => n.zone, 'dz', Infinity, n => n.corner);
+    for (const id of comp.nodes) { const n = nodes[id]; n.gnd = n.corner || comp.road && !n.zone && n.dseed > DSEED.road + 40 && laneEdge(n) < n.hw + 2.1; }
     spread(comp, n => n.adj.length === 1 || n.gnd, 'de', Infinity, n => n.zone);   // each side of the deck ramps to its own end
   }
   for (let round = 0; round < 14; round++) {

@@ -16,6 +16,18 @@ import { LONG, HARV, axis, deck } from './decks.js';
 const UP = .15;      // the kit stands everything on the pavement, this far up; heights here are above the street
 const GRANITE = '#aaa497', WARM = '#9d9484', STEEL = '#3b403f', RIB = '#a7aaa6', BLUE = '#56646f', FASCIA = '#b3a88f', ROAD = '#4b4b4d', WALK = '#77746e', IRON = '#262a2b', PAINT = '#c9c7bf', YELLOW = '#c79a35';
 
+function anchor(T, m) {
+  const paint = m.onBeforeCompile, name = m.customProgramCacheKey(), n = v => v.toFixed(6);
+  const [near, far] = [MAPS.beacon, MAPS.backbay].map(o => { const c = Math.cos(o.angle), d = Math.sin(o.angle); return `mat2(${[c / o.k, d / o.k, -d, c].map(n)}) * (surfacePos.xz - vec2(${n(o.e)}, ${n(o.s)}))`; });
+  m.onBeforeCompile = (sh, r) => {
+    paint(sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDeck;')
+      .replace('vSWorld = (modelMatrix * surfacePos).xyz;', `vSWorld = (modelMatrix * surfacePos).xyz; vDeck = surfacePos.x > -1300. ? ${near} : ${far};`);
+    sh.fragmentShader = sh.fragmentShader.replace(/vSWorld\.(xz|x|z)\b(?! - uAOBox)/g, (_, k) => ({ xz: 'vDeck', x: 'vDeck.x', z: 'vDeck.y' })[k])
+      .replace('#include <common>', '#include <common>\nvarying vec2 vDeck;');
+  };
+  m.customProgramCacheKey = () => name + '|deck';
+}
 // A pen that draws in the frame of an axis: s along, t across, y above the street.
 function pen(kit, A) {
   const P = (s, t, y) => { const p = A.at(s, t); return [p[0], y - UP, p[1]]; };
@@ -44,7 +56,7 @@ const steps = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)
 export function createBridges(T, { mobile, light }) {
   const root = new T.Group(), mirror = new T.Group(), near = [], lamps = [], made = [];
   root.name = 'Charles River bridges';
-  const M = createMaterials(T, mobile);
+  const M = createMaterials(T, mobile); anchor(T, M.body);
   const glow = { value: 0 };       // 0 by day .. 1 by night
 
   // Railings: one picture of bars, repeated; the posts and the top rail are solid.

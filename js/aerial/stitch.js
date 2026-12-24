@@ -7,6 +7,7 @@
 import { Kit, SURF, tidy, area, inside, rng } from './kit.js';
 import { claim, replaced, createHeroes, createMaterials, createHighways, createCanopyFar, dress } from './index.js';
 import { stripLandmarks, landmarkSteps } from '../landmarks.js';
+import { clearLent, lentSteps, lentAway } from '../lent.js';
 import { pace } from '../steps.js';
 import { prepareCivic } from '../civic.js';
 import { applySurface } from '../surfaces.js';
@@ -158,13 +159,16 @@ export function prep(key) {   // also read by _tools/stitch_check.mjs
   if (!prepared.has(key)) prepared.set(key, mapData(key).then(data => {
     if (key === 'backbay') stripLandmarks(data);
     if (key === 'civic') prepareCivic(data);
+    clearLent(data, key);
     claim(data, key);
     const list = records(data, key), grid = new Map();
     for (const b of list) { b.s = out(MAPS[key], ...b.c); const c = slot(b.s); (grid.get(c) || grid.set(c, []).get(c)).push(b); }
+    texts.delete(key);
     return { data, list, grid };
   }).catch(e => { prepared.delete(key); throw e; }));
   return prepared.get(key);
 }
+const unprep = keep => { for (const k of [...prepared.keys()]) if (!keep.includes(k)) { prepared.delete(k); texts.delete(k); } };
 const box = k => { const m = MAPS[k], [a, b, c, d] = m.box; return [a + m.e, b + m.s, c + m.e, d + m.s]; };
 // Metres from a shared point to a map's box, 0 inside it.
 export const gap = (k, e, s) => { const [a, b, c, d] = box(k); return Math.hypot(Math.max(a - e, 0, e - c), Math.max(b - s, 0, s - d)); };
@@ -202,7 +206,7 @@ function flats(k, data, keep) {
   }
 }
 
-export function createStitch(T, scene, { mobile, wire }) {
+export function createStitch(T, scene, { mobile, wire, linked }) {
   const root = new T.Group();
   root.name = 'Neighbour districts';
   scene.add(root);
@@ -264,12 +268,15 @@ void main() {
     sheet.userData.flat = true;
     add(sheet, 0);
     await breathe();
+    const lent = await pace(lentSteps(T, key, null, { mobile }));
+    if (lent && lent.rings.some(r => near(...r[0]))) { const tile = new T.Group().add(lent.group); tile.userData.lent = true; add(tile, 0); }
     if (!mobile) {
       entry.heroes = createHeroes(T, null, key, { mobile, wire, materials });
       group.add(entry.heroes.group);
       entry.landmarks = ['backbay', 'civic', 'zakim'].includes(key);
     }
     group.visible = false;
+    await linked(group);
     if (band !== (mobile ? current : null)) return release(entry);   // the player moved on to another map meanwhile
     root.add(group);
     made.set(key, entry);
@@ -291,7 +298,7 @@ void main() {
     const { data } = await prep(e.key), nowhere = { addObstacle() {} }, special = new T.Group();
     await breathe();
     if (e.key === 'zakim') zakim(special, nowhere);
-    else special.add((await pace(landmarkSteps(T, nowhere, { monuments: data.monuments, mobile, replaced }))).group);
+    else special.add((await pace(landmarkSteps(T, nowhere, { monuments: data.monuments, mobile, replaced, skip: lentAway }))).group);
     for (const c of special.children.flatMap(c => c.isMesh ? [c] : [...c.children])) attach(e, new T.Group().add(c), 0);
     place(e);
   }
@@ -312,7 +319,7 @@ void main() {
     for (const k of joined) skip |= 1 << KEYS.indexOf(k);
     KEYS.slice(0, KEYS.indexOf(e.key)).forEach((k, i) => { if (made.has(k)) skip |= 1 << i; });
     for (const t of e.tiles) {
-      t.userData.off = !!(t.userData.mask & skip);
+      t.userData.off = !!(t.userData.mask & skip) || !!t.userData.lent && (current === 'backbay' || joined.includes('backbay'));
       if (t.userData.flat) t.traverse(o => { if (o.isMesh) o.renderOrder = current === 'beacon' ? -6.5 : -4.5; });   // under the draped hill
     }
     for (const h of e.heroes?.list || []) h.base = !within(here, ...convert(e.key, current, h.x, h.z)) && !joined.some(k => within(MAPS[k], ...convert(e.key, k, h.x, h.z)));
@@ -360,7 +367,7 @@ void main() {
       const m = MAPS[key], [a, b, c, d] = m.box;
       cut.cutBox.value.set(a, b, c, d);
       cut.cutTurn.value.set(Math.cos(m.angle), Math.sin(m.angle), m.k);
-      if (mobile) for (const e of [...made.values()]) if (e.band !== key) release(e);
+      if (mobile) { for (const e of [...made.values()]) if (e.band !== key) release(e); unprep([key, ...touching(key), ...touching(key).flatMap(touching)]); }
       seat();
       for (const e of made.values()) place(e);
       for (const a of air || []) a.enter(key);

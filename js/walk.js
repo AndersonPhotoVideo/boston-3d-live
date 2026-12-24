@@ -9,6 +9,7 @@ import {streetscapeSteps,treesTo} from './streetscape.js';
 import * as dissolve from './dissolve.js';
 import {propsSteps} from './props.js';
 import {stripLandmarks,landmarkSteps} from './landmarks.js';
+import {clearLent,lentSteps} from './lent.js';
 import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite} from './light.js';
 import {createTimeOfDay} from './tod.js';
@@ -18,6 +19,7 @@ import {createInside} from './inside/index.js';
 import {addFlood,collectFloods,setFloods,scoped,letGo} from './night.js';
 import {pace,finish} from './steps.js';
 import {lifeSteps} from './life/index.js';
+import {spotName} from './place-names.js';
 import {prepareCivic} from './civic.js';
 import {installControls} from './navigation.js';
 import {claim,replaced,createHeroes,createMaterials,horizonCleared,town,leaveTown} from './aerial/index.js';
@@ -81,6 +83,10 @@ const back=(()=>{
     return lost&&spot&&MAPS[spot.key]&&Date.now()-spot.at<900000&&Object.hasOwn(places,spot.id)&&places[spot.id][2]===spot.key?spot:null;
   }catch{return null;}
 })();
+const lean=(()=>{
+  if(!mobile)return null;
+  try{if(back&&!memo.getItem('lean'))memo.setItem('lean','page closed');return memo.getItem('lean');}catch{return null;}
+})();
 const forget=()=>{try{memo?.removeItem('open');}catch{}};
 addEventListener('pagehide',forget);
 addEventListener('pageshow',e=>{if(e.persisted)try{memo?.setItem('open','1');}catch{}});
@@ -106,7 +112,7 @@ $('viewport').append(renderer.domElement);
 reserve(camera);   // keeps room in the depth buffer for the far city
 const light=lightCity(scene,renderer,mobile), post=composite(renderer,scene,camera,mobile);
 const tod=createTimeOfDay({light,post,renderer,mobile});   // Day / Sunset / Night (?tod=), golden hour by default
-const stitch=createStitch(T,scene,{mobile,wire:g=>light.wire(g)});
+const stitch=createStitch(T,scene,{mobile,wire:g=>light.wire(g),linked:compiled});
 const far=createFar(T,scene,{mobile,light,post,renderer});   // the rest of the city, to the horizon
 far.load();
 const bridges=createBridges(T,{mobile,light}),fleet=createBoats(T,{mobile,light});   // over and on the Charles
@@ -271,13 +277,15 @@ function terrain(key){
   if(!['beacon','common','civic'].includes(key))return flat;
   return (x,z)=>{
     const [east,south]=convert(key,'beacon',x,z);
+    const [bx,bz]=convert(key,'backbay',x,z), toe=Math.max(24*T.MathUtils.smoothstep(-bz,585,606),.5*Math.max(0,-640-bz)), rise=T.MathUtils.smoothstep(bx-toe,718,795);
+    if(!rise)return 0;
     const r=((east-164)/283)**2+((south-18)/238)**2;
     if(r>=4)return 0;
     const t=Math.min(1,(4-r)/3);
     const hill=21*Math.exp(-r)*t*t*(3-2*t);
     const d=Math.hypot(Math.max(0,Math.abs(east-358)-76),Math.max(0,Math.abs(south+37)-84));
     const u=Math.min(1,d/145);
-    return 12+(hill-12)*u*u*(3-2*u);
+    return rise*(12+(hill-12)*u*u*(3-2*u));
   };
 }
 function drape(obj,height){
@@ -305,6 +313,13 @@ function drape(obj,height){
     o.geometry.computeBoundingSphere();
   });
 }
+function perch(g){
+  const hill=terrain('beacon'), at=(x,z)=>convert('backbay','beacon',x,z), on=([e,s])=>e>-365&&e<-197&&s>8&&s<296;
+  const box=new T.Box3().setFromObject(g);
+  const [e,s]=at((box.min.x+box.max.x)/2,(box.min.z+box.max.z)/2), r=Math.hypot(box.max.x-box.min.x,box.max.z-box.min.z)/2;
+  if(!(e+r>-365&&e-r<-197&&s+r>8&&s-r<296))return;
+  drape(g,(x,z)=>on(at(x,z))?hill(...at(x,z)):0);
+}
 // Real floodlit landmarks, as cheap radial lights (js/light.js floodLight). Positions are the district's local metres.
 function floodlit(key,data){
   const lights={
@@ -327,7 +342,7 @@ function* districtSteps(key,data,seam=null){
   const height=terrain(key);
   const opts={mobile,district:key,edgeRoad:seam?.road||null,far:()=>!far.failed,elevation:height===flat?null:height,sunDir:light.dir,
     keepClear:Object.values(places).filter(p=>p[2]===key).map(p=>({x:p[3],z:p[4],r:6})),
-    onTile(g){if(height!==flat)drape(g,height); light.wire(g); seam?.wire(g);}};
+    onTile(g){if(height!==flat)drape(g,height); else if(key==='backbay')perch(g); light.wire(g); seam?.wire(g);}};
   if(key==='backbay')stripLandmarks(data);
   if(key==='backbay'){
     const i=data.roads.findIndex(r=>data.names[r[2]]==='Public Garden Foot Bridge'&&(r[3]&2));
@@ -336,6 +351,7 @@ function* districtSteps(key,data,seam=null){
   if(key==='civic')prepareCivic(data);
   if(key==='common'||key==='beacon')preparePark(data);
   if(key==='zakim')prepareRamp(data);
+  clearLent(data,key);
   claim(data,key);
   const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(key==='zakim'?[-.01497,.00733,4.36]:[0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
   if(height!==flat)drape(world.group,height);
@@ -346,6 +362,7 @@ function* districtSteps(key,data,seam=null){
   if(over&&height!==flat)drape(over.group,height);
   yield;
   const mirror=data.river.length?reflection(renderer,world,camera,light,mobile,key,CHARLES.has(key)?far.mirror:null):null;
+  if(!mirror)for(const n of ['river','ponds']){const m=world.group.getObjectByName(n)?.material;if(m)m.uniforms={...m.uniforms,hasMirror:{value:false}};}
   if(key==='zakim')zakim(group,world);
   const floods=collectFloods(()=>floodlit(key,data));   // put up when the district comes on screen
   if(key==='common'||key==='beacon')parkland(group,world,data,height);
@@ -357,6 +374,8 @@ function* districtSteps(key,data,seam=null){
     group.add(lm.group);
     for(const l of lm.landmarks)for(const ring of l.outline)walls.push({ring,h:20,style:'stone'});
   }
+  const lent=yield* lentSteps(T,key,world,{mobile});
+  if(lent){group.add(lent.group);for(const ring of lent.rings)walls.push({ring,h:20,style:'stone'});}
   opts.aerial=createMaterials(T,mobile);
   const heroes=createHeroes(T,world,key,{mobile,wire:opts.onTile,materials:opts.aerial});
   group.add(heroes.group);
@@ -373,8 +392,9 @@ function* districtSteps(key,data,seam=null){
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
   clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key);
   group.add(buildings.group,streets.group,props.group);
+  streets.settle?.();
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
-  if(life)group.add(life.group);
+  if(life){life.group.userData.moves=true;group.add(life.group);}
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   yield;
   const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
@@ -387,6 +407,7 @@ function* districtSteps(key,data,seam=null){
   }
   world.beyond=(x,z)=>!!crossing(key,x,z);
   town(key,world.buildings);
+  group.userData.district=true;
   return {key,seam,world,height,buildings,heroes,streets,props,life,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
 }
 // Everything the first frames in a built district would otherwise do at once, done beforehand: the detailed buildings,
@@ -561,7 +582,7 @@ function show(c){
 }
 let trimmed=0;
 const mates=[];
-let room=mobile?1:2;
+const room=mobile?lean?0:1:2;
 function shut(c,on){const o=c.world.group.getObjectByName('Distant Boston');if(o){o.userData.shut=on;if(on)o.visible=false;}}
 function settle(c){
   shut(c,false);
@@ -648,12 +669,17 @@ function heading(dt){
   return null;
 }
 const player=()=>state.drive&&session?session.car:state;
-let named=null,namedAt=0;
+let named=null,namedAt=0,signed=null;
+function relabel(x,z){
+  const away=p=>{const [a,b]=p[2]===city.key?[x,z]:convert(city.key,p[2],x,z);return Math.hypot(p[3]-a,p[4]-b);};
+  const all=Object.values(places),best=all.reduce((a,b)=>away(b)<away(a)?b:a);
+  if(!signed||away(signed)>away(best)+40)signed=best;
+  const [label,street]=spotName(city.key,x,z)||signed;
+  if($('district').textContent!==label)$('district').textContent=label;
+  if($('street').textContent!==street)$('street').textContent=street;
+}
 function name(id){
-  const [label,street]=places[id];
   active=id;named=null;
-  $('district').textContent=label;
-  $('street').textContent=street;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
 }
 function rename(now){
@@ -661,6 +687,7 @@ function rename(now){
   namedAt=now;
   const {x,z}=player();
   named??={x,z};
+  if(Math.hypot(x-named.x,z-named.z)>15)relabel(x,z);
   if(places[active][2]!==city.key||Math.hypot(x-named.x,z-named.z)<80)return;
   const far=p=>Math.hypot(p[3]-x,p[4]-z),mine=far(places[active]);
   const [id,p]=Object.entries(places).filter(([,p])=>p[2]===city.key).sort(([,a],[,b])=>far(a)-far(b))[0];
@@ -680,7 +707,7 @@ function cross(to){
   const {alt,yaw,pitch}=state;
   const near=Object.entries(places).filter(([,p])=>p[2]===to.key)
     .sort(([,a],[,b])=>Math.hypot(a[3]-to.x,a[4]-to.z)-Math.hypot(b[3]-to.x,b[4]-to.z))[0];
-  const [id,[label,street,,x,z,heading,tilt]]=near;
+  const [id,[,,,x,z,heading,tilt]]=near;
   show(beside?beside.city:next.city);
   light.turn(light.twist-to.turn);
   active=id;named=null;
@@ -690,8 +717,7 @@ function cross(to){
   Object.assign(state,{x:to.x,z:to.z,yaw:yaw+to.turn,pitch,alt,takeoff:{x,z,yaw:heading*Math.PI/180,pitch:tilt}});
   if(state.drive&&session)session.adopt(state.x,state.z,state.yaw);
   lastX=state.x;lastZ=state.z;
-  $('district').textContent=label;
-  $('street').textContent=street;
+  relabel(to.x,to.z);
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   history.replaceState(null,'','#'+id);
   update(0,true,true);
@@ -751,7 +777,7 @@ async function go(id,wheel){
   }
   view(false);blend=0;
   $('district').textContent=label;
-  $('street').textContent=wheel?wheel.street||'Boylston Street':street;
+  $('street').textContent=wheel?wheel.street||'Boylston Street':street;signed=places[id];
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.id===id);
   if(!wheel)history.replaceState(null,'','#'+id);   // the plain link stays plain, so a reload starts at the wheel again
   update(0,true);
@@ -871,10 +897,29 @@ function update(dt,force=false,soft=false){
   if(light.twist&&!light.hold){const t=Math.atan2(Math.sin(light.twist),Math.cos(light.twist)),d=dt*.05;light.turn(Math.abs(t)<=d?0:t-Math.sign(t)*d);}
   overhead=high;
 }
+const lent=new T.Matrix4(), lentEye=camera.clone(); let lender=null;
+function reflect(banks){
+  const c=city.mirror?city:mates.find(m=>m.city.mirror)?.city, vp=light.reflection.mirrorVP.value;
+  if(!c){light.reflection.hasMirror.value=false;lender=null;return;}
+  if(lender)vp.copy(lent);
+  const see=(x,z)=>!state.overview && !overhead && (banks||(c.key==='backbay'?z< -425:c.key==='zakim'||x>365));
+  if(c===city){lender=null;c.mirror.refresh(see(state.x,state.z),banks);return;}
+  const [x,z]=convert(city.key,c.key,state.x,state.z), shore=far.mirror, back=c.group.matrix.clone().invert();
+  lentEye.copy(camera,false);
+  const turn=MAPS[c.key].angle-MAPS[city.key].angle, was=shore.matrixWorld.clone();
+  [camera.position.x,camera.position.z]=convert(city.key,c.key,camera.position.x,camera.position.z);
+  camera.quaternion.premultiply(mateTurn.setFromAxisAngle(UP,-turn));
+  camera.updateMatrixWorld();
+  shore.matrixAutoUpdate=false;shore.matrix.premultiply(back);
+  c.mirror.refresh(see(x,z),banks);
+  shore.updateMatrix();shore.matrixAutoUpdate=true;shore.matrixWorld.copy(was);
+  camera.position.copy(lentEye.position);camera.quaternion.copy(lentEye.quaternion);camera.updateMatrixWorld();
+  lent.copy(vp);vp.multiply(back);lender=c;
+}
 function draw(){
   renderer.info.reset();
   const banks=far.toRiver(camera.position.x,camera.position.z)<140;   // beside or over the Charles: the boats and the far shore move in it
-  if(!inside.on)city.mirror?.refresh(!state.overview && !overhead && (banks||(city.key==='backbay'?state.z< -425:city.key==='zakim'||state.x>365)),banks);
+  if(!inside.on)reflect(banks);
   post.render();
 }
 function frame(now){
@@ -891,7 +936,6 @@ function frame(now){
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
     for(const m of [...mates])if(seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
     const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap);
-    if(mobile)room=round.filter(n=>seamOf(city.key,n.key).phone!=='fade')[1]?.gap<(room>1?210:130)?2:1;
     if(mates.length>room)part(mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0][0]);
     const line=round.slice(0,room);
     let want=line.find(n=>!mates.some(m=>m.city.key===n.key));
@@ -928,11 +972,24 @@ function showCoords(now){
   if(!coordsOn){coordsEl.textContent='';coordsEl.className='off';return;}
   const car=state.drive&&session?.car,p=car||state,yaw=car?car.heading:state.yaw;
   const deg=Math.round(((yaw*180/Math.PI)%360+360)%360),alt=state.fly&&!car?Math.round(state.alt):0;
-  coordsEl.className='';coordsEl.textContent=`${city.key}  x ${p.x.toFixed(0)}  z ${p.z.toFixed(0)}${alt?`  alt ${alt}`:''}  ${deg}°${state.overview?'  overview':''}`;
+  coordsEl.className='';coordsEl.textContent=`${city.key}  x ${p.x.toFixed(0)}  z ${p.z.toFixed(0)}${alt?`  alt ${alt}`:''}  ${deg}°${state.overview?'  overview':''}${lean?`  light mode (${lean})`:''}`;
 }
 function toggleCoords(){coordsOn=!coordsOn;coordsAt=0;}
 coordsEl.addEventListener('click',toggleCoords);
-const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city,setEye:y=>{eye=y;},
+const insideView=new T.OrthographicCamera(-1,1,1,-1,-1,1);
+insideView.layers.set(PROBE);
+function sendInside(o,group){
+  const lights=[],culled=o.frustumCulled;
+  scene.traverseVisible(l=>{if(l.isLight&&l.layers.test(camera.layers)&&!l.layers.isEnabled(PROBE))lights.push(l);});
+  for(const l of lights)l.layers.enable(PROBE);
+  o.traverse(x=>x.layers.enable(PROBE));o.frustumCulled=false;
+  if(group)scene.add(group);
+  post.upload(insideView);
+  if(group)scene.remove(group);
+  o.traverse(x=>x.layers.disable(PROBE));o.frustumCulled=culled;
+  for(const l of lights)l.layers.disable(PROBE);
+}
+const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city,setEye:y=>{eye=y;},send:sendInside,compile:o=>{const list=[...post.compile(o)];return()=>list.every(m=>{const p=renderer.properties.get(m).currentProgram;return !p||p.isReady();});},
   light:{sun:scene.children.find(o=>o.isDirectionalLight&&o.name!=='Distant shadows'),fill:scene.children.find(o=>o.isHemisphereLight)},
   onEnter:p=>{$('district').textContent=p.label;$('street').textContent=p.street;},
   onLeave:()=>{tod.apply();light.position(state.x,0,state.z,false,true);eye=city.height(state.x,state.z)+city.world.pavementY(state.x,state.z);$('district').textContent=places[active][0];$('street').textContent=places[active][1];if(location.hash.startsWith('#inside-'))history.replaceState(null,'','#'+active);}});
@@ -966,7 +1023,7 @@ addEventListener('pagehide',e=>{
   renderer.dispose();
 });
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;$('load').classList.remove('done');$('progress').textContent='Restoring the view';});
-renderer.domElement.addEventListener('webglcontextrestored',()=>{try{memo?.setItem('open','1');removeEventListener('pagehide',forget);}catch{}location.reload();});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{try{memo?.setItem('open','1');memo?.setItem('lean','graphics lost');removeEventListener('pagehide',forget);}catch{}location.reload();});
 const indoors=inside.PLACES.find(p=>'#inside-'+p.id===location.hash);
 const first=()=>indoors?go(doorstep(indoors)).then(()=>visit(indoors.id)):go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start);
 (back?go(back.id,back.drive?{x:back.x,z:back.z,heading:back.yaw*180/Math.PI,street:places[back.id][1]}:null).then(()=>{if(!back.drive)Object.assign(state,{x:back.x,z:back.z,yaw:back.yaw,fly:back.fly,alt:back.alt});}).catch(e=>{console.error(e);return first();}):first()).then(()=>requestAnimationFrame(frame)).catch(fail);
