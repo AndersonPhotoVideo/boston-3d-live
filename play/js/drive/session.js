@@ -4,6 +4,7 @@ import * as BGU from '../../vendor/BufferGeometryUtils.js';
 import { createCar } from '../car.js';
 import { createEngineSound } from './engine-sound.js';
 import { createVehicle } from './vehicle.js';
+import { real } from './body.js';
 import { findVehicle } from '../vehicles/index.js';
 import { createRace } from './race.js';
 import { carRadio } from '../radio.js';
@@ -28,8 +29,8 @@ function mulberry32(a) {
 export async function attach({ scene, camera, renderer, getCity, getState }) {
   const env = {
     collide(x, z, r) {
-      const c = getCity(), th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
-      return c.world.collide(x, z, r, o => c.props?.knock?.(o, car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn));
+      const c = getCity(), th = car.heading, sn = Math.sin(th), cs = Math.cos(th); post = false;
+      return c.world.collide(x, z, r, o => (post = true) && c.props?.knock?.(o, car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn));
     },
     // Water stops the car, but never on a mapped carriageway: Fenway's bridges over the Muddy River have no deck data and
     // the MIT side's river edge overlaps Memorial Drive, First Street and the Harvard Bridge landing, so all of those read as
@@ -60,9 +61,20 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
       return { x: cx, z: cz, clamped: cx !== x || cz !== z };
     },
     onImpact(force) { audioThump(Math.min(1, force / 12)); hook?.impact?.(force); },
+    pole: () => post,
+    hop: () => !hook?.steady?.() && !race.info().running,
+    onHit(lx, y, lf, nl, ny, nf, dv, kind, other = null) {
+      const hit = { car, group: carGroup, x: -lx, y, z: -lf, nx: -nl, ny, nz: -nf, dv, other, kind, player: true };
+      if (hook?.contact) hook.contact(hit); else globalThis.boston?.onImpact?.(hit);
+    },
     onKey(code) { if (code === 'KeyC') cycleCam(); else if (code === 'KeyR') resetRoad(); },
   };
   // ?car=<id> picks a registry vehicle. Anything else, including no param, stays the Storrow GT.
+  if (real.on) env.floor = (x, z, ref) => {
+    if (hook?.floor) return hook.floor(x, z, ref);
+    const c = getCity(), h = c.height(x, z); return h + c.world.pavementY(x, z, ref === undefined ? undefined : ref - h);
+  };
+  let post = false, bodily = null, viewH = 0, loose = 0;
   let hook = null, spec, ride, vehicle, car, input, keys, V, dyn, built, carGroup, size, frame, body, wheels, mats, spots, hood, eye, nose, tail, half, outline;
   // A bicycle or scooter runs its own arcade solver (js/drive/twowheel.js); cars overlay the GT's numbers.
   // Registry cars come from two kits; both hand back a group with the parts in userData.
@@ -147,14 +159,15 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   const nose = ride ? 1.0 : spec ? size.length * 0.5 : 2.4;
   const tail = ride ? 0.9 : spec ? size.length * 0.46 : 2.0;
   const half = ride ? 0.4 : spec ? size.width * 0.5 : 0.9;
-  const outline = { hl: (nose + tail) / 2, hw: half, mid: (nose - tail) / 2, top: size ? size.height : 1.28 };
+  const outline = { hl: (nose + tail) / 2, hw: half, mid: (nose - tail) / 2, top: size ? size.height : 1.28, body: vehicle.body, m: dyn.M, I: dyn.Izz, hit: env.onHit };
+  for (const w of wheels) w.rest = w.steer.position.y;
   return { spec, ride, vehicle, car, input, keys, V, dyn, built, carGroup, size, frame, body, wheels, mats, spots, hood, eye, nose, tail, half, outline };
   }
   let rig = null;
   function use(r) {
     rig = r;
     ({ spec, ride, vehicle, car, input, keys, V, dyn, built, carGroup, size, frame, body, wheels, mats, spots, hood, eye, nose, tail, half, outline } = r);
-    let tag = $('driveCarName');
+    bodily = vehicle.body; let tag = $('driveCarName');
     if (spec && $('driveHud') && !tag) { tag = document.createElement('small'); tag.id = 'driveCarName'; $('driveHud').prepend(tag); }
     if (tag) { tag.textContent = spec ? spec.name : ''; tag.hidden = !spec; }
   }
@@ -220,13 +233,14 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     return { pitch: tiltP, roll: tiltR };
   }
   function syncCar(dt) {
-    const pose = hook?.pose?.(dt), y = pose ? pose.y : ground(car.x, car.z);
-    visualY = visualY && !pose ? smooth(visualY, y, 22, dt) : y;
-    const hill = pose || hillAngles(dt);
+    if (bodily && !(bodily.live && dt)) { if (!bodily.wild) bodily.seat(car.x, car.z, car.heading, active && bodily.live ? bodily.y : undefined); car.pose.heave = bodily.out.heave; car.pose.pitch = bodily.out.dive; car.pose.roll = bodily.out.lean; }
+    const pose = hook?.pose?.(dt), B = bodily && bodily.out, y = B ? bodily.level : pose ? pose.y : ground(car.x, car.z);
+    visualY = visualY && !pose && !B ? smooth(visualY, y, 22, dt) : y;
+    const hill = B || pose || hillAngles(dt);
     // Wheels stay on the road; only the body rides on its springs (the wheels used to sink into the road under braking).
-    carGroup.position.set(car.x, visualY, car.z);
+    if (B) carGroup.position.set(B.x, B.y, B.z); else carGroup.position.set(car.x, visualY, car.z);
     const lean = ride ? car.pose.roll : 0;
-    carGroup.rotation.set(hill.pitch, Math.PI - car.heading, hill.roll + lean);
+    carGroup.rotation.set(hill.pitch, B ? B.yaw : Math.PI - car.heading, hill.roll + lean);
     body.position.y = -car.pose.heave;
     body.rotation.x = car.pose.pitch;
     body.rotation.z = lean ? 0 : car.pose.roll;
@@ -236,6 +250,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
       const wm = wheels[i];
       const si = nW === 4 ? i : (i === 0 ? 0 : 2);
       wm.spin.rotation.x += spin[si] * dt;
+      if (B) wm.steer.position.y = wm.rest + (nW === 4 ? B.hang[i] : 0);
       if (i < (nW === 4 ? 2 : 1)) wm.steer.rotation.y = car.steer;
     }
     if (carGroup.userData.tick) carGroup.userData.tick(dt, car);
@@ -250,7 +265,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     camera.updateProjectionMatrix();
   }
   function placeChase(dt) {
-    const th = car.heading + input.look;
+    const th = (bodily ? viewH : car.heading) + input.look;
     const fx = Math.sin(th), fz = -Math.cos(th);
     const spd = clamp(car.speedMs / 60, 0, 1);
     const dist0 = frame ? frame.dist : (ride && ride.tuning.chase) || 5.6;
@@ -314,7 +329,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     applyFov(frame ? 38 : 50, 0.08);
   }
   function snapChase() {
-    visualY = ground(car.x, car.z);
+    visualY = bodily?.live ? bodily.level : ground(car.x, car.z); viewH = car.heading;
     const th = car.heading, fx = Math.sin(th), fz = -Math.cos(th);
     const tall = hook && camera.aspect < 1, dist0 = (frame ? frame.dist : (ride && ride.tuning.chase) || 5.6) * (tall ? 1.25 : 1);
     const side = frame && !tall ? dist0 * frame.side : 0;
@@ -326,11 +341,19 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     camera.lookAt(camLook);
     applyFov(58, 0.15);
   }
+  function aimView(dt) {
+    if (bodily.wild) {
+      if (!loose && camMode) snapChase(); loose = 1; const v = Math.hypot(bodily.vx, bodily.vz); if (v > 3) viewH += turnTo(Math.atan2(bodily.vx, -bodily.vz) - viewH) * Math.min(1, dt * 1.2);
+    } else if (loose) { const d = turnTo(car.heading - viewH); loose = Math.max(0, loose - dt * 0.8); viewH = Math.abs(d) < 0.03 || !loose ? (loose = 0, car.heading) : viewH + d * Math.min(1, dt * (2 + (1 - loose) * 8)); } else viewH = car.heading;
+  }
+  const turnTo = a => Math.atan2(Math.sin(a), Math.cos(a));
   function updateCamera(dt) {
+    if (bodily) aimView(dt);
     if (shot === 'side') { placeSide(); return; }
     if (shot === 'quarter') { placeQuarter(); return; }
     if (shot === 'grade') { placeGrade(); return; }
-    if (camMode === 1) placeHood();
+    if (loose && bodily) placeChase(dt);
+    else if (camMode === 1) placeHood();
     else if (camMode === 2) placeCockpit();
     else placeChase(dt);
     glideFrom(dt);
@@ -636,6 +659,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     const c = getCity();
     unpark();
     car.vx = car.vy = car.yawRate = 0;
+    if (bodily) { bodily.flip = 0; if (bodily.up > 0.8) bodily.wild = false; }
     parked = { key: c.key, world: c.world, x: car.x, z: car.z, heading: car.heading };
     parked.obstacle = c.world.addObstacle?.(footprint(car.x, car.z, car.heading));
     leaveInRoad();
@@ -680,6 +704,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     }
     visualY += up;
     car.x = x; car.z = z; car.heading = heading;
+    if (bodily?.live) { bodily.move(visualY, x, z); bodily.turn(turn); viewH += turn; }
     race.rebuild();
   }
   let prevX = 0, prevZ = 0;

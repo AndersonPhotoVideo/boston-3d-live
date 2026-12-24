@@ -7,7 +7,8 @@
 //            only when nobody who holds a crossing path is still in there, and only with room to leave on the far side
 //   follow   a car-following rule (IDM) turns gaps and bends into throttle and brake
 // Nothing here allocates once the cars exist.
-import { overlap, touch, gapTo } from './traffic-crash.js';
+import { overlap, touch, gapTo, collideCars, scrape, result, blowOn, createTosser } from './traffic-crash.js';
+import { real } from './impact.js';
 
 const wrap = a => a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -41,7 +42,8 @@ export function createSim(graph, opts) {
       brake: false, blink: 0, hazard: false, fade: 1, fadeTo: 1, tint: 0, temper: 1, mode: 0, timer: 0, w: 0,
       held: 0, gates: new Array(8).fill(null), gateClear: new Float64Array(8),
       still: 0, blocked: 0, front: null, passTill: -1, gap: 0, hold: 0, leanX: 0, leanZ: 0, leanT: 0, leanAt: -9, leanFrom: -9, push: 0, jam: 0, gone: 0, side: 1, asked: -9, misses: 0, tryAt: 0, changeAt: 0, born: 0, look: 0 };
-    c.knock = (ix, iz, px, pz) => knock(c, ix, iz, px, pz);
+    c.ox = c.oz = c.tip = c.high = c.rock = c.rockV = 0; c.toss = null; c.over = false;
+    c.knock = (ix, iz, px, pz, dw, by) => knock(c, ix, iz, px, pz, dw, by);
     return c;
   }
 
@@ -464,12 +466,13 @@ export function createSim(graph, opts) {
     if (c.mode !== 1 && c.mode !== 3 && now - c.leanAt < .2 && now - c.leanFrom > .3) { c.mode = 3; c.jam = 0; c.push = .3; c.hazard = c.brake = true; }
     const was = opts.height && opts.height(c.x, c.z);
     if (c.mode === 3) shoved(c, dt); else if (c.mode === 4) reverse(c, dt); else slide(c, dt);
-    if (opts.height && c.mode && Math.abs(was - c.y) < 1.5) c.y += opts.height(c.x, c.z) - was;
+    if (opts.height && c.mode && !c.toss && !c.over && Math.abs(was - c.y) < 1.5) c.y += opts.height(c.x, c.z) - was;
   }
 
   // ---------- being hit ----------
-  function knock(c, ix, iz, atX, atZ) {
-    const m = c.hl > 4 ? .25 : 1, push = Math.hypot(ix, iz);
+  const tosser = real.on && opts.height && opts.collide ? createTosser({ floor: (x, z) => opts.height(x, z), walls: opts.collide, max: max < 40 ? 3 : 6, tell: hit => sim.onHit?.(hit) }) : null;
+  function knock(c, ix, iz, atX, atZ, dw, by) {
+    const m = c.hl > 4 && dw === undefined ? .25 : 1, push = Math.hypot(ix, iz);
     if (rules.lean && push < (c.mode > 1 ? 1 : .4)) {   // leaning on it is no crash
       if (push > .004) lean(c, ix / push, iz / push, clamp(((atX - c.x) * iz - (atZ - c.z) * ix) / push / c.hl, -1, 1));
       return;
@@ -478,28 +481,38 @@ export function createSim(graph, opts) {
     if (!c.mode) { releaseAll(c); leave(c); c.route.length = 0; c.vx = Math.sin(c.h) * c.v; c.vz = -Math.cos(c.h) * c.v; }
     c.vx += ix * m; c.vz += iz * m;
     const ox = atX - c.x, oz = atZ - c.z;
-    c.w = clamp(c.w + (ox * iz - oz * ix) * .16 * m, -2.6, 2.6);
+    c.w = dw === undefined ? clamp(c.w + (ox * iz - oz * ix) * .16 * m, -2.6, 2.6) : clamp(c.w + dw, -6, 6);
+    if (real.on) {
+      if (push * m > 1) sim.onHit?.(blowOn(c, atX, atZ, ix / push, iz / push, push * m, 'car', by || null));
+      const side = -(ix * Math.cos(c.h) + iz * Math.sin(c.h)) * m; c.rockV = clamp(c.rockV - side * .32, -1.6, 1.6);
+      if (c.toss) { c.toss.vx = c.vx; c.toss.vz = c.vz; c.toss.wy = -c.w; tosser.toss(c, kinds[c.kind].H, ix * m, iz * m); } else if (tosser && push * m > 4 && !c.over && !aloft(c) && Math.hypot(c.x - you.x, c.z - you.z) < 40) tosser.toss(c, kinds[c.kind].H, ix * m, iz * m);
+    }
     c.front = null; c.mode = 1; c.timer = 0; c.still = 0; c.hazard = true; c.brake = true; c.v = 0; c.a = 0; c.lat = c.latTo = 0; c.passTill = -1; c.blink = 0;
   }
   function slide(c, dt) {
-    if (c.mode === 2) { c.still += dt; c.timer -= dt; if (c.timer < 0) { c.timer = 1.5; recover(c); } return; }
-    const sp = Math.hypot(c.vx, c.vz), n = Math.max(0, sp - 7.5 * dt), k = sp > 0 ? n / sp : 0;
-    c.vx *= k; c.vz *= k; c.w *= Math.exp(-dt * 2.6); c.h = wrap(c.h + c.w * dt);
-    c.x += c.vx * dt; c.z += c.vz * dt;
-    if (opts.collide) for (let e = -1; e < 2; e += 2) {   // both ends against walls
+    if (c.mode === 2) { c.still += dt; c.timer -= dt; if (c.over) return; if (c.rock) c.roll = c.rock *= Math.exp(-dt * 5); if (c.timer < 0) { c.timer = 1.5; recover(c); } return; }
+    const flying = c.toss && tosser.step(c, dt, false), sp = Math.hypot(c.vx, c.vz), n = flying ? c.toss.still ? 0 : 1 : Math.max(0, sp - (c.over ? 4.5 : 7.5) * dt), k = sp > 0 ? n / sp : 0;
+    if (!flying) { c.vx *= k; c.vz *= k; c.w *= Math.exp(-dt * (real.on ? 1.9 : 2.6)); c.h = wrap(c.h + c.w * dt); c.x += c.vx * dt; c.z += c.vz * dt; }
+    if (opts.collide && !flying) for (let e = -1; e < 2; e += 2) {   // both ends against walls
       const ox = Math.sin(c.h) * (c.hl - c.hw) * e, oz = -Math.cos(c.h) * (c.hl - c.hw) * e, f = opts.collide(c.x + ox, c.z + oz, c.hw + .08);
       if (!f.hit) continue;
-      c.x = f.x - ox; c.z = f.z - oz; const vn = c.vx * f.nx + c.vz * f.nz; if (vn < 0) { c.vx -= 1.2 * vn * f.nx; c.vz -= 1.2 * vn * f.nz; }
+      c.x = f.x - ox; c.z = f.z - oz; if (real.on) { const l = Math.hypot(f.nx, f.nz) || 1, qx = c.x + ox - f.nx / l * c.hw, qz = c.z + oz - f.nz / l * c.hw, v = scrape(c, f.nx, f.nz, qx, qz); if (v > 1.5) sim.onHit?.(blowOn(c, qx, qz, f.nx / l, f.nz / l, v, 'wall', null)); continue; } const vn = c.vx * f.nx + c.vz * f.nz; if (vn < 0) { c.vx -= 1.2 * vn * f.nx; c.vz -= 1.2 * vn * f.nz; }
     }
     for (let i = 0; i < list.length; i++) {   // into the next car: some of it carries on
       const o = list[i]; if (o === c || !overlap(c, o, .02)) continue;
-      const nx = touch.nx, nz = touch.nz; c.x += nx * touch.depth; c.z += nz * touch.depth;
+      const nx = touch.nx, nz = touch.nz; c.x += nx * touch.depth; c.z += nz * touch.depth; if (flying) { c.toss.x = c.x; c.toss.z = c.z; }
+      if (real.on) {
+        const v = collideCars(c, o, nx, nz); if (v < .6) continue; const a = result.a, b = result.b, ax = a.dx, az = a.dz, aw = a.dw, px = result.x, pz = result.z;
+        knock(o, b.dx, b.dz, px, pz, -b.dw, c); c.vx += ax; c.vz += az; c.w = clamp(c.w - aw, -6, 6); if (flying) c.toss.hit(px, c.toss.cy, pz, ax * c.toss.M, 0, az * c.toss.M);
+        const dv = Math.hypot(ax, az); if (dv > 1) sim.onHit?.(blowOn(c, px, pz, nx, nz, dv, 'car', o)); continue;
+      }
       const vn = (c.vx - o.vx) * nx + (c.vz - o.vz) * nz;
       if (vn < -.6) { c.vx -= vn * .6 * nx; c.vz -= vn * .6 * nz; knock(o, vn * .5 * nx, vn * .5 * nz, c.x, c.z); }
     }
     if (you.on && you.car && level(c) && overlap(c, you, .02)) { c.x += touch.nx * touch.depth; c.z += touch.nz * touch.depth; }
-    c.dive = c.roll = 0; c.steer *= .95; c.spin += (c.vx * Math.sin(c.h) - c.vz * Math.cos(c.h)) * dt;
-    if (n < .15 && Math.abs(c.w) < .1) { c.mode = 2; c.vx = c.vz = c.w = 0; c.timer = 5 + r() * 5; }
+    if (real.on && !flying) { c.rockV += (-c.rock * 90 - c.rockV * 5) * dt; c.rock = clamp(c.rock + c.rockV * dt, -.13, .13); c.roll = c.over ? 0 : c.rock; c.dive = 0; } else c.dive = c.roll = 0;
+    c.steer *= .95; c.spin += (c.vx * Math.sin(c.h) - c.vz * Math.cos(c.h)) * dt;
+    if (n < .15 && (flying || Math.abs(c.w) < .1)) { c.mode = 2; c.vx = c.vz = c.w = 0; c.timer = 5 + r() * 5; }
   }
   // Back onto the nearest lane it still more or less points along, or onto the turn it was knocked into: past its line it
   // counts as standing in the junction, and clears it first (gates).
@@ -572,7 +585,7 @@ export function createSim(graph, opts) {
     if (!fresh && c.fade && d < fadeFrom && inSight(x, z)) stat.popped++;
   }
   function drop(i) {
-    const c = list[i]; releaseAll(c); if (!c.mode) leave(c); c.live = false; c.link = null;
+    const c = list[i]; if (c.toss || c.over) tosser.drop(c); c.rock = c.rockV = 0; releaseAll(c); if (!c.mode) leave(c); c.live = false; c.link = null;
     list[i] = list[list.length - 1]; list.pop(); pool.push(c); stat.recycled++;
   }
 
@@ -621,5 +634,6 @@ export function createSim(graph, opts) {
   function setStill(b) { still.on = !!b; if (b) { still.x = b.x; still.z = b.z; still.h = b.h; still.hl = b.hl; still.hw = b.hw; } }
   function hit(x, z, rad) { for (let i = 0; i < list.length; i++) { const c = list[i]; if (Math.abs(c.x - x) + Math.abs(c.z - z) < 12 + rad && gapTo(c, x, z) < rad) return c; } return null; }
   const take = c => { const i = list.indexOf(c); if (i >= 0) drop(i); return i >= 0; };
-  return { step, list, guests, take, hit, setStill, stat, graph, rules, you };
+  const sim = { step, list, guests, take, hit, setStill, stat, graph, rules, you, onHit: null };
+  return sim;
 }

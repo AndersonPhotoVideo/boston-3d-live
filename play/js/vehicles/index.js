@@ -15,6 +15,7 @@ import { glazed } from './glazed.js';
 import { slippery } from './slippery.js';
 import { wickedfast } from './wickedfast.js';
 import { swandive } from './swandive.js';
+import { masstronaut } from './masstronaut.js';
 
 export const vehicles = [
   southieSmidge,
@@ -24,6 +25,7 @@ export const vehicles = [
   hubCycle,
   fenwayPutt,
   trustfund,
+  masstronaut,
   brawler,
   interceptor,
   compensator,

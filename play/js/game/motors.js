@@ -5,6 +5,8 @@ import { createCars } from './motors-cars.js';
 import { createRide } from './motors-ride.js';
 import { describe, streetSpec, known, catalogue, nameOf, paintOf, LOOKS } from './motors-bodies.js';
 import { findVehicle } from '../vehicles/index.js';
+import { createDents } from '../drive/dents.js';
+import { KINDS } from '../life/traffic-cars.js';
 
 const { sin, cos, tan, abs, hypot, min, max, random } = Math;
 const GRIPES = ['Hey! I JUST got that inspected!', 'My coffee is in there, ya animal!', 'I had four payments left!', 'Take it. The transmission is a lie.', 'There is a CHILD SEAT in there! No child! But still!', 'You will never find parking for it!', 'I am calling my cousin!', 'The heat only works on full, idiot!', 'Not the lease! NOT THE LEASE!', 'Joke is on you, it has eleven tickets.', 'My sandwich is on the dash!', 'I moved here for the CULTURE!'];
@@ -15,6 +17,8 @@ export function create(G) {
   const prey = { x: 0, z: 0, h: 0, hl: .4, hw: .4, vx: 0, vz: 0, speed: 0, car: false, box: null, shake() {}, blast() {} };
   const parkedBox = { x: 0, z: 0, h: 0, hl: 2.3, hw: .95, vx: 0, vz: 0 };
   const cars = createCars(G, { floor, fx, bars, prey });
+  const dents = createDents(G, { fx, kinds: KINDS, floor: (x, z) => floor.at(x, z), visible: (x, z) => cars.visible(x, z), sims: { mine: () => cars.art, traffic: () => G.life?.traffic?.cars } }); if (G.params.has('nodents')) dents.on = false;
+  let told = false; G.on('impact', e => { told = true; dents.hit(e); });
   const shelf = new Map(); let mine = null, taking = false, target = null, lookAt = 0, shownNear = 0, arrow = null, shown = '', gripes = [], smashes = 0, wrapped = null;
 
   const hot = {
@@ -22,6 +26,7 @@ export function create(G) {
     tough: () => (G.session?.spec?.street?.mass || 1450) > 5000 ? 3 : (G.session?.spec?.street?.mass || 1450) / 1450,
     proxy: () => mine,
     dent(f, l, force, damage) {
+      if (dents.on && !told && force > 0 && damage < 2) { const s = G.session, o = s?.outline; if (o) dents.hit({ car: s.car, group: s.rig.carGroup, x: -l * o.hw, y: .55, z: -(f * o.hl + (mine ? 0 : o.mid)), nx: l, ny: 0, nz: f, dv: force, kind: 'wall' }); }
       if (mine) { const p = mine.fresh; if (damage >= 2) { mine.paint = [-1, 0, 0]; mine.tilt = .06; } else { if (p) mine.paint = p.map(v => v * (1 - damage * .45)); mine.tilt = max(-.045, min(.045, mine.tilt + l * force * .0012)); } cars.dress(mine); return; }
       crumple(G.session?.rig, f, l, force, damage);
     },
@@ -30,7 +35,7 @@ export function create(G) {
       if (!s.spec?.street) { s.disown(); return; }
       const was = await s.swap(takeOff('storrow-gt') || null); if (!was) return; leave(was); s.unpark(); s.rig.carGroup.visible = false; ride.repair();
     },
-    mend() { if (mine) { mine.paint = mine.fresh; mine.tilt = 0; mine.hp = 1; cars.dress(mine); } const r = G.session?.rig; if (r?.dents) { for (const d of r.dents) { d.at.array.set(d.old); d.at.needsUpdate = true; } } if (r?.burnt) { for (const [o, was] of r.burnt) o.material = was; r.burnt = null; } if (r?.looks) for (const [m, c] of r.looks) m.color.copy(c); },
+    mend() { if (mine) dents.clean(mine); if (G.session) dents.clean(G.session.rig?.carGroup); if (mine) { mine.paint = mine.fresh; mine.tilt = 0; mine.hp = 1; cars.dress(mine); } const r = G.session?.rig; if (r?.dents) { for (const d of r.dents) { d.at.array.set(d.old); d.at.needsUpdate = true; } } if (r?.burnt) { for (const [o, was] of r.burnt) o.material = was; r.burnt = null; } if (r?.looks) for (const [m, c] of r.looks) m.color.copy(c); },
   };
   const ride = createRide(G, { floor, fx, cars, prey, hot });
   prey.shake = ride.shake; prey.blast = ride.blast;
@@ -41,7 +46,7 @@ export function create(G) {
     if (!rig.looks) { rig.looks = new Map(); rig.carGroup.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.color) rig.looks.set(m, m.color.clone()); }); }
     if (damage >= 2) { if (!rig.burnt) { rig.burnt = []; rig.carGroup.traverse(o => { if (o.isMesh) { rig.burnt.push([o, o.material]); o.material = Array.isArray(o.material) ? o.material.map(char) : char(o.material); } }); } return; }
     const paint = rig.mats?.paint, was = paint && rig.looks.get(paint); if (was) paint.color.copy(was).multiplyScalar(1 - damage * .35);
-    if (force < 2.5) return;
+    if (force < 2.5 || dents.on) return;
     if (!rig.dents) {
       rig.dents = []; rig.carGroup.updateWorldMatrix(true, true); const back = rig.carGroup.matrixWorld.clone().invert(); let left = G.mobile ? 60000 : 260000;
       rig.body.traverse(o => {
@@ -73,7 +78,7 @@ export function create(G) {
   const shelfKey = spec => spec?.id || 'storrow-gt';
   function put(rig) {
     if (!rig || rig.spec?.street) { if (rig) G.session.drop(rig); return; }
-    rig.carGroup.visible = false; shelf.set(shelfKey(rig.spec), rig);
+    dents.clean(rig.carGroup); rig.carGroup.visible = false; shelf.set(shelfKey(rig.spec), rig);
     for (const [id, r] of shelf) if (shelf.size > (G.mobile ? 2 : 4) && id !== 'storrow-gt' && r !== rig) { shelf.delete(id); G.session.drop(r); }
   }
   function takeOff(id) { const r = shelf.get(id); shelf.delete(id); return r; }
@@ -122,7 +127,7 @@ export function create(G) {
       if (t.from === 'mine') { await G.host.enterDrive(); return true; }
       const c = t.o, moving = hypot(c.vx || 0, c.vz || 0), occupied = t.from === 'traffic' || t.from === 'actor' && !c.left && c.job; let body = null, spec, rig = null;
       const x = c.x, z = c.z, h = c.h, id = t.from === 'kerb' ? KERB[c.kind] || 'sedan' : t.from === 'actor' ? c.kindName : nameOf(c), hp = c.hp ?? 1;
-      if (t.from === 'traffic') { const more = { tint: c.tint, spin: c.spin }; if (!cars.sim.take(c)) return false; body = cars.make(id, x, z, h, { ...more, driven: true }); }
+      if (t.from === 'traffic') { const more = { tint: c.tint, spin: c.spin }; if (!cars.sim.take(c)) return false; body = cars.make(id, x, z, h, { ...more, driven: true }); dents.move(c, body); }
       else if (t.from === 'kerb') { c.gone = true; c.solid.gone = true; c.solid.minH = 99; body = cars.make(id, x, z, h, { paint: c.col.slice(0, 3), driven: true }); G.host.redraw?.(); }
       else { c.siren?.(false); c.lights = false; c.job = ''; c.left = c.valet = false; c.driven = true; if (c.model) { rig = c.rig; } else body = c; }
       if (body) cars.seen(body, false); spec = LOOKS[id] ? streetSpec(id) : findVehicle(id);
@@ -176,7 +181,7 @@ export function create(G) {
       if (mine) {
         mine.hidden = away; if (!away) {
           const c = s.car, L = ride.lift, at = s.active ? c : { x: p.x, z: p.z, heading: p.heading }; if (!s.active && !L.live) floor.ride(L, 0, at.x, at.z, at.heading, 0);
-          mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.lift.y = L.y; mine.pitch = tan(max(-1, min(1, L.pitch))); mine.y = L.y + mine.pitch * (mine.hl - mine.nose) - c.pose.heave; mine.roll = -(c.pose.roll + L.roll) + mine.tilt; mine.dive = c.pose.pitch; mine.steer = -c.steer;
+          mine.x = at.x; mine.z = at.z; mine.h = at.heading; mine.lift.y = L.y; mine.pitch = tan(max(-1, min(1, L.pitch))); mine.y = L.y + mine.pitch * (mine.hl - mine.nose) - c.pose.heave; mine.roll = -(c.pose.roll + L.roll) + mine.tilt; mine.dive = c.pose.pitch; mine.steer = -c.steer; const B = s.vehicle.body, o = B?.out; if (B?.wild) { mine.h = Math.PI - o.yaw; mine.pitch = tan(max(-1.45, min(1.45, -o.pitch))); mine.ox = o.x - mine.x; mine.oz = o.z - mine.z; mine.floorY = B.gy; mine.y = o.y + mine.pitch * (mine.hl - mine.nose); mine.tip = -o.roll; mine.high = max(0, B.cy - B.gy - B.h); mine.roll = mine.dive = 0; } else { mine.ox = mine.oz = mine.tip = 0; mine.high = B?.air ? max(0, B.y - B.gy) : 0; if (B) mine.floorY = B.gy; }
           mine.spin += (c.wRL + c.wRR) * .5 * mine.R * dt * (s.active ? 1 : 0); mine.brake = s.active && (s.input.brake > .08 || s.input.handbrake); mine.v = abs(c.vx); mine.vx = s.active ? sin(at.heading) * c.vx : 0; mine.vz = s.active ? -cos(at.heading) * c.vx : 0;
         }
       }
@@ -193,16 +198,18 @@ export function create(G) {
     if (clock > lookAt) { lookAt = clock + .15; const m = G.me; target = !m.car && !m.inside && m.free && !taking && G.busy !== 'cut' ? reach(m.x, m.z, 3.6, m.yaw) : null; prompt(target); }
     point(dt);
     if (clock > padAt && G.mods.ui?.boost) { padAt = clock + .1; if (G.me.car !== padOn || G.me.car) { padOn = G.me.car; G.mods.ui.boost(padOn ? pad : null); } }
-    cars.draw(dt); fx.update(dt);
+    dents.update(dt); cars.draw(dt); fx.update(dt);
   }
-  G.on('home', ({ move, turn }) => { cars.home(move, turn); fx.home(move); floor.home(); ride.home(); target = null; lookAt = 0; });
+  G.on('home', ({ move, turn }) => { cars.home(move, turn); fx.home(move); dents.home(move); floor.home(); ride.home(); target = null; lookAt = 0; });
 
   return {
-    update, spawn, steal, swap, cars: cars.list, ramp: floor.ramp, kinds: catalogue, describe,
+    dents, update, spawn, steal, swap, cars: cars.list, ramp: floor.ramp, kinds: catalogue, describe,
     near: (r = 1.9) => reach(G.me.x, G.me.z, r), place: (lo, hi, ahead) => { const p = cars.place(lo, hi, null, ahead); return p && { spot: G.there(p.x, p.z), yaw: p.h }; },
     wreck: ride.wreck, repair: ride.repair, hurt: (n, by) => ride.hurt(n), boost: ride.boost, shake: ride.shake,
     boom: (spot, power = 1, by) => { const p = G.here(spot); cars.boom(p.x, p.z, floor.at(p.x, p.z), null, by, power); },
     tune(o) { Object.assign(ride.me, o); }, paint(colour) { if (mine) { mine.fresh = mine.paint = paintOf(colour); cars.dress(mine); return true; } return false; },
+    get current() { return G.session && G.me.car ? hot.kind() : null; },
+    async none() { const s = G.session; if (!s || s.active) return; await swap('storrow-gt'); s.unpark(); s.rig.carGroup.visible = false; },
     get damage() { return ride.me.damage; }, get tank() { return ride.me.tank; }, set tank(v) { ride.me.tank = max(0, min(1, v)); }, get boosting() { return ride.me.boosting; }, get air() { return ride.lift.air; }, get drifting() { return ride.trick.drift; }, get wrongway() { return ride.trick.wrong?.told || false; }, get wrecked() { return ride.me.wrecked; }, get current() { return hot.kind(); }, get vehicle() { return hot.kind(); },
     valet: cars.valet, clear() { for (const c of [...cars.list]) if (!c.driven && !c.keep) cars.free(c); }, ready: cars.loading, debug: { cars, ride, fx, floor, prey, get mine() { return mine; }, crumple },
   };

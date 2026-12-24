@@ -1,4 +1,4 @@
-import { overlap, touch } from '../life/traffic-crash.js';
+import { overlap, touch, ram, aim } from '../life/traffic-crash.js';
 import { wrap } from './motors-road.js';
 
 const { sin, cos, hypot, abs, max, min, exp, sign, random, PI } = Math;
@@ -12,7 +12,22 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
   const trick = { drift: null, near: new Map(), wrong: null, combo: 0 };
   const S = () => G.session, sound = () => G.mods.sound;
 
+  hook.floor = floor.at; hook.steady = () => G.busy === 'race';
+  hook.contact = hit => {
+    const c = S().car; if (hit.kind === 'ground' && hit.dv > 2.4) { const s = sin(c.heading), k = -cos(c.heading), f = -hit.z * .6; fx.sparks(c.x + s * f - k * hit.x * .7, L.y + .1, c.z + k * f + s * hit.x * .7, min(12, 3 + hit.dv * 1.5 | 0)); sound()?.play?.('crash', { vol: min(.4, hit.dv * .05), rate: .7 }); }
+    hit.car = hot.proxy() || hit.car; G.emit('impact', hit);
+  };
+  let pill = false, grind = 0;
+  function follow(B, dt) {
+    const c = S().car, o = B.out; L.live = true; L.y = B.level; L.vy = B.vy; L.air = B.air; L.pitch = -o.pitch; L.roll = o.roll; L.squash = L.sv = 0; L.bump = 0; L.landed = null; pose.y = L.y;
+    if (dt && B.wild && B.up < .4 && !B.flip && !B.air) { const v = hypot(B.vx, B.vz); if (v > 1.5) { grind += dt * min(40, v * 5); while (grind > 1) { grind--; fx.sparks(B.x + (random() - .5) * 1.4, B.gy + .06, B.z + (random() - .5) * 1.4, 1, -B.vx * .1, -B.vz * .1); } } }
+    if (B.landed) { L.landed = B.landed; B.landed = null; if (dt && !B.wild) landed(L.landed); }
+    const over = B.wild && B.up < .5 && B.over > .5 && !B.flip && S().active; if (over !== pill) { pill = over; G.mods.ui?.prompt?.('flipped', over ? { label: 'Get out', key: 'E', icon: 'car', near: 0, run: () => G.host.setDrive(false) } : null); }
+    return pose;
+  }
+  const bodied = () => { const s = S(); return s?.vehicle.body || null; };
   hook.pose = dt => {
+    const B = bodied(); if (B) return follow(B, dt);
     const c = S().car; floor.ride(L, dt, c.x, c.z, c.heading, c.vx, (S().size?.length || 4.4) * .3);
     c.air = L.air; pose.y = L.y; pose.pitch = -L.pitch; pose.roll = L.roll;
     if (dt) c.pose.heave = clamp(c.pose.heave - L.squash * .5, -.12, .12);
@@ -60,7 +75,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
   }
   function blast(x, z, R, power) {
     const s = S(), at = s?.active ? s.car : G.me, dx = at.x - x, dz = at.z - z, d = hypot(dx, dz); if (d > R) return; const k = 1 - d / R;
-    if (s?.active) { const h = s.car.heading, w = 9 * k * power, nx = dx / (d || 1), nz = dz / (d || 1); s.car.vx += (nx * sin(h) - nz * cos(h)) * w; s.car.vy += (-nx * cos(h) - nz * sin(h)) * w; s.car.yawRate += (random() - .5) * 3 * k; if (!L.air) { L.air = true; L.hop = false; L.vy = 5 * k; L.t = L.top = 0; L.x0 = s.car.x; L.z0 = s.car.z; } if (d > .5) hurt(k * .4); }
+    if (s?.active) { const h = s.car.heading, w = 9 * k * power, nx = dx / (d || 1), nz = dz / (d || 1); s.car.vx += (nx * sin(h) - nz * cos(h)) * w; s.car.vy += (-nx * cos(h) - nz * sin(h)) * w; s.car.yawRate += (random() - .5) * 3 * k; const B = bodied(); if (B) { const jf = (nx * sin(h) - nz * cos(h)) * w * B.M, jl = (-nx * cos(h) - nz * sin(h)) * w * B.M; B.kick(jf, jl, 4.5 * k * power * B.M, 0, 0); B.wr += (random() - .5) * 2 * k; } else if (!L.air) { L.air = true; L.hop = false; L.vy = 5 * k; L.t = L.top = 0; L.x0 = s.car.x; L.z0 = s.car.z; } if (d > .5) hurt(k * .4); }
     else G.emit('hurt', { by: 'boom', amount: Math.round(80 * k) });
   }
   function boost(on) { wish = !!on; if (!on) me.dry = false; if (!on) me.boosting = false; }
@@ -73,6 +88,11 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
       const t = i / steps, x = px + (c.x - px) * t, z = pz + (c.z - pz) * t; box.x = x + s * O.mid; box.z = z + k * O.mid;
       if (!overlap(box, o, .02)) continue;
       if (S().spec?.climbs) { cars.damage(o, .035, 'you'); return 0; }
+      if (O.body) {
+        const nx = touch.nx, nz = touch.nz, deep = touch.depth, v = c.vx; aim(c, O, box.x, box.z); const closing = ram(c, O, o, nx, nz, deep, x, z, s, k, k, -s, o.job === 'chase' ? .85 : 1);
+        if (closing > 2.5) { cars.damage(o, (closing - 2) * .021 * (O.m / 1500), 'you'); if (o.job === 'chase') { o.cool = (2 + random() * 3) * (1.5 - o.opts.aggression * .7); o.mood = 'tail'; o.moodT = 1; } o.onHit?.(closing); }
+        return closing;
+      }
       const nx = touch.nx, nz = touch.nz, M = S().rig.dyn.M || 1450, share = o.mass / (M + o.mass), deep = touch.depth;
       c.x = x + nx * deep * share; c.z = z + nz * deep * share; o.x -= nx * deep * (1 - share); o.z -= nz * deep * (1 - share);
       const wx = s * c.vx + k * c.vy, wz = k * c.vx - s * c.vy, vn = (wx - o.vx) * nx + (wz - o.vz) * nz;
@@ -122,8 +142,9 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
   }
 
   function help(dt, c, inp) {
+    const B = bodied(); if (B?.wild) { stuck = 0; return; }
     const v = c.vx, still = clock - crashAt;
-    if (still < .7) { c.yawRate *= exp(-dt * 3.5); if (abs(c.vy) > 3) c.vy *= exp(-dt * 2.5); }
+    if (still < .7) { c.yawRate *= exp(-dt * (B ? .8 : 3.5)); if (abs(c.vy) > 3) c.vy *= exp(-dt * (B ? .6 : 2.5)); }
     const W = G.city.world, gas = inp.throttle > .4 && c.gear >= 0;
     if (gas && c.speedMs < 3 && !L.air && !me.wrecked) {
       stuck += dt;

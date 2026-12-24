@@ -1,5 +1,6 @@
 import { carSteps, KINDS } from '../life/traffic-cars.js';
-import { overlap, touch } from '../life/traffic-crash.js';
+import { overlap, touch, collideCars, result, scrape, blowOn, createTosser } from '../life/traffic-crash.js';
+import { real } from '../drive/body.js';
 import { pace } from '../steps.js';
 import { onTod } from '../night.js';
 import { describe, paintOf, streetSpec, nameOf } from './motors-bodies.js';
@@ -18,6 +19,14 @@ export function createCars(G, { floor, fx, bars, prey }) {
     art = a; a.group.name = 'Motors: cars'; scene.add(a.group); G.light.wire?.(a.group); onTod('game-cars', a.tod);
   }, e => console.error('game motors', e));
 
+  const tell = hit => { if (hypot(hit.car.x - G.me.x, hit.car.z - G.me.z) < 90) G.emit('impact', hit); };
+  const tosser = real.on ? createTosser({ floor: floor.at, walls: (x, z, r) => G.city.world.collide(x, z, r, o => { G.city.props?.knock?.(o, 4, 4); }), max: G.mobile ? 2 : 4, tell }) : null;
+  function strike(c, dx, dz, px, pz, dw, by) {
+    const dv = hypot(dx, dz); c.vx += dx; c.vz += dz; c.w = clamp(c.w + dw, -6, 6); if (dv < .05) return;
+    if (dv > 1.2) c.stun = max(c.stun, min(1.1, .16 + dv * .06)); if (c.left || c.wrecked) c.mode = 1; if (dv > 1) tell(blowOn(c, px, pz, dx / dv, dz / dv, dv, 'car', by || null));
+    c.rockV = clamp((c.rockV || 0) + (dx * cos(c.h) + dz * sin(c.h)) * .32, -1.6, 1.6);
+    if (c.toss) { c.toss.vx = c.vx; c.toss.vz = c.vz; c.toss.wy = -c.w; tosser.toss(c, c.H, dx, dz); } else if (dv > 5 && !c.driven && !c.lift.air && (c.kind != null || c.group) && far(c) < 40) { c.pitch = tan(clamp(c.lift.pitch, -1, 1)); tosser.toss(c, c.H, dx, dz); }
+  }
   function make(kind, x, z, h, o = {}) {
     if (!ids.length) { const old = list.filter(c => c.left && !c.driven && !c.keep).sort((a, b) => far(b) - far(a))[0] || list.filter(c => c.wrecked)[0]; if (!old) return null; free(old); }
     const d = describe(kind), c = {
@@ -30,7 +39,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
     c.fresh = c.paint; c.y = c.lift.y = floor.at(x, z); c.I = c.mass * (c.hl * c.hl + c.hw * c.hw) / 3;
     if (d.model && !c.rig) model(c);
     if (c.rig) { c.group = c.rig.carGroup; c.group.visible = true; }
-    c.knock = (ix, iz, px, pz) => shove(c, ix, iz, px, pz);
+    c.knock = (ix, iz, px, pz, dw, by) => dw === undefined ? shove(c, ix, iz, px, pz) : strike(c, ix, iz, px, pz, dw, by);
     api(c); list.push(c); seen(c, true);
     return c;
   }
@@ -45,11 +54,11 @@ export function createCars(G, { floor, fx, bars, prey }) {
   function seen(c, on) { if (!sim) return; const i = sim.guests.indexOf(c); if (on && i < 0) sim.guests.push(c); if (!on && i >= 0) sim.guests.splice(i, 1); }
   function follow() {
     const now = G.life?.traffic?.sim || null; if (now === sim) return;
-    if (sim) for (const c of [...list, ...floor.ramps]) seen(c, false);
-    sim = now; for (const c of list) if (!c.driven) seen(c, true);
+    if (sim) { sim.onHit = null; for (const c of [...list, ...floor.ramps]) seen(c, false); }
+    sim = now; if (sim) sim.onHit = tell; for (const c of list) if (!c.driven) seen(c, true);
   }
   function free(c) {
-    if (c.gone) return; c.gone = true; hush(c); seen(c, false); const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); ids.push(c.id);
+    if (c.gone) return; c.gone = true; if (c.toss || c.over) tosser?.drop(c); hush(c); seen(c, false); const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); ids.push(c.id);
     if (c.rig) c.onDrop ? c.onDrop(c) : G.session?.drop(c.rig); else if (c.group) { c.group.removeFromParent(); }
   }
   function hush(c) { c.noise?.stop?.(); c.noise = null; }
@@ -109,6 +118,10 @@ export function createCars(G, { floor, fx, bars, prey }) {
     for (let e = 1; e > -2; e -= 2) {
       const ox = fxn * reach * e, oz = fzn * reach * e, f = W.collide(c.x + ox, c.z + oz, c.hw + .05, o => { G.city.props?.knock?.(o, c.vx, c.vz); });
       if (!f.hit) continue;
+      if (real.on) {
+        const l = hypot(f.nx, f.nz) || 1, nx = f.nx / l, nz = f.nz / l; c.x = f.x - ox; c.z = f.z - oz; const qx = c.x + ox - nx * c.hw, qz = c.z + oz - nz * c.hw, v = scrape(c, nx, nz, qx, qz);
+        if (v > 1.5) tell(blowOn(c, qx, qz, nx, nz, v, 'wall', null)); worst = max(worst, v); continue;
+      }
       c.x = f.x - ox; c.z = f.z - oz; const vn = (c.vx - oz * c.w) * f.nx + (c.vz + ox * c.w) * f.nz;
       if (vn < 0) { c.vx -= 1.2 * vn * f.nx; c.vz -= 1.2 * vn * f.nz; const l = (ox * f.nz - oz * f.nx) * -vn * .55 * c.mass / c.I; c.w = c.w * .7 + clamp(l, -1.6, 1.6); worst = max(worst, -vn); }
     }
@@ -119,6 +132,10 @@ export function createCars(G, { floor, fx, bars, prey }) {
   }
   function body(c, dt, gas, turn, hand) {
     c.px = c.x; c.pz = c.z;
+    if (c.toss) {
+      if (tosser.step(c, dt, !c.wrecked && !c.left)) { const B = c.toss, v = hypot(c.vx, c.vz); if (B.up < .4 && !B.air && !B.flip && v > 1.5 && random() < dt * min(30, v * 4)) fx.sparks(c.x + random() - .5, B.gy + .06, c.z + random() - .5, 1, -c.vx * .1, -c.vz * .1); const L = c.lift; L.y = c.toss.out.y; L.pitch = -c.toss.out.pitch; L.roll = c.toss.out.roll; L.vy = c.toss.vy; L.air = false; c.vf = c.vx * sin(c.h) - c.vz * cos(c.h); c.v = c.toss.still ? 0 : abs(c.vf); c.a = 0; c.stun = .3; c.still = 0; return; }
+      c.lift.live = false; c.lift.pitch = c.lift.roll = 0;
+    }
     const s = sin(c.h), k = -cos(c.h); let vf = c.vx * s + c.vz * k, vr = -c.vx * k + c.vz * s; const was = vf, L = c.lift;
     c.stun = max(0, c.stun - dt);
     if (!L.air) {
@@ -139,7 +156,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
     floor.ride(L, dt, c.x, c.z, c.h, vf, c.hl * .6);
     if (L.landed && !L.landed.hop) { fx.dust(c.x, L.y, c.z, 1.3); if (L.landed.speed > 4) sounds()?.play?.('crash', { at: c.spot, vol: .3 }); }
     c.pitch = clamp(tan(clamp(L.pitch, -1, 1)), -1.5, 1.5); c.y = L.y + c.pitch * (c.hl - c.nose) + L.squash * .4;
-    const e = min(1, dt * 6); c.roll += (clamp(-c.w * vf * .0085, -.09, .09) * -1 + c.tilt - L.roll * .6 - c.roll) * e; c.dive += (clamp(-c.a * .0062, -.04, .05) - c.dive) * e; c.spin += vf * dt; c.still = c.v < .12 ? c.still + dt : 0;
+    const e = min(1, dt * 6); if (c.rockV || c.rock) { c.rockV += (-(c.rock || 0) * 90 - c.rockV * 5) * dt; c.rock = clamp((c.rock || 0) + c.rockV * dt, -.13, .13); if (abs(c.rock) + abs(c.rockV) < .003) c.rock = c.rockV = 0; } c.roll += (clamp(-c.w * vf * .0085, -.09, .09) * -1 + c.tilt + (c.rock || 0) - L.roll * .6 - c.roll) * (c.rock ? min(1, dt * 20) : e); c.dive += (clamp(-c.a * .0062, -.04, .05) - c.dive) * e; c.spin += vf * dt; c.still = c.v < .12 ? c.still + dt : 0;
     if (!c.wrecked && (abs(vr) > 4.5 || hand && c.v > 6) && !L.air) { c.puff += dt * 14; while (c.puff > 1) { c.puff--; const q = c.hl * .6; fx.dust(c.x - s * q, L.y, c.z - k * q, 1.1); } }
   }
   function knockFx(c, hit) { if (clock - c.smashed < .35 || far(c) > 90) return; c.smashed = clock; const s = sin(c.h), k = -cos(c.h); fx.sparks(c.x + s * c.hl, c.lift.y + .6, c.z + k * c.hl, min(9, hit | 0)); sounds()?.play?.('crash', { at: c.spot, vol: min(.8, hit / 14) }); }
@@ -334,6 +351,10 @@ export function createCars(G, { floor, fx, bars, prey }) {
     const nx = touch.nx, nz = touch.nz, deep = touch.depth, mb = b.mass || (b.hl > 4 ? 9000 : 1500), k = b.mode === undefined ? 1 : mb / (a.mass + mb);
     if (sink) { a.x += nx * deep * k; a.z += nz * deep * k; b.x -= nx * deep * (1 - k); b.z -= nz * deep * (1 - k); } else { a.x += nx * deep; a.z += nz * deep; }
     const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz; if (vn >= 0) return 0;
+    if (real.on) {
+      if (collideCars(a, b, nx, nz) < .05) return 0; const p = result.a, q = result.b, ax = p.dx, az = p.dz, aw = p.dw, px = result.x, pz = result.z;
+      b.knock(q.dx, q.dz, px, pz, -q.dw, a); strike(a, ax, az, px, pz, -aw, b); return -vn;
+    }
     const J = -vn * 1.22, px = (a.x - nx * a.hw * .8 + b.x + nx * b.hw * .8) / 2, pz = (a.z - nz * a.hw * .8 + b.z + nz * b.hw * .8) / 2;
     shove(a, nx * J * k, nz * J * k, px, pz); b.knock(-nx * J * (1 - k), -nz * J * (1 - k), px, pz);
     return -vn;
@@ -343,10 +364,10 @@ export function createCars(G, { floor, fx, bars, prey }) {
     follow(); clock += dt; both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(both);
     let slot = 0; if (clock > valetAt) valet();
     for (let i = list.length - 1; i >= 0; i--) {
-      const c = list[i]; if (!c || c.driven) continue;
+      const c = list[i]; if (c?.driven && (c.toss || c.over)) tosser?.drop(c); if (!c || c.driven) continue;
       if (c.job === 'chase') c.slot = slot++;
       const d = far(c); c.power ??= c.pull; c.limit ??= c.top;
-      if ((c.left || c.wrecked) && c.v < .05 && hypot(c.vx, c.vz) < .05 && abs(c.w) < .02 && !c.lift.air) { c.mode = 2; c.vx = c.vz = c.w = c.vf = 0; if (!c.settled) { c.settled = true; body(c, dt, 0, 0, false); } c.dive *= .9; }
+      if ((c.left || c.wrecked) && c.v < .05 && hypot(c.vx, c.vz) < .05 && abs(c.w) < .02 && !c.lift.air && !c.toss) { c.mode = 2; c.vx = c.vz = c.w = c.vf = 0; if (!c.settled) { c.settled = true; body(c, dt, 0, 0, false); } c.dive *= .9; }
       else {
         c.settled = false; const q = think(c, dt), n = min(4, Math.ceil(hypot(c.vx, c.vz) * dt / .7) || 1), on = { gas: q.gas, turn: q.turn, hand: q.hand };
         for (let s = 0; s < n && !c.gone; s++) body(c, dt / n, on.gas, on.turn, on.hand);
@@ -383,7 +404,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
       if (c.hidden) { if (c.group && !c.rig) c.group.visible = false; continue; }
       if (c.group) {
         const g = c.group; if (!c.driven) {
-          g.visible = true; g.position.set(c.x, c.lift.y, c.z); g.rotation.set(-c.lift.pitch, PI - c.h, c.lift.roll + c.tilt); if (c.shell) { c.shell.rotation.z = -c.roll; c.shell.rotation.x = c.dive; }
+          g.visible = true; g.position.set(c.x + (c.ox || 0), c.lift.y, c.z + (c.oz || 0)); g.rotation.set(-c.lift.pitch, PI - c.h, c.lift.roll + (c.toss ? 0 : c.tilt)); if (c.shell) { c.shell.rotation.z = -c.roll; c.shell.rotation.x = c.dive; }
           if (c.wheels) c.wheels.forEach((w, i) => { w.spin.rotation.x = c.spin / (w.r || .33); if (i < (c.wheels.length > 2 ? 2 : 1)) w.steer.rotation.y = -c.steer; });
           c.group.userData.tick?.(dt, { vx: c.vf, steer: -c.steer, pose: { roll: 0 }, speedMs: c.v, wRL: c.vf / .33 });
         }

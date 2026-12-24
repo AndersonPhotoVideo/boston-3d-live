@@ -1,5 +1,4 @@
 import { ACTS, blank, reset } from './cast-acts.js';
-import { sculpt } from './cast-skin.js';
 
 const { sin, cos, abs, hypot, min, max, atan2, exp, PI } = Math;
 const near = a => { a = (a + PI) % (PI * 2); return (a < 0 ? a + PI * 2 : a) - PI; };
@@ -7,7 +6,7 @@ const MOVES = [['jab', .15, 22, 1.6], ['punch', .22, 24, 2.2], ['hook', .36, 36,
 
 export function createPlayer(G, people, beasts, fight) {
   const { T, state, camera, scene } = G, body = { t: 0, actT: 0, seed: 1.3, stance: 'loose', hitSide: 1, prop: '' }, o = blank(), dir = new T.Vector3(), from = new T.Vector3();
-  let act = null, landed = true, combo = 0, idle = 9, cool = 0, sip = 0, turn = 0, target = null, hands = null, throwT = 9, ready = 0, off = false;
+  let act = null, landed = true, combo = 0, idle = 9, cool = 0, sip = 0, turn = 0, target = null, hands = null, throwT = 9, ready = 0, off = false, asked = false;
 
   const UP = new T.Vector3(0, 1, 0); let over = 0;
   const walking = () => !off && !G.me.car && !state.fly && !state.overview && !G.paused && !document.body.classList.contains('armed') && !/\b(bars|titled|menu|choosing)\b/.test(document.documentElement.className) && !api.locked;
@@ -34,9 +33,10 @@ export function createPlayer(G, people, beasts, fight) {
   }
 
   function build() {
-    if (hands || G.host.walker.mix > .5) return; const skin = 0xc08a6c, mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .75 }), cloth = new T.MeshStandardMaterial({ color: 0x24262e, roughness: .95 });
-    const fist = s => { const parts = [{ b: 0, a: [0, 0, 0], c: [0, -.012, -.035], r: .040, e: .037, s: [1, .95, 1], ink: skin, k: .02 }, ...[0, 1, 2, 3].map(i => ({ b: 0, a: [-.030 + i * .020, .012 - i * .003, -.062], c: [-.029 + i * .0195, -.026, -.060], r: .0125, e: .0115, ink: skin, k: .006 })), { b: 0, a: [-s * .036, -.004, -.02], c: [-s * .008, -.030, -.074], r: .0135, e: .012, ink: skin, k: .008 }, { b: 0, a: [0, 0, .02], c: [s * .03, -.05, .34], r: .029, e: .046, ink: skin, k: .03 }]; const m = new T.Mesh(sculpt(T, parts, { cell: .0062 }), mat); m.frustumCulled = false; const way = new T.Vector3(s * .03, -.05, .32).normalize(), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), way), sleeve = new T.Mesh(new T.CylinderGeometry(.085, .050, .85, 18, 1, true).translate(0, .425 + .17, 0), cloth), cuff = new T.Mesh(new T.TorusGeometry(.049, .0075, 8, 22).rotateX(PI / 2).translate(0, .172, 0), cloth); for (const e of [sleeve, cuff]) { e.quaternion.copy(q); e.frustumCulled = false; m.add(e); } return m; };
-    hands = new T.Group(); hands.name = 'Fists'; const l = fist(-1), r = fist(1); hands.add(l, r); hands.userData = { l, r, indoors: true }; const cup = new T.Group(); for (const [g, c, y] of [[new T.CylinderGeometry(.041, .031, .108, 18), '#f3ede0', 0], [new T.CylinderGeometry(.0418, .0368, .05, 18), '#e2632a', .004], [new T.CylinderGeometry(.041, .043, .012, 18), '#26221f', .058]]) cup.add(new T.Mesh(g.translate(0, y, 0), new T.MeshStandardMaterial({ color: c, roughness: .7 }))); cup.position.set(0, .03, -.05); r.add(cup); hands.userData.cup = cup; scene.add(hands); G.light.wire?.(hands);
+    if (hands || asked || G.host.walker.mix > .5) return; asked = true; G.host.guns.hands().then(raise, () => { asked = false; });
+  }
+  function raise(kit) {
+    const side = s => { const g = new T.Group(), m = kit.pack('fist_r', 'fist_r_arm'); m.position.z = .06; m.scale.x = s; g.add(m); return g; }; hands = new T.Group(); hands.name = 'Fists'; const l = side(-1), r = side(1); hands.add(l, r); hands.userData = { l, r, indoors: true }; const cup = new T.Group(); for (const [g, c, y] of [[new T.CylinderGeometry(.041, .031, .108, 18), '#f3ede0', 0], [new T.CylinderGeometry(.0418, .0368, .05, 18), '#e2632a', .004], [new T.CylinderGeometry(.041, .043, .012, 18), '#26221f', .058]]) cup.add(new T.Mesh(g.translate(0, y, 0), new T.MeshStandardMaterial({ color: c, roughness: .7 }))); cup.position.set(-.052, .020, -.022); cup.rotation.z = .58; r.add(cup); hands.userData.cup = cup; scene.add(hands); G.light.wire?.(cup);
   }
   const P1 = { jab: [[0, .0, 0, 0], [.07, 0, .02, .05], [.15, .13, .10, -.36], [.21, .13, .10, -.36], [.42, 0, 0, 0]], punch: [[0, 0, 0, 0], [.12, .06, .0, .10], [.22, -.13, .11, -.40], [.29, -.13, .11, -.40], [.56, 0, 0, 0]], hook: [[0, 0, 0, 0], [.22, .20, -.10, .14], [.35, -.10, .12, -.34], [.47, -.38, .14, -.26], [.85, 0, 0, 0]], throw: [[0, 0, 0, 0], [.17, .08, .16, .16], [.29, -.06, .18, -.34], [.6, 0, -.3, 0]] };
   const track = (rows, t) => { let i = 0; while (i < rows.length - 1 && t > rows[i + 1][0]) i++; const a = rows[i], b = rows[min(rows.length - 1, i + 1)], u = b === a ? 0 : min(1, (t - a[0]) / (b[0] - a[0])), k = u * u * (3 - 2 * u); return [1, 2, 3].map(n => a[n] + (b[n] - a[n]) * k); };

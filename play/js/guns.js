@@ -1,35 +1,32 @@
 // Gun mode, on foot only: T (or the Gun button) goes through a MAC-10, a pistol, a pump shotgun and empty hands; 1, 2, 3 pick one, 0 puts it away.
 // Hold the mouse button, Space or the Fire button to shoot. Whoever is hit is knocked over by the same falls as a car's blow
 // (js/life/people-fall.js) and gets up again; there is no blood. A shot ends at the first person, car, wall or the ground.
-import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { loadHands } from './hands.js';
 
-const STEEL = '#26282b', DARK = '#15161a', WOOD = '#6b3f22', SKIN = '#b98262', SLEEVE = '#2b3440', BRASS = '#c9a04a';
+const BACK = [.012, .030, .085], HOLD = [[0, -.185, -.031], [0, -.098, -.026]];
 // rate: shots a second; auto: keeps firing while held; spread in radians; push: how hard people are knocked (m/s); kick: how far the view jumps
 export const GUNS = [
-  { name: 'MAC-10', rate: 16, auto: true, mag: 32, reload: 1.5, pellets: 1, spread: .028, push: 3.4, kick: .009, range: 70, tip: [0, .035, -.31], low: 190, tail: .09, loud: .34 },
-  { name: 'Pistol', rate: 5, auto: false, mag: 15, reload: 1.2, pellets: 1, spread: .007, push: 4, kick: .02, range: 90, tip: [0, .05, -.24], low: 150, tail: .16, loud: .45 },
-  { name: 'Shotgun', rate: 1.15, auto: false, mag: 6, reload: 2.2, pellets: 8, spread: .05, push: 6.5, kick: .055, range: 38, tip: [0, .045, -.72], low: 85, tail: .34, loud: .7 },
+  { name: 'MAC-10', rate: 16, auto: true, mag: 32, reload: 1.5, pellets: 1, spread: .028, push: 3.4, kick: .009, range: 70, tip: [0, .036, -.315], low: 190, tail: .09, loud: .34 },
+  { name: 'Pistol', rate: 5, auto: false, mag: 15, reload: 1.2, pellets: 1, spread: .007, push: 4, kick: .02, range: 90, tip: [0, .05, -.245], low: 150, tail: .16, loud: .45 },
+  { name: 'Shotgun', rate: 1.15, auto: false, mag: 6, reload: 2.2, pellets: 8, spread: .05, push: 6.5, kick: .055, range: 38, tip: [0, .042, -.71], low: 85, tail: .34, loud: .7 },
 ];
 
 export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) {
   const $ = id => document.getElementById(id), root = new T.Group(); root.name = 'Gun'; root.visible = false; scene.add(root);
-  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .25 });
-  const tint = (g, hex) => { const c = new T.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
-  // Parts in metres, the barrel along -z. box: width, height, length at a middle; tube: radius, length.
-  const box = (w, h, l, x, y, z, c, rx = 0) => tint(new T.BoxGeometry(w, h, l).rotateX(rx).translate(x, y, z), c);
-  const tube = (r, l, x, y, z, c, r2 = r) => tint(new T.CylinderGeometry(r, r2, l, 14).rotateX(Math.PI / 2).translate(x, y, z), c);
-  const limb = (r, l, x, y, z, rx, ry, c) => tint(new T.CapsuleGeometry(r, l, 4, 10).rotateX(rx).rotateY(ry).translate(x, y, z), c);
-  const fist = (x, y, z, ry) => [limb(.036, .05, x, y, z, 0, ry, SKIN), ...[0, 1, 2, 3].map(i => limb(.011, .05, x - .012, y + .034 - i * .022, z - .034, Math.PI / 2, Math.PI / 2, SKIN)), limb(.042, .5, x + Math.sin(ry) * .3, y - .135, z + .3, 1.99, ry, SLEEVE)];
-  const models = [
-    [box(.052, .07, .25, 0, .035, -.06, STEEL), box(.044, .012, .2, 0, .075, -.06, DARK), tube(.014, .1, 0, .035, -.235, DARK), tube(.019, .03, 0, .035, -.285, STEEL), tube(.011, .03, 0, .092, -.06, STEEL),
-      box(.036, .13, .052, 0, -.06, -.04, DARK), box(.028, .13, .036, 0, -.185, -.04, STEEL), box(.008, .008, .07, 0, -.022, -.11, DARK), box(.008, .03, .008, 0, -.01, -.143, DARK), box(.006, .02, .012, 0, .09, -.175, DARK),
-      box(.05, .008, .008, 0, .03, .075, STEEL), box(.008, .008, .2, -.021, .012, .15, STEEL), box(.008, .008, .2, .021, .012, .15, STEEL), box(.05, .05, .01, 0, -.004, .25, STEEL), ...fist(0, -.065, -.02, .25)],
-    [box(.03, .034, .2, 0, .05, -.13, STEEL), box(.027, .022, .16, 0, .022, -.125, DARK), tube(.008, .016, 0, .05, -.236, DARK), box(.03, .115, .05, 0, -.035, -.045, DARK, .2), box(.007, .007, .05, 0, -.02, -.1, DARK), box(.007, .028, .007, 0, -.006, -.124, DARK),
-      box(.005, .01, .008, 0, .072, -.222, BRASS), box(.018, .01, .008, 0, .072, -.04, DARK), ...[0, 1, 2, 3].map(i => box(.032, .026, .004, 0, .05, -.044 - i * .009, DARK)), ...fist(0, -.04, -.025, .22)],
-    [box(.044, .06, .2, 0, .02, -.1, STEEL), tube(.013, .5, 0, .045, -.45, DARK), tube(.014, .4, 0, .012, -.4, STEEL), tube(.026, .16, 0, .012, -.39, WOOD), ...[-.05, 0, .05].map(z => tube(.0275, .008, 0, .012, -.39 + z, DARK)),
-      box(.038, .06, .1, 0, -.016, .03, WOOD, -.45), box(.038, .085, .2, 0, -.05, .16, WOOD, -.14), box(.007, .007, .06, 0, -.03, -.06, DARK), tube(.004, .006, 0, .062, -.69, BRASS), ...fist(0, -.03, .02, .25), ...fist(-.004, -.02, -.385, -.5)],
-  ].map(parts => { const m = new T.Mesh(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g), false), mat); m.visible = false; m.frustumCulled = false; root.add(m); return m; });
-  wire(root);
+  const plain = new T.MeshStandardMaterial({ color: 0x2a2c30, roughness: .5, metalness: .4 }), KEYS = ['smg', 'pistol', 'shotgun'];
+  const models = KEYS.map(() => { const m = new T.Group(); m.visible = false; root.add(m); return m; }); let kit = null, asked = null, tries = 0;
+  const box = (w, h, l, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(w, h, l), plain); m.position.set(x, y, z); m.frustumCulled = false; return m; };
+  const spare = i => { const l = [.24, .20, .68][i]; models[i].add(box(.034, .046, l, 0, .04, -l / 2 - .02), box(.03, .11, .046, 0, -.03, -.035)); wire(models[i]); };
+  function dress(k) {
+    kit = k;
+    KEYS.forEach((key, i) => {
+      const m = models[i], p = k.parts, off = i === 2 ? k.pack('hand_pump', 'hand_pump_arm') : k.pack('fist_r', 'fist_r_arm'); m.clear();
+      const u = { slide: p[key + '_slide'], trigger: p[key + '_trigger'], mag: p[key + '_mag'], hand: p['hand_' + key], off };
+      m.add(p[key + '_body'], u.slide, u.trigger, u.mag, u.hand, p['hand_' + key + '_arm']); m.add(off); if (i === 2) u.mag.visible = false; else { off.visible = false; off.scale.x = -1; off.rotation.set(-.12, 0, .58); u.hold = new T.Vector3(...HOLD[i]).sub(new T.Vector3(.030, -.016, -.078).applyEuler(off.rotation)); } m.userData = u;
+    });
+  }
+  function hands() { return asked ||= loadHands(T, wire).catch(e => { asked = null; tries++; throw e; }); }
+  function need() { if (kit || tries > 2) return; hands().then(k => { if (!kit) dress(k); }, () => { if (tries === 1) KEYS.forEach((_, i) => spare(i)); }); }
 
   // Muzzle flash: a star that faces you. Puffs: sparks, dust and chips where a shot ends.
   const star = new T.Shape(); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, r = i % 2 ? .022 : .07; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
@@ -54,14 +51,25 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     if (!low) return; const o = ctx.createOscillator(), h = ctx.createGain(); o.frequency.setValueAtTime(low, t); o.frequency.exponentialRampToValueAtTime(low * .35, t + dur); h.gain.setValueAtTime(gain * .9, t); h.gain.exponentialRampToValueAtTime(.0008, t + dur); o.connect(h).connect(ctx.destination); o.start(t); o.stop(t + dur);
   }
 
-  let rule = null, now = -1, held = false, again = true, wait = 0, loading = 0, recoil = 0, glow = 0, swing = 0, scare = 0;
+  let since = 9, stride = 0, sway = 0, lastX = 0, lastZ = 0, rule = null, now = -1, held = false, again = true, wait = 0, loading = 0, recoil = 0, glow = 0, swing = 0, scare = 0;
   const ammo = GUNS.map(g => g.mag), dir = new T.Vector3(), at = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3(), stats = { shots: 0, people: 0, cars: 0, walls: 0, ground: 0 };
+  const PLACE = [[.150, -.132, -.390, .066, -.155, -.760], [.150, -.134, -.365, .066, -.165, -.720], [.140, -.150, -.300, .066, -.145, -.580]], KICK = [.016, .034, .060], LIFT = [.055, .055, -.015];
+  const ease = (a, b, t) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+  function act(busy) {
+    const u = models[now].userData; if (!u.hand) return; const gun = now === 2, pulled = loading > 0 ? 0 : held ? .75 + .25 * recoil : recoil; if (u.hand.morphTargetInfluences) u.hand.morphTargetInfluences[0] = pulled; u.trigger.position.z = pulled * .004;
+    const back = gun ? ease(.16, .32, since) * (1 - ease(.42, .62, since)) : since < .12 ? ease(0, .018, since) * (1 - ease(.045, .11, since)) : 0, open = !gun && loading > 0 && busy < .82 ? 1 : 0; u.slide.position.z = Math.max(back, open) * BACK[gun ? 2 : now === 1 ? 1 : 0] * (now === 0 ? 2.2 : 1);
+    if (gun) {
+      const n = 3, t = busy * n % 1, reach = busy > 0 ? ease(0, .12, busy) * (1 - ease(.88, 1, busy)) : 0, push = Math.sin(Math.PI * t); u.off.position.set(reach * .012, reach * (-.055 + push * .022), u.slide.position.z + reach * (.235 - push * .03)); u.mag.visible = reach > .6; u.mag.position.set(.002, -.044 + push * .024, -.105 - push * .02);
+    } else {
+      const out = ease(.16, .36, busy), home = ease(.44, .72, busy), far = busy > 0 ? out - home : 0, gone = busy > 0 ? 1 - ease(0, .15, busy) + ease(.76, .95, busy) : 1; u.mag.position.set(-far * .05, -far * .21, far * .07); u.off.visible = busy > 0; u.off.position.copy(u.hold).add(u.mag.position); u.off.position.x -= gone * .10; u.off.position.y -= gone * .20;
+    }
+  }
   const walking = () => !state.inside && !state.fly && !state.drive && !state.overview;
   function hud() {
     const on = now >= 0; document.body.classList.toggle('armed', on); $('gunHud').hidden = $('aim').hidden = !on; if (!on) { mark = null; state.steady = 1; $('aim').classList.remove('on', 'foe'); }
     $('gunBtn').setAttribute('aria-pressed', on); if (on) $('gunHud').textContent = `${GUNS[now].name}  ${loading > 0 ? 'reloading' : ammo[now] + ' / ' + (rule ? rule.spare(now) : GUNS[now].mag)}`;
   }
-  function pick(i) { if (i >= 0 && !walking()) return; if (rule && i >= 0) { while (i < GUNS.length && !rule.has(i)) i++; if (i >= GUNS.length && now < 0) { rule.none?.(); return; } } now = i >= GUNS.length ? -1 : i; held = false; loading = now >= 0 && !ammo[now] ? GUNS[now].reload : 0; wait = .25; swing = 1; models.forEach((m, k) => { m.visible = k === now; }); if (now >= 0) wake(); hud(); }
+  function pick(i) { if (i >= 0 && !walking()) return; if (rule && i >= 0) { while (i < GUNS.length && !rule.has(i)) i++; if (i >= GUNS.length && now < 0) { rule.none?.(); return; } } now = i >= GUNS.length ? -1 : i; held = false; loading = now >= 0 && !ammo[now] ? GUNS[now].reload : 0; wait = .25; swing = 1; models.forEach((m, k) => { m.visible = k === now; }); since = 9; if (now >= 0) { wake(); need(); } hud(); }
   // Where a shot ends, and at what.
   function trace(o, d, range) {
     const city = getCity(), w = city.world, life = city.life; let floor = 0;
@@ -102,7 +110,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     const s = swingTo(mark); if (Math.hypot(s.dx, s.dy) < (mark.hostile ? .13 : .06) + .35 / s.far) { chest(mark, line).sub(camera.position).normalize(); } return line;
   }
   function shoot() {
-    const g = GUNS[now], people = getCity().life?.people; ammo[now]--; stats.shots++; wait = 1 / g.rate; recoil = 1; glow = .045; play(g.tail + .05, 6500, 260, g.loud, g.low);
+    const g = GUNS[now], people = getCity().life?.people; ammo[now]--; since = 0; stats.shots++; wait = 1 / g.rate; recoil = 1; glow = .045; play(g.tail + .05, 6500, 260, g.loud, g.low);
     flash.rotation.z = Math.random() * 6; const size = now === 2 ? 1.9 : 1; flash.scale.setScalar(size * (.8 + Math.random() * .5));
     aimed(); const loose = mark && touch() ? .45 : 1;
     for (let i = 0; i < g.pellets; i++) {
@@ -129,7 +137,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   const b = $('fireBtn'); b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); fire(true); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { held = false; };
 
   return {
-    guns: GUNS, stats, line, pick, fire, hud, also(f) { more = f; }, assist(v) { help = v; }, get mark() { return mark; }, rule(r) { rule = r; if (r) ammo.forEach((_, i) => { ammo[i] = r.clip(i); }); if (now >= 0 && r && !r.has(now)) pick(-1); hud(); }, reload() { if (now < 0 || loading > 0 || ammo[now] === GUNS[now].mag || rule && !rule.spare(now)) return; loading = GUNS[now].reload; play(.09, 2600, 900, .12); hud(); }, get now() { return now; }, get ammo() { return ammo; },
+    guns: GUNS, hands, stats, line, pick, fire, hud, also(f) { more = f; }, assist(v) { help = v; }, get mark() { return mark; }, rule(r) { rule = r; if (r) ammo.forEach((_, i) => { ammo[i] = r.clip(i); }); if (now >= 0 && r && !r.has(now)) pick(-1); hud(); }, reload() { if (now < 0 || loading > 0 || ammo[now] === GUNS[now].mag || rule && !rule.spare(now)) return; loading = GUNS[now].reload; play(.09, 2600, 900, .12); hud(); }, get now() { return now; }, get ammo() { return ammo; },
     update(dt) {
       for (const m of puffs) if (m.visible) { const u = m.userData; u.t -= dt; u.v.y -= 9 * dt; m.position.addScaledVector(u.v, dt); m.scale.setScalar(u.s * Math.min(1, u.t * 4)); if (u.t <= 0) m.visible = false; }
       if (now >= 0 && !walking()) pick(-1);
@@ -140,8 +148,11 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
       glow -= dt; recoil = Math.max(0, recoil - dt * (now === 2 ? 3.2 : 9)); swing = Math.max(0, swing - dt * 4);
       flash.visible = glow > 0; flash.position.set(...g.tip);
       const dip = loading > 0 ? Math.sin(Math.PI * Math.min(1, loading / g.reload)) : 0, k = reduced ? 0 : 1, tall = Math.min(1, camera.aspect);      // a narrow phone screen: nearer the middle
-      root.quaternion.copy(camera.quaternion); root.position.set(.06 + .13 * tall, -.17 - dip * .16 - swing * .25, -.42 + recoil * .05 * k).applyQuaternion(camera.quaternion).add(camera.position);
-      root.rotateX(recoil * .1 * k - dip * .6 - swing * .7); root.rotateY(.05);
+      const busy = loading > 0 ? 1 - loading / g.reload : 0, moved = Math.min(.3, Math.hypot(camera.position.x - lastX, camera.position.z - lastZ)); lastX = camera.position.x; lastZ = camera.position.z; since += dt;
+      const pace = Math.min(1, moved / Math.max(dt, .001) / 3); sway += (pace - sway) * (1 - Math.exp(-dt * 6)); stride += dt * (5 + pace * 4.5); act(busy);
+      const w = sway * k, low = Math.min(1, (1 - tall) / .54), bx = Math.sin(stride) * .006 * w, by = -Math.abs(Math.cos(stride)) * .007 * w, P = PLACE[now];
+      root.quaternion.copy(camera.quaternion); root.position.set(P[0] + (P[3] - P[0]) * low + bx, P[1] + (P[4] - P[1]) * low + by + dip * LIFT[now] * tall - swing * swing * .26, P[2] + (P[5] - P[2]) * low + recoil * KICK[now] * k).applyQuaternion(camera.quaternion).add(camera.position);
+      root.rotateY(.05 + dip * .30 * k - bx * 1.5); root.rotateX(recoil * recoil * [.03, .13, .15][now] * k + dip * .26 * k - swing * .8); root.rotateZ(-dip * .42 * k + bx * 2);
     },
   };
 }

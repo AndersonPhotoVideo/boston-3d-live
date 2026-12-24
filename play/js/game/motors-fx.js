@@ -61,7 +61,7 @@ export function createFx(G) {
     smoke(x, y, z, dark = 0, size = 1, vx = 0, vz = 0) { const c = (dark > .5 ? .05 : .5 - dark * .6) * shade(); emit(PUFF, x + j(.25), y, z + j(.25), vx * .3 + j(.5), 1.3 + random() * 1.1, vz * .3 + j(.5), 1.5 + random() * .9, .28 * size, 1.7 * size, c, c, c * 1.03, dark > .5 ? .62 : .4); },
     dust(x, y, z, k = 1) { const c = .42 * shade(); emit(PUFF, x + j(.5), y + .15, z + j(.5), j(1.6), .5 + random(), j(1.6), .9 + random() * .5, .3 * k, 1.5 * k, c, c * .95, c * .86, .3); },
     sparks(x, y, z, k, nx = 0, nz = 0) { for (let i = 0; i < k; i++) emit(GLOW, x, y, z, nx * 3 + j(4), 1 + random() * 3.5, nz * 3 + j(4), .28 + random() * .35, .09, .03, 2.4, 1.35, .45, 1, { fall: 11, drag: .6 }); },
-    glass(x, y, z, k, ground) { const c = .55 * shade(); for (let i = 0; i < k; i++) emit(SHARD, x + j(.4), y + random() * .5, z + j(.4), j(4), 1.5 + random() * 3, j(4), .8 + random() * .5, .05, .035, c, c * 1.05, c * 1.1, .9, { fall: 13, drag: .5, floor: ground, turn: j(12) }); },
+    glass(x, y, z, k, ground, small) { const c = .55 * shade(); for (let i = 0; i < k; i++) emit(SHARD, x + j(.4), y + random() * .5, z + j(.4), j(4), 1.5 + random() * 3, j(4), .8 + random() * .5, small ? .026 : .05, small ? .02 : .035, c, c * 1.05, c * 1.1, .9, { fall: 13, drag: .5, floor: ground, turn: j(12) }); },
     fire(x, y, z, k = 1) { emit(FLAME, x + j(.35 * k), y, z + j(.35 * k), j(.3), 1.7 + random() * 1.4, j(.3), .38 + random() * .3, .55 * k, .16 * k, 2, .62, .12, .95, { rot: j(.25), turn: 0, tall: 1.5 }); },
     boom(x, y, z, k = 1) {
       emit(GLOW, x, y + 1, z, 0, 0, 0, .22, 4 * k, 7.5 * k, 1.8, 1.15, .5, .9);

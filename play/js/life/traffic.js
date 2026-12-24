@@ -79,7 +79,7 @@ export function* trafficSteps(T, ctx) {
   };
 
   return {
-    group: cars.group, list: sim.list, hit: sim.hit, update, sim,
+    group: cars.group, list: sim.list, hit: sim.hit, update, sim, cars,
     // js/drive/session.js: your car against these, after its own step; the speed of a fresh blow, else 0. And where you left it.
     strike: (car, me, fromX, fromZ) => strike(car, me, sim.list, fromX, fromZ), setStill: sim.setStill, berth,
     dispose() { world.moveWalker = walk; },

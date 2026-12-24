@@ -103,13 +103,13 @@ function carMaterial(T, shared, cabin, privacy) {
       attribute vec4 aKind, iCol, iState;
       attribute vec3 iR, iU, iB, iP;
       flat varying int vKind;
-      varying float vOpen;
+      varying float vOpen, vHurt;
       varying vec3 vLocal;
       flat varying vec3 vEye;
       flat varying vec4 vPaint, vState;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = iR*normal.x + iU*normal.y + iB*normal.z;')
       .replace('#include <begin_vertex>', `
-      vKind = int(aKind.x*255. + .5); vOpen = aKind.y; vPaint = iCol; vState = iState;
+      vKind = int(aKind.x*255. + .5); vOpen = aKind.y; vHurt = aKind.z; vPaint = iCol; vState = iState;
       vLocal = position*${UNIT};
       if (vKind == SIGN && iState.w < .5) vLocal = vec3(0., .5, 0.);   // the roof sign: only on taxis
       vec3 away = (inverse(modelMatrix)*vec4(cameraPosition, 1.)).xyz - iP;
@@ -118,14 +118,17 @@ function carMaterial(T, shared, cabin, privacy) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       ${KIND}
       flat varying int vKind;
-      varying float vOpen;
+      varying float vOpen, vHurt;
       varying vec3 vLocal;
       flat varying vec3 vEye;
       flat varying vec4 vPaint, vState;
       uniform float uNight;
       uniform vec4 uCabin;
       uniform float uPrivacy;
-      vec3 carGlow;
+      vec3 carGlow; float gone;
+      float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
+      float soft2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(hash2(i), hash2(i + vec2(1., 0.)), f.x), mix(hash2(i + vec2(0., 1.)), hash2(i + vec2(1., 1.)), f.x), f.y); }
+      vec2 shard(vec2 p) { vec2 i = floor(p), f = fract(p); float a = 9., b = 9., id = 0.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(float(x), float(y)), o = g + vec2(hash2(i + g), hash2(i + g + 7.3)) - f; float d = dot(o, o); if (d < a) { b = a; a = d; id = hash2(i + g + 3.1); } else if (d < b) b = d; } return vec2(sqrt(b) - sqrt(a), id); }
       float boxAt(vec3 p, vec3 d, vec3 c, vec3 h) {
         vec3 a = (c - p)/d, b = abs(h/d), n = a - b, f = a + b;
         float t0 = max(n.x, max(n.y, n.z)), t1 = min(f.x, min(f.y, f.z));
@@ -208,20 +211,38 @@ function carMaterial(T, shared, cabin, privacy) {
         else if (look < .35) { if (y > 1.02 && y < 1.16) c = mix(vec3(.75), vec3(.80, .46, .03), step(.5, fract((z + y)/.36))); }
         else { if (y > .98 && y < 1.26) c = vec3(.62, .015, .012); if (y > .86 && y < .91) c = vec3(.62, .015, .012); }
       }
+      gone = 0.;
+      if (vHurt > .012) {
+        vec2 flat2 = vec2(vLocal.x + vLocal.z*.93, vLocal.y);
+        if (vKind == PAINT || vKind == BAND || vKind == WHITE) {
+          float along = vLocal.x*.9 + vLocal.z, wave = vLocal.y + .012*sin(along*5.), streak = soft2(vec2(along*2.1, wave*46.)), fine = soft2(vec2(along*3.7 + 9., wave*170.)), chip = soft2(vec2(along*31., wave*37.)), wear = vHurt*.58 + streak*.22 + fine*.30 + chip*.10, k = smoothstep(.76, .86, wear), bare = smoothstep(.88, .96, wear);
+          c = mix(c*(1. - .30*vHurt), mix(vec3(.075, .072, .07), vec3(.27, .275, .28), bare), k*.9); rough = mix(rough + .16*vHurt, .52, k); metal = mix(metal, .55*bare, k);
+        } else if (vKind == GLASS) {
+          vec2 a = shard(flat2*4.2), b = shard(flat2*17.); float web = max((1. - smoothstep(.004, .022, a.x))*.8, (1. - smoothstep(.01, .07, b.x))*(.18 + .5*step(.6, a.y)))*smoothstep(.05, .35, vHurt);
+          gone = step(.60, vHurt + (a.y - .5)*.22); c = mix(c, vec3(.42, .45, .46), web*(1. - gone)); rough = mix(rough, .6, web); carGlow += vec3(.05, .055, .06)*web*(1. - gone);
+        } else if (vKind == HEAD || vKind == TAIL || vKind == AMBER || vKind == DRL) {
+          vec2 b = shard(flat2*26.); float dead = step(.30, vHurt); carGlow *= 1. - dead; c = mix(c, b.y > .72 ? vec3(.07) : vec3(.012), dead); rough = mix(rough, .75, dead); metal *= 1. - dead;
+        } else if (vKind == UNDER && vHurt > .9) {
+          vec3 q = vLocal*vec3(4.6, 5., 5.2); vec2 a = shard(q.xz + q.y*.3), i = floor(q.xz*2.); float rib = step(.72, fract(vLocal.x*17.))*step(.55, a.y), seam = smoothstep(.02, .09, a.x);
+          c = mix(vec3(.012), vec3(.017, .017, .019) + vec3(.036, .037, .040)*step(.68, a.y), seam)*(.75 + .5*rib); rough = .55; metal = .35*step(.62, a.y);
+        } else c *= 1. - .35*vHurt;
+      }
       bool burnt = vPaint.r < 0.;
       if (burnt) { float n = fract(sin(dot(floor(vLocal*9.), vec3(12.99, 78.23, 37.7)))*43758.5); c = vKind == GLASS ? vec3(.002) : mix(vec3(.010, .009, .008), vec3(.075, .040, .022), smoothstep(.55, 1., n)*.8); rough = .97; metal = 0.; carGlow = vec3(0.); }
       if (!burnt && vKind != HEAD && vKind != TAIL) carGlow += min(c, vec3(.5))*(1. - .75*metal)*vec3(1., .80, .58)*.075*uNight*(.4 + .6*vOpen);   // the lit city round it
       diffuseColor.rgb = c;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (vHurt > .05 && vKind != GLASS) { face *= dot(face, normal) < 0. ? -1. : 1.; normal = normalize(mix(normal, face, (vKind == UNDER ? .12 : .30)*smoothstep(.05, .4, vHurt))); } }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <emissivemap_fragment>', `
       totalEmissiveRadiance = carGlow;
-      ${inside ? `if (vKind == GLASS && !burnt) totalEmissiveRadiance = behindGlass(vLocal, normalize(vLocal - vEye), min(1.1, dot(skyHorizon, vec3(.33)))*.62)*.62;` : 'if (vKind == GLASS && !burnt) totalEmissiveRadiance = vec3(.010, .011, .013)*min(1.1, skyHorizon.g) + (vState.w > 1.5 ? vec3(1., .86, .62)*uNight*.22 : vec3(0.));'}`)
+      ${inside ? `if (vKind == GLASS && !burnt) totalEmissiveRadiance = carGlow*step(.012, vHurt) + (1. + .5*gone)*behindGlass(vLocal, normalize(vLocal - vEye), min(1.1, dot(skyHorizon, vec3(.33)))*.62)*.62;` : 'if (vKind == GLASS && !burnt) totalEmissiveRadiance = vec3(.010, .011, .013)*min(1.1, skyHorizon.g) + (vState.w > 1.5 ? vec3(1., .86, .62)*uNight*.22 : vec3(0.));'}`)
       // Down a street the sky is only seen above the roofs: low reflections are of darker house fronts, then of asphalt.
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       #if defined(STANDARD) && defined(RE_IndirectSpecular) && !defined(USE_ENVMAP)
         { float up = probe.y, facing = clamp(dot(geometryNormal, geometryViewDir), 0., 1.), coat = vKind == PAINT || vKind == BAND ? mix(1.3, 5., facing) : vKind == GLASS ? mix(1.2, 2.6, facing) : 1.; if (burnt) coat = .22;
-          radiance *= coat*(up < 0. ? mix(.50, .22, smoothstep(0., -.12, up)) : mix(.46, 1., smoothstep(.12, .42, up)));
+          coat *= 1. - .97*gone; radiance *= coat*(up < 0. ? mix(.50, .22, smoothstep(0., -.12, up)) : mix(.46, 1., smoothstep(.12, .42, up)));
           radiance = mix(radiance, vec3(dot(radiance, vec3(.333)))*vec3(1.08, .98, .88), smoothstep(.30, .10, up)*.6);
           radiance += uNight*coat*vec3(1., .78, .52)*.055*smoothstep(-.02, .10, up)*smoothstep(.75, .25, up); }   // lit windows and lamps along the street
       #endif`)
@@ -242,6 +263,7 @@ function groundMaterial(T, shared) {
     attribute vec4 iA, iF, iC, iD;   // place + fade; forward + sunlit share; half length, half width, height, brake; lamp heights, half spacing
     uniform float uNight; uniform vec3 uSun;
     varying vec2 q; varying vec3 box; flat varying int what; flat varying vec4 amount; flat varying vec2 slip;
+    bool out1(float bit) { return mod(floor(iD.w/bit + .01), 2.) > .5; }
     void main() {
       what = int(position.z + .5); vec3 f = iF.xyz, r = normalize(vec3(-f.z, 0., f.x)), u = cross(r, f), at = iA.xyz;
       vec2 c = position.xy; box = iC.xyz; amount = vec4(iA.w, iF.w, iC.w, 0.); bool off = false;
@@ -251,13 +273,13 @@ function groundMaterial(T, shared) {
       if (what == 0) {   // shadow, also long enough for a low sun
         vec2 m = iC.yx + .7, lo = -m + min(slip, 0.), hi = m + max(slip, 0.);
         q = mix(lo, hi, c*.5 + .5); at += r*q.x + f*q.y + u*.035;
-      } else if (what == 1) { q = vec2(c.x*5., (c.y*.5 + .5)*19.); at += r*q.x + f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02; }
+      } else if (what == 1) { q = vec2(c.x*5., (c.y*.5 + .5)*19.); at += r*q.x + f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02; amount.w = (out1(1.) ? 1. : 0.) + (out1(2.) ? 2. : 0.); }
       else if (what == 2) { q = vec2(c.x*2., (c.y*.5 + .5)*4.); at += r*q.x - f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02; }
       else {
         bool head = what < 5; float side = what == 3 || what == 5 ? -1. : 1., size = head ? .62 : .42;
         at += r*side*iD.z + u*(head ? iD.x : iD.y) + f*(iC.x - .12)*(head ? 1. : -1.);
         vec3 eye = normalize(seen - at); float see = dot(eye, f)*(head ? 1. : -1.);
-        amount.w = smoothstep(.05, .9, see); off = uNight < .02 || see < .05; q = c;
+        amount.w = smoothstep(.05, .9, see); off = uNight < .02 || see < .05 || out1(what == 3 ? 1. : what == 4 ? 2. : what == 5 ? 4. : 8.); q = c;
         vec3 right = normalize(cross(vec3(0., 1., 0.), eye)), up = cross(eye, right);
         at += eye*.45 + (right*c.x + up*c.y)*size*(1. + min(1.6, distance(seen, at)*.012));
       }
@@ -279,7 +301,7 @@ function groundMaterial(T, shared) {
           dark = 1. - (1. - dark)*(1. - uShade*amount.y*(1. - smoothstep(-.05, .09 + .012*length(slip), s)));
         }
       } else if (what == 1) {
-        float y = q.y, w = .55 + y*.16, a = exp(-pow((q.x - .5)/w, 2.)) + exp(-pow((q.x + .5)/w, 2.));
+        float y = q.y, w = .55 + y*.16, a = exp(-pow((q.x - .5)/w, 2.))*(amount.w > 1.5 ? 0. : 1.) + exp(-pow((q.x + .5)/w, 2.))*(mod(amount.w, 2.) > .5 ? 0. : 1.);
         light = vec3(1., .90, .72)*a*.19*smoothstep(0., 2.6, y)*exp(-y*.13)*(1. - smoothstep(13., 19., y))*(1. - smoothstep(3.6, 5., abs(q.x)))*uNight;
         dark = min(.6, light.r*1.7);   // the pools of a whole queue must not add up to white
       } else if (what == 2) {
@@ -321,11 +343,11 @@ export function* carSteps(T, { max, mobile }) {
     return set;
   }
   // Level 0 near, 1 middle, 2 far. Phones never use the near bodies. There are few buses, so theirs stay at middle.
-  const plain = carMaterial(T, shared), shells = [[], [], []], wheels = [];
+  const plain = carMaterial(T, shared), shells = [[], [], []], wheels = [], coats = [[], []];
   for (let b = 0; b < BODIES.length; b++) {
     const name = BODIES[b].name, inside = carMaterial(T, shared, BODIES[b].cabin, name === 'van' ? 2 : name === 'suv' || name === 'pickup' ? 1 : 0);
     if (!mobile) { shells[0][b] = add(meshes[name + '_0'], max, inside, name + ' near'); yield; }
-    shells[1][b] = add(meshes[name + '_1'], max, mobile ? plain : inside, name + ' middle');
+    shells[1][b] = add(meshes[name + '_1'], max, mobile ? plain : inside, name + ' middle'); coats[0][b] = inside; coats[1][b] = mobile ? plain : inside;
     yield;
     shells[2][b] = b === BUS && !mobile ? shells[1][b] : add(withWheels(meshes[name + '_2'], meshes.wheel_2, BODIES[b]), max, plain, name + ' far');
     yield;
@@ -367,31 +389,34 @@ export function* carSteps(T, { max, mobile }) {
       if (since[id] !== c.born) dress(c);
       // Ground frame: forward f (up or down the hill), right r, up u. c.y is the road under the front axle.
       const s = Math.sin(c.h), w = Math.cos(c.h), run = 1 / Math.hypot(1, c.pitch), fx = s * run, fy = c.pitch * run, fz = -w * run;
-      const x = c.x, y = c.y - c.pitch * (k.hl - k.nose), z = c.z;
+      const x = c.x + (c.ox || 0), y = c.y - c.pitch * (k.hl - k.nose), z = c.z + (c.oz || 0), tip = c.tip || 0, high = c.high || 0;
       ball.center.set(x, y + 1, z); ball.radius = k.hl + 4;
       if (!frustum.intersectsSphere(ball)) continue;
-      const ux = -s * fy, uy = run, uz = w * fy;   // r x f, with r = (w, 0, s)
+      let rx = w, ry = 0, rz = s, ux = -s * fy, uy = run, uz = w * fy;   // r x f, with r = (w, 0, s)
+      if (tip) { const ct = Math.cos(tip), st = Math.sin(tip), a = ux, b = uy, d = uz; ux = a * ct - w * st; uy = b * ct; uz = d * ct - s * st; rx = w * ct + a * st; ry = b * st; rz = s * ct + d * st; }
       const d = Math.hypot(x - eye.x, y + 1 - eye.y, z - eye.z); let l = level[id];
-      l = level[id] = d < steps[0] - (l === 0 ? -2 : 0) ? 0 : d < steps[1] + (l === 1 || l === 0 ? 5 : 0) ? 1 : 2;
+      l = level[id] = d < steps[0] - (l === 0 ? -2 : 0) ? 0 : d < steps[1] + (l === 1 || l === 0 ? 5 : 0) || c.torn && d < 110 ? 1 : 2;
       const on = (clock * 1.45 + id * .37) % 1 < .52, left = on && (c.hazard || c.blink < 0) ? 1 : 0, right = on && (c.hazard || c.blink > 0) ? 1 : 0;
       const stop = c.brake ? 1 : 0, type = c.kind === TAXI ? 1 : c.kind === BUS ? 2 : c.livery || 0, tint = id * 3;
       // The body leans and dips on its springs; the wheels stay on the road.
       const p = -c.dive, cp = Math.cos(p), sp = Math.sin(p), cq = Math.cos(c.roll), sq = Math.sin(c.roll);
       const Fx = fx * cp + ux * sp, Fy = fy * cp + uy * sp, Fz = fz * cp + uz * sp, Ux = ux * cp - fx * sp, Uy = uy * cp - fy * sp, Uz = uz * cp - fz * sp;
-      put(shells[l][k.body], w * cq + Ux * sq, Uy * sq, s * cq + Uz * sq, Ux * cq - w * sq, Uy * cq, Uz * cq - s * sq, -Fx, -Fy, -Fz, x, y, z, tint, c.fade, stop, left, right, type);
+      const own = c.torn && l < 2 ? c.torn.shell(l) : null;
+      put(own || shells[l][k.body], rx * cq + Ux * sq, ry * cq + Uy * sq, rz * cq + Uz * sq, Ux * cq - rx * sq, Uy * cq - ry * sq, Uz * cq - rz * sq, -Fx, -Fy, -Fz, x, y, z, tint, c.fade, stop, left, right, type);
+      if (own) c.torn.hang(put, own.a, tint, c.fade, type);
       const set = l === 0 ? wheels[0] : l === 1 || k.body === BUS && !mobile ? wheels[1] : null;
       if (set) {
         const size = b.R / WHEEL_R, roll = c.spin / b.R, cr = Math.cos(roll) * size, sr = Math.sin(roll) * size;
         for (let q = 0; q < 4; q++) {
           const side = q & 1 ? 1 : -1, turn = q < 2 ? c.steer : 0, ct = Math.cos(turn), st = Math.sin(turn), ahead = b.hl - (q < 2 ? b.nose : b.nose + b.base);
-          const gx = fx * ct + w * st, gy = fy * ct, gz = fz * ct + s * st, ox = (w * ct - fx * st) * size * -side, oy = -fy * st * size * -side, oz = (s * ct - fz * st) * size * -side;
+          const gx = fx * ct + rx * st, gy = fy * ct + ry * st, gz = fz * ct + rz * st, ox = (rx * ct - fx * st) * size * -side, oy = (ry * ct - fy * st) * size * -side, oz = (rz * ct - fz * st) * size * -side;
           put(set, ox, oy, oz, ux * cr + gx * sr, uy * cr + gy * sr, uz * cr + gz * sr, (gx * cr - ux * sr) * side, (gy * cr - uy * sr) * side, (gz * cr - uz * sr) * side,
-            x + fx * ahead + w * side * b.track + ux * b.R, y + fy * ahead + uy * b.R, z + fz * ahead + s * side * b.track + uz * b.R, tint, c.fade, stop, 0, 0, type);
+            x + fx * ahead + rx * side * b.track + ux * b.R, y + fy * ahead + ry * side * b.track + uy * b.R, z + fz * ahead + rz * side * b.track + uz * b.R, tint, c.fade, stop, 0, 0, type);
         }
       }
       const o = shadows++ * 16;
-      under[o] = x; under[o + 1] = y; under[o + 2] = z; under[o + 3] = c.fade; under[o + 4] = fx; under[o + 5] = fy; under[o + 6] = fz; under[o + 7] = sun(c);
-      under[o + 8] = k.hl; under[o + 9] = k.hw; under[o + 10] = k.H; under[o + 11] = stop; under[o + 12] = k.lamp[0]; under[o + 13] = k.lamp[1]; under[o + 14] = k.lamp[2];
+      under[o] = c.x; under[o + 1] = tip || high ? c.floorY ?? y - high : y; under[o + 2] = z; under[o + 3] = c.fade; under[o + 4] = fx; under[o + 5] = fy; under[o + 6] = fz; under[o + 7] = sun(c);
+      under[o + 8] = k.hl; under[o + 9] = k.hw; under[o + 10] = k.H; under[o + 11] = stop; under[o + 12] = k.lamp[0]; under[o + 13] = k.lamp[1]; under[o + 14] = k.lamp[2]; under[o + 15] = c.torn ? c.torn.lamps : 0;
     }
     for (let i = 0; i < sets.length; i++) { const s = sets[i]; s.g.instanceCount = s.n; if (s.n) send(s.buffer, s.n * STRIDE); }
     quad.instanceCount = shadows; if (shadows) send(below, shadows * 16);
@@ -408,5 +433,7 @@ export function* carSteps(T, { max, mobile }) {
     shared.uSun.value.set(cur.hx, Math.tan(angle), cur.hz).normalize();
     shared.uShade.value = .92 * strength / (strength + cur.fillI0 + cur.angle * cur.fillIk);
   }
-  return { group, draw, tod, sets, sun: shared.uSun.value };
+  const own = { mobile, raw: (l, b) => meshes[BODIES[b].name + '_' + l], add: (data, l, b, name) => { const s = add(data, 1, coats[l][b], name); s.mesh = group.children[group.children.length - 1]; s.g.name = 'dented'; return s; }, put,
+    drop(s) { const i = sets.indexOf(s); if (i >= 0) sets.splice(i, 1); s.mesh.removeFromParent(); s.g.dispose(); }, coat: (l, b) => coats[l][b], colour, UNIT, STRIDE };
+  return { group, draw, tod, sets, own, sun: shared.uSun.value };
 }

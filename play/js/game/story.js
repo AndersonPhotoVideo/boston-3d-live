@@ -3,13 +3,14 @@ import { ONE } from './story-one.js';
 import { TWO } from './story-two.js';
 import { THREE } from './story-three.js';
 import { FOUR } from './story-four.js';
+import { HEISTS } from './story-heists.js';
 import { NAGS, FAILS, FINDS, credits, hook } from './story-words.js';
 
 const MEDAL = ['', 'bronze', 'silver', 'gold'], hue = { fitzy: '#53c178', dot: '#c792ff', prof: '#ffd23c', duggan: '#6aa8ff', chip: '#ff9fb8' };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function create(G) {
-  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR], book = new Map(list.map(m => [m.id, m]));
+  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS], book = new Map(list.map(m => [m.id, m]));
   const save = G.keep('story', { done: {}, best: {}, flags: {}, last: '', over: false, calls: {} });
   let current = null, marks = new Map(), stale = true, idle = 0, nag = 90, calling = false, started = false, freeAt = 0;
 
@@ -59,7 +60,7 @@ export function create(G) {
       passed = m.stage >= M.stages.length;
     } finally {
       kit.stop(new Quit()); kit.scrub(); kit.music(null); G.held = false; m.onBump = null; if (M.end) try { M.end(m); } catch (e) { console.warn(e); }
-      kit.skipCuts = false; if (m.rode && kit.motors?.swap) try { await kit.motors.swap(m.was ?? m.rode.was); } catch (e) { console.warn(e); }
+      kit.skipCuts = false; if (m.rode && kit.motors?.swap) try { const back = m.was ?? m.rode.was; if (back) await kit.motors.swap(back); else { await kit.walk(null); await kit.motors.none(); } } catch (e) { console.warn(e); }
       kit.law?.hold?.(false); kit.law?.clear?.(); if (G.host.tod.mode === 'night' && !M.stayDark) G.host.tod.set('golden', false, false);
       current = null; stale = true; freeAt = G.time;
     }

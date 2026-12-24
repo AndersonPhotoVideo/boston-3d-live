@@ -1,6 +1,8 @@
 // Boxes on the road: do two of them touch, and what happens when the player's car hits one of the cars. No three.js.
 // A box is { x, z, h (0 = -z, clockwise), hl, hw }: centre, heading, half length, half width.
 
+import { clash, meeting, real, solver } from './impact.js';
+
 export const touch = { depth: 0, nx: 0, nz: 0 };   // last overlap: how deep, and the way box a has to move to come free
 // True when boxes a and b (b made `pad` wider all round) overlap; fills `touch`. No allocation.
 export function overlap(a, b, pad = 0) {
@@ -43,6 +45,46 @@ export function pushOut(o, p, r) {
 // cars of about the same weight. Returns the closing speed (m/s) of a fresh hit, 0 when nothing was touched.
 // car: js/drive/vehicle.js; me: { hl, hw, mid } half length and width, and how far the box's middle lies ahead of car.x/z.
 const box = { x: 0, z: 0, h: 0, hl: 0, hw: 0 };
+const MASS = [1480, 1230, 1950, 2300, 2150, 9500, 1560], A = { m: 0, I: 0, x: 0, z: 0, vx: 0, vz: 0, w: 0, dx: 0, dz: 0, dw: 0 }, B = { ...A }, spot = { x: 0, z: 0 };
+export const heft = c => c.mass || MASS[c.kind] || (c.hl > 4 ? 9500 : 1500);
+function load(o, c) { o.m = heft(c); o.I = c.I || o.m * (c.hl * c.hl + c.hw * c.hw) / 3; o.x = c.x; o.z = c.z; o.vx = c.vx; o.vz = c.vz; o.w = -(c.w || 0); o.dx = o.dz = o.dw = 0; return o; }
+export function collideCars(a, b, nx, nz) {
+  const p = meeting(a, b); spot.x = p.x; spot.z = p.z; load(A, a); load(B, b); const v = clash(A, B, p.x, p.z, nx, nz); result.a = A; result.b = B; result.x = p.x; result.z = p.z; return v;
+}
+export const result = { a: A, b: B, x: 0, z: 0 };
+export function scrape(c, nx, nz, px, pz) {
+  load(A, c); B.m = B.I = 1e12; B.x = px; B.z = pz; B.vx = B.vz = B.w = B.dx = B.dz = B.dw = 0; const l = Math.hypot(nx, nz) || 1, v = clash(A, B, px, pz, nx / l, nz / l, .2, .3);
+  if (v) { c.vx += A.dx; c.vz += A.dz; c.w = Math.max(-5, Math.min(5, c.w - A.dw)); } return v;
+}
+export function blowOn(c, px, pz, nx, nz, dv, kind, other, y = .5) {
+  const s = Math.sin(c.h), k = Math.cos(c.h), dx = px - c.x, dz = pz - c.z;
+  return { car: c, group: c.group || null, x: dx * k + dz * s, y, z: -(dx * s - dz * k), nx: nx * k + nz * s, ny: 0, nz: -(nx * s - nz * k), dv, other, kind };
+}
+export function createTosser({ floor, walls, max, tell }) {
+  const spare = new Map(), busy = [];
+  function take(c, H) {
+    if (!solver.make) return null;
+    if (busy.length >= max) { const i = busy.findIndex(o => o.toss.still && o.over); if (i < 0) return null; drop(busy[i], true); }
+    const key = c.hl.toFixed(2) + c.hw.toFixed(2) + H.toFixed(2), pool = spare.get(key) || spare.set(key, []).get(key), m = heft(c), base = c.base || c.hl * 1.17;
+    const own = pool.pop(), b = own || solver.make({ m, h: H * .37, track: c.hw * 1.68, front: base * .47, rear: base * .53, hl: c.hl, hw: c.hw, H, boxy: H > 1.85, hertz: 1.5, floor: (x, z, ref) => floor(x, z, ref) + (b?.lift || 0) }); b.pool = pool; b.left = 0; return b;
+  }
+  function drop(c, keep) { const i = busy.indexOf(c), b = c.toss; if (i >= 0) busy.splice(i, 1); if (b) { b.event = null; b.pool.push(b); c.toss = null; } if (!keep) { c.over = false; c.ox = c.oz = c.tip = c.high = 0; } }
+  function toss(c, H, dx, dz) {
+    const s = Math.sin(c.h), k = -Math.cos(c.h), df = dx * s + dz * k, dl = dx * k - dz * s;
+    if (!c.toss) {
+      if (c.over) return false; const b = take(c, H); if (!b) return false; c.toss = b; busy.push(c); const y = c.y - c.pitch * (c.hl - c.nose); b.lift = Math.max(-1, Math.min(1, y - floor(c.x, c.z, y + .5))); b.start(c.x, y, c.z, c.h, c.vx, c.vz, -(c.w || 0));
+      b.event = (lx, y, lf, nl, ny, nf, dv, kind) => tell?.({ car: c, group: c.group || null, x: -lx, y, z: -lf, nx: -nl, ny, nz: -nf, dv, other: null, kind });
+    }
+    c.toss.struck(df, dl); return true;
+  }
+  function step(c, dt, flip) {
+    const b = c.toss; if (b.still && b.calm > .8 && !b.flip && b.up < .5) { b.over += dt; b.left = 0; } else b.left = Math.min(.1, b.left + dt); while (b.left >= 1 / 120) { b.left -= 1 / 120; b.tumble(1 / 120, walls, .7); }
+    if (!b.flip && (flip && b.over > 2.5 || b.up >= .5 && b.calm > 1 && !b.upright)) b.right();
+    const o = b.out; c.x = b.x; c.z = b.z; c.h = Math.atan2(Math.sin(Math.PI - o.yaw), Math.cos(Math.PI - o.yaw)); c.vx = b.vx; c.vz = b.vz; c.w = -b.wy; c.ox = o.x - c.x; c.oz = o.z - c.z; c.pitch = Math.tan(Math.max(-1.45, Math.min(1.45, -o.pitch))); c.tip = -o.roll; c.floorY = b.gy; c.high = Math.max(0, b.cy - b.gy - b.h); c.y = o.y + c.pitch * (c.hl - c.nose); c.roll = c.dive = 0;
+    c.over = b.up < .5; if (b.upright && !b.flip && Math.hypot(b.wx, b.wz) < 1.2) { c.pitch = Math.tan(-o.pitch); drop(c); return false; } return true;
+  }
+  return { toss, step, drop, get busy() { return busy.length; } };
+}
 export function strike(car, me, cars, fromX, fromZ) {
   let worst = 0;
   const gone = Math.hypot(car.x - fromX, car.z - fromZ), steps = gone < 12 ? Math.min(6, Math.ceil(gone / .8)) : 1;
@@ -56,6 +98,7 @@ export function strike(car, me, cars, fromX, fromZ) {
       box.x = px + fx * me.mid; box.z = pz + fz * me.mid;
       if (!overlap(box, o, .02)) continue;
       const nx = touch.nx, nz = touch.nz, depth = touch.depth;
+      if (me.body && real.on) { const v = ram(car, me, o, nx, nz, depth, px, pz, fx, fz, lx, lz); if (v > worst) worst = v; break; }
       car.x = px + nx * depth; car.z = pz + nz * depth;
       const wx = fx * car.vx + lx * car.vy, wz = fz * car.vx + lz * car.vy;
       const closing = -((wx - o.vx) * nx + (wz - o.vz) * nz);
@@ -73,3 +116,16 @@ export function strike(car, me, cars, fromX, fromZ) {
   }
   return worst;
 }
+const mine = { m: 0, I: 0, x: 0, z: 0, vx: 0, vz: 0, w: 0, dx: 0, dz: 0, dw: 0 };
+export function ram(car, me, o, nx, nz, depth, px, pz, fx, fz, lx, lz, soft = 1) {
+  const b = me.body, mo = heft(o), share = o.mode === undefined ? 1 : Math.max(.5, mo / (me.m + mo)), ox = nx * depth * share, oz = nz * depth * share;
+  car.x = px + ox; car.z = pz + oz; if (b.wild) { b.x = car.x; b.z = car.z; } if (share < 1 && !o.toss) { o.x -= nx * depth * (1 - share); o.z -= nz * depth * (1 - share); }
+  const at = meeting(box, o), hx = at.x, hz = at.z; mine.m = me.m; mine.I = me.I; mine.x = car.x; mine.z = car.z; mine.vx = b.wild ? b.vx : fx * car.vx + lx * car.vy; mine.vz = b.wild ? b.vz : fz * car.vx + lz * car.vy; mine.w = car.yawRate; mine.dx = mine.dz = mine.dw = 0; load(B, o);
+  const closing = clash(mine, B, hx, hz, nx, nz); if (!closing) return 0;
+  const dx = mine.dx * soft, dz = mine.dz * soft, dw = mine.dw * soft, dv = Math.hypot(dx, dz), df = dx * fx + dz * fz, dl = dx * lx + dz * lz;
+  if (b.wild) b.hit(hx, b.cy, hz, dx * me.m, 0, dz * me.m); else { car.vx += df; car.vy += dl; car.yawRate = Math.max(-6, Math.min(6, car.yawRate + dw)); if (dv > 1.5) b.struck(df, dl); }
+  o.knock(B.dx, B.dz, hx, hz, -B.dw, box);
+  if (dv > 1) { const rx = hx - car.x, rz = hz - car.z; me.hit(rx * lx + rz * lz, .5, rx * fx + rz * fz, nx * lx + nz * lz, 0, nx * fx + nz * fz, dv, 'car', o); }
+  return closing;
+}
+export function aim(car, me, x, z) { box.hl = me.hl; box.hw = me.hw; box.h = car.heading; box.x = x; box.z = z; return box; }

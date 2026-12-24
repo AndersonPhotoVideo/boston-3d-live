@@ -11,6 +11,7 @@
 
 import { applyTuning } from '../vehicles/index.js';
 import { stepTwoWheel } from './twowheel.js';
+import { createBody } from './body.js';
 
 export function createVehicle(env, tuning) {
   const FIXED_DT = 1 / 240;
@@ -179,6 +180,16 @@ export function createVehicle(env, tuning) {
     }
   }
   const wheelR = [V.Rf, V.Rf, V.Rr, V.Rr];
+  const body = env.floor && env.kind !== 'two-wheel' ? createBody({
+    m: dyn.M, h: dyn.hCG, track: Math.min(V.trackF, V.trackR), front: dyn.aCG, rear: dyn.bCG, hl: (V.length || 4.55) / 2, hw: (V.width || 1.9) / 2, H: V.height || 1.28, mid: V.length ? 0 : 0.1,
+    yaw: dyn.Izz, roll: V.Ixx0, hertz: V.hertz || (V.bounce ? 1.45 : tuning ? 1.65 : 1.9), boxy: (V.height || 0) > 2, floor: env.floor,
+  }) : null;
+  let half = 0, told = 0, crestT = 0;
+  function tell(lx, y, lf, nl, ny, nf, dv, kind, other) {
+    if (kind !== 'car' && dv < told) return;
+    told = Math.max(told, dv * 1.25); env.onHit?.(lx, y, lf, nl, ny, nf, dv, kind, other);
+  }
+  if (body) body.event = (lx, y, lf, nl, ny, nf, dv, kind) => { tell(lx, y, lf, nl, ny, nf, dv, kind); if (dv > 3 && kind !== 'wall' && car.collided <= 0) { car.collided = 0.5; car.lastImpactSpeed = dv; env.onImpact(dv * (kind === 'roof' ? 0.8 : 0.35)); } };
   const wheelDriven = [rearShare < 0.999, rearShare < 0.999, rearShare > 0.001, rearShare > 0.001];
   // axle: [left, right] wheels on the locking diff. The rears, unless the car is front-wheel drive.
   const axle = rearShare <= 0.001 ? [0, 1] : [2, 3];
@@ -254,8 +265,9 @@ export function createVehicle(env, tuning) {
   // A wall or parked car touched at d metres ahead of the centre (negative: behind). Impulse with a
   // little bounce and scraping friction, so a glancing hit slides and turns the car along the wall
   // instead of sticking to it, and a hit on one corner swings the car round.
-  function contact(nx, nz, d) {
+  function contact(nx, nz, d, rad) {
     const th = car.heading;
+    if (body) return scrape(nx * Math.sin(th) - nz * Math.cos(th), -nx * Math.cos(th) - nz * Math.sin(th), d, rad);
     const nb = nx * Math.sin(th) - nz * Math.cos(th);        // normal in the body frame (x forward, y left)
     const nl = -nx * Math.cos(th) - nz * Math.sin(th);
     const py = car.vy + car.yawRate * d;
@@ -271,6 +283,16 @@ export function createVehicle(env, tuning) {
     car.yawRate *= 0.9;
     return -vn;
   }
+  function scrape(nb, nl, d, rad) {
+    const rf = d - nb * rad, rl = -nl * rad, u = car.vx - car.yawRate * rl, v = car.vy + car.yawRate * rf, vn = u * nb + v * nl;
+    if (vn >= 0) return 0;
+    const M = dyn.M, I = dyn.Izz, rn = rf * nl - rl * nb, tb = -nl, tl = nb, rt = rf * tl - rl * tb, vt = u * tb + v * tl;
+    const J = -(1 + (vn < -12 ? 0.12 : 0.2)) * vn / (1 / M + rn * rn / I), F = clamp(-vt / (1 / M + rt * rt / I), -0.3 * J, 0.3 * J);
+    const jf = J * nb + F * tb, jl = J * nl + F * tl;
+    car.vx += jf / M; car.vy += jl / M; car.yawRate = (car.yawRate + (rf * jl - rl * jf) / I) * 0.97;
+    if (vn < -1.5) { body.kick(jf, jl); tell(rl, 0.5, rf, nl, 0, nb, Math.hypot(jf, jl) / M, env.pole?.() ? 'pole' : 'wall'); }
+    return -vn;
+  }
   function collideCity() {
     let hit = false, impact = 0;
     const nose = V.nose ?? 1.45, tailP = V.tail ?? -1.1, rad = V.radius ?? 1.0, midR = V.midR ?? 1.05;
@@ -282,7 +304,7 @@ export function createVehicle(env, tuning) {
       hit = true;
       car.x += r.x - cx; car.z += r.z - cz;
       const nl = Math.hypot(r.nx, r.nz);
-      if (nl > 1e-6) impact = Math.max(impact, contact(r.nx / nl, r.nz / nl, d));
+      if (nl > 1e-6) impact = Math.max(impact, contact(r.nx / nl, r.nz / nl, d, d ? rad : midR));
     }
     if (env.wet(car.x, car.z)) {
       const nx = car._px - car.x, nz = car._pz - car.z, nl = Math.hypot(nx, nz) || 1;
@@ -347,7 +369,7 @@ export function createVehicle(env, tuning) {
     Fz[1] = FzF * 0.5 + latF * 0.5;
     Fz[2] = FzR * 0.5 - latR * 0.5;
     Fz[3] = FzR * 0.5 + latR * 0.5;
-    for (let i = 0; i < 4; i++) Fz[i] = car.air ? 0 : Math.max(0, Fz[i]);
+    for (let i = 0; i < 4; i++) Fz[i] = car.air ? 0 : Math.max(0, Fz[i]) * (body ? body.grip[i] : 1);
 
     const w = [car.wFL, car.wFR, car.wRL, car.wRR];
     const R = wheelR;
@@ -585,11 +607,32 @@ export function createVehicle(env, tuning) {
     car.pose.heave = smoothDamp(car.pose.heave, (cF + cR) * 0.5, 12, dt);
     car.pose.pitch = smoothDamp(car.pose.pitch, Math.atan((cF - cR) / V.L) * pose, 11, dt);
     car.pose.roll = smoothDamp(car.pose.roll, Math.atan((cRt - cL) / V.trackF) * pose, 11, dt);
+    if (body && (half ^= 1)) {
+      if (env.hop && (crestT += dt * 2) > 1 / 60) { crestT = 0; body.crest(car, env.slope, env.hop); }
+      body.ride(dt * 2, car, car.axPrev, car.ayPrev); car.air = body.air;
+      if (body.wild) return;
+    }
+    if (body) { car.pose.heave = body.out.heave; car.pose.pitch = body.out.dive; car.pose.roll = body.out.lean; told = Math.max(0, told - dt * 40); }
     collideCity();
     car.odometer += Math.hypot(worldVx, worldVz) * dt;
     if (car.collided > 0) car.collided -= dt;
   }
 
+  function tumbling(dt) {
+    body.tumble(dt, env.collide); told = Math.max(0, told - dt * 40);
+    const h = body.flat(), th = h ?? car.heading, s = Math.sin(th), c = -Math.cos(th);
+    if (h != null && body.up > 0.2) car.heading = h;
+    car._px = car.x; car._pz = car.z; car.x = body.x; car.z = body.z;
+    car.vx = body.vx * Math.sin(car.heading) - body.vz * Math.cos(car.heading); car.vy = -body.vx * Math.cos(car.heading) - body.vz * Math.sin(car.heading); car.yawRate = body.wy; car.speedMs = Math.hypot(body.vx, body.vz); car.speedMph = car.speedMs * 2.23694;
+    car.pose.heave = body.out.heave; car.pose.pitch = car.pose.roll = 0; car.air = true; car.axPrev = car.ayPrev = 0;
+    car.wFL = car.wFR = car.vx / V.Rf; car.wRL = car.wRR = car.vx / V.Rr; car.engOmega = Math.max(idleOmegaMin(), car.engOmega * (1 - dt)); car.rpm = car.engOmega * 30 / Math.PI;
+    for (const t of car.tw) { t.slip = t.kappa = t.alpha = 0; }
+    if (env.wet(car.x, car.z)) { body.vx *= -0.3; body.vz *= -0.3; body.x = car.x = car._px; body.z = car.z = car._pz; }
+    const box = env.contain(car.x, car.z); if (box.clamped) { body.x = car.x = box.x; body.z = car.z = box.z; body.vx *= -0.2; body.vz *= -0.2; }
+    if (car.collided > 0) car.collided -= dt;
+    if (body.over > 2.5 && !body.flip) body.right();
+    if (body.upright && !body.flip && Math.hypot(body.wx, body.wz) < 1.6) { body.settle(car); car.air = false; car.gear = 1; car.shiftT = 0; car.wFL = car.wFR = car.vx / V.Rf; car.wRL = car.wRR = car.vx / V.Rr; }
+  }
   let acc = 0;
   function step(dt) {
     if (dt > 0.25) dt = 0.25;
@@ -601,7 +644,7 @@ export function createVehicle(env, tuning) {
     acc += dt;
     let n = 0;
     while (acc >= FIXED_DT && n < MAX_SUBSTEPS) {
-      physicsStep(FIXED_DT);
+      if (body?.wild) { if (half ^= 1) tumbling(FIXED_DT * 2); } else physicsStep(FIXED_DT);
       acc -= FIXED_DT;
       n++;
     }
@@ -614,6 +657,7 @@ export function createVehicle(env, tuning) {
     car.gear = 0; car.shiftT = 0; car.rpm = V.idle; car.engOmega = idleOmegaMin();
     car.steer = 0; car.axPrev = car.ayPrev = 0; car.driveTorqueSmooth = 0;
     car.compV.fill(0);
+    if (body) { body.live = body.wild = false; car.air = false; told = 0; }
     car.speedMs = 0;
     if (env.kind === 'two-wheel') {
       car.pose.heave = car.pose.pitch = car.pose.roll = 0;
@@ -630,5 +674,5 @@ export function createVehicle(env, tuning) {
     touch.brake = t.brake || 0;
     touch.hand = !!t.hand;
   }
-  return { car, input, keys, V, dyn, cfg, step, reset, setTouch, rumble };
+  return { car, input, keys, V, dyn, cfg, step, reset, setTouch, rumble, body };
 }
