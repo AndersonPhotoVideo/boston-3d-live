@@ -108,7 +108,7 @@ $('viewport').append(renderer.domElement);
 reserve(camera);   // keeps room in the depth buffer for the far city
 const light=lightCity(scene,renderer,mobile), post=composite(renderer,scene,camera,mobile);
 const tod=createTimeOfDay({light,post,renderer,mobile});   // Day / Sunset / Night (?tod=), golden hour by default
-const stitch=createStitch(T,scene,{mobile,wire:g=>light.wire(g)});
+const stitch=createStitch(T,scene,{mobile,wire:g=>light.wire(g),linked:compiled});
 const far=createFar(T,scene,{mobile,light,post,renderer});   // the rest of the city, to the horizon
 far.load();
 const bridges=createBridges(T,{mobile,light}),fleet=createBoats(T,{mobile,light});   // over and on the Charles
@@ -390,7 +390,7 @@ function* districtSteps(key,data,seam=null){
   group.add(buildings.group,streets.group,props.group);
   streets.settle?.();
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
-  if(life)group.add(life.group);
+  if(life){life.group.userData.moves=true;group.add(life.group);}
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   yield;
   const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
@@ -403,6 +403,7 @@ function* districtSteps(key,data,seam=null){
   }
   world.beyond=(x,z)=>!!crossing(key,x,z);
   town(key,world.buildings);
+  group.userData.district=true;
   return {key,seam,world,height,buildings,heroes,streets,props,life,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
 }
 // Everything the first frames in a built district would otherwise do at once, done beforehand: the detailed buildings,

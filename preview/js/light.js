@@ -301,9 +301,51 @@ export function lightCity(scene, renderer, mobile) {
     wide.shadow.needsUpdate=true;
     renderer.shadowMap.needsUpdate=true;
   }
+  const cast = renderer.shadowMap.render;
+  let kept = null, split = false, due = true, keptAt = 0;
+  const frameOf = t => renderer.properties.get(t).__webglFramebuffer;
+  function copy(from, to) {
+    const gl = renderer.getContext();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frameOf(from));
+    gl.blitFramebuffer(0,0,size,size,0,0,size,size,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frameOf(to));
+  }
+  function without(hidden, draw) {
+    const shown = hidden.filter(o => o.visible);
+    for (const o of shown) o.visible = false;
+    try { draw(); } finally { for (const o of shown) o.visible = true; }
+  }
+  renderer.shadowMap.render = function (lights, root, camera) {
+    if (!split || !this.needsUpdate || root !== scene || !lights.includes(sun)) return cast.call(this, lights, root, camera);
+    const still = [], moving = [];
+    for (const o of scene.children) {
+      if (!o.userData.district) { if (!o.isLight) moving.push(o); continue; }
+      for (const q of o.children) (q.userData.moves ? moving : still).push(q);
+    }
+    if (due || !kept) {
+      without(moving, () => cast.call(this, lights, root, camera));
+      const was = renderer.getRenderTarget();
+      kept ??= new T.WebGLRenderTarget(size, size, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+      renderer.setRenderTarget(kept);
+      copy(sun.shadow.map, kept);
+      renderer.setRenderTarget(was);
+      due = false; keptAt = performance.now();
+    }
+    const clear = renderer.clear;
+    renderer.clear = () => copy(kept, sun.shadow.map);
+    this.needsUpdate = true;
+    try { without(still, () => cast.call(this, [sun], root, camera)); } finally { renderer.clear = clear; }
+  };
   function position(x,y,z,overview,force,yaw=0,live=false) {
-    if (force) stale=true;
+    if (force) stale=due=true;
+    const apart = mobile && live && !overview;
+    if (apart !== split) { split = apart; due = true; lastX = Infinity; if (!split) { kept?.dispose(); kept = null; } }
     if (!overview) widen(x,y,z,yaw);   // from the air the first map covers the whole district
+    if (split && kept) {
+      const moved = Math.abs(x-lastX)+Math.abs(z-lastZ);
+      if (!due && moved<9 || performance.now()-keptAt<200 && (moved<30 || moved===Infinity)) { renderer.shadowMap.needsUpdate=true; return; }
+      due=true;
+    }
     if (!force && !(live && !overview) && large===overview && Math.abs(x-lastX)+Math.abs(z-lastZ)<(overview?45:9)) return;
     large=overview; lastX=x; lastZ=z;
     // Cover the foreground and the blocks beyond it even above tower height.

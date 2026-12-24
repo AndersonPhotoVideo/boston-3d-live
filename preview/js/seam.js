@@ -106,16 +106,16 @@ const owned = new WeakMap();
 const named = k => () => k;
 const masks = new Map();
 function maskFor(key, mobile) {
-  if (!masks.has(key)) masks.set(key, fetch('data/city/owner/' + key + (mobile ? '-m' : '') + '.png').then(r => { if (!r.ok) throw Error('Could not load the owner map of ' + key); return r.blob(); })
-    .then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).catch(e => { masks.delete(key); throw e; }));
+  if (!masks.has(key)) masks.set(key, fetch('data/city/owner/' + key + (mobile ? '-m' : '') + '.bin.gz').then(r => { if (!r.ok) throw Error('Could not load the owner map of ' + key); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })
+    .then(b => { const [width, height] = new Uint32Array(b, 0, 2); return { width, height, data: new Uint8Array(b, 8) }; }).catch(e => { masks.delete(key); throw e; }));
   return masks.get(key);
 }
 export async function createSide(key, mobile) {
   await loadSeams();
   if (!matesOf(key).length) return null;
   const [image, edge] = await Promise.all([maskFor(key, mobile), json('data/city/edge/' + key + '.json')]);
-  const m = MAPS[key], cell = mobile ? 1 : .5, map = new THREE.Texture(image);
-  map.format = THREE.RedFormat; map.flipY = false; map.generateMipmaps = false; map.minFilter = map.magFilter = THREE.NearestFilter; map.unpackAlignment = 1; map.needsUpdate = true;
+  const m = MAPS[key], cell = mobile ? 1 : .5, map = new THREE.DataTexture(image.data, image.width, image.height, THREE.RedFormat);
+  map.flipY = false; map.generateMipmaps = false; map.minFilter = map.magFilter = THREE.NearestFilter; map.unpackAlignment = 1; map.needsUpdate = true;
   const u = {
     ...world, uCutInto: { value: new THREE.Matrix3() }, uCutBack: { value: new THREE.Matrix3() }, uCutLeads: { value: 1 }, uCutMe: { value: INDEX[key] }, uCutOwn: { value: new THREE.Vector4(...box(key)) },
     uCutBox: { value: new THREE.Vector4(Math.floor(m.box[0] + m.e) - 60, Math.floor(m.box[1] + m.s) - 60, image.width * cell, image.height * cell) }, uCutMap: { value: map },

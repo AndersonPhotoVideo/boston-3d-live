@@ -204,7 +204,7 @@ function flats(k, data, keep) {
   }
 }
 
-export function createStitch(T, scene, { mobile, wire }) {
+export function createStitch(T, scene, { mobile, wire, linked }) {
   const root = new T.Group();
   root.name = 'Neighbour districts';
   scene.add(root);
@@ -274,6 +274,7 @@ void main() {
       entry.landmarks = ['backbay', 'civic', 'zakim'].includes(key);
     }
     group.visible = false;
+    await linked(group);
     if (band !== (mobile ? current : null)) return release(entry);   // the player moved on to another map meanwhile
     root.add(group);
     made.set(key, entry);
