@@ -589,6 +589,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   });
   // Original stoops kept their places in the collision grid through the last tree, lamp and car.
   for (const o of world.shopObstacles || []) o.minH = 99;
+  for (const o of world.shopBays || []) world.addObstacle(o);
   const narrow = opts.district ? yield* narrowSteps(THREE, BGU, world, B, opts) : null;
   return { settle, group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible, narrow };
 }

@@ -409,7 +409,7 @@ export function createBuildings(THREE, world, opts = {}) {
   const shopCol = r => K([0.2 + r() * 0.3, 0.2 + r() * 0.3, 0.2 + r() * 0.3], SURF.SHOP);
 
   // Newbury Street street level (paved forecourts, shopfronts, stoops): js/newbury.js. Other streets never touch it.
-  const nb = createNewbury(THREE, { poly, rect, box, ironPoly, turned, W, vN, vU, neg, UP, K, mobile, rng, SY, GB, applySurface });
+  const nb = createNewbury(THREE, { poly, rect, box, ironPoly, turned, W, vN, vU, neg, UP, K, mobile, rng, SY, GB, applySurface, district: opts.district });
 
   // ---------- planning (deterministic per building, independent of LOD) ----------
   function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -452,12 +452,24 @@ export function createBuildings(THREE, world, opts = {}) {
   let ghostPlan = false, chinaEdge = false;   // ghostPlan: plan a building as if it were not a Chinatown shopfront (see the obstacles below)
   // Edge starts are the original ring points, shared by the obstacle plan and both detail levels.
   const stores = new WeakMap(), retired = new Set();
+  const bowed = new Set(opts.district === 'backbay' ? [1584, 1608, 1665, 1700, 1747, 1754, 1761, 1775, 1793, 1821, 1850, 3791] : []);
+  let asDrawn = false;
+  const fronting = p => p[1] + 67 + .0695 * p[0] > -17;
+  function flatFront(ring) {
+    const n = ring.length, s = ring.findIndex((p, i) => fronting(p) && !fronting(ring[(i + n - 1) % n]));
+    if (s < 0) return null;
+    let k = 1; while (k < n && fronting(ring[(s + k) % n])) k++;
+    const a = ring[s], b = ring[(s + k - 1) % n], rest = Array.from({ length: n - k }, (_, i) => ring[(s + k + i) % n]);
+    ring.splice(0, n, a, b, ...rest);
+    return { p0: a, p1: b, road: 'Newbury Street' };
+  }
   function plan(b) {
     chinaEdge = false;
     const r = rng(b.id * 2654435761 + 977);
     const raw = b.ring, ring = [];
     for (let i = 0; i < raw.length - 1; i++) { const p = raw[i], q = ring[ring.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05) ring.push(p); }
     if (ring.length > 2 && Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]) < 0.05) ring.pop();
+    const front = !asDrawn && bowed.has(b.id) && flatFront(ring);
     let A = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; A += p[0] * q[1] - q[0] * p[1]; }
     const ccw = A > 0, n = ring.length;
     const edges = ring.map((p0, i) => {
@@ -491,7 +503,12 @@ export function createBuildings(THREE, world, opts = {}) {
     if (b.kit === 'block') P.kind = 'tower';          // ?facades=data: a block, shed or lab (fabric.js BLOCK / FAMILY), no stoops, shutters or mansard
     else if (b.kit === 'plain') P.kind = 'plain';
     if (b.minH > 1 || H - y0 < 4 || n < 3) P.kind = 'plain';
-    for (const fc of facadesOf.get(b.id) || []) {
+    if (front) {
+      P.newFront = edges[0];
+      const e = edges[0], near = world.nearestRoadPoint((front.p0[0] + front.p1[0]) / 2 + e.N[0] * 2, (front.p0[1] + front.p1[1]) / 2 + e.N[1] * 2, front.road);
+      front.roadDist = near?.dist ?? 14; front.width = near?.width ?? 8;
+    }
+    for (const fc of front ? [...facadesOf.get(b.id) || [], front] : facadesOf.get(b.id) || []) {
       const e = edges.find(e => Math.abs(e.p0[0] - fc.p0[0]) < 1e-6 && Math.abs(e.p0[1] - fc.p0[1]) < 1e-6);
       if (!e || e.l < 2.5) continue;
       const width = fc.width ?? world.nearestRoadPoint((e.p0[0] + e.p1[0]) / 2, (e.p0[1] + e.p1[1]) / 2, fc.road)?.width ?? 8;
@@ -783,8 +800,10 @@ export function createBuildings(THREE, world, opts = {}) {
       F = { road, garden: 0, mods: Array.from({ length: n }, (_, i) => ({ m0: e.l * i / n, m1: e.l * (i + 1) / n })) };
     }
     if (!F?.mods || F.nb || !shopFront(e, F) || F.mods.some(m => m.bay)) return;
-    if (shopAt(e.f, 0) || shopAt(e.f, e.l) ||
-        shopWalls.some(([a, b]) => claimed([[e.p0, e.p1]], ...a) || claimed([[e.p0, e.p1]], ...b))) return;
+    if (shopWalls.some(wall => {
+      const inset = wall.slim ? .9 : 0, ends = [e.p0.map((v, i) => v + e.U[i] * inset), e.p1.map((v, i) => v - e.U[i] * inset)];
+      return ends.some(p => claimed([wall], ...p)) || wall.some(p => claimed([ends], ...p));
+    })) return;
     for (const index of F.fences || []) retired.add(P.obstacles[index]);
     const street = road || F.road;
     for (const m of F.mods) if (m.step !== undefined) retired.add(P.obstacles[m.step]);
@@ -1320,7 +1339,7 @@ export function createBuildings(THREE, world, opts = {}) {
     tiles.get(tk).list.push(b);
   }
   const group = new THREE.Group(); group.name = 'BackBayBuildings';
-  const obstacles = [];
+  const obstacles = [], shopBays = [];
   // ?facades=data swaps a building's kit, and the new kit has other stoops and fences. Street trees, lamps, parked cars and props are
   // placed around those obstacles, so they would all move. The old kit's obstacles stay as `ghost`s: placement sees them (collide),
   // the walker does not (moveWalker), so the street furniture lands exactly where it does by default.
@@ -1329,11 +1348,18 @@ export function createBuildings(THREE, world, opts = {}) {
   for (const b of world.buildings) {
     for (; oldShops[0]?.id < b.id; oldShops.shift()) { const s = oldShops[0]; takeTurns(s.street, s.id, s.p0, s.U, s.mods); }
     const mapped = facadesOf.has(b.id);
+    if (bowed.has(b.id)) {
+      const P = plan(b); shopBays.push(...P.obstacles); for (const e of P.edges) planStores(P, e);
+      for (const e of P.edges) if (e.fac?.nb) shopBays.push(...nb.bays(e));
+      if (mapped) { asDrawn = true; dataGhosts.push(...plan(b).obstacles); asDrawn = false; }
+      continue;
+    }
     if (!mapped && !['civic', 'northend', 'common', 'beacon'].includes(opts.district)) continue;
     const P = plan(b);
     for (const e of P.edges) planStores(P, e);
     if (!mapped) continue; // roadless edges never supplied obstacles
     obstacles.push(...P.obstacles);
+    for (const e of P.edges) if (e.fac?.nb) shopBays.push(...nb.bays(e));
     if (b.styleDice !== undefined && b.facadeTag !== undefined) {
       const now = { style: b.style, kit: b.kit, fam: b.fam, wood: b.wood, tint: b.tint };
       Object.assign(b, { style: b.styleDice, kit: undefined, fam: undefined, wood: undefined, tint: undefined });
@@ -1349,6 +1375,7 @@ export function createBuildings(THREE, world, opts = {}) {
   }
   neighbours.clear();
   if (world.addObstacle) {
+    world.shopBays = shopBays;
     world.shopObstacles = [];
     for (const o of obstacles) {
       const solid = world.addObstacle(o);

@@ -31,7 +31,8 @@ export function createSim(graph, opts) {
     for (const l of graph.links) if (l.node) l.wide = l.radius >= k.wide && l.long !== false && !l.slim && l.to.wide; }
   for (let i = 0; i < max; i++) pool.push(makeCar(i));
   const still = { x: 0, z: 0, h: 0, hl: 0, hw: 0, on: false };          // your own car, parked where you left it
-  const you = { on: false, x: 0, z: 0, h: 0, hl: .3, hw: .3, v: 0, vx: 0, vz: 0, car: false, r: 0 };
+  const level = c => Math.abs(c.y - you.y) < 2.5, aloft = c => !!c.link?.lift && Math.abs(c.y) > 1.5;
+  const you = { on: false, x: 0, y: 0, z: 0, h: 0, hl: .3, hw: .3, v: 0, vx: 0, vz: 0, car: false, r: 0 };
   const close = new Array(24).fill(null), people = new Array(48).fill(null); let nears = 0, crowd = 0;
 
   function makeCar(id) {
@@ -221,7 +222,7 @@ export function createSim(graph, opts) {
       if (dx * dx + dz * dz < m * m && Math.abs(o.y - c.y) < 2.5) close[nears++] = o;
     }
     if (still.on && Math.abs(still.x - c.fx) + Math.abs(still.z - c.fz) < far * 1.4 + 6) close[nears++] = still;
-    if (you.on && Math.abs(you.x - c.fx) + Math.abs(you.z - c.fz) < far * 1.4 + 12) { if (you.car) close[nears++] = you; else people[crowd++] = you; }
+    if (you.on && level(c) && Math.abs(you.x - c.fx) + Math.abs(you.z - c.fz) < far * 1.4 + 12) { if (you.car) close[nears++] = you; else people[crowd++] = you; }
     for (let i = 0; i < folk.length && crowd < 48; i++) { const o = folk[i], dx = o.x - c.fx, dz = o.z - c.fz; if (dx * dx + dz * dz < (far + 3) * (far + 3)) people[crowd++] = o; }
   }
   // Walks the path `far` metres on and fills `seen`; returns the speed the bends ahead allow.
@@ -396,7 +397,7 @@ export function createSim(graph, opts) {
   }
 
   function walled(c, o, past) {
-    if (opts.collide) for (let d = 1; d < past; d += 1.4) { if (c.s + d > c.link.L) break; at(c.link, c.s + d, c.lat + clamp(o - c.lat, -d * .48, d * .48)); if (opts.collide(P.x, P.z, c.hw + .12).hit) return true; }
+    if (opts.collide && !aloft(c)) for (let d = 1; d < past; d += 1.4) { if (c.s + d > c.link.L) break; at(c.link, c.s + d, c.lat + clamp(o - c.lat, -d * .48, d * .48)); if (opts.collide(P.x, P.z, c.hw + .12).hit) return true; }
     return false;
   }
   // Would car c fit with its middle at x, z and heading h? Fills `met` with the car that is in the way, if it is one.
@@ -404,10 +405,10 @@ export function createSim(graph, opts) {
   function fits(c, x, z, h) {
     trial.x = x; trial.z = z; trial.h = h; trial.hl = c.hl; trial.hw = c.hw; met = null;
     for (let i = 0; i < list.length; i++) { const o = list[i]; if (o !== c && Math.abs(o.x - x) + Math.abs(o.z - z) < 20 && Math.abs(o.y - c.y) < 2.5 && overlap(trial, o, .05) && deeper(c, o)) { met = o; return false; } }
-    if (still.on && overlap(trial, still, .05) && deeper(c, still) || you.on && you.car && overlap(trial, you, .03) && deeper(c, you, .03)) return false;
+    if (still.on && overlap(trial, still, .05) && deeper(c, still) || you.on && you.car && level(c) && overlap(trial, you, .03) && deeper(c, you, .03)) return false;
     for (let i = 0; i < folk.length; i++) { const o = folk[i]; if (Math.abs(o.x - x) + Math.abs(o.z - z) < 9 && gapTo(trial, o.x, o.z) < (o.r || .3) + .12) return false; }
-    if (you.on && !you.car && gapTo(trial, you.x, you.z) < .5) return false;
-    if (opts.collide) { const s = Math.sin(h), q = Math.cos(h), s0 = Math.sin(c.h), q0 = Math.cos(c.h); for (let e = -1; e < 2; e++) { const f = e * (c.hl - c.hw * .6); for (let w = -1; w < 2; w += 2) { const b = w * c.hw * .4; if (inWall(x + s * f + q * b, z - q * f + s * b, c.hw * .6 + .06) > inWall(c.x + s0 * f + q0 * b, c.z - q0 * f + s0 * b, c.hw * .6 + .06) + 1e-4) return false; } } }
+    if (you.on && !you.car && level(c) && gapTo(trial, you.x, you.z) < .5) return false;
+    if (opts.collide && !aloft(c)) { const s = Math.sin(h), q = Math.cos(h), s0 = Math.sin(c.h), q0 = Math.cos(c.h); for (let e = -1; e < 2; e++) { const f = e * (c.hl - c.hw * .6); for (let w = -1; w < 2; w += 2) { const b = w * c.hw * .4; if (inWall(x + s * f + q * b, z - q * f + s * b, c.hw * .6 + .06) > inWall(c.x + s0 * f + q0 * b, c.z - q0 * f + s0 * b, c.hw * .6 + .06) + 1e-4) return false; } } }
     return true;
   }
   const inWall = (x, z, rad) => { const f = opts.collide(x, z, rad); return f.hit ? Math.max(1e-3, Math.hypot(f.x - x, f.z - z)) : 0; };   // how deep
@@ -490,7 +491,7 @@ export function createSim(graph, opts) {
       const vn = (c.vx - o.vx) * nx + (c.vz - o.vz) * nz;
       if (vn < -.6) { c.vx -= vn * .6 * nx; c.vz -= vn * .6 * nz; knock(o, vn * .5 * nx, vn * .5 * nz, c.x, c.z); }
     }
-    if (you.on && you.car && overlap(c, you, .02)) { c.x += touch.nx * touch.depth; c.z += touch.nz * touch.depth; }
+    if (you.on && you.car && level(c) && overlap(c, you, .02)) { c.x += touch.nx * touch.depth; c.z += touch.nz * touch.depth; }
     c.dive = c.roll = 0; c.steer *= .95; c.spin += (c.vx * Math.sin(c.h) - c.vz * Math.cos(c.h)) * dt;
     if (n < .15 && Math.abs(c.w) < .1) { c.mode = 2; c.vx = c.vz = c.w = 0; c.timer = 5 + r() * 5; }
   }
@@ -575,7 +576,7 @@ export function createSim(graph, opts) {
     const p = view.player, jump = !was.on || Math.hypot(p.x - was.x, p.z - was.z) > 14, blend = jump ? 1 : 1 - Math.exp(-dt * 10);
     you.vx += ((jump || !dt ? 0 : (p.x - was.x) / dt) - you.vx) * blend; you.vz += ((jump || !dt ? 0 : (p.z - was.z) / dt) - you.vz) * blend; you.v = Math.hypot(you.vx, you.vz);
     if (you.car !== !!p.car || you.on === !!view.high) wide = true;
-    you.on = !view.high; you.x = p.x; you.z = p.z; you.h = p.yaw; you.car = !!p.car; you.hl = p.car ? p.hl : .3; you.hw = p.car ? p.hw : .3; you.r = .33;
+    you.on = !view.high; you.x = p.x; you.y = p.y ?? 0; you.z = p.z; you.h = p.yaw; you.car = !!p.car; you.hl = p.car ? p.hl : .3; you.hw = p.car ? p.hw : .3; you.r = .33;
     was.x = p.x; was.z = p.z; was.on = true;
     if (Math.abs(p.x - nearX) + Math.abs(p.z - nearZ) > 25) around(p.x, p.z);
 

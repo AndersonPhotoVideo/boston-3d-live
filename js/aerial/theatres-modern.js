@@ -8,7 +8,7 @@ import { xyz, pane, slab, course, face, archBand, archWindow, boxWindow, doors, 
 // panel with a medallion in each spandrel, an incised MODERN THEATRE frieze over a dentil band and a bracketed cornice,
 // then an iron balcony and banded colonettes above.
 const MODERN = FRONT.modern, marble = '#e3e0d6', marbleHi = '#efede5', marbleShade = '#cdc9bc', iron = '#352b29';
-const bFace = { wall: '#a4503c', finish: SURF.BRICK, glass: '#2b333c', refl: .25, bay: 2.45, floor: 4.05, win: [.46, .64], recess: .4, bars: [1, 2] };
+const bFace = { wall: '#a4503c', finish: SURF.BRICK, blank: true, glass: '#2b333c', refl: .25, bay: 2.45, floor: 4.05, win: [.46, .64], recess: .4, bars: [1, 2] };
 const mFace = { wall: '#e0ddd2', finish: SURF.NONE, glass: '#262d35', refl: .25, bay: 3.67, floor: 4.0, win: [.55, .72], recess: .5, bars: [1, 2] };
 const iFace = { wall: '#dbd0bb', finish: SURF.ASHLAR, glass: '#2d3a44', refl: .3, bay: 3.65, floor: 3.8, win: [.7, .7], recess: .35, bars: [0, 1] };
 const suffolk = { wall: '#9c7a68', finish: SURF.BRICK, glass: '#35434e', refl: .3, bay: 2.6, floor: 3.25, win: [.58, .62], recess: .3, bars: [1, 0] };
@@ -17,23 +17,33 @@ const suffolk = { wall: '#9c7a68', finish: SURF.BRICK, glass: '#35434e', refl: .
 // string courses and a dentilled cornice.
 function brickHouse(k, f) {
   const L = f.L, bs = '#b6917a', bsHi = '#c8a58d', glass = '#262b32';
-  // ground floor: dark shopfront behind a white-framed Gothic arcade
-  pane(k, f, 0, L, 0, 4.7, '#7b5d52', { finish: SURF.BRICK });
-  pane(k, f, .9, L - .5, .2, 4.2, '#2a2b2e', { d: .08 });
-  glazing(k, f, 1.2, 3.0, .9, 3.5, { light: '#eadcb8' }); doors(k, f, 4.4, 1.9, 2.7, { frame: '#d8d2c4' }); glazing(k, f, 6.0, 8.6, .9, 3.5, { light: '#eadcb8' });
-  if (k.lod < 2) for (const s of [2.1, 4.4, 7.3]) archWindow(k, f, s, 3.0, s === 4.4 ? 2.2 : 1.7, 1.9, { glass: '#1d2025', stone: '#ddd8cc', ring: .14, depth: .18, sill: false, bars: false });
-  slab(k, f, -.05, L + .05, -.1, .4, 4.7, 5.3, '#a6483a', { finish: SURF.BRICK });                                    // the deep red corbel band
-  if (k.lod < 1) for (let s = .15; s < L - .1; s += .5) slab(k, f, s - .1, s + .1, .3, .55, 4.8, 5.2, '#9a4034');
+  pane(k, f, 0, L, 0, 8.3, '#8d3e35', { finish: SURF.BRICK });
+  pane(k, f, .3, L - .3, .3, 3.0, '#231f1e', { d: .08 });
+  glazing(k, f, .5, 3.6, .55, 2.7, { light: '#eadcb8' }); doors(k, f, L / 2, 1.9, 2.6, { frame: '#d8d2c4' }); glazing(k, f, L - 3.6, L - .5, .55, 2.7, { light: '#eadcb8' });
+  slab(k, f, 0, L, 0, .3, 2.85, 3.3, '#e7e6df');
+  const aw = (L - .5) / 4, white = '#edeee9';
+  for (let i = 0; i < 4; i++) {
+    const c = .25 + aw * (i + .5);
+    archWindow(k, f, c, 3.3, aw - .42, 4.3, { glass: '#3a4d58', stone: white, ring: .16, depth: .24, sill: false, bars: false, finish: 0 });
+    if (k.lod < 2) {
+      for (const q of [-.33, 0, .33]) slab(k, f, c + q * (aw - .4) - .035, c + q * (aw - .4) + .035, .05, .13, 3.3, q ? 7.0 : 7.5, white);
+      for (const y of [4.6, 5.9]) slab(k, f, c - aw * .4, c + aw * .4, .05, .13, y, y + .06, white);
+      for (const e of [-1, 1]) archBand(k, f, c + e * aw * .2, 6.35, .36, .43, .05, .14, white, { seg: 8 });
+    }
+  }
+  for (let i = 0; i <= 4; i++) slab(k, f, .25 + aw * i - .14, .25 + aw * i + .14, 0, .36, 0, 8.2, i % 4 ? white : '#7c2430');
+  slab(k, f, -.05, L + .05, -.1, .4, 8.2, 9.0, '#8f2c33'); slab(k, f, -.1, L + .1, -.1, .62, 9.0, 9.3, '#a4434a');
+  if (k.lod < 1) for (let s = .15; s < L - .1; s += .42) slab(k, f, s - .09, s + .09, .4, .56, 8.62, 9.0, '#b25a5c');
   // quoins at both ends
-  for (const s of [.25, L - .25]) slab(k, f, s - .3, s + .3, 0, .25, 5.3, 27.4, bs, { finish: SURF.ASHLAR });
+  for (const s of [.25, L - .25]) slab(k, f, s - .3, s + .3, 0, .25, 9.3, 27.4, bs, { finish: SURF.ASHLAR });
   // five floors, four arched windows across; the two middle floors taller, the top a row of short arches
-  const rows = [[5.9, 2.7], [10.1, 3.1], [14.4, 3.1], [18.6, 3.0], [22.5, 2.8]];
+  const rows = [[10.1, 3.1], [14.4, 3.1], [18.6, 3.0], [22.5, 2.8]];
   rows.forEach(([y, h], r) => {
-    if (r > 1 && k.lod >= 1 && r % 2) { pane(k, f, .7, L - .7, y, y + h, glass, { d: .05 }); return; }
+    if (r > 1 && k.lod >= 1 && r % 2 === 0) { pane(k, f, .7, L - .7, y, y + h, glass, { d: .05 }); return; }
     for (let i = 0; i < 4; i++) archWindow(k, f, .95 + i * 2.2, y, 1.25, h, { glass, stone: bsHi, ring: .2, depth: .22, sill: true });
     slab(k, f, .5, L - .5, 0, .3, y - .35, y - .22, bs, { finish: SURF.ASHLAR });
   });
-  for (const y of [9.4, 13.7, 18.0, 22.0]) slab(k, f, .1, L - .1, 0, .22, y, y + .22, bs, { finish: SURF.ASHLAR });          // string courses
+  for (const y of [13.7, 18.0, 22.0]) slab(k, f, .1, L - .1, 0, .22, y, y + .22, bs, { finish: SURF.ASHLAR });          // string courses
   slab(k, f, -.05, L + .05, -.2, .5, 26.8, 27.5, bs, { finish: SURF.ASHLAR });                                           // cornice
   if (k.lod < 1) for (let s = .1; s < L; s += .35) slab(k, f, s - .07, s + .07, .3, .6, 26.45, 26.8, bsHi);              // dentils
   slab(k, f, -.1, L + .1, -.3, .6, 27.5, 28, bs, { finish: SURF.ASHLAR });
@@ -124,10 +134,10 @@ function modernFront(k, f) {
   face(k, f, L / 2, (FRZ[0] + FRZ[1]) / 2, .17, L - 2 * P0 - .3, FRZ[1] - FRZ[0] - .1, (ctx, W, H) => {
     ctx.fillStyle = marble; ctx.fillRect(0, 0, W, H);
     ctx.font = `${H * .5}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.letterSpacing = `${H * .12}px`;
-    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillText('MODERN THEATRE', W / 2 + 1.5, H * .5 + 2.5);
-    ctx.fillStyle = '#7a776b'; ctx.fillText('MODERN THEATRE', W / 2, H * .5);
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillText('MODERN THEATRE', W / 2 + 1.5, H * .5 + 2.5, W * .92);
+    ctx.fillStyle = '#7a776b'; ctx.fillText('MODERN THEATRE', W / 2, H * .5, W * .92);
     ctx.fillStyle = '#8c8a7e'; for (const x of [W * .012, W * .988]) { ctx.beginPath(); ctx.arc(x, H * .5, H * .05, 0, 7); ctx.fill(); }
-  }, { px: 1024, glow: .04 });
+  }, { px: 768, glow: .04 });
   if (k.lod < 1) for (let s = .15; s < L - .1; s += .3) slab(k, f, s - .08, s + .08, 0, .24, FRZ[1], FRZ[1] + .35, marbleShade, { finish: M });
   slab(k, f, -.15, L + .15, -.2, .5, FRZ[1] + .35, MOD, '#9e9a8b', { finish: M });
   if (k.lod < 1) for (let s = .45; s < L - .2; s += .9) slab(k, f, s - .17, s + .17, .3, .95, MOD - .6, MOD, marbleHi, { finish: SURF.ASHLAR });

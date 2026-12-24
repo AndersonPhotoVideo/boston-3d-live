@@ -659,7 +659,8 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (glide) glideFrom(dt || 0.016);
   }
   // Driven over the edge into the next district, whose axes are turned: the chase camera comes along as it was, behind the car.
-  function adopt(x, z, heading) {
+  function adopt(x, z, heading, level) {
+    if (level !== undefined) visualY = level;
     const turn = heading - car.heading, c = Math.cos(turn), s = Math.sin(turn), up = ground(x, z) - visualY;
     for (const p of [camPos, camLook]) {
       const dx = p.x - car.x, dz = p.z - car.z;
@@ -674,9 +675,10 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     if (!active) return;
     prevX = car.x; prevZ = car.z;
     vehicle.step(dt);
+    outline.y = visualY;
     const blow = traffic()?.strike?.(car, outline, prevX, prevZ);
     if (blow > 1.2 && car.collided <= 0) { car.collided = 1.4; car.lastImpactSpeed = blow; env.onImpact(blow); }
-    const bump = getCity()?.life?.people?.struck?.(car, outline);
+    const bump = Math.abs(getCity()?.world.levelOf?.() || 0) < 1.4 ? getCity()?.life?.people?.struck?.(car, outline) : 0;
     if (bump) bodyThump(bump);
     syncCar(dt || 0.016);
     if (wheels.length === 4 && !ride) {

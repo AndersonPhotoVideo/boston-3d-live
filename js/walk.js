@@ -28,6 +28,8 @@ import {createFar,reserve} from './aerial/far.js';
 import {createBridges} from './aerial/bridges.js';
 import {createBoats} from './aerial/boats.js';
 import {stand,clearDecks} from './aerial/decks.js';
+import {levels,clearUnder} from './aerial/flyovers.js';
+import {createFlyovers} from './aerial/flyover-mesh.js';
 import {createSmall} from './aerial/small.js';
 import {statueObstacles} from './aerial/statues-west.js';
 import {MAPS,within,margin,convert} from './aerial/maps.js';
@@ -115,6 +117,7 @@ const tod=createTimeOfDay({light,post,renderer,mobile});   // Day / Sunset / Nig
 const stitch=createStitch(T,scene,{mobile,wire:g=>light.wire(g),linked:compiled});
 const far=createFar(T,scene,{mobile,light,post,renderer});   // the rest of the city, to the horizon
 far.load();
+const flyovers=createFlyovers(T,{mobile,light});scene.add(flyovers.root);
 const bridges=createBridges(T,{mobile,light}),fleet=createBoats(T,{mobile,light});   // over and on the Charles
 scene.add(bridges.root,fleet.root);far.mirror.add(bridges.mirror,fleet.mirror);
 let small;   // docks, boats and canopies for the whole city
@@ -329,6 +332,8 @@ function floodlit(key,data){
       {x:331,y:130,z:156,r:80,rgb:[.5,.65,1],i:7},           // Berkeley Building
       {x:401,y:9,z:-62,r:44,rgb:[1,.72,.42],i:7},            // RH in the old Museum of Natural History, from its Berkeley and Newbury corner
       {x:-146,y:40,z:42,r:40,rgb:[1,.88,.66],i:5}],          // the Lenox Hotel's cornice (phones take the first three only)
+    civic:[{x:-453,y:21,z:671,r:27,rgb:[1,.2,.06],i:9}],
+    common:[{x:250.3,y:21,z:182.4,r:27,rgb:[1,.2,.06],i:9}],
     zakim:[{x:-73,y:70,z:-86,r:130,rgb:[.12,.4,1],i:16},{x:73,y:64,z:86,r:130,rgb:[.12,.4,1],i:16}],   // blue cable lighting on both pylons
   }[key]||[];
   const dome=data.stateDome;
@@ -394,7 +399,7 @@ function* districtSteps(key,data,seam=null){
   const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
-  clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key);
+  clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key);clearUnder(streets,key);levels(world,key,player,lawnCuts);
   group.add(buildings.group,streets.group,props.group);
   streets.settle?.();
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
@@ -716,7 +721,7 @@ function cross(to){
   light.turn(light.twist-to.turn);
   active=id;named=null;
   stitch.enter(to.key);
-  far.enter(to.key);bridges.enter(to.key);fleet.enter(to.key);
+  far.enter(to.key);bridges.enter(to.key);flyovers.enter(to.key);fleet.enter(to.key);
   small.enter(to.key);
   Object.assign(state,{x:to.x,z:to.z,yaw:yaw+to.turn,pitch,alt,takeoff:{x,z,yaw:heading*Math.PI/180,pitch:tilt}});
   if(state.drive&&session)session.adopt(state.x,state.z,state.yaw);
@@ -757,7 +762,7 @@ async function go(id,wheel){
     show(c);
   }
   stitch.enter(key);
-  far.enter(key);bridges.enter(key);fleet.enter(key);
+  far.enter(key);bridges.enter(key);flyovers.enter(key);fleet.enter(key);
   if(mobile)await companion(id,wheel);
   progress(.93,'Raising the skyline');
   await far.load();
@@ -825,6 +830,7 @@ function update(dt,force=false,soft=false){
   inside.update(dt,moved);
   const {x,z,yaw,pitch,overview,orbit,tilt,zoom}=state;
   travel+=moved;
+  if(state.level!==undefined){eye=height(x,z)+state.level;delete state.level;}
   const y=inside.on?inside.y:height(x,z)+world.pavementY(x,z,eye-height(x,z));   // the height you stand at lets you tell a deck from the road under it
   if(state.fly)state.alt=T.MathUtils.clamp(state.alt,y+1.2,300);
   eye+=(y-eye)*(1-Math.exp(-dt*16));
@@ -862,7 +868,7 @@ function update(dt,force=false,soft=false){
   small?.update(camera,state.fly||aloft||f>.01);
   far.update(camera,lift,high,driving,treesTo(mobile,streets.reach,above,high)*.8);
   const toRiver=far.toRiver(x,z);
-  bridges.update(camera,clock,toRiver,far.uniforms.pixels.value);
+  bridges.update(camera,clock,toRiver,far.uniforms.pixels.value);flyovers.update(camera,far.uniforms.pixels.value);
   fleet.ready(far.open);fleet.update(clock,toRiver,far.uniforms.pixels.value);
   let changed=false;
   if(refresh||pending||(x-lastLOD)**2+(z-lastLZ)**2>9){
@@ -891,7 +897,7 @@ function update(dt,force=false,soft=false){
   dissolve.warmUp(post.compile,renderer.info.programs);
   if(city.life){
     const car=driving?session.car:null;
-    Object.assign(who,{x,z,yaw,speed:car?car.vx:moved/(dt||1),car:!!car});
+    Object.assign(who,{x,y,z,yaw,speed:car?car.vx:moved/(dt||1),car:!!car});
     Object.assign(sight,{clock,x,z,camera,high});
     city.life.update(dt,sight);
   }
@@ -1015,7 +1021,7 @@ for(const p of inside.PLACES.filter(p=>!p.dev)){
   document.querySelector('nav').append(b);
 }
 window.boston={guns,walker,inside,visit,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
-  stitch,far,bridges,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0||!!light.twist&&!light.hold;},get owner(){return city&&ownerAt(city.key,state.x,state.z);},
+  stitch,far,bridges,flyovers,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0||!!light.twist&&!light.hold;},get owner(){return city&&ownerAt(city.key,state.x,state.z);},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},
   neighbor:(x,z)=>city?crossing(city.key,x,z):null,
