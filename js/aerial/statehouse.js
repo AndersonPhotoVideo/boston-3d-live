@@ -34,7 +34,7 @@ export const statehouse = [{
     k.sweep(hall,19.2,PROFILE.cornice,trim);
     k.box(x,z,18,18,19,22.5,marble,{rot});
     // The close entrance, steps, windows and gilded rotunda live in parkland.
-    if(active==='common'||active==='beacon')return;
+    if(active)return;
     k.cyl(x,z,8.4,8.4,22,28,marble);
     k.cyl(x,z,8.9,8.9,27.5,28.2,trim);
     k.dome(x,z,8.5,28.2,7.6,'#ffbf42',{metal:true});

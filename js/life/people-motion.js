@@ -65,7 +65,7 @@ const downFor = v => mix(.62, .38, smooth((v - 1.9) / .9));   // the part of a s
 // The shape of the walk, fitted so that hip and knee follow the angles measured on real walkers (level ground, about 1.3 m/s):
 // land: how far short of the middle a foot comes down; top, bob, dip: height, fall and timing of the hips; roll, push: when the heel
 // starts to rise and how far; go, slow: how fast a foot sets off and arrives; hold: how long it hangs; lift: how high; turn: the pelvis
-export const GAIT = { land: .048, top: 1.006, bob: .80, dip: .084, roll: .686, push: -1.35, go: 1.2, slow: .01, hold: 3.3, lift: .031, turn: .07 };
+export const GAIT = { land: .041, top: 1.02, bob: .765, dip: .122, roll: .728, push: -1.255, go: 1.05, slow: .023, hold: 4.13, lift: .031, turn: .07 };
 const PITCH0 = .30;                            // toes up as the heel lands
 const CATCH = .3;                              // how much quicker a step may go when the body has got ahead of the stride
 

@@ -46,12 +46,31 @@ export const margin = (m, x, z) => { const [e, s] = out(m, x, z), [a, b, c, d] =
 // The mapped area's corners in its own frame.
 export const corners = (key, gap = 0) => { const m = MAPS[key], [a, b, c, d] = m.box; return [[a + gap, b + gap], [c - gap, b + gap], [c - gap, d - gap], [a + gap, d - gap]].map(([e, s]) => into(m, e + m.e, s + m.s)); };
 // The neighbour that holds a point past the edge of `from`, or null.
-export function crossing(from, x, z, gap = 60) {
+const LINKS = [
+  { keys: ['beacon', 'kendall'], a: [-728, -665], b: [-1141, -710], half: 22 },
+  { keys: ['backbay', 'fenway'], a: [-2192, 437], b: [-2356, 512], half: 60 },
+  { keys: ['kendall', 'eastcambridge'], a: [-1141, -615], b: [-1081, -803], half: 70 },
+];
+export function link(from, x, z) {
+  const [e, s] = out(MAPS[from], x, z);
+  for (const { keys, a, b, half } of LINKS) {
+    if (!keys.includes(from)) continue;
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), t = ((e - a[0]) * dx + (s - a[1]) * dy) / L / L;
+    if (t < -.25 || t > 1.25 || Math.abs((e - a[0]) * dy - (s - a[1]) * dx) / L > half) continue;
+    const first = keys[0] === from;
+    return { key: keys[first ? 1 : 0], past: first ? t > .53 : t < .47 };
+  }
+  return null;
+}
+export function crossing(from, x, z, gap = 60, early = false) {
   for (const key of KEYS) if (key !== from) {
     const p = convert(from, key, x, z);
     if (within(MAPS[key], ...p, gap)) return { key, x: p[0], z: p[1], turn: MAPS[key].angle - MAPS[from].angle };
   }
-  return null;
+  const l = gap > 0 ? link(from, x, z) : null;
+  if (!l || !l.past && !early) return null;
+  const p = convert(from, l.key, x, z);
+  return { key: l.key, x: p[0], z: p[1], turn: MAPS[l.key].angle - MAPS[from].angle };
 }
 
 // Which map supplies the building at a point seen from `from`, or '' for open country.

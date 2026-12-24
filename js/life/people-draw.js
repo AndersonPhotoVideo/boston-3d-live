@@ -5,7 +5,7 @@ import { SURF_U } from '../surfaces.js';
 import { build, BONES, POSE } from './people-motion.js';
 
 export const HEAD_TEXELS = 4, WIDTH = HEAD_TEXELS + BONES.length * 2, ROW = WIDTH * 4;
-export const ROWS = { desktop: [22, 84, 210], phone: [0, 26, 64] };
+export const ROWS = { desktop: [22, 84, 210], phone: [8, 24, 58] };
 const DIR = new URL('../../assets/people/', import.meta.url).href;
 let shared = null;
 
@@ -13,7 +13,7 @@ async function load(T, mobile) {
   const get = async f => { const r = await fetch(DIR + f); if (!r.ok) throw Error(f + ' ' + r.status); return r; };
   const picture = async (f, w) => createImageBitmap(await (await get(f)).blob(), { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(w ? { resizeWidth: w, resizeQuality: 'high' } : {}) });
   const meta = await (await get('people.json')).json();
-  const [bin, colour, mask, normal] = await Promise.all([get('people.bin').then(r => r.arrayBuffer()).then(b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), picture('colour.webp', mobile ? meta.size[0] / 2 : 0), picture('mask.webp'), mobile ? null : picture('normal.webp')]);
+  const [bin, colour, mask, normal] = await Promise.all([get('people.bin').then(r => r.arrayBuffer()).then(b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), picture('colour.webp', mobile ? meta.size[0] * 2 / 3 : 0), picture('mask.webp'), picture('normal.webp', mobile ? 1280 : 0)]);
   return { meta, bin: await unpack(bin, meta), colour, mask, normal };
 }
 
@@ -34,6 +34,7 @@ uniform ivec4 pTab[PLACES];
 attribute float row;
 varying vec2 vPUv;
 varying vec3 vPWorld;
+varying float vNeck;
 flat varying vec4 vTop, vLow, vHair;
 flat varying vec2 vKind;
 vec3 pPos, pNor;
@@ -46,7 +47,7 @@ void person() {
   if (gl_VertexID >= t.y || h0.w <= 0.) { pPos = vec3(0., -1e4, 0.); pNor = vec3(0., 1., 0.); return; }
   int c = t.x + gl_VertexID, v = t.z + int(texelFetch(pIdx, ivec2(c & 2047, c >> 11), 0).r);
   uvec4 a = texelFetch(pGeo, ivec2((v & 1023) * 2, v >> 10), 0), b = texelFetch(pGeo, ivec2((v & 1023) * 2 + 1, v >> 10), 0);
-  vec3 p = vec3(a.xyz) / 65535. * 2.4 - vec3(1.2, .2, 1.2);
+  vec3 p = vec3(a.xyz) / 65535. * 2.4 - vec3(1.2, .2, 1.2); vNeck = p.y - float(t.w) * .001;
   vec2 o = vec2(a.w & 255u, a.w >> 8) / 127.5 - 1.;
   vec3 n = vec3(o, 1. - abs(o.x) - abs(o.y)); if (n.z < 0.) n.xy = (1. - abs(n.yx)) * vec2(n.x < 0. ? -1. : 1., n.y < 0. ? -1. : 1.); n = normalize(n);
   vPUv = vec2(b.xy) / 65535.;
@@ -68,6 +69,7 @@ varying vec2 vPUv;
 varying vec3 vPWorld;
 flat varying vec4 vTop, vLow, vHair;
 flat varying vec2 vKind;
+varying float vNeck;
 vec4 pM;
 float pFold(float l, float own) { return clamp(pow(l / max(own, .0005) + .02, mix(.45, .75, smoothstep(.01, .12, own))), .12, 2.2); }`;
 
@@ -94,14 +96,14 @@ function material(T, A, mobile, room) {
       .replace('#include <map_fragment>', /* glsl */`
         if (vKind.y < 1.) { float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (g > vKind.y) discard; }   // far people thin out instead of popping
         vec3 pC = texture2D(pColour, vPUv).rgb; pC = mix(pC / 12.92, pow((pC + .055) / 1.055, vec3(2.4)), step(.04045, pC));
-        pM = texture2D(pMask, vPUv);
+        pM = texture2D(pMask, vPUv); if (vHair.a > .0005 && vNeck < 0.) { pM.r = max(pM.r, pM.b); pM.b = 0.; }
         { float l = dot(pC, vec3(.2126, .7152, .0722)); vec3 tint;   // the cloth keeps its own folds; on dark cloth they are softened, or they would turn to blotches
           tint = vTop.rgb * vTop.rgb * pFold(l, vTop.a); pC = mix(pC, tint, pM.r * step(.0005, vTop.a));
           tint = vLow.rgb * vLow.rgb * pFold(l, vLow.a); pC = mix(pC, tint, pM.g * step(.0005, vLow.a));
           tint = vHair.rgb * vHair.rgb * pFold(l, vHair.a); pC = mix(pC, tint, pM.b * step(.0005, vHair.a)); }
         diffuseColor.rgb = pC;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.76, roughness, clamp(pM.r + pM.g + pM.b, 0., 1.));')
-      .replace('#include <normal_fragment_maps>', mobile ? '' : /* glsl */`
+      .replace('#include <normal_fragment_maps>', /* glsl */`
         if (vKind.x < .5) {
           vec3 e0 = dFdx(-vViewPosition), e1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vPUv), s1 = dFdy(vPUv);
           vec3 a0 = cross(e1, normal), a1 = cross(normal, e0), tu = a0 * s0.x + a1 * s1.x, tv = a0 * s0.y + a1 * s1.y; float d = max(dot(tu, tu), dot(tv, tv));
@@ -141,7 +143,7 @@ export function* drawSteps(T, mobile, own) {
     A.geo = tex(new Uint16Array(L.bin, 0, 2048 * meta.geoRows * 4), 2048, meta.geoRows, T.RGBAIntegerFormat, T.UnsignedShortType, 'RGBA16UI'); yield;
     A.idx = tex(new Uint16Array(L.bin, 2048 * meta.geoRows * 8, 2048 * meta.idxRows), 2048, meta.idxRows, T.RedIntegerFormat, T.UnsignedShortType, 'R16UI'); yield;
     A.colour = pic(L.colour); A.mask = pic(L.mask); A.normal = L.normal && pic(L.normal);
-    A.tab = new Int32Array(meta.figures.flatMap(f => f.lods.flatMap(l => [l[0], l[1], l[2], 0])));   // flat: three hands integer arrays straight to WebGL
+    A.tab = new Int32Array(meta.figures.flatMap(f => f.lods.flatMap(l => [l[0], l[1], l[2], Math.round(f.joints[10] * 1000)])));   // flat: three hands integer arrays straight to WebGL
     A.bodies = meta.figures.map(f => build(f.joints, Object.assign(f.feet, { palm: f.palm, hip: f.body[2] })));
     shared = A;
     yield;
