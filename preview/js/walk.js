@@ -273,7 +273,7 @@ function terrain(key){
   if(!['beacon','common','civic'].includes(key))return flat;
   return (x,z)=>{
     const [east,south]=convert(key,'beacon',x,z);
-    const [bx,bz]=convert(key,'backbay',x,z), toe=Math.max(24*T.MathUtils.smoothstep(-bz,585,606),.5*Math.max(0,-640-bz)), rise=T.MathUtils.smoothstep(bx-toe,705,795);
+    const [bx,bz]=convert(key,'backbay',x,z), toe=Math.max(24*T.MathUtils.smoothstep(-bz,585,606),.5*Math.max(0,-640-bz)), rise=T.MathUtils.smoothstep(bx-toe,718,795);
     if(!rise)return 0;
     const r=((east-164)/283)**2+((south-18)/238)**2;
     if(r>=4)return 0;
