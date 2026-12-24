@@ -130,6 +130,13 @@ export function createCars(G, { floor, fx, bars, prey }) {
     if (b) { c.x += b.nx * b.depth; c.z += b.nz * b.depth; const vn = c.vx * b.nx + c.vz * b.nz; if (vn < 0) { c.vx -= 1.3 * vn * b.nx; c.vz -= 1.3 * vn * b.nz; worst = max(worst, -vn); } }
     return worst;
   }
+  function heal(c) {
+    if (abs(c.x) + abs(c.z) + abs(c.vx) + abs(c.vz) + abs(c.h) + abs(c.w) + abs(c.avoid) < 1e5) { c.okX = c.x; c.okZ = c.z; c.okH = c.h; return; }
+    if (c.okX === undefined) { c.okX = G.me.x + 60; c.okZ = G.me.z + 60; c.okH = 0; }
+    console.warn('game car numbers lost', c.kindName, c.job, 'x', c.x, 'z', c.z, 'vx', c.vx, 'h', c.h, 'w', c.w, 'avoid', c.avoid, 'pitch', c.lift.pitch, 'y', c.lift.y, 'toss', !!c.toss);
+    if (c.toss) tosser?.drop(c); c.x = c.px = c.okX; c.z = c.pz = c.okZ; c.h = c.okH;
+    c.vx = c.vz = c.w = c.v = c.vf = c.vr = c.a = c.steer = c.pitch = c.roll = c.dive = c.stun = c.tilt = c.avoid = c.err = 0; c.rock = c.rockV = 0; c.path = null; c.lift = floor.make(); c.y = c.lift.y = floor.at(c.x, c.z);
+  }
   function body(c, dt, gas, turn, hand) {
     c.px = c.x; c.pz = c.z;
     if (c.toss) {
@@ -363,6 +370,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
   function step(dt) {
     follow(); clock += dt; both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(both);
     let slot = 0; if (clock > valetAt) valet();
+    for (const c of list) if (!c.driven) heal(c);
     for (let i = list.length - 1; i >= 0; i--) {
       const c = list[i]; if (c?.driven && (c.toss || c.over)) tosser?.drop(c); if (!c || c.driven) continue;
       if (c.job === 'chase') c.slot = slot++;
@@ -371,6 +379,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
       else {
         c.settled = false; const q = think(c, dt), n = min(4, Math.ceil(hypot(c.vx, c.vz) * dt / .7) || 1), on = { gas: q.gas, turn: q.turn, hand: q.hand };
         for (let s = 0; s < n && !c.gone; s++) body(c, dt / n, on.gas, on.turn, on.hand);
+        heal(c);
         c.mode = c.wrecked || c.v < .4 ? 2 : 0;
         if (sim && hypot(c.vx, c.vz) + 1 > .3) for (const o of sim.list) { const hit = bump(c, o, false); if (hit > 3) { damage(c, (hit - 3) * .006, 'traffic'); knockFx(c, hit); } }
         if (c.v > 3.5 && d < 120) { const folk = G.life?.people; if (folk) for (const a of folk.list) if (abs(a.x - c.x) + abs(a.z - c.z) < 6) { const dx = a.x - c.x, dz = a.z - c.z, s = sin(c.h), k = -cos(c.h); if (abs(dx * s + dz * k) < c.hl + .1 && abs(-dx * k + dz * s) < c.hw + .15) folk.shot?.(a, c.vx + dx * .5, c.vz + dz * .5, min(9, c.v * .7)); } }
@@ -419,7 +428,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
     if (art) { art.group.visible = drawn.length > 0; if (drawn.length) { frustum.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); art.draw(drawn, camera, frustum, clock, sun); } }
     bars.flush();
   }
-  function home(move, turn) { for (const c of list) { [c.x, c.z] = move(c.x, c.z); c.h = wrap(c.h + turn); const s = sin(turn), k = cos(turn), vx = c.vx * k - c.vz * s; c.vz = c.vx * s + c.vz * k; c.vx = vx; c.path = null; c.parkAt = null; c.lift.live = false; } }
+  function home(move, turn) { for (const c of list) { [c.x, c.z] = move(c.x, c.z); if (c.okX !== undefined) { [c.okX, c.okZ] = move(c.okX, c.okZ); c.okH = wrap(c.okH + turn); } c.h = wrap(c.h + turn); const s = sin(turn), k = cos(turn), vx = c.vx * k - c.vz * s; c.vz = c.vx * s + c.vz * k; c.vx = vx; c.path = null; c.parkAt = null; c.lift.live = false; } }
   return { valet(n) { want = n; }, list, make, free, step, draw, home, wreck, boom, damage, shove, bump, place, visible, dress, seen, loading, roads: () => roads(G.city.world), get sim() { return sim; }, get art() { return art; }, get clock() { return clock; } };
 }
 export { streetSpec, nameOf, KINDS };

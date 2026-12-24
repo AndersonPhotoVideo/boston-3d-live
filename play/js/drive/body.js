@@ -20,7 +20,7 @@ export function createBody(o) {
   const land = { t: 0, height: 0, metres: 0, speed: 0, hop: false };
   const b = {
     M, h, Ip, Ir, Iy, sag, load, grip, out, live: false, wild: false, air: false, flight: 0, top: 0, landed: null, over: 0, calm: 0, still: false, flip: 0, level: 0,
-    y: 0, vy: 0, p: 0, r: 0, wp: 0, wr: 0, trip: 0, gy: 0, x: 0, z: 0, vx: 0, vz: 0, wx: 0, wy: 0, wz: 0, event: null,
+    y: 0, vy: 0, p: 0, r: 0, wp: 0, wr: 0, trip: 0, gy: 0, x: 0, z: 0, vx: 0, vz: 0, wx: 0, wy: 0, wz: 0, dazed: 0, event: null,
   };
   let x0 = 0, z0 = 0, gap = 0, gapX = 0, gapZ = 0, ghost = 0, qx = 0, qy = 0, qz = 0, qw = 1, nX = 0, nZ = 0, normalAt = 0, soft = 0;
   let Lx = 1, Ly = 0, Lz = 0, Ux = 0, Uy = 1, Uz = 0, Fx = 0, Fy = 0, Fz = 1;

@@ -144,7 +144,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
   function help(dt, c, inp) {
     const B = bodied(); if (B?.wild) { stuck = 0; return; }
     const v = c.vx, still = clock - crashAt;
-    if (still < .7) { c.yawRate *= exp(-dt * (B ? .8 : 3.5)); if (abs(c.vy) > 3) c.vy *= exp(-dt * (B ? .6 : 2.5)); }
+    if (still < .7) { c.yawRate *= exp(-dt * (B?.dazed ? .8 : 3.5)); if (abs(c.vy) > 3) c.vy *= exp(-dt * (B?.dazed ? .6 : 2.5)); }
     const W = G.city.world, gas = inp.throttle > .4 && c.gear >= 0;
     if (gas && c.speedMs < 3 && !L.air && !me.wrecked) {
       stuck += dt;

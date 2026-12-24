@@ -159,7 +159,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   const nose = ride ? 1.0 : spec ? size.length * 0.5 : 2.4;
   const tail = ride ? 0.9 : spec ? size.length * 0.46 : 2.0;
   const half = ride ? 0.4 : spec ? size.width * 0.5 : 0.9;
-  const outline = { hl: (nose + tail) / 2, hw: half, mid: (nose - tail) / 2, top: size ? size.height : 1.28, body: vehicle.body, m: dyn.M, I: dyn.Izz, hit: env.onHit };
+  const outline = { hl: (nose + tail) / 2, hw: half, mid: (nose - tail) / 2, top: size ? size.height : 1.28, body: vehicle.body, m: dyn.M, I: dyn.Izz, hit: env.onHit, steady: () => !env.hop() };
   for (const w of wheels) w.rest = w.steer.position.y;
   return { spec, ride, vehicle, car, input, keys, V, dyn, built, carGroup, size, frame, body, wheels, mats, spots, hood, eye, nose, tail, half, outline };
   }
@@ -718,6 +718,10 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     const bump = Math.abs(getCity()?.world.levelOf?.() || 0) < 1.4 ? getCity()?.life?.people?.struck?.(car, outline) : 0;
     if (bump) bodyThump(bump);
     hook?.step?.(dt, prevX, prevZ);
+    if (!(Math.hypot(car.x - prevX, car.z - prevZ) < 5000)) {
+      console.warn('car position lost', car.x, car.z, 'from', prevX, prevZ, 'speed', car.vx, car.vy, 'wild', vehicle.body?.wild);
+      vehicle.reset({ x: prevX, z: prevZ, heading: Number.isFinite(car.heading) ? car.heading : 0 });
+    }
     syncCar(dt || 0.016);
     if (wheels.length === 4 && !ride) {
       const th = car.heading, sn = Math.sin(th), cs = Math.cos(th);

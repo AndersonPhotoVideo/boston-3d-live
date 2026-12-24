@@ -19,7 +19,7 @@ export function overlap(a, b, pad = 0) {
     if (depth <= 0) return false;
     if (depth < touch.depth) { const s = d < 0 ? -1 : 1; touch.depth = depth; touch.nx = ux * s; touch.nz = uz * s; }
   }
-  return true;
+  return touch.depth < Infinity;
 }
 // Distance from a point to a box's outline; 0 inside it.
 export function gapTo(o, x, z) {
@@ -121,9 +121,9 @@ export function ram(car, me, o, nx, nz, depth, px, pz, fx, fz, lx, lz, soft = 1)
   const b = me.body, mo = heft(o), share = o.mode === undefined ? 1 : Math.max(.5, mo / (me.m + mo)), ox = nx * depth * share, oz = nz * depth * share;
   car.x = px + ox; car.z = pz + oz; if (b.wild) { b.x = car.x; b.z = car.z; } if (share < 1 && !o.toss) { o.x -= nx * depth * (1 - share); o.z -= nz * depth * (1 - share); }
   const at = meeting(box, o), hx = at.x, hz = at.z; mine.m = me.m; mine.I = me.I; mine.x = car.x; mine.z = car.z; mine.vx = b.wild ? b.vx : fx * car.vx + lx * car.vy; mine.vz = b.wild ? b.vz : fz * car.vx + lz * car.vy; mine.w = car.yawRate; mine.dx = mine.dz = mine.dw = 0; load(B, o);
-  const closing = clash(mine, B, hx, hz, nx, nz); if (!closing) return 0;
-  const dx = mine.dx * soft, dz = mine.dz * soft, dw = mine.dw * soft, dv = Math.hypot(dx, dz), df = dx * fx + dz * fz, dl = dx * lx + dz * lz;
-  if (b.wild) b.hit(hx, b.cy, hz, dx * me.m, 0, dz * me.m); else { car.vx += df; car.vy += dl; car.yawRate = Math.max(-6, Math.min(6, car.yawRate + dw)); if (dv > 1.5) b.struck(df, dl); }
+  const closing = clash(mine, B, hx, hz, nx, nz, .2, .15); if (!closing) return 0;
+  const dx = mine.dx * soft, dz = mine.dz * soft, dv = Math.hypot(dx, dz), even = me.steady?.() || false, hard = Math.max(0, Math.min(1, (dv - (even ? 11 : 5)) / 6)), dw = mine.dw * soft * (even ? hard : .1 + .9 * hard), df = dx * fx + dz * fz, dl = dx * lx + dz * lz;
+  if (b.wild) b.hit(hx, b.cy, hz, dx * me.m, 0, dz * me.m); else { car.vx += df; car.vy += dl; const most = 1.6 + 4.4 * hard; car.yawRate = Math.max(-most, Math.min(most, car.yawRate + dw)); if (hard > .5) b.dazed = .8; if (dv > 1.5) { const q = even ? hard : .15 + .85 * hard; b.struck(df * q, dl * q); } }
   o.knock(B.dx, B.dz, hx, hz, -B.dw, box);
   if (dv > 1) { const rx = hx - car.x, rz = hz - car.z; me.hit(rx * lx + rz * lz, .5, rx * fx + rz * fz, nx * lx + nz * lz, 0, nx * fx + nz * fz, dv, 'car', o); }
   return closing;

@@ -289,7 +289,7 @@ export function createVehicle(env, tuning) {
     const M = dyn.M, I = dyn.Izz, rn = rf * nl - rl * nb, tb = -nl, tl = nb, rt = rf * tl - rl * tb, vt = u * tb + v * tl;
     const J = -(1 + (vn < -12 ? 0.12 : 0.2)) * vn / (1 / M + rn * rn / I), F = clamp(-vt / (1 / M + rt * rt / I), -0.3 * J, 0.3 * J);
     const jf = J * nb + F * tb, jl = J * nl + F * tl;
-    car.vx += jf / M; car.vy += jl / M; car.yawRate = (car.yawRate + (rf * jl - rl * jf) / I) * 0.97;
+    car.vx += jf / M; car.vy += jl / M; const hard = clamp((-vn - 5) / 6, 0, 1); car.yawRate = (car.yawRate + (rf * jl - rl * jf * hard) / I) * (0.9 + 0.07 * hard); if (hard > 0.5) body.dazed = 0.8;
     if (vn < -1.5) { body.kick(jf, jl); tell(rl, 0.5, rf, nl, 0, nb, Math.hypot(jf, jl) / M, env.pole?.() ? 'pole' : 'wall'); }
     return -vn;
   }
@@ -612,7 +612,7 @@ export function createVehicle(env, tuning) {
       body.ride(dt * 2, car, car.axPrev, car.ayPrev); car.air = body.air;
       if (body.wild) return;
     }
-    if (body) { car.pose.heave = body.out.heave; car.pose.pitch = body.out.dive; car.pose.roll = body.out.lean; told = Math.max(0, told - dt * 40); }
+    if (body) { body.dazed = Math.max(0, body.dazed - dt); car.pose.heave = body.out.heave; car.pose.pitch = body.out.dive; car.pose.roll = body.out.lean; told = Math.max(0, told - dt * 40); }
     collideCity();
     car.odometer += Math.hypot(worldVx, worldVz) * dt;
     if (car.collided > 0) car.collided -= dt;
