@@ -209,6 +209,10 @@ export function create(G) {
     boom: (spot, power = 1, by) => { const p = G.here(spot); cars.boom(p.x, p.z, floor.at(p.x, p.z), null, by, power); },
     tune(o) { Object.assign(ride.me, o); }, paint(colour) { if (mine) { mine.fresh = mine.paint = paintOf(colour); cars.dress(mine); return true; } return false; },
     get current() { return G.session && G.me.car ? hot.kind() : null; },
+    async lend() {
+      const s = G.session, shop = G.mods.garage, race = G.busy === 'race', here = s ? shelfKey(s.spec) : 'storrow-gt'; if (G.state.seat || G.busy && !race || shop?.has?.(here) || here !== 'storrow-gt' && !(race && here === 'southie-smidge')) return;
+      const id = shop?.owned?.().includes(shop.current) ? shop.current : race ? 'pike-rally' : 'southie-smidge'; await swap(id);
+    },
     async none() { const s = G.session; if (!s || s.active) return; await swap('storrow-gt'); s.unpark(); s.rig.carGroup.visible = false; },
     get damage() { return ride.me.damage; }, get tank() { return ride.me.tank; }, set tank(v) { ride.me.tank = max(0, min(1, v)); }, get boosting() { return ride.me.boosting; }, get air() { return ride.lift.air; }, get drifting() { return ride.trick.drift; }, get wrongway() { return ride.trick.wrong?.told || false; }, get wrecked() { return ride.me.wrecked; }, get current() { return hot.kind(); }, get vehicle() { return hot.kind(); },
     valet: cars.valet, clear() { for (const c of [...cars.list]) if (!c.driven && !c.keep) cars.free(c); }, ready: cars.loading, debug: { cars, ride, fx, floor, prey, get mine() { return mine; }, crumple },

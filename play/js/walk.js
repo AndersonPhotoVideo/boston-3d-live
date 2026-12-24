@@ -207,6 +207,7 @@ async function enterDrive(){
   if(!session){if($('load').classList.contains('done')){progress(0);progress(.4);}$('load').classList.remove('done');progress(.98,'Preparing the car');}
   await new Promise(r=>requestAnimationFrame(r));
   try{
+    await game?.mods?.motors?.lend?.();
     if(!session){
       const mod=await import('./drive/session.js');
       session=await mod.attach({scene,camera,renderer,getCity:()=>city,getState:()=>state});

@@ -30,7 +30,7 @@ export function create(G) {
     if (!cfg.speech || !cfg.on) hush();
     if (!ctx) return; const t = ctx.currentTime, k = now ? .001 : .08;
     master.gain.setTargetAtTime(cfg.on ? cfg.vol * .9 : 0, t, k); fx.gain.setTargetAtTime(muffled ? .5 : 1, t, k);
-    tune.gain.setTargetAtTime(!cfg.music ? 0 : (talking > 0 ? .16 : .42) * (muffled ? .45 : 1), t, talking > 0 ? .08 : .35);
+    tune.gain.setTargetAtTime(!cfg.music || aired ? 0 : (talking > 0 ? .16 : .42) * (muffled ? .45 : 1), t, talking > 0 ? .08 : .35);
     if (cfg.music && wanted && !playing) begin(); if (!cfg.music && playing) end();
   }
 
@@ -109,9 +109,12 @@ export function create(G) {
     return { move(s) { l.at = s; }, vol(v) { l.level = v; l.tune(); }, stop() { if (over) return; over = true; loops.delete(l); if (!node) return; const n = node; n.g.gain.setTargetAtTime(0, ctx.currentTime, .03); setTimeout(() => { for (const s of n.stop) try { s.stop(); } catch {} n.g.disconnect(); }, 220); } };
   }
 
-  function begin() { if (!ctx || !cfg.music || playing || !TRACKS[wanted]) return; playing = band(ctx, hiss, tune, TRACKS[wanted]); G.session?.tunes?.(false); }
+  function begin() { if (!ctx || !cfg.music || playing || !TRACKS[wanted]) return; playing = band(ctx, hiss, tune, TRACKS[wanted]); if (!aired) air(false); }
+  let aired = false;
+  function air(on) { if (G.me.car) G.session?.tunes?.(on); G.emit('airwaves', on); }
+  addEventListener('radio', e => { const { on, hand } = e.detail, was = aired; if (hand) aired = !!on; else if (on && playing && !aired) air(false); if (aired !== was) apply(); });
   function end() { playing?.stop(); playing = null; }
-  function music(name = null) { if (name === wanted && (playing || !name)) return; wanted = name; end(); if (name) { if (wake()) begin(); } else if (G.me.car) G.session?.tunes?.(true); }
+  function music(name = null) { if (name === wanted && (playing || !name)) return; if (name && !wanted && aired) { aired = false; apply(); } wanted = name; end(); if (name) { if (wake()) begin(); } else if (!aired) air(true); }
 
   const synth = window.speechSynthesis; let cast = null;
   function voices() {
@@ -131,7 +134,7 @@ export function create(G) {
   }
   function hush() { line = null; if (talking > 0) { talking = .01; } if (synth?.speaking || synth?.pending) synth.cancel(); }
 
-  G.on('pause', on => { for (const l of loops) l.tune(); if (on) synth?.pause?.(); else synth?.resume?.(); if (G.me.car) { G.session?.hush?.(on); if (!on && playing) G.session?.tunes?.(false); } });
+  G.on('pause', on => { for (const l of loops) l.tune(); if (on) synth?.pause?.(); else synth?.resume?.(); if (G.me.car) { G.session?.hush?.(on); if (!on && playing && !aired) G.session?.tunes?.(false); } });
   let beat = 0;
   function update(dt) {
     if (talking > 0 && !line?.on) { talking -= dt; if (talking <= 0) { talking = 0; apply(); } }

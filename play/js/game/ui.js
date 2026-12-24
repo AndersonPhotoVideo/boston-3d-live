@@ -72,12 +72,13 @@ export function create(G) {
   function radio() {
     if (G.me.car) { $('driveRadio').click(); return; }
     tunes ||= carRadio({ toast() {}, getCtx: () => G.mods.sound?.bus?.ctx });
-    if (walkman) tunes.step(1); else { walkman = true; tunes.setMuted(false); if (tunes.station() === 'RADIO OFF') tunes.start(); else tunes.resume(); }
+    if (walkman) tunes.step(1); else { walkman = true; if (tunes.station() === 'RADIO OFF') tunes.start(true); else tunes.resume(true); }
   }
   let onAir = '';
   addEventListener('radio', e => { if (e.detail.name === onAir) return; onAir = e.detail.name; const n = e.detail.name.split('·')[0].trim(); if (n === 'RADIO OFF') walkman = false; write($('g-station'), n === 'RADIO OFF' ? 'Radio off' : n); if (ui.screen === 'play') stay($('g-station'), 2); });
   G.on('settings', e => { const s = e?.sound; if (!s || s.on === (mute !== true)) return; mute = !s.on; G.session?.hush?.(mute); if (walkman && !G.me.car && tunes) mute ? tunes.hold() : tunes.resume(); });
   G.on('pause', on => { if (walkman && !G.me.car && tunes) on ? tunes.hold() : tunes.resume(); });
+  G.on('airwaves', on => { if (walkman && !G.me.car && tunes) on ? tunes.resume() : tunes.hold(); });
   $('g-radio').onclick = () => { tick(); radio(); };
   $('g-pause').onclick = () => { tick(); ui.menus.pause(); };
   $('g-phone').onclick = () => { tick(); ui.phone.open(); };
