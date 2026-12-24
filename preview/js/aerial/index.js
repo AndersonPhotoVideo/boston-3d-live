@@ -139,11 +139,13 @@ export function claim(data, home) {
   // Park trees a hero asks for (`trees`, points in its home map) go to the street planter, which grows them like any other.
   data.heroTrees = here(home).flatMap(h => (h.trees || []).flatMap(p => h.home === home ? p : convert(h.home, home, ...p)));
   const mine = here(home).filter(h => !h.wide && !h.bare), wide = HEROES.filter(h => h.wide);
-  const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home)), ghosts = wide.filter(h => h.ghost).flatMap(h => moved(h, home));
+  const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home)), ghosts = wide.filter(h => h.ghost).flatMap(h => moved(h, home)), stands = wide.filter(h => h.stands).flatMap(h => moved(h, home));
   const hit = (c, set) => set.some(r => inside(c, r));
+  data.stands = [];
   data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
   for (const h of wide) if (h.ghost && h.home === home) for (const f of h.ghostObstacles || []) data.ghosts.push(f);   // plus the stoops and bays those buildings planned (see pos-obstacles.js)
-  if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
+  for (const h of HEROES) if (h.lawn && (h.home === home || within(MAPS[home], ...convert(h.home, home, ...h.anchor), 60))) for (const r of h.lawn) data.parks.push(['park', h.name, r.flatMap(p => h.home === home ? p : convert(h.home, home, ...p))]);
+  if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); if (hit(c, stands)) data.stands.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
   squareFronts(data, home);
 }
 
@@ -158,11 +160,13 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     const holder = new T.Group();
     holder.name = h.name;
     if (h.home !== home) { const [a, b] = convert(h.home, home, 0, 0); holder.position.set(a, 0, b); holder.rotation.y = MAPS[h.home].angle - MAPS[home].angle; }
+    const lay = world && h.drape && h.home !== home ? (holder.updateMatrix(), holder.matrix.clone()) : null;
+    if (lay) { holder.position.set(0, 0, 0); holder.rotation.y = 0; }
     group.add(holder);
     const solid = r => h.ghost ? late.push(r) : world.addObstacle(r);
     if (world && !h.open) for (const r of rings) solid(tidy(r));
     if (world && h.walls) for (const l of h.walls) solid(h.home === home ? l : l.map(q => convert(h.home, home, ...q)));
-    return { h, rings, holder, x, z, half: Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - z))), error: h.error || [.15, .8, 3], made: [], lod: -1 };
+    return { h, rings, holder, x, z, half: Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - z))), error: h.error || [.15, .8, 3], made: [], lod: -1, lay };
   });
   function show(e, lod, soft) {
     if (!e.made[lod]) {
@@ -172,7 +176,10 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
       e.made[lod].userData.triangles = k.triangles;
       // Beacon's tile callback drapes raw vertices, before district transforms.
       // Sample the ground at the base instead so the landmark stays level.
-      if (world && e.h.home !== home) {
+      if (e.lay) {
+        e.made[lod].traverse(m => { if (m.geometry) m.geometry.applyMatrix4(e.lay); });
+        wire(e.made[lod]);
+      } else if (world && e.h.home !== home) {
         const [x,z] = e.h.anchor ? convert(e.h.home, home, ...e.h.anchor) : [e.x,e.z];
         const probes = new T.Group(), parts = [];
         e.made[lod].traverse(m => {

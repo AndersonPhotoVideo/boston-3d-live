@@ -348,7 +348,7 @@ export function* drawKerbs(chains, { kerb, cut, gutter, mobile, step }) {
         const y = high(s), v = [], { m, n: f } = j, u = s, lip = mobile ? 0 : Math.min(ROUND, y * .6);
         v.push(kerb.v(p[0], -.02, p[1], -f[0], 0, -f[1], u, 0, STONE), kerb.v(p[0], y - lip, p[1], -f[0], 0, -f[1], u, .15 - lip, STONE));
         v.push(kerb.v(p[0] + m[0] * lip, y, p[1] + m[1] * lip, 0, 1, 0, u, .15 + lip, STONE), kerb.v(p[0] + m[0] * WIDE, y, p[1] + m[1] * WIDE, 0, 1, 0, u, .15 + WIDE, STONE));
-        const w = [cut.v(p[0] - m[0] * .04, PROUD, p[1] - m[1] * .04, 0, 1, 0, 0, 0), cut.v(p[0] + m[0] * WIDE, PROUD, p[1] + m[1] * WIDE, 0, 1, 0, 0, 0)];
+        const w = [cut.v(p[0] - m[0] * .04, PROUD, p[1] - m[1] * .04, 0, 1, 0, 0, 0), cut.v(p[0] + m[0] * (WIDE - .01), PROUD, p[1] + m[1] * (WIDE - .01), 0, 1, 0, 0, 0)];
         const g = [gutter.v(p[0], .003, p[1], 0, 1, 0, 0, 0, [.46, .46, .46]), gutter.v(p[0] - m[0] * GUTTER, .003, p[1] - m[1] * GUTTER, 0, 1, 0, 0, 0, [1, 1, 1])];
         return { v, w, g };
       };
@@ -368,7 +368,7 @@ export function* drawKerbs(chains, { kerb, cut, gutter, mobile, step }) {
       const put = (u, v, y = sink(r, u, v), col = SLAB, tag = 1) => { const p = r.at(u, v); return kerb.v(p[0], y, p[1], -r.o[0] * rise * up, up, -r.o[1] * rise * up, .5 + u * .3, tag + v, col); };
       const k = [[-e, .012], [-r.half, .008], [r.half, .008], [e, .012]].map(([u, y]) => put(u, tuck, sink(r, u, WIDE) - y)).concat([put(r.half, b), put(-r.half, b)]);
       kerb.quad(k[1], k[2], k[4], k[5], 0, 1, 0); kerb.tri(k[0], k[1], k[5], 0, 1, 0); kerb.tri(k[2], k[3], k[4], 0, 1, 0);
-      const h = [[-e, tuck], [e, tuck], [r.half, b], [-r.half, b]].map(([u, v]) => { const p = r.at(u, v); return cut.v(p[0], PROUD, p[1], 0, 1, 0, 0, 0); });
+      const h = [[-e, tuck], [e, tuck], [r.half - .01, b - .01], [.01 - r.half, b - .01]].map(([u, v]) => { const p = r.at(u, v); return cut.v(p[0], v > tuck ? sink(r, u, v) : sink(r, u, WIDE) - .012, p[1], 0, 1, 0, 0, 0); });
       cut.quad(h[0], h[1], h[2], h[3], 0, 1, 0);
       if (!r.pad) continue;
       const w = r.half - .06, f = WIDE + .1, g = f + .61;

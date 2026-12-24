@@ -392,7 +392,7 @@ function* districtSteps(key,data,seam=null){
     if(e)stateFront(e.holder,e.h.anchor[0],0,e.h.anchor[1],ring=>world.addObstacle(ring.map(q=>convert(e.h.home,key,...q))));
   }
   { const e=heroes.list.find(e=>e.h.name==='Christian Science Reflecting Pool'); if(e)world.poolCentre={x:e.x,z:e.z}; }
-  for(const {h,rings} of heroes.list)for(const ring of rings)walls.push({ring,h:h.height,style:'stone'});
+  for(const {h,rings} of heroes.list)for(const ring of h.footing?h.footing.map(r=>h.home===key?r:r.map(p=>convert(h.home,key,...p))):rings)walls.push({ring,h:h.height,style:'stone'});
   yield;
   const buildings=createBuildings(T,world,opts);
   yield;
@@ -402,7 +402,7 @@ function* districtSteps(key,data,seam=null){
   const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
-  clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key);clearUnder(streets,key);levels(world,key,player,lawnCuts);
+  clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key,streets);clearUnder(streets,key);levels(world,key,player,lawnCuts);
   group.add(buildings.group,streets.group,props.group);
   streets.settle?.();
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
