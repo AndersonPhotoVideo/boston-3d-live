@@ -386,6 +386,7 @@ function* districtSteps(key,data,seam=null){
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
   clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key);
   group.add(buildings.group,streets.group,props.group);
+  streets.settle?.();
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
   if(life)group.add(life.group);
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)

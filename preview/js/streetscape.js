@@ -437,6 +437,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   // Trees that heroes ask for (the Prado, Copp's Hill): the same elms and maples, planted last with their own dice.
   { const own = rng(9001); for (let i = 0; i < (B.heroTrees?.length || 0); i += 2) plant(B.heroTrees[i], B.heroTrees[i + 1], null, false, own); }
   const late = [], line = LINE_TREES[opts.district];
+  const settle = () => { for (const o of late.splice(0)) o.minH = 0; };
   if (line) {
     const solid = (x, z, radius, n) => { const o = world.addObstacle?.(Array.from({ length: n }, (_, k) => { const a = (k + .5) * 2 * Math.PI / n; return [x + Math.cos(a) * radius, z + Math.sin(a) * radius]; })); if (o) { o.minH = 99; late.push(o); } return o; };
     for (const [x, z, v, s, rot, ...tint] of line.trees) {
@@ -528,7 +529,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
   function update(x, z, force = false, overview = false, camera, above = 0) {
     lastView = [x, z, true, overview, camera, above];
-    for (const o of late.splice(0)) o.minH = 0;
+    settle();
     if (reachNow !== reachTo) { spread(Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.025); force = true; }
     const end = Math.round(treesTo(mobile, reachNow, above, overview)/4)*4;
     if (end !== treeEnd) { treeEnd = end; force = true; }
@@ -589,5 +590,5 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   // Original stoops kept their places in the collision grid through the last tree, lamp and car.
   for (const o of world.shopObstacles || []) o.minH = 99;
   const narrow = opts.district ? yield* narrowSteps(THREE, BGU, world, B, opts) : null;
-  return { group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible, narrow };
+  return { settle, group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible, narrow };
 }
