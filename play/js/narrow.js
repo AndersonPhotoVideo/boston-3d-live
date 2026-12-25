@@ -10,13 +10,14 @@ export function* narrowSteps(T, BGU, world, B, opts) {
     { ...opts, narrowed: true, materials: { ...world.materials, building: new T.MeshStandardMaterial() } });
   const layers = new Map(LAYERS.map(n => [n, fresh.group.getObjectByName(n)?.geometry])), pieces = new Map(fresh.pieces.map(p => [name(p), p])), nodes = new Map(fresh.junctions.map(j => [j.k, j]));
   fresh.group.traverse(o => { if (o.geometry && !layers.has(o.name)) o.geometry.dispose(); });
-  return streets => {
+  return function* (streets) {
     const height = opts.elevation || (() => 0);
     for (const [n, geometry] of layers) {
       const mesh = world.group.getObjectByName(n);
       if (!mesh || !geometry) continue;
       const p = geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + height(p.getX(i), p.getZ(i)));
+      yield;
+      for (let i = 0; i < p.count; i++) { p.setY(i, p.getY(i) + height(p.getX(i), p.getZ(i))); if (i % 4000 === 3999) yield; }
       geometry.computeBoundingSphere();
       mesh.geometry.dispose();
       mesh.geometry = geometry;
@@ -30,12 +31,14 @@ export function* narrowSteps(T, BGU, world, B, opts) {
     const was = world.street.level;
     Object.assign(world.street, fresh.street);
     for (let i = streets.trees.length - 1; i >= 0; i--) {
+      if (i % 60 === 0) yield;
       const t = streets.trees[i];
       if (world.street.level(t.x, t.z) !== 0 || world.nearestRoadPoint(t.x, t.z)?.dist < 2.6) continue;
       if (t.solid) { t.solid.minH = 99; t.solid.gone = true; }
       streets.trees.splice(i, 1);
     }
     for (let i = streets.parked.length - 1; i >= 0; i--) {
+      if (i % 30 === 0) yield;
       const car = streets.parked[i];
       if (was(car.x, car.z) !== 0) continue;
       const q = world.nearestRoadPoint(car.x, car.z), out = q.dist ? .9 / q.dist : 0;

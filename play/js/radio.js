@@ -19,7 +19,8 @@ export function createRadio({ getCtx, toast }) {
     { name: 'MY MUSIC', kind: 'files' },
   ];
   const el = new Audio(); el.preload = 'none'; el.crossOrigin = null;
-  let idx = 0, vol = Number(localStorage.getItem('gt3radioVol') ?? 0.6), muted = false, token = 0, auto = false, hand = false;
+  let idx = 0, vol = Number(localStorage.getItem('gt3radioVol') ?? 0.6), muted = false, token = 0, auto = false, hand = false, live = false, asleep = false, nap = 0;
+  const NAP = 180000, PATIENCE = 16000, good = new Map();
   const files = [];
   let fileIdx = 0;
 
@@ -74,24 +75,31 @@ export function createRadio({ getCtx, toast }) {
   async function playLive(st, my) {
     if (!navigator.onLine) { noSignal(); return; }
     show('TUNING…');
-    const list = await resolve(st);
+    const kept = good.get(st), list = kept ? [kept, ...(cache.get(st) || []).filter(c => c.url !== kept.url)] : await resolve(st);
     for (const cand of list) {
       if (my !== token) return;
       el.src = cand.url; el.volume = muted ? 0 : vol;
       const ok = await new Promise(res => {
         const done = v => { el.removeEventListener('playing', y); el.removeEventListener('error', n); clearTimeout(t); res(v); };
-        const y = () => done(true), n = () => done(false), t = setTimeout(() => done(false), 9000);
+        const y = () => done(true), n = () => done(false), t = setTimeout(n, PATIENCE);
         el.addEventListener('playing', y); el.addEventListener('error', n);
-        el.play().catch(() => done(false));
+        el.play().catch(e => { if (e.name !== 'AbortError') n(); });
       });
       if (my !== token) return;
-      if (ok) { show('LIVE · ' + cand.label); return; }
+      if (ok) { live = true; good.set(st, cand); show('LIVE · ' + cand.label); return; }
     }
     if (my !== token) return;
     if (!navigator.onLine) { noSignal(); return; }
     if (auto) { auto = false; idx = STATIONS.findIndex(s => s.kind === 'gen'); tune(); }   // switched on by itself with no station to be had: the built-in music
     else show('NO SIGNAL — TRY ANOTHER STATION');
   }
+
+  function dropped() {
+    if (!live) return;
+    live = false; const my = token;
+    setTimeout(() => { if (my === token) playLive(STATIONS[idx], my); }, 2000);
+  }
+  el.addEventListener('error', dropped); el.addEventListener('ended', dropped);
 
   // ---------- BACK BAY LO-FI : generative Rhodes chords, swung boom-bap, bass, vinyl ----------
   let gen = null;
@@ -156,7 +164,8 @@ export function createRadio({ getCtx, toast }) {
     const hat = (t, g) => hitNoise(t, 8000, 1.2, g, 0.045, 'highpass');
     const PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
     function schedule() {
-      while (next < ctx.currentTime + 0.35) {
+      while (next < ctx.currentTime) { next += s16; step = (step + 1) % 16; if (step === 0) bar++; }
+      while (next < ctx.currentTime + 1.2) {
         const swing = step % 2 === 1 ? s16 * 0.22 : 0, t = next + swing + (Math.random() - 0.5) * 0.008;
         const chord = prog[bar % 4];
         if (step === 0) { chord.slice(1).forEach((m, i) => rhodes(m, t + i * 0.012, spb * 3.6, 0.75 + Math.random() * 0.2)); bass(chord[0], t, spb * 1.7); }
@@ -197,7 +206,7 @@ export function createRadio({ getCtx, toast }) {
   }
 
   function stopAll() {
-    token++;
+    token++; live = asleep = false; clearTimeout(nap);
     el.pause(); el.removeAttribute('src'); el.load();
     if (gen) { gen.stop(); gen = null; }
   }
@@ -210,18 +219,35 @@ export function createRadio({ getCtx, toast }) {
     else if (st.kind === 'gen') startGen();
     else playFile();
   }
+  function sleep() {
+    if (!muted || STATIONS[idx].kind !== 'live') return;
+    stopAll(); asleep = true;
+  }
+  function voice(m) {
+    muted = m; if (m) hand = false;
+    el.muted = m; el.volume = m ? 0 : vol; if (gen) gen.out.gain.value = m ? 0 : vol * 0.9;
+  }
+  function follow() {
+    const { kind } = STATIONS[idx], loaded = el.getAttribute('src');
+    clearTimeout(nap);
+    if (muted) { if (kind === 'live') nap = setTimeout(sleep, NAP); else if (loaded) el.pause(); }
+    else if (asleep) tune();
+    else if (loaded && el.paused) el.play().catch(() => {});
+  }
+  const loaded = () => !!(gen || asleep || el.getAttribute('src'));
   return {
     el,
     // On with the last live or built-in station, else Kiss 108. Call it inside a tap or key press: browsers keep sound off until then.
     start(byHand = false) {
-      hand = byHand; if (byHand) this.setMuted(false);
+      if (loaded()) { if (byHand) this.resume(true); return; }
+      if (byHand) voice(false); hand = byHand;
       const last = Number(localStorage.getItem('gt3radio')), kind = STATIONS[last]?.kind;
       idx = kind === 'live' || kind === 'gen' ? last : 1; auto = true; tune();
     },
     step(dir) {
       hand = true;
-      if (muted && STATIONS[idx].kind !== 'off' && (gen || el.getAttribute('src'))) { this.resume(true); return; }
-      this.setMuted(false); auto = false;
+      if (muted && STATIONS[idx].kind !== 'off' && loaded()) { this.resume(true); return; }
+      voice(false); auto = false;
       if (STATIONS[idx].kind === 'files' && files.length > 1 && Math.abs(dir) === 2) { fileIdx = (fileIdx + Math.sign(dir) + files.length) % files.length; tune(); return; }
       idx = (idx + dir + STATIONS.length) % STATIONS.length; tune();
     },
@@ -229,10 +255,10 @@ export function createRadio({ getCtx, toast }) {
       vol = Math.min(1, Math.max(0, Math.round((vol + d) * 10) / 10)); localStorage.setItem('gt3radioVol', vol);
       el.volume = muted ? 0 : vol; if (gen) gen.out.gain.value = muted ? 0 : vol * 0.9; show();
     },
-    setMuted(m) { muted = m; if (m) hand = false; el.muted = m; el.volume = m ? 0 : vol; if (gen) gen.out.gain.value = m ? 0 : vol * 0.9; },
+    setMuted(m) { voice(m); follow(); },
     pick() { picker.click(); },
-    hold() { this.setMuted(true); el.pause(); },
-    resume(byHand = false) { this.setMuted(false); if (byHand) hand = true; if (el.getAttribute('src')) el.play().catch(() => {}); show(''); },
+    hold() { this.setMuted(true); },
+    resume(byHand = false) { voice(false); if (byHand) hand = true; follow(); show(''); },
     station: () => STATIONS[idx].name,
   };
 }

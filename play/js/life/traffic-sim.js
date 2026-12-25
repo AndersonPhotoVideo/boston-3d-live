@@ -21,7 +21,7 @@ export function createSim(graph, opts) {
   const lanes = graph.links.filter(l => l.edge), near = [], list = [], guests = [], pool = [], none = [];
   const stat = { spawned: 0, recycled: 0, hard: 0, late: 0, knocks: 0, passes: 0, popped: 0, want: 0 };
   const fadeFrom = 165;   // beyond this a car may fade in or out in plain view
-  let parked = false, now = 0, nearX = Infinity, nearZ = Infinity, frameNo = 0, wide = true, share = 0, mass = 0, folk = none, eye = null;
+  let parked = false, now = 0, nearX = Infinity, nearZ = Infinity, span = reach, midX = 0, midZ = 0, pace = 0, frameNo = 0, wide = true, share = 0, mass = 0, folk = none, eye = null;
   for (const k of kinds) share += k.share;
   // Tightest bend of each junction path, for long vehicles.
   for (const l of graph.links) if (l.node) { let v = Infinity; for (let i = 0; i < l.n; i++) v = Math.min(v, l.v[i]); l.radius = v * v / 2.5; }
@@ -551,7 +551,7 @@ export function createSim(graph, opts) {
         for (let i = 0; i < l.n; i++) { l.x0 = Math.min(l.x0, l.x[i]); l.x1 = Math.max(l.x1, l.x[i]); l.z0 = Math.min(l.z0, l.z[i]); l.z1 = Math.max(l.z1, l.z[i]); }
       }
       const dx = Math.max(l.x0 - x, 0, x - l.x1), dz = Math.max(l.z0 - z, 0, z - l.z1);
-      if (dx * dx + dz * dz < reach * reach) { near.push(l); if (l.halt > 9) mass += l.mass; }
+      if (dx * dx + dz * dz < span * span) { near.push(l); if (l.halt > 9) mass += l.mass; }
     }
     stat.want = Math.min(max, Math.round(mass / (opts.metres ?? 34)));
   }
@@ -565,14 +565,14 @@ export function createSim(graph, opts) {
     for (let i = 0; i < l.out.length; i++) if (l.halt < l.L - 12 && s > l.halt - 4) return;
     at(l, s, parked && l.dodge || 0);
     const x = P.x, z = P.z, dx = P.dx, dz = P.dz, y = P.y, d = Math.hypot(x - eye.x, z - eye.z), dp = Math.hypot(x - you.x, z - you.z);
-    if (dp > reach || dp < (fresh ? 14 : 38) && you.on) return;
+    if (Math.hypot(x - midX, z - midZ) > span || dp < (fresh ? 14 : 38 + pace * 1.5) && you.on) return;
     for (let i = 0; i < list.length; i++) { const o = list[i]; if (Math.hypot(o.x - x, o.z - z) < k.hl + o.hl + 5 && Math.abs(o.y - y) < 3) return; }
     if (still.on && Math.hypot(still.x - x, still.z - z) < 12) return;
     for (let i = 0; i < guests.length; i++) if (Math.hypot(guests[i].x - x, guests[i].z - z) < 14) return;
     for (let i = 0; i < folk.length; i++) if (Math.abs(folk[i].x - x) + Math.abs(folk[i].z - z) < 6 + k.hl) return;
     // Never out of thin air in front of you: out of sight, or so far off that it can fade in.
     const shown = !fresh && rules.hide && (inSight(x, z) || inSight(x - dx * k.hl * 2, z - dz * k.hl * 2));
-    if (shown && d < Math.min(fadeFrom, reach * .78)) return;
+    if (shown && d < Math.min(fadeFrom, reach * .78) + pace * 2.6) return;
     const c = pool.pop(); if (!c) return;
     c.front = null; c.kind = kind; c.hl = k.hl; c.hw = k.hw; c.nose = k.nose; c.link = l; c.s = s; c.live = true; c.fade = shown ? 0 : 1; c.fadeTo = 1; c.tint = r(); c.temper = .9 + r() * .2; c.spin = r() * 6;
     c.mode = c.held = c.still = c.blocked = c.hold = c.a = c.w = c.steer = c.roll = c.dive = c.blink = c.odo = c.tryAt = c.look = 0;
@@ -598,20 +598,22 @@ export function createSim(graph, opts) {
     if (you.car !== !!p.car || you.on === !!view.high) wide = true;
     you.on = !view.high; you.x = p.x; you.y = p.y ?? 0; you.z = p.z; you.h = p.yaw; you.car = !!p.car; you.hl = p.car ? p.hl : .3; you.hw = p.car ? p.hw : .3; you.r = .33;
     was.x = p.x; was.z = p.z; was.on = true;
-    if (Math.abs(p.x - nearX) + Math.abs(p.z - nearZ) > 25) around(p.x, p.z);
+    pace = p.car ? clamp(((p.speed || 0) - 11) * 1.4, 0, 45) : 0; const lead = you.v > 3 ? pace * 2 / you.v : 0;
+    midX = p.x + you.vx * lead; midZ = p.z + you.vz * lead; span = reach + pace * 1.2;
+    if (Math.abs(midX - nearX) + Math.abs(midZ - nearZ) > 25) around(midX, midZ);
 
     for (let i = list.length - 1; i >= 0; i--) {
-      const c = list[i], d = Math.hypot(c.x - p.x, c.z - p.z);
-      if (c.fade !== c.fadeTo) c.fade = clamp(c.fade + Math.sign(c.fadeTo - c.fade) * dt / 1.4, 0, 1);
+      const c = list[i], d = Math.hypot(c.x - p.x, c.z - p.z), far = Math.hypot(c.x - midX, c.z - midZ);
+      if (c.fade !== c.fadeTo) c.fade = clamp(c.fade + Math.sign(c.fadeTo - c.fade) * dt * (1 + pace / 20) / 1.4, 0, 1);
       if (!c.fadeTo && !c.fade) { drop(i); continue; }
-      if (jump && d > reach * 1.15) { drop(i); continue; }   // you are somewhere else now
+      if (jump && far > span * 1.15) { drop(i); continue; }   // you are somewhere else now
       // A jump (a new place, or into the car) may land on top of a car: that one goes.
       if (you.on && (jump || wide) && d < 14 && (p.car ? overlap(you, c, 1.2) : gapTo(c, p.x, p.z) < .8)) { drop(i); continue; }
       if (!c.mode && c.link.exit) {   // the edge of the map
         const left = c.link.L - c.s;
         if (left < 2 + c.v * 1.5 && c.fadeTo) { if (shows(c)) c.fadeTo = 0; else if (left < 3) { drop(i); continue; } }
       }
-      if (d > reach * 1.15 || rules.tidy && c.still > 45 && d > 30 || c.mode === 2 && c.still > 14) {
+      if (far > span * 1.15 || rules.tidy && c.still > 45 && d > 30 || c.mode === 2 && c.still > 14) {
         c.look -= dt; if (c.look > 0) continue; c.look = .3 + r() * .3;
         if (!shows(c)) drop(i); else if (d > fadeFrom || c.mode === 2 && c.still > 70) c.fadeTo = 0;
       }
@@ -622,8 +624,8 @@ export function createSim(graph, opts) {
     if (solid && !parked) for (let i = list.length - 1; i >= 0; i--) { const c = list[i]; if (c.mode) continue; let bad = c.link.shut; for (let j = 0; j < c.route.length; j++) bad = bad || c.route[j].shut; if (bad) drop(i); else c.lat = c.latTo = c.link.dodge || 0; }
     parked = solid;
     if (mass > 0) {
-      if (jump) for (let n = 0; n < stat.want * 12 && list.length < stat.want; n++) spawn(true);
-      else for (let n = 0; n < 3 && list.length < stat.want; n++) spawn(false);
+      if (jump && pace < 8) for (let n = 0; n < stat.want * 12 && list.length < stat.want; n++) spawn(true);
+      else for (let n = 0; n < (jump ? 60 : 3 + pace / 6) && list.length < stat.want; n++) spawn(false);
     }
     for (let i = 0; i < list.length; i++) {
       const c = list[i];

@@ -903,6 +903,42 @@ const GLASS_WALL = /* glsl */`
 
 // Approximate the skyline occluding the sky probe. Sample the real footprint
 // heights at two points along the reflected ray, with a soft rooftop horizon.
+const PANE = /* glsl */`
+    if (vPane.z > 0.0) {
+      vec2 q = vPane.xy * 16.0 - 1.0, size = vPane.zw * 16.0, aa = max(fwidth(q), vec2(0.0005));
+      float code = floor(vEdge.a * 255.0 + 0.5), sash = floor(code / 32.0), deep = (code - sash * 32.0) / 40.0;
+      bool band = q.y < 0.0 || q.y > size.y, beside = q.x < 0.0 || q.x > size.x;
+      if (beside && !band && vFlank.a < 0.75) discard;
+      if (band && (q.x < -0.121 || q.x > size.x + 0.121)) discard;
+      if (band) {
+        c = vEdge.rgb * (q.y < 0.0 ? 1.0 : 0.94) * (0.94 + 0.12 * mineral.r);
+        sEmit = vec3(0.0); sMetal = 0.0; sRough = 0.85;
+      } else if (beside) {
+        float slat = mix(0.78, 0.6 + 0.4 * step(0.35, fract(q.y * 14.0)), 1.0 - smoothstep(0.02, 0.06, aa.y));
+        c = vec3(0.018, 0.024, 0.023) * slat; sEmit = vec3(0.0); sMetal = 0.0; sRough = 0.6;
+      } else {
+        vec3 away = normalize(vSWorld - cameraPosition), face = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));
+        vec3 along = normalize(vec3(-face.z, 0.0, face.x) + vec3(1e-7));
+        along *= sign(dot(dFdx(vSWorld), along) * dFdx(q.x) + dot(dFdy(vSWorld), along) * dFdy(q.x) + 1e-9);
+        vec2 hit = q + vec2(dot(away, along), away.y) * deep / max(abs(dot(away, face)), 0.12);
+        vec2 past = max(-hit, hit - size);
+        float reveal = clamp(0.5 + max(past.x / aa.x, past.y / aa.y), 0.0, 1.0), bars = 0.0;
+        if (vFlank.a > 0.25) {
+          vec2 half2 = vec2(0.021, 0.035), mid = abs(hit - size * vec2(0.5, 0.52));
+          vec2 cross2 = clamp((half2 + 0.5 * aa - mid) / aa, vec2(0.0), min(vec2(1.0), 2.0 * half2 / aa));
+          vec2 rim = clamp((vec2(0.057, 0.065) + 0.5 * aa - min(hit, size - hit)) / aa, vec2(0.0), min(vec2(1.0), vec2(0.057, 0.065) / aa));
+          bars = max(max(cross2.x, cross2.y), max(rim.x, rim.y));
+        }
+        vec3 paint = sash < 1.5 ? vec3(0.82, 0.80, 0.75) : sash < 2.5 ? vec3(0.06) : sash < 3.5 ? vec3(0.10, 0.15, 0.11) : vec3(0.30, 0.20, 0.12);
+        float shade = mix(0.42, 1.0, smoothstep(0.0, 2.2 * deep + 0.02, size.y - hit.y)) * mix(0.72, 1.0, smoothstep(0.0, deep + 0.01, min(hit.x, size.x - hit.x)));
+        c = mix(c, paint, bars) * shade;
+        c = mix(c, vFlank.rgb * (past.y > past.x ? (hit.y > size.y ? 0.34 : 0.95) : 0.6), reveal);
+        float solid = max(bars, reveal);
+        sEmit *= 1.0 - solid; sMetal *= 1.0 - solid; sRough = mix(sRough, 0.82, solid);
+      }
+    }
+`;
+
 const GLASS_VISIBILITY = /* glsl */`
   {
     vec3 ray = reflect(normalize(vSWorld - cameraPosition), inverseTransformDirection(normal, viewMatrix));
@@ -948,7 +984,8 @@ function pattern(kind) {
     else if (k == 11 || k == 12) { ${GLASS} }
     else { ${WALL} }
   `;
-  if (kind === 'glass' || kind === SURF.WINDOW || kind === SURF.SHOP) return GLASS + GLASS_WALL;
+  if (kind === 'glass') return GLASS + GLASS_WALL + PANE;
+  if (kind === SURF.WINDOW || kind === SURF.SHOP) return GLASS + GLASS_WALL;
   if (kind === SURF.BARK) return BARK;
   if (kind >= SURF.PAVING && kind <= SURF.GRAVEL) return GROUND;
   return WALL;
@@ -965,9 +1002,9 @@ function init(THREE) {
 export function applySurface(THREE, mat, kind) {
   init(THREE);
   const attr = typeof kind === 'string';
-  const masonry=kind==='masonry';
+  const masonry=kind==='masonry', panes=kind==='glass';
   const varyings = VARYINGS + (attr ? 'varying float vSurf;\n' : '')
-    +(masonry?'#define BOSTON_TRIM\nvarying vec4 vWeather;\n':'');
+    +(masonry?'#define BOSTON_TRIM\nvarying vec4 vWeather;\n':'')+(panes?'varying vec4 vPane, vEdge, vFlank;\n':'');
   const shading = pattern(kind);
   const k = attr ? 'int(vSurf + 0.5)' : kind;
   // Gleam needs the sky probe from light.js. Compile it out entirely when off (the default) or on phones.
@@ -980,10 +1017,11 @@ export function applySurface(THREE, mat, kind) {
     const gleam = (gleamOn() ? '#define BOSTON_GLEAM\n' : '') + carve;
     Object.assign(sh.uniforms, SURF_U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n' + varyings + (attr ? 'attribute float surf;\n' : '')+(masonry?'attribute vec4 weather;\n':''))
+      .replace('#include <common>', '#include <common>\n' + varyings + (attr ? 'attribute float surf;\n' : '')+(masonry?'attribute vec4 weather;\n':'')+(panes?'attribute vec4 pane, edge, flank;\n':''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${attr ? 'vSurf = surf;' : ''}
         ${masonry ? 'vWeather = weather;' : ''}
+        ${panes ? 'vPane = pane; vEdge = edge; vFlank = flank;' : ''}
         vMUv = uv;
         vec4 surfacePos = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -1001,11 +1039,11 @@ export function applySurface(THREE, mat, kind) {
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + sRough - roughness, 0.045, 1.0);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = clamp(metalnessFactor + sMetal - metalness, 0.0, 1.0);')
-      .replace('#include <normal_fragment_maps>', NORMAL + (shading === GLASS + GLASS_WALL ? GLASS_VISIBILITY : ''))
+      .replace('#include <normal_fragment_maps>', NORMAL + (shading.startsWith(GLASS) ? GLASS_VISIBILITY : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += sEmit;')
       .replace('#include <aomap_fragment>', INDIRECT);
   };
-  mat.customProgramCacheKey = () => 'boston-surface-3-' + kind + (gleamOn() ? '-g' : '');
+  mat.customProgramCacheKey = () => 'boston-surface-4-' + kind + (gleamOn() ? '-g' : '');
   mat.needsUpdate = true;
   return mat;
 }

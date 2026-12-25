@@ -29,7 +29,7 @@ function covers(list,x,z){
   return false;
 }
 
-export function waterfront(world,data,group){
+export function* waterfront(world,data,group){
   const granite=applySurface(T,new T.MeshStandardMaterial({color:0x898680}),SURF.ASHLAR);
   const iron=new T.MeshStandardMaterial({color:0x314347,roughness:.54,metalness:.47});
   const stone=[],rails=[],bridge=[],contacts=[];
@@ -40,8 +40,9 @@ export function waterfront(world,data,group){
     for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*(i<8?depth:w),uv.getY(i)*(i>=8&&i<16?depth:h));
     list.push(g.rotateY(-Math.atan2(dz,dx)).translate(x,y,z));
   }
-  function seawall(r,port){
+  function* seawall(r,port){
     for(let i=2;i<r.length;i+=2){
+      if(i%40===0)yield;
       const x=(r[i]+r[i-2])/2,z=(r[i+1]+r[i-1])/2;
       const dx=r[i]-r[i-2],dz=r[i+1]-r[i-1],length=Math.hypot(dx,dz);
       if(length<.2||(!port&&(Math.abs(x)>690||z< -755||z> -450)))continue;
@@ -84,6 +85,7 @@ export function waterfront(world,data,group){
     }
     const count=40,step=L/count;
     for(let i=0;i<count;i++){
+      if(i%8===0)yield;
       const s=(i+.5)*step-L/2,h=deck(s);
       const diff=deck(s+step/2)-deck(s-step/2),a=Math.atan2(diff,step);
       const w=Math.hypot(diff,step)+.025;
@@ -95,6 +97,7 @@ export function waterfront(world,data,group){
       }
     }
     for(const t of [-hw,hw]){
+      yield;
       world.addObstacle([P(-L/2,t-.07),P(L/2,t-.07),P(L/2,t+.07),P(-L/2,t+.07)]);
       for(const s of [-L*.24,L*.24]){
         const h=deck(s);
@@ -114,7 +117,9 @@ export function waterfront(world,data,group){
       }
     }
   }
-  if(data.shore)for(const r of data.shore)seawall(r,true);
+  yield;
+  if(data.shore)for(const r of data.shore)yield* seawall(r,true);
+  yield;
   const parks=data.river.length?regions(data.parks.map(p=>p[2])):[];
   if(data.meta.rotationDeg){
     // The two Copley fountain polygons share their long inner edge. Keep
@@ -135,13 +140,14 @@ export function waterfront(world,data,group){
         beam(stone,x,z,dx,dz,L,.183,.09,.97);
       }
     }
-    for(const [kind,name,r] of data.parks)if(name==='Charles River Esplanade'&&r.length>30)seawall(r,false);
+    for(const [kind,name,r] of data.parks)if(name==='Charles River Esplanade'&&r.length>30)yield* seawall(r,false);
     // Granite piers and continuous pedestrian railings follow mapped bridge
     // centre lines. Keep the crossing deck at the existing network elevation.
     // Stretches that overpasses.js lifted onto a deck over Storrow Drive are not at the water: only the parts left
     // at street level get piers and rails here.
     for(const [index,[type,w,ni,flags,whole]] of data.roads.entries()){
       if(!(flags&2)||flags&12||whole[1]>-425)continue;
+      yield;
       const parts=world.overpass?.groundParts(index);
       for(const line of parts?parts.map(p=>p.flatMap(q=>q)):[whole])
       for(let i=2;i<line.length;i+=2){
@@ -165,12 +171,14 @@ export function waterfront(world,data,group){
       }
     }
   }
+  yield;
   world.shoreMeshes=[];
   for(const [list,m] of [[stone,granite],[rails,iron]]){
     if(!list.length){m.dispose();continue;}
     const mesh=new T.Mesh(mergeGeometries(list),m);
     for(const part of list)part.dispose();
     mesh.receiveShadow=true;group.add(mesh);world.shoreMeshes.push(mesh);
+    yield;
   }
   world.updateWater=connectWater(world,contacts);
   const river=regions(data.river),ponds=regions(data.water);

@@ -9,18 +9,20 @@ import { frontages } from './aerial/frontages.js';
 import { elevation, relief } from './elevations.js';
 import { finishCrossings } from './crossings.js';
 import { groundParts } from './grounding.js';
-import { createBlocks } from './aerial/blocks.js';
+import { createBlocks, lighten } from './aerial/blocks.js';
 import { crossfade } from './dissolve.js';
 import { createNewbury } from './newbury.js';
+import { finish } from './steps.js';
 import { frontage } from './chinatown.js';
 import { claims, claimed } from './aerial/northend-data.js';
 import { MAPS, convert } from './aerial/maps.js';
 import { mover } from './looks.js';
 
-export function createBuildings(THREE, world, opts = {}) {
+export function createBuildings(THREE, world, opts = {}) { return finish(buildingSteps(THREE, world, opts)); }
+export function* buildingSteps(THREE, world, opts = {}) {
   const mobile = !!opts.mobile;
   let reach = 1;   // how much farther detail loads while driving
-  let NEAR = opts.near ?? (mobile ? 38 : 95), MID = opts.mid ?? (mobile ? 132 : 350), BUDGET = opts.budgetMs ?? 5;
+  let NEAR = opts.near ?? (mobile ? 38 : 95), MID = opts.mid ?? (mobile ? 420 : 700), BUDGET = opts.budgetMs ?? 5;
   let house, federal, decker, victorian, southEnd, shopWalls, bowed;
   const walls = new Map(), here = (x, z) => house === opts.district ? [x, z] : convert(house, opts.district, x, z);
   const BOWED = new Set([1584, 1608, 1665, 1700, 1747, 1754, 1761, 1775, 1793, 1821, 1850, 3791]), NONE = new Set();
@@ -38,9 +40,10 @@ export function createBuildings(THREE, world, opts = {}) {
 
   // ---------- geometry builder (auto-winding, vertex colours) ----------
   class GB {
-    constructor(body=false) {
+    constructor(body=false, panes=false) {
       this.p=[]; this.n=[]; this.u=[]; this.c=[]; this.s=[]; this.i=[];
       this.weather=body?[]:null;
+      this.panes=panes?[]:null;
     }
     v(x, y, z, nx, ny, nz, u, v, c) {
       this.p.push(x, y, z);
@@ -69,6 +72,16 @@ export function createBuildings(THREE, world, opts = {}) {
         const mask=new Uint8Array(this.s.length*4);
         for(let j=0;j<this.weather.length;j+=2)mask.set(this.weather[j+1],4*this.weather[j]);
         g.setAttribute('weather',new THREE.Uint8BufferAttribute(mask,4,true));
+      }
+      if(this.panes){
+        const n=this.s.length, pane=new Uint16Array(n*4), edge=new Uint8Array(n*4), flank=new Uint8Array(n*4);
+        for(const [first,spots,e,f] of this.panes){
+          pane.set(spots,first*4);
+          for(let k=0;k<4;k++){edge.set(e,(first+k)*4);flank.set(f,(first+k)*4);}
+        }
+        g.setAttribute('pane',new THREE.Uint16BufferAttribute(pane,4,true));
+        g.setAttribute('edge',new THREE.Uint8BufferAttribute(edge,4,true));
+        g.setAttribute('flank',new THREE.Uint8BufferAttribute(flank,4,true));
       }
       g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
       g.computeBoundingSphere();
@@ -159,6 +172,7 @@ export function createBuildings(THREE, world, opts = {}) {
   const P_SILL = [[0, -.13], [.05, -.13], [.065, -.10], [.115, -.085], [.12, -.02], [0, 0]];
   const P_EAVES = [[0, -.34], [.08, -.34], [.08, -.2], [.15, -.17], [.23, -.07], [.23, .06], [0, .06]];
   const P_MID = [[0, -.31], [.25, -.16], [.25, .06], [0, .06]];
+  const P_MID_CORNICE = [[0, -.62], [.14, -.44], [.22, -.24], [.5, 0], [.5, .1], [0, .1]], P_MID_BAND = [[0, -.14], [.07, 0], [0, .04]];
   const P_NOSE = mobile ? [[-.045,-.05],[.027,-.05],[.027,-.015],[.012,0],[-.045,0]]
                         : [[-.055,-.055],[.012,-.055],[.027,-.04],[.027,-.015],[.012,0],[-.055,0]];
   const P_COPING = [[0,-.092],[.106,-.092],[.132,-.063],[.132,-.021],[.108,0],[0,0]];
@@ -307,12 +321,21 @@ export function createBuildings(THREE, world, opts = {}) {
       x=end;
     }
   }
+  const byte = c => Math.max(0, Math.min(255, Math.round(c * 255))), metre = v => Math.max(0, Math.min(65535, Math.round((v + 1) / 16 * 65535)));
+  function paintedWindow(T, f, o, col) {
+    const win = o.kind === 'win', side = !win ? 0 : o.shutters ? .482 : .12, low = win ? .12 : 0, high = win ? .18 : 0;
+    const w = o.u1 - o.u0, h = o.v1 - o.v0, first = T.glass.s.length;
+    rect(T.glass, f, o.u0 - side, o.u1 + side, o.v0 - low, o.v1 + high, .03, o.col);
+    const spots = [[-side, -low], [w + side, -low], [w + side, h + high], [-side, h + high]].flatMap(([x, y]) => [metre(x), metre(y), Math.round(w / 16 * 65535), Math.round(h / 16 * 65535)]);
+    const sash = Math.max(0, FRAMES.indexOf(T.frame)), trim = T.trim;
+    T.glass.panes.push([first, spots, [byte(trim[0]), byte(trim[1]), byte(trim[2]), sash * 32 + Math.round(o.depth * 40)], [byte(col[0]), byte(col[1]), byte(col[2]), win ? o.shutters ? 255 : 128 : 0]]);
+  }
   // ops: {u0,u1,v0,v1,depth,kind:'win'|'door'|'shop'|'base',col}
   function wall(T, f, u0, u1, y0, y1, ops, col, lod, decalOnly = false) {
     ops = ops.filter(o => o.u0 >= u0 - 1e-6 && o.u1 <= u1 + 1e-6 && o.v0 >= y0 - 1e-6 && o.v1 <= y1 + 1e-6);
     if (lod > 0 || decalOnly || !ops.length) {
       rect(T.body, f, u0, u1, y0, y1, 0, col);
-      for (const o of ops) { if (o.kind === 'sf') nb.flat(T, f, o); else rect(o.kind === 'door' ? T.body : T.glass, f, o.u0, o.u1, o.v0, o.v1, 0.03, o.col); }
+      for (const o of ops) { if (o.kind === 'sf') nb.flat(T, f, o); else if (T.glass.panes && o.kind !== 'door' && o.u1 - o.u0 < 14 && o.v1 - o.v0 < 14) paintedWindow(T, f, o, col); else rect(o.kind === 'door' ? T.body : T.glass, f, o.u0, o.u1, o.v0, o.v1, 0.03, o.col); }
       return;
     }
     const us = [...new Set([u0, u1, ...ops.flatMap(o => [o.u0, o.u1])])].sort((a, b) => a - b);
@@ -420,7 +443,7 @@ export function createBuildings(THREE, world, opts = {}) {
   const shopCol = r => K([0.2 + r() * 0.3, 0.2 + r() * 0.3, 0.2 + r() * 0.3], SURF.SHOP);
 
   // Newbury Street street level (paved forecourts, shopfronts, stoops): js/newbury.js. Other streets never touch it.
-  const nb = createNewbury(THREE, { poly, rect, box, ironPoly, turned, W, vN, vU, neg, UP, K, mobile, rng, SY, GB, applySurface, district: opts.district });
+  const nb = yield* createNewbury(THREE, { poly, rect, box, ironPoly, turned, W, vN, vU, neg, UP, K, mobile, rng, SY, GB, applySurface, district: opts.district });
 
   // ---------- planning (deterministic per building, independent of LOD) ----------
   function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -681,7 +704,7 @@ export function createBuildings(THREE, world, opts = {}) {
       if (sloped) {
         const nn = nrm3([e.N[0] * P.roofH, P.dm, e.N[1] * P.roofH]);
         poly(T.body, [[e.p0[0], Hw, e.p0[1]], [e.p1[0], Hw, e.p1[1]], [t1[0], H, t1[1]], [t0[0], H, t0[1]]], nn, P.slate);
-        if (P.kind === 'row' && (!lod || !mobile || b.terrace)) emitDormers(P, e, lod, T, r);
+        if (P.kind === 'row') emitDormers(P, e, lod, T, r);
       } else if ((!e.fac && !(P.kind === 'tower' && e.l > 4)) || P.kind === 'plain') {
         const prev = edges[(i - 1 + n) % n], next = edges[(i + 1) % n];
         const h0 = P.mansard && prev.fac ? Hw : H, h1 = P.mansard && next.fac ? Hw : H;
@@ -714,7 +737,7 @@ export function createBuildings(THREE, world, opts = {}) {
       for (const t of tris) T.body.tri(ri[t[0]], ri[t[1]], ri[t[2]], 0, 1, 0);
     }
     if (P.kind === 'tower' && !lod) for (const e of edges) if (e.l > 2) sweep(T.body, e.f, [[0, 0], [e.l, 0]], H - 0.25, P_TOWER_CORNICE, P.trim);
-    if (P.kind === 'row' && (!lod || !mobile || b.terrace)) emitChimneys(P, T, r, lod);
+    if (P.kind === 'row') emitChimneys(P, T, r, lod);
     if (!lod && P.kind === 'row' && (P.wood || house === 'civic' || house === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
   }
 
@@ -950,7 +973,11 @@ export function createBuildings(THREE, world, opts = {}) {
     for (const B of bays) { wall(T, f, u, B.u0, y0, Hw, ops, col, lod); u = B.u1; }
     wall(T, f, u, e.l, y0, Hw, ops, col, lod);
     // cornice, water table, shop sign band
-    sweep(T.body, f, outline, Hw, lod ? P_MID : ornate ? P_CORNICE : P_EAVES, P.trim, !lod);
+    sweep(T.body, f, outline, Hw, lod ? ornate ? P_MID_CORNICE : P_MID : ornate ? P_CORNICE : P_EAVES, P.trim, !lod);
+    if (lod && ornate) {
+      if (F.mods.every(m => !m.door || m.door.floor >= P.fl1)) sweep(T.body, f, outline, P.fl1, P_MID_BAND, P.trim, false);
+      if (P.floors.length > 1) sweep(T.body, f, outline, P.floors[1], P_MID_BAND, P.trim, false);
+    }
     if (!lod && ornate) {
       if (F.mods.every(m => !m.door || m.door.floor >= P.fl1)) sweep(T.body, f, outline, P.fl1, P_BAND, P.trim, false);
       if (P.floors.length>1) sweep(T.body,f,outline,P.floors[1],P_BAND,P.trim,false);
@@ -1346,7 +1373,7 @@ export function createBuildings(THREE, world, opts = {}) {
   })();
   const M = Object.assign({
     body: applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'masonry'),
-    glass: applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.8, envMapIntensity: 1.2 }), 'glass'),
+    glass: applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.8, envMapIntensity: 1.2, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -6 }), 'glass'),
     iron: new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.5, map: railTex, alphaTest: 0.5, side: THREE.DoubleSide }),
   }, opts.materials || {});
   const air = opts.aerial || createMaterials(THREE, mobile);
@@ -1365,7 +1392,10 @@ export function createBuildings(THREE, world, opts = {}) {
   // the walker does not (moveWalker), so the street furniture lands exactly where it does by default.
   const dataGhosts = [];
   const ghosts = [];   // Chinatown: the stoop, bay and fence footprints the shopfronts no longer have
+  let turn = 0;
+  yield;
   for (const b of world.buildings) {
+    if (++turn % 6 === 0) yield;
     for (; oldShops[0]?.id < b.id; oldShops.shift()) { const s = oldShops[0]; takeTurns(s.street, s.id, s.p0, s.U, s.mods); }
     const mapped = facadesOf.has(b.id);
     if (bowed.has(b.id)) {
@@ -1394,6 +1424,7 @@ export function createBuildings(THREE, world, opts = {}) {
     for (const o of G.obstacles) if (!old.has(JSON.stringify(o))) ghosts.push(o);
   }
   neighbours.clear();
+  yield;
   if (world.addObstacle) {
     world.shopBays = shopBays;
     world.shopObstacles = [];
@@ -1406,17 +1437,41 @@ export function createBuildings(THREE, world, opts = {}) {
     for (const o of dataGhosts) world.addObstacle(o).ghost = true;
   }
 
-  function buildTile(t, lod, T) {
-    const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + lod;
-    const add = (gb, mat, shadow) => { if (gb.empty) return; const m = new THREE.Mesh(gb.geo(), mat); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.i.length / 3; };
-    add(T.body, M.body, true); add(T.glass, M.glass, true); add(T.iron, M.iron, !mobile); add(T.shop, nb.materials.shop, true); add(T.sign, nb.materials.sign, true);
-    if (T.kit?.triangles) { T.kit.build(air, g); stats.tris += T.kit.triangles; }
-    opts.onTile?.(g);
-    return g;
+  const FULL = 24000;
+  const fresh = lod => ({ body: new GB(true), glass: new GB(false, lod === 1), iron: new GB(), shop: new GB(), sign: new GB(), kit: new Kit(THREE, lod, mobile) });
+  function start(t) {
+    const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + t.want;
+    return { tile: t, lod: t.want, next: 0, group: g, parts: [], made: [], ...fresh(t.want) };
+  }
+  const PARTS = [['body', () => M.body, true], ['glass', () => M.glass, true], ['iron', () => M.iron, !mobile], ['shop', () => nb.materials.shop, true], ['sign', () => nb.materials.sign, true]];
+  function pack(T, all) {
+    const next = fresh(T.lod);
+    for (const [name, mat, shadow] of PARTS) {
+      const gb = T[name];
+      if (gb.empty || !all && gb.s.length < FULL) continue;
+      T[name] = next[name];
+      T.parts.push(g => { const m = new THREE.Mesh(gb.geo(), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.i.length / 3; });
+    }
+    const kit = T.kit;
+    if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); stats.tris += kit.triangles; }); }
+  }
+  function assemble(T) {
+    const g = new THREE.Group(); T.parts.shift()(g); opts.onTile?.(g);
+    if (T.lod === 0) for (const m of g.children) if (m.isMesh && !m.isInstancedMesh) lighten(m.geometry);
+    T.made.push(...g.children);
+  }
+  function show(T, m, unseen) {
+    T.group.add(m);
+    if (!unseen || !m.geometry.index) return;
+    m.userData.waits = [m.geometry.drawRange.count, m.frustumCulled]; m.geometry.setDrawRange(0, 0); m.frustumCulled = false;
+  }
+  function scrap(T) {
+    group.remove(T.group);
+    for (const m of [...T.group.children, ...T.made]) { stats.tris -= (m.geometry.index?.count || 0) / 3; m.geometry.dispose(); }
   }
   const stats = { tris: 0, tiles: tiles.size, lod0: 0, lod1: 0, buildMs: 0 };
   const queue = [], all = Array.from(tiles.values());
-  const blocks = mobile ? null : createBlocks(THREE, group);
+  const blocks = createBlocks(THREE, group, mobile ? 2 : 4);
   let pending = null;
   function tileDist(t, x, z) {
     const x0 = t.i * TILE, z0 = t.j * TILE;
@@ -1429,7 +1484,10 @@ export function createBuildings(THREE, world, opts = {}) {
     const old = t.obj, was = t.plain?.visible;
     if (old && t.lod === 1) blocks?.leave(t);
     t.obj = null;
-    if (lod < 2) { t.obj = buildTile(t, lod, buffers); group.add(t.obj); }
+    if (lod < 2) {
+      t.obj = buffers.group; group.add(t.obj);
+      for (const m of t.obj.children) if (m.userData.waits) { [m.geometry.drawRange.count, m.frustumCulled] = m.userData.waits; delete m.userData.waits; }
+    }
     t.lod = lod;
     const obj = t.obj;
     if (t.plain) { t.plain.userData.detailed = lod !== 2; t.plain.visible = lod === 2; }
@@ -1456,8 +1514,9 @@ export function createBuildings(THREE, world, opts = {}) {
   }
   // height: metres above the ground in flight, 0 on foot. From the air the middle version of
   // each tile stays on to FLIGHT metres, so roofs, bays and dormers no longer fall back to boxes.
-  const FLIGHT = mobile ? 420 : 2600;
-  const NEAR0 = NEAR, MID0 = MID, setReach = k => { if (k !== reach) { reach = k; NEAR = NEAR0*k; MID = MID0*k; BUDGET = (opts.budgetMs ?? 5)*(k > 1 ? 1.5 : 1); } };
+  const FLIGHT = mobile ? 900 : 2600, SKYLINE = mobile ? 1400 : 2200;
+  for (const t of all) t.reach = Math.min(SKYLINE, 12 * t.list.reduce((h, b) => Math.max(h, b.h || 0), 0));
+  const NEAR0 = NEAR, setReach = k => { if (k !== reach) { reach = k; NEAR = NEAR0*k; BUDGET = (opts.budgetMs ?? 5)*(k > 1 ? 1.5 : 1); } };
   // soft: swaps dissolve (the district on screen). rush: metres a second, so the queue favours what is still plain.
   let settled = false;
   function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0) {
@@ -1466,7 +1525,7 @@ export function createBuildings(THREE, world, opts = {}) {
     queue.length = 0;
     for (let i = 0; i < all.length; i++) {
       const t = all[i], d = overview ? Math.hypot(tileDist(t, x, z), height) : tileDist(t, x, z);
-      const far = overview ? FLIGHT : MID;
+      const far = Math.max(overview ? FLIGHT : MID, t.reach);
       let want = d < NEAR ? 0 : d < far ? 1 : 2;
       if (t.lod === 0 && want === 1 && d < NEAR + 12) want = 0;
       if (t.lod === 1 && want === 2 && d < far + 20) want = 1;
@@ -1474,7 +1533,7 @@ export function createBuildings(THREE, world, opts = {}) {
       t.dist = d + (t.lod === 1 && want === 0 ? late : 0);
       if (want !== t.lod) queue.push(t);
     }
-    if (pending && pending.tile.want !== pending.lod) pending = null;
+    if (pending && pending.tile.want !== pending.lod) { scrap(pending); pending = null; }
     if (!queue.length) { stats.buildMs = 0; return 0; }
     queue.sort(priority);
     const t0 = performance.now();
@@ -1484,24 +1543,32 @@ export function createBuildings(THREE, world, opts = {}) {
       const i = queue.indexOf(pending.tile);
       queue[i] = queue[0]; queue[0] = pending.tile;
     }
+    const first = queue.find(t => t.want < 2), urgent = first && first.lod === 2 && first.dist < 60;
+    const spend = soft && !urgent ? Math.min(BUDGET, 3) : BUDGET;
     for (const t of queue) {
       if (t.want === 2) { apply(t, 2, null, soft); continue; }
-      if (!pending) pending = { tile: t, lod: t.want, next: 0, body: new GB(true), glass: new GB(), iron: new GB(), shop: new GB(), sign: new GB(), kit: new Kit(THREE, t.want, mobile) };
-      while (pending.next < t.list.length) {
-        emit(t.list[pending.next++], t.want, pending);
-        if (!force && performance.now() - t0 > BUDGET) break;
+      const T = pending ||= start(t), over = () => !force && performance.now() - t0 > spend;
+      while (T.next < t.list.length && !over()) { emit(t.list[T.next++], t.want, T); pack(T, T.next === t.list.length); }
+      if (soft && !force) {
+        if (T.group.parent !== group) group.add(T.group);
+        while (T.parts.length && !T.made.length && !over()) assemble(T);
+        if (T.made.length) { show(T, T.made.shift(), true); break; }
+        if (T.next < t.list.length || T.parts.length) break;
+      } else {
+        while (T.parts.length && !over()) assemble(T);
+        while (T.made.length) show(T, T.made.shift(), false);
+        if (T.next < t.list.length || T.parts.length) break;
       }
-      if (pending.next < t.list.length) break;
-      apply(t, t.want, pending, soft);
+      apply(t, t.want, T, soft);
       pending = null;
-      if (!force && performance.now() - t0 > BUDGET) break;
+      if (over()) break;
     }
     stats.buildMs = performance.now() - t0;
     stats.lod0 = 0; stats.lod1 = 0; for (const t of tiles.values()) { if (t.lod === 0) stats.lod0++; else if (t.lod === 1) stats.lod1++; }
     return queue.length;
   }
   function dispose() {
-    pending = null;
+    if (pending) scrap(pending); pending = null;
     blocks?.dispose();
     for (const t of all) { t.settle?.(); if (t.obj) apply(t,2); }
     railTex.dispose(); nb.dispose();

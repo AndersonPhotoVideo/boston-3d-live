@@ -163,6 +163,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   // ---------- traffic signals: pole + mast arm over the arm's lanes, far-side heads facing the junction ----------
   const sigPole = [], sigArm = [], sigHead = [], lensItems = [[], [], []];
   for (const s of signalArms) {
+    yield;
     const { j, e } = s, J = j.J, h = e.pc.w / 2, n = perp(e.d);
     const P = [J[0] + e.d[0] * (e.t + 0.6), J[1] + e.d[1] * (e.t + 0.6)];
     if (opts.bridge) { const [u, v] = opts.bridge, L = Math.hypot(v[0] - u[0], v[1] - u[1]), under = q => { const x = q[0] - u[0], z = q[1] - u[1], t = (x * (v[0] - u[0]) + z * (v[1] - u[1])) / L; return t > -1 && t < L + 1 && Math.abs(x * (v[1] - u[1]) - z * (v[0] - u[0])) / L < 3.2; };
@@ -346,6 +347,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   for (const b of batches) if (b.list === hyd || b.list === bins || b.list === meters || b.list === signPosts)
     b.list.forEach((it, i) => { if (it.solid) it.solid.breakable = { item: it, batch: b, i }; });
   let knockDirty = false, lastDebrisT = 0;
+  const spare = new THREE.Mesh(new THREE.BoxGeometry(.01, .01, .01), M.body); spare.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(72), 3)); spare.name = 'debris shader'; spare.visible = false; group.add(spare);
   const debris = [], dm = new THREE.Matrix4(), dq = new THREE.Quaternion(), dp = new V3(), ds = new V3();
   function knock(o, vx = 0, vz = 0) {
     const k = o.breakable; if (!k || k.item.knocked) return;

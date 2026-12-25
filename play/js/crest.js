@@ -15,7 +15,7 @@ export function hole(T) {
   };
 }
 
-export function refine(T, geometry, height, slack = .02) {
+export function* refine(T, geometry, height, slack = .02) {
   const from = geometry.attributes, names = Object.keys(from), size = names.map(n => from[n].itemSize), all = names.map(n => Array.from(from[n].array)), p = all[names.indexOf('position')];
   const halves = new Map(), done = [], todo = Array.from(geometry.index.array);
   let count = from.position.count;
@@ -35,7 +35,10 @@ export function refine(T, geometry, height, slack = .02) {
     halves.set(id, k);
     return k;
   };
+  let turn = 0;
+  yield;
   while (todo.length) {
+    if (++turn % 250 === 0) yield;
     const c = todo.pop(), b = todo.pop(), a = todo.pop();
     let cut = -1, u, v, w, longest = 0;
     for (const [i, j, k] of [[a, b, c], [b, c, a], [c, a, b]]) {
@@ -45,6 +48,7 @@ export function refine(T, geometry, height, slack = .02) {
     if (cut < 0) done.push(a, b, c);
     else todo.push(u, cut, w, cut, v, w);
   }
+  yield;
   names.forEach((n, i) => geometry.setAttribute(n, new T.BufferAttribute(new from[n].array.constructor(all[i]), size[i], from[n].normalized)));
   geometry.setIndex(done);
   return geometry;
@@ -67,7 +71,7 @@ export function crest(T, group) {
     Object.assign(far.material, { depthFunc: T.AlwaysDepth, depthWrite: false });
   }
   if (far) pass(far, 'far depth', -6.9, { depthWrite: true }, `at.y -= ${DEEP}; gl_Position = projectionMatrix * viewMatrix * at;`);
-  pass(ground, 'hill', -6.4, { depthWrite: true }, `at.y -= ${SINK}; gl_Position = projectionMatrix * viewMatrix * at;`);
+  if (far) pass(ground, 'hill', -6.4, { depthWrite: true }, `at.y -= ${SINK}; gl_Position = projectionMatrix * viewMatrix * at;`);
   for (const n of ['ground', 'parks', 'paths']) if (mesh(n)) Object.assign(mesh(n).material, only(0, OPEN), { depthFunc: T.LessEqualDepth, depthWrite: false });
   const cutter = mesh('street opening');
   if (cutter) { pass(cutter, 'street opening in sight', -6.3, mark(OPEN), plain); Object.assign(cutter.material, only(OPEN, OPEN)); }

@@ -1,6 +1,6 @@
 // All measurements are in wall-local metres. The OSM segments anchor both
 // returns of each arm. The ashlar, porch and tracery are procedural studies.
-export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobile}) {
+export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobile}) {
   const umber=lin('#58392c'),buff=lin('#b49879'),iron=lin('#302a24');
   const gold=lin('#bf914d'),slate=lin('#584941');
   const lights=['#364553','#283239','#413c48','#59544c','#383537','#4e3732'].map(lin);
@@ -18,7 +18,9 @@ export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobil
   // Parish house, north of the apse. Use the survey vertices rather than
   // a bounding box: the stair pavilion projects beyond the main gable.
   const parish=parts.find(p=>p.id.endsWith('882')).ring;
+  yield;
   for(const [i,j,count] of [[8,0,6],[7,8,1],[5,6,4],[4,5,5],[0,4,5],[6,7,1]]){
+    yield;
     const a=parish[i],b=parish[j],f=edge(b,a), w=Math.hypot(a[0]-b[0],a[1]-b[1]);
     const bay=w/count;
     f.block(0,w,0,1.03,.16,buff,.25,3);
@@ -42,6 +44,7 @@ export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobil
   // A real void under the walk. Paired column lines face the courtyard
   // and the outer path, with deep voussoirs and a continuous head beam.
   const walk=parts.find(p=>p.id.endsWith('884')).ring;
+  yield;
   for(const [i,j,count] of [[0,1,4],[3,4,3],[4,5,4],[10,11,3],[11,0,2]]){
     const a=walk[i],b=walk[j],f=edge(a,b),w=Math.hypot(a[0]-b[0],a[1]-b[1]),bay=w/count;
     f.block(0,w,.02,.22,.28,buff,.62,3);
@@ -141,7 +144,9 @@ export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobil
     }
     apex(f,0,30.86,.15,.31);
   }
+  yield;
   transept(edge(point('8712',1),point('8712',2)));
+  yield;
   transept(edge(point('8713',3),point('8713',4)));
 
   function aisle(f,w,count,base,top){
@@ -154,6 +159,7 @@ export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobil
     corbels(f,w,top-.36,Math.floor(w/.83));
   }
   // Return around each corner, from the porch walls to the crossing.
+  yield;
   for(const [id,a,b,w,base,top,n] of [
     ['8721',2,3,6.55,.36,10,2],['8721',2,3,6.55,10.22,21.56,2],
     ['8723',2,4,6.55,10.22,21.56,2],['8723',2,4,6.55,.36,10,2],
@@ -165,11 +171,13 @@ export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobil
     ['7878',2,5,6.91,.6,9.95,2],['7878',5,6,8.04,.6,9.95,3],
     ['7876',0,3,13.72,.6,9.95,4],['7876',5,7,8.84,.6,9.95,3]
   ])aisle(edge(point(id,a),point(id,b)),w,n,base,top);
+  yield;
   for(const sign of [-1,1]){
     const side=facade(155.1+sign*1.39,83.77+sign*14.16,.097*sign,sign);
     aisle(side,6.12,2,.46,9.47);
   }
   // The apse follows each facet of the curved OSM ring with continuous courses.
+  yield;
   for(let j=0;j<14;j++){
     const a=point('7877',j+1),b=point('7877',j),f=edge(a,b);
     const w=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -180,6 +188,7 @@ export function detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobil
     f.column(-w/2,7.51,7.02,.122,.38,red,buff);
     corbels(f,w,15.48,3);
   }
+  yield;
   westPorch(facade(158.06,83.46,-1,.1005));
   // Desktop stone carving. Sweep a rounded moulding around an arch and
   // compute the normal for each strip in the actual plane of the west wall.

@@ -10,8 +10,7 @@ function tenement(k, f, P, seed, corner) {
   const lip = P.mansard ? 0 : (seed % 5) * .29;
   slab(k,f,0,w,-.22,.24,top-.48,top+lip,trim);
   slab(k,f,-.08,w+.08,-.32,.48,top+lip,top+lip+.21,iron);
-  if (k.lod) return;
-  if (corner && w > 5 && top > 7) {
+  if (!k.lod && corner && w > 5 && top > 7) {
     const end = Math.min(w-.2,6.4);
     slab(k,f,.2,end,0,.13,.06,3,iron);
     for (const [lo,hi,y] of [[.36,1.57,.28],[1.74,end-.16,.65]]) pane(k,f,lo,hi,y,2.8,'#425358',{d:.16});
@@ -19,7 +18,7 @@ function tenement(k, f, P, seed, corner) {
     slab(k,f,.15,w-.15,0,1.03,3.25,3.47,['#65322a','#28423b','#343545'][seed%3]);
     slab(k,f,.15,w-.15,.95,1.05,3.03,3.26,trim);
   }
-  for (let s=.32; s<w-.2; s+=.64) slab(k,f,s,s+.14,0,.4,top-.31,top+.02,trim);
+  if (!k.lod) for (let s=.32; s<w-.2; s+=.64) slab(k,f,s,s+.14,0,.4,top-.31,top+.02,trim);
   if (P.detail || P.kind!=='row' || P.H>25.2 || P.wood || w<5 || top<9 || seed%3===0) return;
   const a = Math.min(w-3.8, w*(seed%2 ? .18 : .48)), b = a+3.35;
   const floors = P.floors || [];
@@ -29,15 +28,15 @@ function tenement(k, f, P, seed, corner) {
     slab(k,f,a,b,.02,1.08,y,y+.11,iron);
     slab(k,f,a,b,1.01,1.09,y+1,y+1.08,iron);
     const post = k.mobile ? .48 : .22;
-    for(let u=a;u<=b;u+=post) beam(k,xyz(f,u,1.04,y),xyz(f,u,1.04,y+1),.036,iron);
-    for(const s of [a,b]) {
+    if (!k.lod) for(let u=a;u<=b;u+=post) beam(k,xyz(f,u,1.04,y),xyz(f,u,1.04,y+1),.036,iron);
+    if (!k.lod) for(const s of [a,b]) {
       beam(k,xyz(f,s,0,y+1),xyz(f,s,1.05,y+1),.06,iron);
       beam(k,xyz(f,s,0,y-.82),xyz(f,s,1,y),.07,iron);
     }
     if (j+1<floors.length) {
       const rise = floors[j+1]-floors[j], run = j%2 ? -1 : 1, start = run>0 ? a+.39 : b-.39;
       for (const d of [.31,.93]) beam(k,xyz(f,start,d,y),xyz(f,start+run*2.5,d,y+rise),.09,iron);
-      if (!k.mobile) for (let step=1;step<12;step++) {
+      if (!k.mobile && !k.lod) for (let step=1;step<12;step++) {
         const u = start+run*2.5*step/12;
         slab(k,f,u-.11,u+.11,.32,.94,y+rise*step/12,y+rise*step/12+.055,iron);
       }

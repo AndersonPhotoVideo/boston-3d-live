@@ -133,10 +133,11 @@ export function carried(B, key, base) {
     aloft: (i, x, z) => { const l = lift(i); return !!l && Math.abs(l(x, z)) > 1; } };
 }
 
-export function clearUnder(streets, key) {
+export function* clearUnder(streets, key) {
   if (!reaches(key)) return;
   const m = MAPS[key];
   for (const [list, pad] of [[streets.lamps, .8], [streets.trees, 2.2], [streets.parked, 1.2]]) for (let i = list.length - 1; i >= 0; i--) {
+    if (i % 40 === 0) yield;
     const o = list[i], [e, s] = out(m, o.x, o.z), hit = hole(e, s) || surfaces(e, s, .4).some(f => Math.abs(f.y) < .1) || surfaces(e, s, pad).some(f => list !== streets.parked ? f.y > .1 : f.y > .06 && f.y < 3.4);
     if (!hit && !(list === streets.parked && PIERS.some(p => p.cols.some(c => Math.hypot(p.e - p.v * c - e, p.s + p.u * c - s) < 3.2)))) continue;
     if (o.solid) { o.solid.minH = 99; o.solid.gone = true; }

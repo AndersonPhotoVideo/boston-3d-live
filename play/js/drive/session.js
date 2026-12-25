@@ -26,6 +26,21 @@ function mulberry32(a) {
   };
 }
 
+function shine(mats, sky) {
+  for (const k of ['paint', 'glass', 'rim', 'chrome', 'disc', 'carbon', 'head', 'tail', 'black', 'cell', 'roof']) {
+    if (!mats[k]) continue;
+    mats[k].envMap = sky;
+    mats[k].envMapIntensity = k === 'glass' ? 1.4 : k === 'paint' ? 0.9 : k === 'black' || k === 'cell' ? 0.35 : 0.8;
+  }
+}
+export async function sample({ scene, renderer, light }, id) {
+  const spec = id && findVehicle(id), built = spec ? await spec.build(THREE) : (await createCar(THREE, BGU, { aCG: 1.2, bCG: 1.3, trackF: 1.6, trackR: 1.6, Rf: .34, Rr: .35, lite: !!globalThis.boston?.mobile }));
+  const group = built.group || built, u = built.group ? built : built.userData;
+  light?.wire(group);
+  if (!u.ownSky && u.materials) shine(u.materials, scene.environment || carEnvironment(renderer));
+  return group;
+}
+
 export async function attach({ scene, camera, renderer, getCity, getState }) {
   const env = {
     collide(x, z, r) {
@@ -119,12 +134,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   }
   if (mats.tail) mats.tail.emissiveIntensity = 1.6;
   // Reflections for the car only (the city has no environment map): paint, glass, wheels and chrome were flat or black.
-  const refl = built.ownSky ? null : scene.environment || carEnvironment(renderer);
-  if (refl) for (const k of ['paint', 'glass', 'rim', 'chrome', 'disc', 'carbon', 'head', 'tail', 'black', 'cell', 'roof']) {
-    if (!mats[k]) continue;
-    mats[k].envMap = refl;
-    mats[k].envMapIntensity = k === 'glass' ? 1.4 : k === 'paint' ? 0.9 : k === 'black' || k === 'cell' ? 0.35 : 0.8;
-  }
+  if (!built.ownSky) shine(mats, scene.environment || carEnvironment(renderer));
   const spots = [];
   if (ride) {
     for (const l of carGroup.userData.lights || []) spots.push(l);
@@ -515,10 +525,10 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     return radio = carRadio({ getCtx: () => { audioUnlock(); return audio.ctx; }, toast() {} });
   }
   // The car comes with the radio on. Browsers allow sound only from a real tap or key press, so the first one at the wheel starts it.
-  function radioOn(e) {
-    if (!active || tuned || e?.target?.closest?.('#driveRadio') || navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  function radioOn(e, byHand = false) {
+    if (!active || tuned || e?.target?.closest?.('#driveRadio, #g-radio') || navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     tuned = true;
-    tuner().start();
+    tuner().start(byHand);
   }
   for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, radioOn, true);
   function radioKey(e) {
@@ -531,12 +541,9 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     else if (e.code === 'KeyU') tuner().pick();
   }
   function radioPower(on) {
-    if (!radio) return;
-    radio.setMuted(!on);
-    if (!on) radio.el.pause();
-    else if (radio.el.getAttribute('src')) radio.el.play().catch(() => {});
+    radio?.setMuted(!on);
   }
-  document.getElementById('driveRadio').onclick = e => { e.currentTarget.blur(); if (tuned) tuner().step(1); else radioOn(); };
+  document.getElementById('driveRadio').onclick = e => { e.currentTarget.blur(); if (tuned) tuner().step(1); else radioOn(null, true); };
   function audioThump(intensity) {
     vehicle.rumble(0.4 + intensity * 0.6, 0.6 * intensity, 160);
     if (!audio.started) return;

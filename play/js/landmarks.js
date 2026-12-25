@@ -383,12 +383,16 @@ export function* landmarkSteps(THREE, world, opts = {}) {
   }else if(opts.only){
     if(opts.only.includes('arlington-street-church'))arlingtonStreet(tools,{lin});
   }else{
-    chapels(tools,{lin,cyl,g:gbFor(body),dome,arlington:!opts.skip?.includes('arlington-street-church')});
+    yield* chapels(tools,{lin,cyl,g:gbFor(body),dome,arlington:!opts.skip?.includes('arlington-street-church')});
+    yield;
     oldSouthMass(tools,{lin,cyl,g:gbFor(body),dome});
+    yield;
     const masonry=new GB();
     const near=sculpt({g:masonry,lin,cyl,THREE,extra,landmarks:false});
     southTrim(near,lin);
+    yield;
     oldSouthTrim(near,{lin});
+    yield;
     const south=new THREE.LOD(), close=new THREE.Mesh(masonry.geo(),body);
     south.name='Old South ? porch and tower trim';
     south.position.set(-14,0,6);
@@ -400,7 +404,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     yield;
     // A separate, tightly bounded buffer keeps this detail out of other views.
     const trim=new GB();
-    detailTrinity(sculpt({g:trim,lin,cyl,THREE,extra,landmarks:false}),{
+    yield* detailTrinity(sculpt({g:trim,lin,cyl,THREE,extra,landmarks:false}),{
       lin,cyl,g:trim,mobile:opts.mobile,parts:LANDMARKS.find(m=>m.slug==='trinity-church').parts
     });
     yield;
@@ -409,7 +413,8 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     ornament.castShadow=ornament.receiveShadow=true;
     extra.push(ornament);
     yield;
-    if(selected.some(l=>l.slug===LIBRARY))extra.push(buildLibrary(THREE,{GB,lin,mobile:opts.mobile}));
+    if(selected.some(l=>l.slug===LIBRARY))extra.push(yield* buildLibrary(THREE,{GB,lin,mobile:opts.mobile}));
+    yield;
     for(const [x,z] of towerRing(.62)){
       const b=gbFor(body);
       cyl(b,x,z,1.48,1.48,28,40.4,lin('#9e7768'),16,15);

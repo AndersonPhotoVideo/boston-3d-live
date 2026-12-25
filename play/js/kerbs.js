@@ -199,6 +199,7 @@ export function* outline(road, slack = .006, bend = .4, joins = []) {
       pairs.push([gap * (1.6 - .6 * on), i, j]);
     }
   }));
+  yield;
   pairs.sort((a, b) => a[0] - b[0]);
   yield;
   for (const [, i, j] of pairs) if (runs[i].next === undefined && runs[j].prev === undefined) { runs[i].next = j; runs[j].prev = i; }
@@ -233,12 +234,12 @@ export function* outline(road, slack = .006, bend = .4, joins = []) {
     }
     chains.push(c);
   };
-  runs.forEach((e, i) => { if (e.prev === undefined) take(follow(i)); });
-  runs.forEach((e, i) => { if (!e.used) take(follow(i)); });
-  for (const c of chains) ease(c, fills);
-  flare(chains, joins, fills);
   yield;
-  for (const c of chains) soften(c, bend, fills);
+  for (const [i, e] of runs.entries()) if (e.prev === undefined) { take(follow(i)); if (i % 40 === 0) yield; }
+  for (const [i, e] of runs.entries()) if (!e.used) { take(follow(i)); yield; }
+  for (const [i, c] of chains.entries()) { ease(c, fills); if (i % 10 === 0) yield; }
+  for (const j of joins) { flare(chains, [j], fills); yield; }
+  for (const [i, c] of chains.entries()) { soften(c, bend, fills); if (i % 10 === 0) yield; }
   return { chains, islands, fills };
 }
 
@@ -284,10 +285,13 @@ function spot(c, s) {
   return { p: [a[0] + d[0] * t, a[1] + d[1] * t], d };
 }
 
-export function placeRamps(chains, wants, free) {
+export function* placeRamps(chains, wants, free) {
   const grid = new Map(), ramps = [];
   for (const c of chains) { measure(c); c.d.forEach((_, i) => cells([c.p[i], c.p[(i + 1) % c.p.length]], CELL, .8, k => drop(grid, k, [c, i]))); }
+  let turn = 0;
+  yield;
   for (const w of wants) {
+    if (++turn % 4 === 0) yield;
     let best = null, near = .8;
     for (const [c, i] of grid.get(cellOf(...w.p, CELL)) || []) {
       const a = c.p[i], d = c.d[i], t = Math.max(0, Math.min(c.at[i + 1] - c.at[i], (w.p[0] - a[0]) * d[0] + (w.p[1] - a[1]) * d[1])), off = Math.hypot(a[0] + d[0] * t - w.p[0], a[1] + d[1] * t - w.p[1]);

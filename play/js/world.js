@@ -157,7 +157,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const base = r.map(p => gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1]));
     for (const t of tris) gb.tri(base[t[0]], base[t[1]], base[t[2]], 0, 1, 0);
   }
-  function drapedPolygon(gb, ring, y, step) {
+  function* drapedPolygon(gb, ring, y, step) {
     const r = ring.length > 2 && key(ring[0]) === key(ring[ring.length - 1]) ? ring.slice(0, -1) : ring;
     if (r.length < 3) return;
     const points = r.map(p => [p[0], p[1]]), at = points.map(p => gb.v(p[0], y, p[1], 0, 1, 0, p[0], p[1])), halves = new Map();
@@ -171,7 +171,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       return halves.get(id);
     };
     const todo = THREE.ShapeUtils.triangulateShape(r.map(p => new THREE.Vector2(p[0], p[1])), []);
+    let turn = 0;
     while (todo.length) {
+      if (++turn % 400 === 0) yield;
       let [a, b, c] = todo.pop();
       const d = half(a, b), e = half(b, c), f = half(c, a), cuts = (d >= 0) + (e >= 0) + (f >= 0);
       if (!cuts) gb.tri(at[a], at[b], at[c], 0, 1, 0);
@@ -547,7 +549,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       const x0 = Math.min(...q.map(p => p[0])), x1 = Math.max(...q.map(p => p[0])), z0 = Math.min(...q.map(p => p[1])), z1 = Math.max(...q.map(p => p[1]));
       return !boxes.some(b => b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 && q.some(p => inside(p, b.r))) && !stuff.some(p => inside(p, q.slice(0, 4)));
     };
-    ramps = placeRamps(chains, wants, free);
+    ramps = yield* placeRamps(chains, wants, free);
     yield* drawKerbs(chains, { kerb: gKerb, cut: gCut, gutter: gGutter, mobile: !!opts.mobile, step: opts.elevation ? 4 : 0 });
   }
   const street = { level: levels(strips, later ? [] : road.tris.map(t => t.p), ramps), ramps };
@@ -573,29 +575,36 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
   for (const r of B.river) polygon(gRiver, pts(r), -0.6);
-  for (const [, , r] of B.parks) opts.elevation ? drapedPolygon(gPark, pts(r), SIDEWALK_Y, 9) : polygon(gPark, pts(r), SIDEWALK_Y);
+  for (const [, , r] of B.parks) { yield; if (opts.elevation) yield* drapedPolygon(gPark, pts(r), SIDEWALK_Y, 9); else polygon(gPark, pts(r), SIDEWALK_Y); }
   // The Copley Square Fountain (js/aerial/copley-square.js) is a raised basin: its water stands just over the lawn. Sunk like the
   // other ponds, the lawn in front of the fountain wall hid the nearest metres of it.
   const copley = r => B.meta?.rotationDeg && r[0] > 120 && r[0] < 147 && r[1] > 38 && r[1] < 56;
   for (const r of B.water) polygon(gWater, pts(r), copley(r) ? SIDEWALK_Y + 0.03 : -0.3);
+  yield;
   if (!gRiver.empty) add3(gRiver.geo(), layerMat(M.river), 'river', -5);
+  yield;
   if (!gPark.empty) add3(gPark.geo(), layerMat(M.park), 'parks', -4);
   if (!gWater.empty) add3(gWater.geo(), layerMat(M.water), 'ponds', -3);
   if (!gPath.empty) add3(gPath.geo(), layerMat(M.path), 'paths', -2);
+  yield;
   const opening = gCut.geo();
   { const p = [...gCut.p], i = [...gCut.i], n = p.length / 3; for (let k = 0; k < gRoad.p.length; k += 3) p.push(gRoad.p[k], SIDEWALK_Y, gRoad.p[k + 2]); for (const k of gRoad.i) i.push(k + n);
     opening.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); opening.setIndex(i); pack(THREE, opening, ['position']); opening.computeBoundingSphere(); }
   const cutter = add3(opening, new THREE.ShaderMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth,
     vertexShader: 'void main(){ vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=(projectionMatrix*mvPosition).xyww; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' }), 'street opening', -1.5);
   cutter.receiveShadow = false;
+  yield;
   add3(gRoad.geo(), M.road, 'roads', -1);
+  yield;
   add3(pack(THREE, gGutter.geo(), ['position', 'color']), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
     blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor }), 'gutters', -.9).receiveShadow = false;
+  yield;
   add3(pack(THREE, gKerb.geo(), ['position', 'normal', 'uv', 'color']), kerbMat(M.kerb), 'kerbs').castShadow = !opts.mobile;
+  yield;
   if (!gWhite.empty) add3(gWhite.geo(), decalMat(M.white), 'markings-white');
   if (!gYellow.empty) add3(gYellow.geo(), decalMat(M.yellow), 'markings-yellow');
 
-  if (opts.elevation) for (const m of group.children) if (['ground', 'river', 'ponds', 'paths', 'street opening', 'roads', 'gutters', 'markings-white', 'markings-yellow'].includes(m.name)) refine(THREE, m.geometry, opts.elevation).translate(0, /gutters|markings/.test(m.name) ? .016 : 0, 0);
+  if (opts.elevation) for (const m of group.children) if (['ground', 'river', 'ponds', 'paths', 'street opening', 'roads', 'gutters', 'markings-white', 'markings-yellow'].includes(m.name)) (yield* refine(THREE, m.geometry, opts.elevation)).translate(0, /gutters|markings/.test(m.name) ? .016 : 0, 0);
 
   // ---------- buildings (plain extrusions; S2/S3 replace the walls and roofs) ----------
   const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
@@ -773,7 +782,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     return c;
   }
   function collide(x, z, r, smash) {
-    let px = x, pz = z, sx = 0, sz = 0, hit = false;
+    let px = x, pz = z, sx = 0, sz = 0, hit = false, last = null, within = false;
     for (let iter = 0; iter < 3; iter++) {
       const cx = Math.floor(px / EC), cz = Math.floor(pz / EC);
       let moved = false;
@@ -786,13 +795,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
           const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
           const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
           const dx = px - (ax + ux * t), dz = pz - (az + uz * t), d = Math.hypot(dx, dz);
-          const inBld = holds(px, pz, b.ring);
+          if (b !== last) { last = b; within = holds(px, pz, b.ring); }
+          const inBld = within;
           if (!inBld && !(d < r)) continue;
           if (b.breakable && smash) { b.broken = true; smash(b); continue; }
           const wall = inBld || !(d > 1e-6), f = 1 / d, nx = wall ? e.out[0] : dx * f, nz = wall ? e.out[1] : dz * f;
           const push = inBld ? d + r : r - d;
           if (inBld && d > 6) continue;
-          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true;
+          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true; last = null;
         }
       }
       if (!moved) break;
@@ -1001,8 +1011,11 @@ function flightContext(T, B, opts, group, ground) {
     for (let i=0; i<count; ++i) {
       const kind = view.getUint16(k,true), n = view.getUint16(k+2,true);
       k += 4;
-      if (!layers.has(kind)) layers.set(kind,new Path2D());
-      const path = layers.get(kind);
+      if (!layers.has(kind)) layers.set(kind,[]);
+      const runs = layers.get(kind);
+      if (!runs.length || kind >= 3 && runs.at(-1).points > 1500) runs.push({ path: new Path2D(), points: 0 });
+      const { path } = runs.at(-1);
+      runs.at(-1).points += n;
       for (let j=0,u,v; j<n; ++j,k+=4) {
         const E = view.getInt16(k,true), S = view.getInt16(k+2,true), e = E-dx, z = S-dz;
         // The bridges stand as bridges (aerial/bridges.js): no road on the water under them.
@@ -1024,7 +1037,7 @@ function flightContext(T, B, opts, group, ground) {
     // Parks, then water over the parks that reach into it, then the islands in that water.
     for (const [kind,colour] of [[2,'#4b622e'],[0,'#175676'],[1,'#4b622e']]) {
       pen.fillStyle=colour;
-      if (layers.has(kind)) pen.fill(layers.get(kind));
+      if (layers.has(kind)) pen.fill(layers.get(kind)[0].path);
       flush(); yield;
     }
     const area=(gap,path=new Path2D())=>{corners(opts.district,gap).forEach((p,i)=>path[i?'lineTo':'moveTo'](...p));path.closePath();return path;};
@@ -1040,10 +1053,8 @@ function flightContext(T, B, opts, group, ground) {
     outside.rect(-span/2,-span/2,span,span); area(30,outside);
     pen.save(); pen.clip(outside,'evenodd');
     for (const [width,lines] of layers) if (width >= 3) {
-      pen.lineWidth = width+4; pen.strokeStyle = '#918d80'; pen.stroke(lines);
-      flush(); yield;
-      pen.lineWidth = width; pen.strokeStyle = '#4a4b4c'; pen.stroke(lines);
-      flush(); yield;
+      for (const { path } of lines) { pen.lineWidth = width+4; pen.strokeStyle = '#918d80'; pen.stroke(path); flush(); yield; }
+      for (const { path } of lines) { pen.lineWidth = width; pen.strokeStyle = '#4a4b4c'; pen.stroke(path); flush(); yield; }
     }
     pen.restore();
     yield;

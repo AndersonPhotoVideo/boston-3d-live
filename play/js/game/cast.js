@@ -39,7 +39,7 @@ export function create(G) {
   const api = {
     ride, mount: b => ride.mount(b || beasts.all.filter(x => x.who === 'horse').sort((p, q) => p.d2 - q.d2)[0]), dismount: () => ride.dismount(),
     beasts, animals: beasts.all, beast: (who, opts) => beasts.spawn(who, opts),
-    looks: LOOKS, people, actors: people.all, fight, player, env, spawn: (who, opts) => people.spawn(who, opts), load: () => people.ready(), brawl: (a, o) => fight.brawl(a, o), calm: () => fight.calm(), get enemies() { return fight.enemies; }, drop: fight.drop, puff: a => fight.vape(a), punch: player.punch, toss: player.toss,
+    looks: LOOKS, people, actors: people.all, fight, player, env, spawn: (who, opts) => people.spawn(who, opts), load: () => people.ready(), async warm() { await people.ready(); const W = people.W; if (!W) return; W.want(LOOKS.goon); while (W.waiting) { W.clear(); await new Promise(requestAnimationFrame); } await beasts.load('goose'); }, brawl: (a, o) => fight.brawl(a, o), calm: () => fight.calm(), get enemies() { return fight.enemies; }, drop: fight.drop, puff: a => fight.vape(a), punch: player.punch, toss: player.toss,
     clear() { for (const a of [...people.all]) a.free(); for (const b of [...beasts.all]) b.free(); },
     update(dt) { hook(); wild(); drive(dt); fight.update(dt); beasts.update(dt); people.update(dt); player.update(dt); ride.late(dt); for (const a of people.all) if (a.act === 'puff' && a.actT > .95 && !a.blown) { a.blown = true; fight.vape(a); } else if (a.act !== 'puff') a.blown = false; },
   };

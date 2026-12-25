@@ -46,20 +46,23 @@ const FABRICS = [['#16223f'], ['#16382a'], ['#5a1a1f'], ['#121212'], ['#d8cfb8']
   ['#16223f', '#e9e6dc'], ['#16382a', '#e9e6dc'], ['#5a1a1f', '#e6dcc4']];
 const NSIGN = SIGN_NAMES.length;
 
-export function createNewbury(THREE, h) {
+const sheets = new Map();
+export function* createNewbury(THREE, h) {
   const { poly, rect, box, ironPoly, turned, W, vN, vU, neg, UP, K, mobile, rng, SY, GB } = h;
   const S = mobile ? .5 : 1;
   const AW = 2048 * S, AH = 2048 * S, CW = 512 * S, CH = 120 * S, COLS = 4;
   const NATURAL = CW / CH * .56;            // board width at natural scale for a 0.56 m tall board
 
   // ---------- sign atlas: boards, awning fabrics, blade signs ----------
-  const canvas = document.createElement('canvas'); canvas.width = AW; canvas.height = AH;
+  const drawn = sheets.get(mobile), canvas = drawn || document.createElement('canvas');
+  if (!drawn) { canvas.width = AW; canvas.height = AH; }
   const g = canvas.getContext('2d');
-  g.fillStyle = '#222'; g.fillRect(0, 0, AW, AH);
+  if (!drawn) { g.fillStyle = '#222'; g.fillRect(0, 0, AW, AH); }
   const SERIF = 'Georgia, "Times New Roman", serif', SANS = '"Segoe UI", Arial, sans-serif';
   const fit = (txt, font, maxW, size) => { for (; size > 8; size -= 2) { g.font = font.replace('#', size); if (g.measureText(txt).width <= maxW) break; } return size; };
   const styleOf = i => i >= GENERIC ? KNOWN[i - GENERIC].style : i % 7;
-  for (let i = 0; i < NSIGN; i++) {
+  if (!drawn) for (let i = 0; i < NSIGN; i++) {
+    if (i % 3 === 0) yield;
     const st = STYLES[styleOf(i)], x0 = (i % COLS) * CW, y0 = Math.floor(i / COLS) * CH;
     g.fillStyle = st.bg; g.fillRect(x0, y0, CW, CH);
     g.strokeStyle = st.fg; g.globalAlpha = .55; g.lineWidth = 3 * S;
@@ -72,14 +75,15 @@ export function createNewbury(THREE, h) {
     g.fillText(txt, x0 + CW / 2, y0 + CH / 2 + 3 * S);
     if ('letterSpacing' in g) g.letterSpacing = '0px';
   }
+  yield;
   const FY = Math.ceil(NSIGN / COLS) * CH, FWd = 256 * S, FHt = 128 * S;
-  FABRICS.forEach(([a, b], i) => {
+  if (!drawn) FABRICS.forEach(([a, b], i) => {
     const x0 = i * FWd, y0 = FY;
     g.fillStyle = a; g.fillRect(x0, y0, FWd, FHt);
     if (b) { g.fillStyle = b; for (let x = 0; x < FWd; x += 32 * S) g.fillRect(x0 + x, y0, 16 * S, FHt); }
   });
   const BY = FY + FHt, BWd = 256 * S, BHt = 192 * S;
-  BLADE_NAMES.forEach((txt, i) => {
+  if (!drawn) BLADE_NAMES.forEach((txt, i) => {
     const [bg, fg] = BLADE_LOOK[i], x0 = (i % 8) * BWd, y0 = BY + Math.floor(i / 8) * BHt, serif = i % 3 !== 1 ? SERIF : SANS;
     g.fillStyle = bg; g.fillRect(x0, y0, BWd, BHt);
     g.strokeStyle = fg; g.lineWidth = 5 * S; if (i % 2 === 0) g.strokeRect(x0 + 9 * S, y0 + 9 * S, BWd - 18 * S, BHt - 18 * S);
@@ -89,15 +93,17 @@ export function createNewbury(THREE, h) {
     g.fillRect(x0 + BWd * .3, y0 + BHt * .76, BWd * .4, 4 * S);
     g.beginPath(); g.arc(x0 + BWd / 2, y0 + BHt * .24, 13 * S, 0, 7); g.fill();
   });
+  yield;
   const LY = BY + 2 * BHt;
-  ['#d9a45c', '#1d2a24', '#e9e4d6'].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * 256 * S, LY, 256 * S, 96 * S); });
+  if (!drawn) ['#d9a45c', '#1d2a24', '#e9e4d6'].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * 256 * S, LY, 256 * S, 96 * S); });
   const chalk = (x, colour, rows) => {
     g.save(); g.translate(x * S, LY); g.scale(4.2 * S, S); g.fillStyle = colour;
     for (const [txt, y, px] of rows) { g.font = 'bold ' + px + 'px ' + SERIF; g.fillText(txt, 0, y); }
     g.restore();
   };
-  chalk(384, '#f2efe4', [['OPEN', 26, 19], ['please', 52, 14], ['come in', 72, 14]]);
-  chalk(640, '#5a1a1f', [['SALE', 32, 21], ['inside', 60, 15]]);
+  if (!drawn) chalk(384, '#f2efe4', [['OPEN', 26, 19], ['please', 52, 14], ['come in', 72, 14]]);
+  if (!drawn) chalk(640, '#5a1a1f', [['SALE', 32, 21], ['inside', 60, 15]]);
+  sheets.set(mobile, canvas);
   const atlas = new THREE.CanvasTexture(canvas);
   atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 8; atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
   const uvAt = (x, y) => [x / AW, 1 - y / AH];

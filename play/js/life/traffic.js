@@ -9,7 +9,7 @@ import { onTod } from '../night.js';
 import { MAPS, margin } from '../aerial/maps.js';
 
 // metres: how much main-street lane there is per car. Phones get fewer cars on fewer blocks.
-const DESKTOP = { max: 64, reach: 230, metres: 34 }, PHONE = { max: 26, reach: 150, metres: 40 };
+const DESKTOP = { max: 64, reach: 230, metres: 34 }, PHONE = { max: 32, reach: 150, metres: 40 };
 
 export function* trafficSteps(T, ctx) {
   const { key, world, height, props, streets, mobile } = ctx, size = mobile ? PHONE : DESKTOP, map = MAPS[key];

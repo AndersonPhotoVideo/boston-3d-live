@@ -58,7 +58,7 @@ function materials(THREE, mobile) {
   return { body, glass, letters };
 }
 
-export function buildLibrary(THREE, { GB, lin, mobile }) {
+export function* buildLibrary(THREE, { GB, lin, mobile }) {
   const S = new GB(), W = new GB(), D = new GB(), L = new GB();
   const C = Object.fromEntries(Object.entries({ granite: '#bda998', light: '#c9b7a4', deep: '#a6947f', johnson: '#c8bbab', under: '#8f867c', tile: '#6f3a2f', copper: '#7fb3a0', copperD: '#5d8f7e',
     iron: '#141517', bronze: '#3a3028', slate: '#5f6468', white: '#d4d3ce', dark: '#33322f', brick: '#c4a683', marble: '#cfc8ba', seal: '#d2cabc', step: '#a99a88', red: '#8f2430', cream: '#dcd8cf', navy: '#232b4b', mast: '#39433e', pool: '#2c4346' }).map(([k, v]) => [k, lin(v)]));
@@ -339,6 +339,7 @@ export function buildLibrary(THREE, { GB, lin, mobile }) {
     }
   }
   const TOPY = 27.2, GUT = 23.9, upper = [RIDGE[3], [-9.49, 57.4], [-5.12, 105.13], RIDGE[2]], court = [COURT.nw, COURT.ne, COURT.se, COURT.sw], walk = upper.map((p, i) => mix(p, court[i], .36));
+  yield;
   slope(S, grow([NE, SE, SW, NW], 1.15), RIDGE, 20.98, TOPY, C.tile, SURF.SLATE, true);
   slope(S, upper, walk, TOPY, TOPY - .02, C.deep, 0); slope(S, walk, court, TOPY - .02, GUT, C.tile, SURF.SLATE);
   // the flat roof over Bates Hall and its skylights, a little below the ridge walk
@@ -352,6 +353,7 @@ export function buildLibrary(THREE, { GB, lin, mobile }) {
       W.tri(W.v(q[i][0], SY + y + .5, q[i][1], n, ...V(0, 1), WHITE, .25), W.v(q[j][0], SY + y + .5, q[j][1], n, ...V(1, 1), WHITE, .25), W.v(x, SY + y + .5 + h, z, n, ...V(.5, 0), WHITE, .25), n);
     }
   }
+  yield;
   for (const [s, t, a, b] of [[.24, .06, 4, 4.6], [.24, .19, 4, 3], [.55, .36, 2.4, 3.6], [.55, .47, 2.4, 4.6], [.55, .58, 2.4, 3.6], [.3, .93, 4, 4.4], [.66, .72, 2.6, 2.6]]) { const p = along(s, t); skylight(p[0], p[1], a, b, TOPY - .5, 1.1); }
   // copper masts on the four corners of the ridge
   RIDGE.forEach((p, i) => {
@@ -362,6 +364,7 @@ export function buildLibrary(THREE, { GB, lin, mobile }) {
   });
 
   // ---------- courtyard: cream brick over a marble arcade on three sides, the stair hall on the fourth ----------
+  yield;
   for (const [a, b, n] of [[COURT.nw, COURT.ne, 7], [COURT.sw, COURT.nw, 9], [COURT.se, COURT.sw, 7], [COURT.ne, COURT.se, 0]]) {
     const w = wall(a, b, .05), m = n || 9, p = w.len / m, r = w.len;
     w.rect(S, 0, r, 0, GUT - .6, 0, C.brick, SURF.BRICK); w.sweep(S, [[0, GUT - .7], [.12, GUT - .6], [.45, GUT - .3], [.45, GUT], [0, GUT]], 0, r, C.marble); w.box(S, 0, r, GUT, GUT + .22, .3, .42, C.copper, SURF.COPPER);
@@ -435,15 +438,19 @@ export function buildLibrary(THREE, { GB, lin, mobile }) {
     for (const [p, q] of spans) w.rect(S, p, q, 0, EAVE, PIER, J, K);
     w.poly(S, [[.6, EAVE, PIER], [w.len - .6, EAVE, PIER], [w.len - 1.6, EAVE, -1.6], [1.6, EAVE, -1.6]], J, 0, up); w.poly(S, [[1.6, EAVE, -1.6], [w.len - 1.6, EAVE, -1.6], [w.len - 1.6, 19.9, -1.6], [1.6, 19.9, -1.6]], J, 0, [0, 0, -1]);
   }
+  yield;
   johnson(jn, jw, 'entrance'); johnson(jw, js, 'street'); johnson(js, je, 'service');
   { const w = wall(je, jn); w.rect(S, .6, w.len - .6, 0, EAVE, PIER, J, K); }
   const top = [[-73.32, 61.03], [-68.67, 111.77], [-119.11, 116.16], [-123.76, 65.41]];
   slope(S, grow([jn, je, js, jw], -1.4), top, 20.2, 23.8, C.slate, SURF.MEMBRANE); flatCap(S, top, 23.8, C.white, SURF.MEMBRANE);
+  yield;
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) skylight(-101.3 + i * 5.35 + j * .42, 82.1 + j * 5.35 - i * .42, 5.2, 5.2, 23.8, 1.5);
   // the low link between the two buildings, with its six cooling fans
   const link = [[-63.1, 54.4], [-60.0, 114.25], [-50.57, 113.44], [-56.24, 53.91]]; flatCap(S, link, 17.6, C.white, SURF.MEMBRANE);
+  yield;
   for (const [a, b] of [[link[3], link[0]], [link[1], link[2]]]) { const w = wall(a, b); w.rect(S, 0, w.len, 0, 18.1, 0, C.deep, A); w.glass(w.len / 2 - 1.2, w.len / 2 + 1.2, 1, 16, .04, 'small', .12); }
   S.poly([[-61.6, 77.5], [-56.2, 77], [-53.9, 102.4], [-59.3, 102.9]].map(p => [p[0], SY + 17.7, p[1]]), C.dark, 0, up);
+  yield;
   for (let i = 0; i < 6; i++) {
     const x = -58.1 + i * .33, z = 81 + i * 3.78; cone(S, x, z, 1.75, 1.75, 17.7, 18.7, C.white, mobile ? 8 : 14); cone(S, x, z, 1.5, 1.5, 18.7, 18.75, C.dark, 10);
     for (let k = 0; k < 6; k++) { const a = k * pi / 3; D.poly([[x, SY + 18.8, z], [x + Math.cos(a) * 1.4, SY + 18.8, z + Math.sin(a) * 1.4], [x + Math.cos(a + .5) * 1.4, SY + 18.8, z + Math.sin(a + .5) * 1.4]], C.white, 0, up); }
@@ -452,9 +459,12 @@ export function buildLibrary(THREE, { GB, lin, mobile }) {
   plant(-80.2, 80, 5.6, 7.4, 23.8, 26.6, C.slate); plant(-84, 66.5, 7, 1.2, 23.8, 25, C.white); plant(-75.4, 74, 1.2, 12, 23.8, 25, C.white); plant(-80, 87, 4, 2.4, 23.8, 24.9, C.white);
 
   // ---------- meshes ----------
+  yield;
   const M = materials(THREE, mobile), out = new THREE.Group(); out.name = 'Boston Public Library';
+  yield;
   const mesh = (g, m, name, shadow) => { const o = new THREE.Mesh(g.geo(), m); o.name = name; o.castShadow = shadow; o.receiveShadow = true; return o; };
   out.add(mesh(S, M.body, 'Library · stone and roofs', true), mesh(W, M.glass, 'Library · glass', false));
+  yield;
   const lod = new THREE.LOD(), near = new THREE.Group(), [x, z] = [-20, 82]; lod.position.set(x, 10, z); near.position.set(-x, -10, -z);
   near.add(mesh(D, M.body, 'Library · ornament', true), mesh(L, M.letters, 'Library · lettering', false));
   lod.addLevel(near, 0); lod.addLevel(new THREE.Group(), mobile ? 170 : 420, .06); out.add(lod);

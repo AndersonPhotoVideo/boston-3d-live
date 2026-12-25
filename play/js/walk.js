@@ -4,7 +4,7 @@ import {buildOverpasses} from './overpasses.js';
 import * as T from 'three';
 import * as BGU from '../vendor/BufferGeometryUtils.js';
 import {worldSteps} from './world.js';
-import {createBuildings} from './buildings.js';
+import {buildingSteps} from './buildings.js';
 import {streetscapeSteps,treesTo} from './streetscape.js';
 import * as dissolve from './dissolve.js';
 import {propsSteps} from './props.js';
@@ -294,10 +294,13 @@ function terrain(key){
     return rise*(12+(hill-12)*u*u*(3-2*u));
   };
 }
-function drape(obj,height){
+function drape(obj,height){finish(drapeSteps(obj,height));}
+function* drapeSteps(obj,height){
   const own=new T.Matrix4(), at=new T.Matrix4(), v=new T.Vector3();
-  obj.traverse(o=>{
-    if(!o.geometry)return;
+  const all=[];
+  obj.traverse(o=>{if(o.geometry)all.push(o);});
+  for(const o of all){
+    yield;
     own.identity();
     for(let q=o;q&&q!==obj;q=q.parent){q.updateMatrix();own.premultiply(q.matrix);}
     if(o.isInstancedMesh){
@@ -309,15 +312,16 @@ function drape(obj,height){
       }
       o.instanceMatrix.needsUpdate=true;
       o.computeBoundingSphere();
-      return;
+      continue;
     }
     const p=o.geometry.attributes.position;
     for(let i=0;i<p.count;i++){
       v.set(p.getX(i),0,p.getZ(i)).applyMatrix4(own);
       p.setY(i,p.getY(i)+height(v.x,v.z)/(own.elements[5]||1));
+      if(i%4000===3999)yield;
     }
     o.geometry.computeBoundingSphere();
-  });
+  }
 }
 function perch(g){
   const hill=terrain('beacon'), at=(x,z)=>convert('backbay','beacon',x,z), on=([e,s])=>e>-365&&e<-197&&s>8&&s<296;
@@ -362,13 +366,14 @@ function* districtSteps(key,data,seam=null){
   clearLent(data,key);
   claim(data,key);
   const world=yield* worldSteps(T,BGU,data,{...opts,cleared:(x,z)=>horizonCleared(key,x,z),materials:{river:light.water(key==='zakim'?[-.01497,.00733,4.36]:[0,0,CHARLES.has(key)?1:0]),water:light.water(key==='backbay'?[0,-1,-400]:undefined)}});
-  if(height!==flat)drape(world.group,height);
+  if(height!==flat)yield* drapeSteps(world.group,height);
   if(HILLSIDE.has(key))crest(T,world.group);
   group.add(world.group);
-  world.submerged=waterfront(world,data,group);
+  yield;
+  world.submerged=yield* waterfront(world,data,group);
   yield;
   const over=buildOverpasses(T,world,group,{mobile});
-  if(over&&height!==flat)drape(over.group,height);
+  if(over&&height!==flat)yield* drapeSteps(over.group,height);
   yield;
   const mirror=data.river.length?reflection(renderer,world,camera,light,mobile,key,CHARLES.has(key)?far.mirror:null):null;
   if(!mirror)for(const n of ['river','ponds']){const m=world.group.getObjectByName(n)?.material;if(m)m.uniforms={...m.uniforms,hasMirror:{value:false}};}
@@ -379,7 +384,7 @@ function* districtSteps(key,data,seam=null){
   const walls=[...world.buildings];
   if(key==='backbay'||key==='civic'){
     const lm=yield* landmarkSteps(T,world,{monuments:data.monuments,mobile,replaced});
-    if(height!==flat)drape(lm.group,height);
+    if(height!==flat)yield* drapeSteps(lm.group,height);
     group.add(lm.group);
     for(const l of lm.landmarks)for(const ring of l.outline)walls.push({ring,h:20,style:'stone'});
   }
@@ -396,15 +401,19 @@ function* districtSteps(key,data,seam=null){
   { const e=heroes.list.find(e=>e.h.name==='Christian Science Reflecting Pool'); if(e)world.poolCentre={x:e.x,z:e.z}; }
   for(const {h,rings} of heroes.list)for(const ring of h.footing?h.footing.map(r=>h.home===key?r:r.map(p=>convert(h.home,key,...p))):rings)walls.push({ring,h:h.height,style:'stone'});
   yield;
-  const buildings=createBuildings(T,world,opts);
+  const buildings=yield* buildingSteps(T,world,opts);
   yield;
   const streets=yield* streetscapeSteps(T,BGU,world,data,opts);
   streets.setCarsVisible(cars);
-  streets.narrow?.(streets);
+  yield;
+  if(streets.narrow)yield* streets.narrow(streets);
+  yield;
   const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
+  yield;
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
-  clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key,streets);clearUnder(streets,key);levels(world,key,player,lawnCuts);
+  yield;
+  clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key,streets);yield* clearUnder(streets,key);levels(world,key,player,lawnCuts);
   group.add(buildings.group,streets.group,props.group);
   streets.settle?.();
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
@@ -470,6 +479,7 @@ function* readySteps(c,x,z,yaw,budget){
       if(parallel&&program.isReady()===false)yield settled(()=>program.isReady()!==false);   // null: let go meanwhile
       if(!renderer.info.programs.includes(program))continue;
       program.getUniforms();
+      if(!program.kept){program.kept=true;program.usedTimes++;}
       yield;
     }
   }
@@ -485,6 +495,10 @@ function* readySteps(c,x,z,yaw,budget){
   scene.traverseVisible(o=>{if(o.isLight&&o.layers.test(camera.layers)&&!o.layers.isEnabled(PROBE))lights.push(o);});
   above.layers.set(PROBE);
   let sent=0;
+  const paper=new Set();
+  c.group.traverse(o=>{for(const m of [o.material].flat())if(m)for(const v of [...Object.values(m),...Object.values(renderer.properties.get(m).uniforms||{}).map(u=>u?.value)])if(v?.isTexture&&!v.isRenderTargetTexture&&!v.isDepthTexture&&v.version>0)paper.add(v);});
+  if(ready)yield drained(settled);
+  for(const t of paper)if(renderer.properties.get(t).__version!==t.version){renderer.initTexture(t);if(ready)yield drained(settled);else yield;}
   for(const o of pieces(c.group)){
     // The ground hides the far horizon for a view from inside the district (world.js): show it for its own upload.
     const hidden=[], far=o.name==='Distant Boston';
@@ -660,9 +674,9 @@ function beside(m,dt,v){
     m.x=x;m.z=z;
     for(const b of c.world.buildingGroup.children){
       const s=b.geometry.boundingSphere;
-      if(!b.userData.detailed)b.visible=v.high||s.center.y>=40||(s.center.x-x)**2+(s.center.z-z)**2<=(v.driving?900:mobile?365:550)**2;
+      if(!b.userData.detailed)b.visible=v.high||s.center.y>=40||(s.center.x-x)**2+(s.center.z-z)**2<=(v.driving||!mobile?900:700)**2;
     }
-  }else if(v.high)c.buildings.settle();
+  }else c.buildings.settle();
   if(c.heroes.update(camera,renderer.domElement.height,false,true))changed=true;
   c.streets.update(x,z,v.refresh,v.high,mateEye,v.above);
   c.props.update(clock,x,z,v.refresh,v.high,mateEye,v.above);
@@ -906,11 +920,11 @@ function update(dt,force=false,soft=false){
     for(const m of world.buildingGroup.children){
       const s=m.geometry.boundingSphere;
       if(!m.userData.detailed){
-        const hide=!high&&s.center.y<40&&(s.center.x-x)**2+(s.center.z-z)**2>(driving?900:mobile?365:550)**2;
+        const hide=!high&&s.center.y<40&&(s.center.x-x)**2+(s.center.z-z)**2>(driving||!mobile?900:700)**2;
         m.visible=!hide;
       }
     }
-  } else if(high)buildings.settle();
+  } else buildings.settle();
   if(city.heroes.update(camera,renderer.domElement.height,force&&!soft,!force))changed=true;
   if(mates.length&&clock-trimmed>.7){trimmed=clock;const all=[city,...mates.map(m=>m.city)];for(const c of all)trim(c,all.filter(o=>o!==c&&mixOf(o.key)>=1).map(o=>o.key));}
   for(const m of mates)if(beside(m,dt,{x,z,y,lx,lz,fast,racing,driving,refresh,high,above}))changed=true;
@@ -1071,11 +1085,36 @@ async function carry(spot,yaw){
   eye=city.height(spot.x,spot.z)+city.world.pavementY(spot.x,spot.z);
   modes();update(0,true);
 }
+async function warmUp(){
+  while(!ready)await tick();
+  const settled=patience(20000), shines=o=>{let n=false;o.traverseVisible(q=>{n||=!!q.isLight;});return n;};
+  const link=async o=>{
+    post.compile(o);await tick();
+    for(const p of [...renderer.info.programs]){
+      if(p.kept)continue;
+      if(p.isReady()===false)await settled(()=>p.isReady()!==false);
+      if(!renderer.info.programs.includes(p))continue;
+      p.getUniforms();p.kept=true;p.usedTimes++;
+      await tick();
+    }
+  };
+  await game.mods.cast?.warm?.();
+  const towns=new Set([city,next?.city,...mates.map(m=>m.city)].map(c=>c?.group));
+  for(const o of [...scene.children])if(!towns.has(o)&&!o.userData.district&&!shines(o))await link(o);
+  const {sample}=await import('./drive/session.js');
+  for(const id of [null,'interceptor','hub-cycle']){
+    if(state.drive)return;
+    const car=await sample({scene,renderer,light},id);
+    await tick();await link(car);
+    car.traverse(q=>{q.geometry?.dispose();for(const m of [q.material].flat())m?.dispose();});
+  }
+}
 async function startGame(){
   if(!wanted||game)return;
   const {createGame}=await import('./game/index.js').catch(e=>{if(!window.startAgain?.())throw e;return new Promise(()=>{});});
   game=await createGame({T,scene,camera,renderer,state,mobile,light,guns,walker,inside,tod,places,params,visit,go,fly,travel:carry,setDrive,enterDrive,exitDrive,modes,post,city:()=>city,session:()=>session,mates:()=>mates.map(m=>m.city),ready:()=>ready});
   window.boston.game=game;
+  warmUp().catch(e=>console.warn(e));
   if(!game.mods.ui)document.documentElement.classList.remove('game');
 }
 addEventListener('pagehide',e=>{
