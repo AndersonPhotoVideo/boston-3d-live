@@ -41,9 +41,11 @@ export function createProps(G) {
   function geo(name) { let g = geos.get(name); if (!g) { const parts = make[name]().map(p => { for (const k of Object.keys(p.attributes)) if (!['position', 'normal', 'color'].includes(k)) p.deleteAttribute(k); return p; }); g = mergeGeometries(parts, false); parts.forEach(p => p.dispose()); geos.set(name, g); } return g; }
   function mesh(name, { glow = 0, hue, scale = 1 } = {}) { const m = new T.Mesh(geo(name), mat(glow, hue)); m.name = 'Story ' + name; m.castShadow = !G.mobile; m.receiveShadow = false; m.scale.setScalar(scale); return m; }
 
+  const api = { house: null }, home = () => api.house?.(), floor = (x, z) => home() ? home().floor(x, z) : G.ground(x, z);
+  const lift = (o, spot) => { if (!home()) return; const h = G.here(spot); o.position.y += home().floor(h.x, h.z) - G.ground(h.x, h.z); o.userData.indoors = true; };
   function put(name, spot, { yaw = 0, y = 0, glow, hue, scale, bob = 0, spin = 0 } = {}) {
-    const m = mesh(name, { glow, hue, scale }), p = G.pin(m, spot, { yaw, y }); let gone = false;
-    const o = { mesh: m, get spot() { return p.spot; }, yaw, y, bob, spin, t: random() * 9, move(s, w = o.yaw) { o.yaw = w; p.move(s, w); }, hide(v) { m.visible = !v; }, free() { if (gone) return; gone = true; live.delete(o); p.free(); } };
+    const m = mesh(name, { glow, hue, scale }), p = G.pin(m, spot, { yaw, y }); let gone = false; lift(m, spot);
+    const o = { mesh: m, get spot() { return p.spot; }, yaw, y, bob, spin, t: random() * 9, move(s, w = o.yaw) { o.yaw = w; p.move(s, w); lift(m, s); }, hide(v) { m.visible = !v; }, free() { if (gone) return; gone = true; live.delete(o); p.free(); } };
     if (bob || spin) live.add(o);
     return o;
   }
@@ -53,12 +55,12 @@ export function createProps(G) {
   function ring(spot, { r = 4, tall = 3.2, colour = '#ffd23c' } = {}) {
     const g = new T.Group(), a = new T.MeshBasicMaterial({ map: shade, color: colour, transparent: true, opacity: .5, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, fog: false }), b = new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: .8, depthWrite: false });
     const w = new T.Mesh(wall, a), d = new T.Mesh(disc, b); w.scale.set(r, tall, r); d.scale.set(r, 1, r); g.add(w, d); g.name = 'Story ring'; g.renderOrder = 4;
-    const p = G.pin(g, spot, {}), o = { group: g, spot, t: 0, ring: true, w, d, r, tall, move(s) { o.spot = s; p.move(s); }, hide(v) { g.visible = !v; }, free() { live.delete(o); p.free(); a.dispose(); b.dispose(); } };
-    live.add(o); return o;
+    const p = G.pin(g, spot, {}), o = { group: g, spot, t: 0, ring: true, w, d, r, tall, move(s) { o.spot = s; p.move(s); lift(g, s); }, hide(v) { g.visible = !v; }, free() { live.delete(o); p.free(); a.dispose(); b.dispose(); } };
+    lift(g, spot); live.add(o); return o;
   }
   function sector(range, angle, colour = '#ff4a3d') {
     const m = new T.Mesh(new T.CircleGeometry(range, 24, PI / 2 - angle, angle * 2).rotateX(-PI / 2).translate(0, .09, 0), new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: .26, depthWrite: false, side: T.DoubleSide }));
-    m.name = 'Story sight'; m.renderOrder = 3; scene.add(m);
+    m.name = 'Story sight'; m.renderOrder = 3; m.userData.indoors = !!home(); scene.add(m);
     return { mesh: m, set(x, y, z, yaw, k) { m.position.set(x, y, z); m.rotation.y = -yaw; m.material.opacity = .2 + .4 * k; }, free() { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } };
   }
 
@@ -68,7 +70,7 @@ export function createProps(G) {
     for (let i = 0; i < n; i++) {
       let o = list.find(q => !q.on); if (!o) { if (list.length >= 60) o = list.reduce((a, b) => a.t < b.t ? a : b); else { o = { m: mesh(name), p: new T.Vector3(), v: new T.Vector3(), w: new T.Vector3() }; scene.add(o.m); G.light?.wire?.(o.m); list.push(o); bits.push(o); } }
       const q = random() * TAU, s = v * (.4 + random() * .8) * spread;
-      o.on = true; o.look = 0; o.t = life * (.7 + random() * .5); o.rest = false; o.stay = stay; o.m.visible = true; o.m.scale.setScalar(scale); o.size = scale;
+      o.on = true; o.m.userData.indoors = !!home(); o.look = 0; o.t = life * (.7 + random() * .5); o.rest = false; o.stay = stay; o.m.visible = true; o.m.scale.setScalar(scale); o.size = scale;
       o.p.set(from.x + (random() - .5) * away, from.y, from.z + (random() - .5) * away); o.v.set(sin(q) * s * .5, up * (.6 + random() * .7), cos(q) * s * .5); if (dir) { o.v.x += dir[0] * v; o.v.z += dir[1] * v; }
       o.w.set(random() - .5, random() - .5, random() - .5).multiplyScalar(spin * 2); o.m.position.copy(o.p); o.m.rotation.set(random() * 6, random() * 6, random() * 6); out.push(o);
     }
@@ -79,11 +81,11 @@ export function createProps(G) {
   const stainGeo = new T.CircleGeometry(1, 26).rotateX(-PI / 2);
   function pool2(spot, { colour = '#ffffff', r = 1, opacity = .8, y = .05 } = {}) {
     const m = new T.Mesh(stainGeo, new T.MeshStandardMaterial({ color: colour, transparent: opacity < 1, opacity, roughness: .28, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-    m.renderOrder = 2; m.scale.setScalar(r); m.name = 'Story pool'; const p = G.pin(m, spot, { y });
+    m.renderOrder = 2; m.scale.setScalar(r); m.name = 'Story pool'; const p = G.pin(m, spot, { y }); lift(m, spot);
     return { mesh: m, move: p.move, size(v) { m.scale.setScalar(v); }, free() { p.free(); m.material.dispose(); } };
   }
 
-  return {
+  return Object.assign(api, {
     make, mesh, put, ring, sector, toss, stain: pool2, geo, mat,
     update(dt) {
       for (const o of live) {
@@ -96,7 +98,7 @@ export function createProps(G) {
         if (o.t < .5 && !o.stay) o.m.scale.setScalar(o.size * max(.01, o.t * 2));
         o.m.visible = !G.state.drive || o.p.distanceToSquared(G.camera.position) > 14;
         if (o.rest) continue;
-        o.v.y -= 11 * dt; o.p.addScaledVector(o.v, dt); if ((o.look = (o.look ?? 0) - dt) <= 0 || o.gy === undefined) { o.look = .12; o.gy = G.ground(o.p.x, o.p.z) + .02; } const y = o.gy;
+        o.v.y -= 11 * dt; o.p.addScaledVector(o.v, dt); if ((o.look = (o.look ?? 0) - dt) <= 0 || o.gy === undefined) { o.look = .12; o.gy = floor(o.p.x, o.p.z) + .02; } const y = o.gy;
         if (o.p.y < y) { o.p.y = y; if (Math.abs(o.v.y) < 1.4) { o.rest = true; o.m.rotation.x = o.m.rotation.z = 0; } else { o.v.y *= -.42; o.v.x *= .6; o.v.z *= .6; o.w.multiplyScalar(.5); } }
         o.m.position.copy(o.p); o.m.rotation.x += o.w.x * dt; o.m.rotation.y += o.w.y * dt; o.m.rotation.z += o.w.z * dt;
       }
@@ -104,5 +106,5 @@ export function createProps(G) {
     veil(on) { for (const o of live) if (o.ring) o.w.visible = o.d.visible = !on; },
     sweep() { for (const o of bits) { o.on = false; o.m.visible = false; } },
     hypot,
-  };
+  });
 }

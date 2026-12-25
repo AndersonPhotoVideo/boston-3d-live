@@ -1,6 +1,7 @@
 import { onTod, tod as clock } from '../night.js';
 import { prepare } from './prepare.js';
 import { createLook } from './material.js';
+import { convert } from '../aerial/maps.js';
 import { PLACES } from './places.js';
 import { createCrowd } from './crowd.js';
 import { createEntrances } from './entrance.js';
@@ -194,8 +195,10 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
     crowd.show(it); arrive(it, it.spots.find(s => s.id === (door || Object.keys(it.place.doors)[0])) || it.spots[0], turn, aside);
     curtain(); shade(); onEnter?.(it.place);
   }
+  function rehome(key) { for (const p of PLACES) if (p.twin === key) { const from = p.home; p.home = key; p.twin = from; for (const o of [p, ...Object.values(p.doors)]) [o.x, o.z] = convert(from, key, o.x, o.z); } }
   async function enter(id, door) {
     if (busy) return false;
+    rehome(getCity()?.key);
     const place = PLACES.find(p => p.id === id); if (!place || getCity()?.key !== place.home) return false;
     busy = true;
     try { await fade(true); const it = await make(place); if (!it) return false; swap(it, door); }
@@ -260,6 +263,7 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
   const stage = { get key() { return getCity()?.key; }, world: { ...world, pavementY: (x, z) => { const a = toRoom(on.place, x, z); return on.place.y + (on.stage.height(a[0], a[1], feet.y) ?? feet.y); } }, height: () => 0 };
   function doorsHere(city) {
     if (ringsFor === city) return;
+    rehome(city.key);
     ringsFor = city; for (const g of rings.children) fronts.free(g); rings.clear();
     for (const p of PLACES) if (p.home === city.key && !p.dev) for (const [id, d] of Object.entries(p.doors)) { const g = marker(); g.userData = { place: p, id, d, beam: g.children.slice() }; if (d.built || d.peek || d.front) g.add(g.userData.front = d.front ? fronts.shop(p, id, d) : d.built ? fronts.build(p, id, d) : fronts.peek(p, id, d)); g.position.set(d.x, city.height(d.x, d.z) + city.world.pavementY(d.x, d.z) + (d.lift || .04), d.z); }
   }

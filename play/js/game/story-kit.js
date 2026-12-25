@@ -12,7 +12,7 @@ export function createKit(G) {
   let owned = [], broken = null, breakIt = null, ended = null, talkLine = Promise.resolve(), talkId = 0, bot = false;
   Object.defineProperties(kit, { ui: { get: () => G.mods.ui }, cast: { get: () => G.mods.cast }, motors: { get: () => G.mods.motors }, law: { get: () => G.mods.law }, snd: { get: () => G.mods.sound }, garage: { get: () => G.mods.garage }, places: { get: () => G.mods.places }, bot: { get: () => bot, set: v => { bot = v; } }, ended: { get: () => ended } });
   Object.defineProperty(kit, 'me', { get: () => G.me }); kit.game = G;
-  kit.props = props; kit.hint = null;
+  kit.props = props; kit.hint = null; let house = null; const home = () => house?.on ? house : null; kit.indoors = h => { house = h; props.house = home; }; kit.floor = (x, z) => home() ? house.floor(x, z) : G.ground(x, z); kit.room = home;
   const guard = (fn, back) => { try { return fn(); } catch (e) { console.warn('story', e); return back; } };
 
   kit.sfx = (name, o) => guard(() => kit.snd?.play?.(name, o));
@@ -49,7 +49,7 @@ export function createKit(G) {
 
   kit.own = o => { if (o && typeof o.free === 'function') owned.push(o); return o; };
   kit.free = (...list) => { for (const o of list.flat()) if (o) { guard(() => o.free()); owned = owned.filter(q => q !== o); } };
-  kit.scrub = () => { for (const o of owned.splice(0)) guard(() => o.free()); bag.clear(); props.sweep(); for (const id of [...buttons]) unbutton(id); goals(); for (const id of meters) guard(() => kit.ui?.meter?.(id, null)); meters.clear(); guard(() => kit.ui?.timer?.(null)); };
+  kit.scrub = () => { house = null; for (const o of owned.splice(0)) guard(() => o.free()); bag.clear(); props.sweep(); for (const id of [...buttons]) unbutton(id); goals(); for (const id of meters) guard(() => kit.ui?.meter?.(id, null)); meters.clear(); guard(() => kit.ui?.timer?.(null)); };
   function tidy() { for (const id of [...buttons]) unbutton(id); for (const id of meters) guard(() => kit.ui?.meter?.(id, null)); meters.clear(); guard(() => kit.ui?.timer?.(null)); }
   const bag = new Map(); kit.get = (name, make) => { let o = bag.get(name); if (!o) bag.set(name, o = make()); return o; }; kit.has = n => bag.get(n); kit.drop = n => { const o = bag.get(n); bag.delete(n); if (o) kit.free(o); };
 
@@ -61,7 +61,7 @@ export function createKit(G) {
   kit.yawTo = (a, b) => { const p = h(a), q = h(b); return atan2(q.x - p.x, p.z - q.z) - p.turn; };
   kit.mine = () => ({ k: G.me.k, x: G.me.x, z: G.me.z });
   kit.path = (k, list) => list.map(([x, z]) => ({ k, x, z }));
-  kit.open = (spot, r = .6) => { const p = h(spot), w = G.city.world, bad = (x, z) => w.collide(x, z, r).hit || w.submerged?.(x, z); if (!bad(p.x, p.z)) return spot; for (let d = 1; d < 16; d += .8) for (let i = 0; i < 14; i++) { const q = i / 14 * PI * 2, x = p.x + sin(q) * d, z = p.z + cos(q) * d; if (!bad(x, z)) return G.there(x, z, spot.k); } return spot; };
+  kit.open = (spot, r = .6) => { if (G.host.inside?.on) return spot; const p = h(spot), w = G.city.world, bad = (x, z) => w.collide(x, z, r).hit || w.submerged?.(x, z); if (!bad(p.x, p.z)) return spot; for (let d = 1; d < 16; d += .8) for (let i = 0; i < 14; i++) { const q = i / 14 * PI * 2, x = p.x + sin(q) * d, z = p.z + cos(q) * d; if (!bad(x, z)) return G.there(x, z, spot.k); } return spot; };
   kit.place = (id, k, x, z) => { const s = guard(() => kit.places?.at?.(id)); return s?.k ? s : { k, x, z }; };
   kit.road = spot => { const p = h(spot), r = G.city.world.nearestRoadPoint(p.x, p.z); return r && r.dist < 60 ? { spot: G.there(r.x, r.z, spot.k), yaw: r.heading - p.turn, width: r.width } : { spot, yaw: 0, width: 8 }; };
   kit.along = (spot, d, side = 0) => {
@@ -95,7 +95,7 @@ export function createKit(G) {
   function unmark() { if (mark) { mark.ring?.free(); mark = null; } guard(() => kit.ui?.map?.mark?.('goal', null)); guard(() => kit.ui?.map?.route?.(null)); }
   kit.goal = goals; kit.unmark = unmark;
   kit.mark = (spot, { r = 5, icon = 'flag', ring = true, route = true, label = '', colour = '#ffd23c', live = false } = {}) => {
-    unmark(); const s = spot.spot || spot; mark = { ring: ring ? props.ring(s, { r: max(1.2, r * .8), colour, tall: 3 }) : null, thing: spot.spot ? spot : null };
+    unmark(); const s = spot.spot || spot; mark = { ring: ring ? props.ring(s, { r: max(home() ? .7 : 1.2, r * .8), colour, tall: home() ? 1.8 : 3 }) : null, thing: spot.spot ? spot : null };
     guard(() => kit.ui?.map?.mark?.('goal', { spot: s, icon, colour, label, big: true })); if (route) guard(() => kit.ui?.map?.route?.(s)); mark.t = 0; mark.route = route; mark.icon = icon; mark.colour = colour; mark.label = label;
   };
   function follow(dt) {
@@ -111,8 +111,8 @@ export function createKit(G) {
     if (!b) { b = document.createElement('button'); b.className = 'storyBtn'; b.style.cssText = 'position:fixed;z-index:54;right:calc(20px + env(safe-area-inset-right));bottom:46%;min-height:48px;padding:10px 18px;border-radius:24px;border:0;background:#ffd23c;color:#1a1408;font:700 16px system-ui,sans-serif'; document.body.append(b); chips.set(id, b); }
     b.textContent = o.label; b.onclick = () => o.run();
   }
-  kit.button = (id, { label, key = 'E', run, cool = 0, when }) => {
-    let rest = 0, shown = null; const o = { label, key, cool, near: 0, run() { if (rest > 0) return; rest = cool; run(); } };
+  kit.button = (id, { label, key = 'E', run, cool = 0, when, near = 0, icon }) => {
+    let rest = 0, shown = null; const o = { label, key, cool, near, icon, run() { if (rest > 0) return; rest = cool; run(); } };
     const show = v => { if (v === shown) return; shown = v; if (!v) { guard(() => kit.ui?.prompt?.(id, null)); plain(id, null); return; } if (kit.ui?.prompt) guard(() => kit.ui.prompt(id, o)); else plain(id, o); };
     buttons.add(id); const off = kit.each(dt => { if (!buttons.has(id)) { off(); return; } rest -= dt; show(rest <= .02 && (!when || when()) && !kit.cut.on); }); show(!when || when());
     return { press: o.run, label(t) { o.label = t; shown = null; }, off() { off(); unbutton(id); } };
@@ -198,14 +198,14 @@ export function createKit(G) {
   };
 
   function sees(from, yaw, range, half) {
-    const a = h(from), dx = G.me.x - a.x, dz = G.me.z - a.z, d = hypot(dx, dz); if (d > range) return 0; if (abs(near(atan2(dx, -dz) - yaw - a.turn)) > half && d > 1.6) return 0;
+    const a = h(from), dx = G.me.x - a.x, dz = G.me.z - a.z, d = hypot(dx, dz); if (d > range) return 0; if (abs(near(atan2(dx, -dz) - yaw - a.turn)) > half && d > 1.6) return 0; if (home()) return house.seen(from) ? 1 - .6 * d / range : 0;
     const w = G.city.world; for (let s = 1; s < d; s += 1) if (w.buildingAt(a.x + dx * s / d, a.z + dz * s / d)) return 0; return 1 - .6 * d / range;
   }
   kit.sneak = (guards, { range = 11, half = .62, rate = .9, calm = .22, label = 'Suspicion', excuse, why = 'Spotted. Subtle, you are not.' } = {}) => {
     let v = 0; const cones = guards.map(() => kit.own(props.sector(range, half)));
     kit.meter('sneak', { label, value: 0, tone: 'bad' }); let t = 0;
     const off = kit.each(dt => {
-      let seen = 0; guards.forEach((g, i) => { const p = h(g), k = g.down ? 0 : sees(g, g.yaw || 0, range, half) * (abs(G.me.speed) > 2.6 ? 1.7 : 1); seen = max(seen, k); cones[i].mesh.visible = !g.down; cones[i].set(p.x, G.ground(p.x, p.z), p.z, (g.yaw || 0) + p.turn, k); });
+      let seen = 0; guards.forEach((g, i) => { const p = h(g), k = g.down ? 0 : sees(g, g.yaw || 0, range, half) * (abs(G.me.speed) > 2.6 ? 1.7 : 1); seen = max(seen, k); cones[i].mesh.visible = !g.down; cones[i].set(p.x, kit.floor(p.x, p.z), p.z, (g.yaw || 0) + p.turn, k); });
       const ex = excuse ? excuse() : 0; v = clamp(v + (seen > 0 ? seen * rate * (kit.ease || 1) * (1 - ex) : -calm) * dt, 0, 1); if ((t += dt) > .1) { t = 0; kit.meter('sneak', { label, value: v, tone: v > .6 ? 'bad' : 'warn' }); }
       if (v >= 1 && !bot) { off(); kit.fail(why, 'goon'); }
     });

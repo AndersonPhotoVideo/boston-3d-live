@@ -16,7 +16,7 @@ export function createCut(G, kit) {
     for (let i = s.list.length - 1; i >= 0; i--) { const c = s.list[i], d = hypot(c.x - f.x, c.z - f.z); if (first && d < 17) s.take?.(c); else if (d < 60) c.v = c.a = 0; }
   }
 
-  const frameOf = (spot, yaw = 0) => { const h = G.here(spot); return { x: h.x, z: h.z, y: G.ground(h.x, h.z), yaw: yaw + h.turn }; };
+  const frameOf = (spot, yaw = 0) => { const h = G.here(spot); return { x: h.x, z: h.z, y: kit.floor(h.x, h.z), yaw: yaw + h.turn }; };
   const local = (f, r, u, d, out) => out.set(f.x + cos(f.yaw) * r + sin(f.yaw) * d, f.y + u, f.z + sin(f.yaw) * r - cos(f.yaw) * d);
   function spotOf(p, out) {
     if (p.on) { const t = p.on, tall = t.kind === 'person' && t.height ? t.height / 1.75 : 1, f = frameOf(t.spot, p.flat ? 0 : t.yaw || 0); if (t.y != null && t.high) f.y += t.y; return local(f, p.r || 0, (p.u ?? 1.5) * tall, p.f || 0, out); }
@@ -38,7 +38,7 @@ export function createCut(G, kit) {
   }
   function aimAt(s, e) { if (s.pos) s.pos(e, eye, live.frame, e * (s.t || 3)); else mix(s.from, s.to, e, eye); if (s.aim) s.aim(aim, e); else mix(s.look, s.lookTo, e, aim); }
   function scout(s) {
-    s.swing = 0; if (s.free || s.pan) return; let top = -1;
+    s.swing = 0; if (s.free || s.pan || kit.room()) return; let top = -1;
     for (const q of [0, .4, -.4, .8, -.8, 1.25, -1.25, 1.8, -1.8, 2.5, -2.5, PI]) {
       let v = 1; for (const e of [0, .5, 1]) { aimAt(s, e); const dx = eye.x - aim.x, dz = eye.z - aim.z, c = cos(q), n = sin(q); v = min(v, path(aim.x + dx * c - dz * n, eye.y, aim.z + dx * n + dz * c)); if (v <= top) break; }
       if (v > top + .02) { top = v; s.swing = q; } if (v === 1) break;
@@ -46,6 +46,7 @@ export function createCut(G, kit) {
   }
 
   function clear() {
+    if (kit.room()) { const k = kit.room().ray(aim, eye); if (k < 1) eye.lerpVectors(aim, eye, max(.15, k - .08)); return; }
     const w = G.city.world, dx = eye.x - aim.x, dy = eye.y - aim.y, dz = eye.z - aim.z, far = hypot(dx, dz), n = Math.ceil(far / .5);
     let last = 1, free = true;
     for (let i = 1; i <= n; i++) {

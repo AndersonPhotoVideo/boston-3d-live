@@ -1,11 +1,12 @@
 import { clamp } from './story-kit.js';
+import { createHouse } from './story-house.js';
 import { NANA } from './story-one.js';
 import { cast as face, face as art } from './ui-faces.js';
 
 const { PI, abs, sin, cos, max, min, random } = Math;
 const at = k => (x, z) => ({ k, x, z }), kd = at('kendall'), ct = at('chinatown'), se = at('seaport'), cm = at('common'), bb = at('backbay');
 
-face('camper', 'Guy In Line', '#3f7fbf', 'jogger'); face('camper2', 'Girl In Line', '#a04f9f', () => LONG()); face('shop', 'Micro Centah', '#c0392b', 'clerk'); face('frames', 'xX_Tanner_Xx', '#5a3fbf', () => art('someone').replace(/^<svg[^>]*>|<\/svg>$/g, '').replaceAll('#4a2d1c', '#17120f').replaceAll('#c98d62', '#f1c9ab')); face('fedguard', 'Fed Security', '#33465f', 'guard'); face('aide', 'State House Aide', '#7a5a2f', 'banker'); face('gerald', 'Gerald', '#2f9ea8', () => GERALD); face('kenny', 'Kenny Lau', '#2f7a5a', () => LAU);
+face('camper', 'Guy In Line', '#3f7fbf', 'jogger'); face('camper2', 'Girl In Line', '#a04f9f', () => LONG()); face('shop', 'Micro Centah', '#c0392b', 'clerk'); face('frames', 'xX_Tanner_Xx', '#5a3fbf', () => art('someone').replace(/^<svg[^>]*>|<\/svg>$/g, '').replaceAll('#4a2d1c', '#17120f').replaceAll('#c98d62', '#f1c9ab')); face('fedguard', 'Fed Security', '#33465f', 'guard'); face('aide', 'State House Aide', '#7a5a2f', 'banker'); face('guide', 'Tour Guide', '#a0522d', 'clerk'); face('chair', 'The Speaker', '#5b2f1b', 'banker'); face('gerald', 'Gerald', '#2f9ea8', () => GERALD); face('kenny', 'Kenny Lau', '#2f7a5a', () => LAU);
 
 const INK = '#17120f', line = `stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"`;
 const GERALD = `<path d="M20 200v-34h142v34Z" fill="#b9c2c6" ${line}/><path d="M91 40V16" fill="none" ${line}/><circle cx="91" cy="14" r="9" fill="#ff3b6b" ${line}/><rect x="30" y="40" width="122" height="104" rx="18" fill="#e9eef0" ${line}/><rect x="42" y="54" width="98" height="46" rx="12" fill="#17313a" ${line}/><g class="blink"><path d="M58 84c-14-12-2-24 6-14 8-10 20 2 6 14l-6 6Z" fill="#ff5f8a"/><path d="M106 84c-14-12-2-24 6-14 8-10 20 2 6 14l-6 6Z" fill="#ff5f8a"/></g><g class="m0"><path d="M66 122h50" fill="none" ${line}/></g><g class="m1"><rect x="64" y="112" width="54" height="20" rx="6" fill="#5d1518" ${line}/></g>`;
@@ -22,6 +23,7 @@ function stock(m) {
   make.pallet = () => [box(1.5, .14, 1.2, 0, .07, 0, '#a87b48'), ...[[-.36, .14, -.2, '#76d219'], [.36, .14, -.2, '#ff3b30'], [-.36, .14, .2, '#ff3b30'], [.36, .14, .2, '#76d219'], [-.3, .5, 0, '#36a3ff'], [.34, .5, .05, '#76d219'], [0, .86, 0, '#ff3b30']].flatMap(([x, y, z, c], i) => gpu(x, y, z, c, (i % 3 - 1) * .12))];
   make.folder = () => [box(.36, .03, .48, 0, 0, 0, '#d9b45c'), box(.33, .034, .44, .012, 0, 0, '#fbf8ef'), box(.36, .02, .48, 0, .024, 0, '#e3c06a'), box(.26, .024, .07, 0, .026, -.04, '#c21f1f')];
   make.gerald = () => [box(.7, .22, .8, 0, .24, 0, '#33393f'), ...[-.36, .36].flatMap(x => [-.27, .27].map(z => tint(new T.CylinderGeometry(.16, .16, .1, 14).rotateZ(PI / 2).translate(x, .16, z), '#17191d'))), box(.52, .62, .44, 0, .66, 0, '#e9eef0'), box(.3, .2, .02, 0, .7, -.23, '#ff5f8a'), tube(.07, .07, .14, 0, 1.03, 0, '#8f979c'), box(.56, .36, .4, 0, 1.27, 0, '#e9eef0'), box(.48, .24, .02, 0, 1.28, -.205, '#17313a'), ...[-.12, .12].flatMap(x => [box(.09, .09, .02, x, 1.29, -.216, '#ff5f8a'), box(.05, .04, .02, x - .03, 1.345, -.216, '#ff5f8a'), box(.05, .04, .02, x + .03, 1.345, -.216, '#ff5f8a')]), tube(.012, .012, .22, 0, 1.55, 0, '#8f979c', 6), tint(new T.SphereGeometry(.05, 10, 8).translate(0, 1.68, 0), '#ff3b6b'), ...[-.33, .33].flatMap(x => [box(.1, .1, .46, x, .78, -.16, '#8f979c'), box(.14, .14, .1, x, .78, -.42, '#ff5f8a')])];
+  make.mobile = () => [box(.17, .022, .34, 0, .011, 0, '#17191d'), box(.15, .004, .3, 0, .024, 0, '#7fe0ff'), box(.09, .005, .05, 0, .026, -.06, '#ff3b30'), box(.09, .005, .05, 0, .026, .07, '#58d06a')];
   make.bill = () => [box(.34, .012, .15, 0, 0, 0, '#7fb069'), box(.1, .014, .1, 0, 0, 0, '#dfe8cf')];
   make.laundry = () => [box(1.1, .62, .74, 0, .62, 0, '#efe9da'), box(1.18, .06, .82, 0, .93, 0, '#2f6fb5'), ...[-.45, .45].flatMap(x => [-.3, .3].map(z => tube(.07, .07, .06, x, .1, z, '#22252a'))), ...[-.45, .45].flatMap(x => [-.3, .3].map(z => tube(.02, .02, .3, x, .22, z, '#8f979c'))), ...Array.from({ length: 16 }, (_, i) => box(.34, .09, .15, ((i * 7) % 9 - 4) * .1, .98 + (i % 4) * .07, ((i * 5) % 7 - 3) * .08, i % 3 ? '#7fb069' : '#5f9150', i * .7))];
   make.clothesline = () => [...[-2.6, 2.6].map(x => tube(.04, .05, 2.3, x, 1.15, 0, '#8d8478')), box(5.2, .015, .015, 0, 2.18, 0, '#f4efe2'), ...Array.from({ length: 11 }, (_, i) => box(.36, .2 + (i % 3) * .03, .012, -2.2 + i * .44, 2.05, 0, i === 6 ? '#f2f2ec' : i % 2 ? '#7fb069' : '#8fbf78')), ...Array.from({ length: 11 }, (_, i) => box(.03, .08, .03, -2.2 + i * .44, 2.18, 0, '#e2632a'))];
@@ -211,15 +213,38 @@ const laundry = {
 
 const BEACON = m => m.road(cm(159, -247)), CHARLES = m => m.road(bb(861, -376));
 
+const SPOTS = [[19.6, 11.8], [19.6, 8.6], [18.3, 9.2], [14.9, 9.2], [12.8, 8], [10.2, 8], [8.6, 3], [8.6, -3], [0, 8], [0, 3], [0, -2.4], [-8.6, 8], [-8.6, 3], [-8.6, -3], [6.4, -4.6], [-6.4, -4.6], [0, 10.8], [4.2, 8], [-4.2, 8], [3.6, -3.4], [-3.6, -3.4],
+  [6.4, -8.6], [-6.4, -8.6], [8.4, -10.3], [12.2, -10.3], [-8.4, -10.3], [-12.2, -10.3], [6.4, -14], [6.4, -20], [6.4, -26], [-6.4, -14], [-6.4, -20], [-6.4, -26], [11.9, -14], [11.9, -19], [11.9, -24], [12, -28.4], [-11.9, -14], [-11.9, -19], [-11.9, -24], [-12, -28.4], [8.8, -24.1], [8.8, -16.1], [-8.8, -24.1], [-8.8, -16.1], [8.8, -28.1], [-8.8, -28.1], [2.6, -27.6], [-2.6, -27.6], [0, -28.6], [0, -31],
+  [0, -33.4], [4.4, -36], [6.6, -40.5], [4.4, -45], [0, -47], [-4.4, -45], [-6.6, -40.5], [-4.4, -36], [8.8, -40.5], [-8.8, -40.5],
+  [-11.4, -40.5], [-13.6, -40.5], [-16, -40.5], [-19, -40.5], [-22, -40.5], [-24.2, -40.5], [-13, -41.6], [-13, -43.3], [-15.8, -43.3], [-18.6, -43.3], [-18.6, -41.6], [-13.8, -39.2], [-13.7, -37.2], [-19.4, -39.2], [-19.4, -37.2], [-18, -36.5], [-26.2, -40.5], [-28, -39.2], [-28.4, -41.8],
+  [9.9, -40.5], [11.8, -40.5], [11.8, -35.4], [12.1, -32.2], [12.1, -30.4], [11.8, -46], [16, -32.4], [20.3, -32.7], [20.3, -37]];
+const EAST = PI / 2, WEST = -PI / 2, ROUND = [[0, -34.2], [-4.4, -36.1], [-6.3, -40.5], [-4.4, -44.9], [0, -46.8], [4.4, -44.9], [6.3, -40.5], [4.4, -36.1]].map(p => [...p, undefined, 0]);
+
+async function hall(m, x, z, yaw, force) {
+  stock(m); m.free(m.v.crew || []); m.v.crew = []; const h = createHouse(m, 'statehouse', { nodes: SPOTS, level: .6 }), log = o => { m.v.crew.push(o); return o; }, { actor, prop } = h;
+  h.actor = (...a) => log(actor(...a)); h.prop = (...a) => log(prop(...a)); if (force || m.again || !h.on) await h.stand(x, z, yaw, 'hooker'); h.lock('You left. Without the file. Most of them do that at two o\'clock.'); return h;
+}
+function creep(m, h, guards, { tour, safe, range = 8.5, rate = .62 } = {}) {
+  const inside = () => safe && h.mine()[0] > safe[0] && h.mine()[0] < safe[2] && h.mine()[1] > safe[1] && h.mine()[1] < safe[3];
+  const eyes = m.sneak(guards, { range, half: .56, rate, label: 'Suspicion', excuse: () => inside() || h.hides(tour) ? 1 : abs(m.me.speed) < .3 ? .85 : 0, why: 'Caught. You looked like you were getting something done.' });
+  m.each(() => { if (eyes.value > .3) m.bark('kenny', ['Stop. Slouch. Perfect. You could run for governor.', 'Freeze. Look at your phone. Now sigh. You\'re a senator.'], 8); for (const g of guards) if (g.a.hp < g.a.most) m.fail('You hit a cop in the State House. It\'s a bill now. It passed.', 'cop'); });
+  let left = 0, at = null, ring = 0, brick = null;
+  m.button('buzz', { label: 'Throw the phone', near: .9, cool: 13, icon: 'phone', run: () => {
+    at = h.ahead(9); left = 7.5; ring = 0; m.sfx('whoosh', { vol: .4 }); m.free(brick); brick = h.prop('mobile', at[0], at[1], { y: .02 }); const n = h.lure(guards, at, { reach: 13, time: 6, look: a => a.play(random() < .5 ? 'shrug' : 'laugh') });
+    if (n) m.bark('cop', ['Hello? Is somebody\'s pants ringing?', 'It\'s warm. Why is it WARM?', 'It says "Mommy, 40 missed calls". I\'m not touching that.'], 3); else m.bark('kenny', ['Nobody\'s close enough. You just threw my phone at a building.'], 3);
+  } });
+  m.each(dt => { if (left <= 0) return; left -= dt; if ((ring -= dt) <= 0) { ring = 1.5; m.sfx('phone', { at: h.at(...at), vol: .8 }); } if (left <= 0) { m.free(brick); brick = null; } });
+  return eyes;
+}
+
 const shill = {
-  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [270, 420], clean: [9, 20], pay: 22000, tod: 'golden',
+  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [300, 450], clean: [9, 20], pay: 22000, tod: 'golden',
   moral: 'Steve is expected back from lunch any minute.', unlock: { id: 'kenny', text: 'Kenny Lau has your number now. You did not give it to him.' },
+  end(m) { m.indoors(null); const I = m.game.host.inside; if (I.place?.id === 'statehouse') I.leave('front'); },
   stages: [
     async m => {
       stock(m); const { S } = m.cut, r = BEACON(m), y = r.yaw, north = y - PI / 2, base = { spot: m.off(r, -9, 0), yaw: north }, ken = m.get('ken', () => m.actor(KENNY, m.off(r, -9.6, 1.4), north, { hold: 'phone' })), f = m.get('f', () => m.actor('fitzy', m.off(r, -9.6, -1.2), y)), k = m.get('k', () => m.actor('mack', m.off(r, -8.2, -1.2), y));
       if (m.game.host.tod.mode === 'night') m.dark('golden'); ken.face(f.spot); f.face(ken.spot); k.face(ken.spot);
-      const door = m.off(r, -26, 0), desk = m.get('desk', () => m.prop('crate', door, { yaw: y })), file = m.get('file', () => m.prop('folder', door, { yaw: y, y: .82, bob: .05, spin: .6, scale: 1.3 })); void desk;
-      const g1 = m.get('g1', () => m.actor('cop', m.off(r, -16, -9), y)), g2 = m.get('g2', () => m.actor('cop2', m.off(r, -20, 8), y + PI)), g3 = m.get('g3', () => m.actor('cop3', m.off(r, -28, 6), y + PI / 2));
       await m.scene(base, [
         { from: [5, 1.6, -4], to: [3, 1.7, -3], look: [0, 6, 30], lookTo: [0, 9, 30], fov: 52, free: true, wide: true, t: 2.8, music: 'heist', say: ['fitzy', 'That\'s the spy? He looks like a divorced sailboat.'] },
         S.close(ken, { t: 2.6, say: ['kenny', 'I\'m not a spy. I\'m from Quincy. That\'s worse.'] }),
@@ -230,17 +255,91 @@ const shill = {
         S.close(ken, { d: 1.4, t: 1.6, act: () => ken.face(f.spot), say: ['kenny', 'You did. I billed you.'] }),
         S.close(ken, { t: 2.8, act: () => ken.face(k.spot), say: ['kenny', 'Go in slowly. If you look useless, they\'ll assume you were elected.'] }),
       ], { face: north });
-      if (m.me.car) await m.hold(m.walk(m.off(r, -7.4, -2.6), north)); m.music('tension');
-      m.patrol(g1, [m.off(r, -16, 9), m.off(r, -16, -9)], { speed: 1.2 }); m.patrol(g2, [m.off(r, -20, -8), m.off(r, -20, 8)], { speed: 1 }); m.patrol(g3, [m.off(r, -28, -5), m.off(r, -28, 6)], { speed: .8, rest: 3 });
-      const eyes = m.sneak([g1, g2, g3], { range: 8, half: .58, rate: .6, label: 'Suspicion', excuse: () => abs(m.me.speed) < .3 ? .85 : 0, why: 'Caught. You looked like you were getting something done.' });
-      m.each(() => { if (eyes.value > .3) m.bark('kenny', ['Stop. Slouch. Perfect. You could run for governor.', 'Freeze. Look at your phone. Now sigh. You\'re a senator.'], 8); });
-      m.chat([['kenny', 'If they look, stand still. Standing still is most of the job in there.'], ['fitzy', 'Don\'t touch anything! Last guy who touched something got indicted!']], 1);
-      await m.use(file, 'Steal the file', { text: 'Steal the secret file', sub: 'Being looked at? Stand still.', r: 2.8, icon: 'lock' }); file.hide(true); m.sfx('coin');
-      m.chat([['kenny', 'Now walk. Don\'t run. Nobody runs in there. That\'s the whole problem.']]);
-      await m.go(m.off(r, -6.4, 4), { text: 'Walk out to Kenny', sub: 'Being looked at? Stand still.', r: 4, foot: true }); eyes.off();
+      if (m.me.car) await m.hold(m.walk(m.off(r, -7.4, -2.6), north)); m.drop('k'); m.music('tension'); const door = cm(177.2, -318), inside = m.game.host.inside;
+      m.chat([['kenny', 'Use the side door. It\'s called the General Hooker Entrance. That is the real name.'], ['fitzy', 'HA! So you go in the front, or...'], ['kenny', 'They\'ve heard it. All of them. Since 1903.']], .8);
+      m.goal('Go in the side door', 'Behind the horse. Look official.'); m.mark(door, { r: 1.6, icon: 'lock' }); await m.until(() => inside.on || m.far(door) < 2.4, { kind: 'go', spot: door, thing: door, r: 2.4, foot: true }); m.unmark();
     },
     async m => {
-      const r = BEACON(m), y = r.yaw; ['ken', 'f', 'k', 'g1', 'g2', 'g3', 'file', 'desk'].forEach(m.drop); await m.hold(m.mount(['interceptor', 'police'])); if (!m.again || !m.me.car) { const l = m.lane(r.spot, y + PI); await m.hold(m.drive(l.spot, l.yaw)); }
+      const { S } = m.cut, h = await hall(m, 19.6, 10.9, 0, true), cop = h.actor('cop2', 14.3, 10.5, EAST); m.music('tension');
+      m.chat([['kenny', 'Smile like you\'ve never read a bill.']], .5);
+      await h.walk([18, 9.2], { text: 'Go through security', sub: 'Act like you have a meeting', r: 1.1 }); m.sfx('deny');
+      const k = h.actor('mack', 18.1, 9.2, WEST), stuff = [['duck', 15.3, 6.86, .5], ['vape', 15.62, 6.98, 1.4], ['gnome', 15.5, 6.74, .42], ['gnome', 15.36, 7.06, .36], ['mobile', 15.68, 6.8, .62]].map(([n, x, z, scale], i) => h.prop(n, x, z, { y: .87, scale, yaw: i }));
+      cop.face(k.spot);
+      await m.scene({ at: h.at(16.6, 9.2), yaw: h.turn }, [
+        S.close(cop, { t: 2.2, act: () => m.act(cop, 'talk'), say: ['cop', 'Pockets. Everything out. EVERYTHING.'] }),
+        { from: [-2.2, 1.75, .9], to: [-1.7, 1.55, 1.15], look: [-1.15, .92, 2.3], fov: 40, free: true, t: 2.8, say: ['cop', 'One vape. One duck. A gnome. A smaller gnome. And whose phone is this?'] },
+        S.close(cop, { side: -1, t: 2.4, act: () => m.act(cop, 'shrug'), say: ['cop', 'Why won\'t it stop vibrating? Where has this BEEN?'] }),
+        { from: [-.9, 1.7, -3.5], to: [-.6, 1.65, -3.3], look: [-.45, 1.35, -.4], fov: 50, wide: true, free: true, t: 2, act: () => m.act(k, 'shrug'), say: ['fitzy', 'Say it\'s medical! Mack, say it\'s MEDICAL!'] },
+        S.close(cop, { d: 1.4, t: 2.4, act: () => m.act(cop, 'idle'), say: ['cop', 'Nope. Not on my pay. Go on through. Enjoy democracy.'] }),
+      ], { face: WEST + h.turn });
+      m.free(k, stuff); cop.face(m.me); m.chat([['kenny', 'That\'s my third phone. Throw it and I\'ll call it. They can\'t help themselves.']], .2);
+      await h.walk([13.6, 8.6], { text: 'Walk on through', sub: 'Slowly. You have a meeting.', r: 1.3 });
+      m.goal('Stand still', 'Like a senator. Do nothing.'); m.chat([['kenny', 'If they look, stand still. Standing still is most of the job in there.']], .1); let t = 0;
+      await m.until(dt => { t = clamp(t + (abs(m.me.speed) < .3 ? dt : -dt * 2), 0, 2.6); m.meter('idle', { label: 'Looking useless', value: t / 2.6, tone: 'good' }); return t >= 2.6; }, { kind: 'still' }); m.meter('idle', null); m.sfx('coin');
+      await m.talk([['cop', 'Oh, shit. Sorry, Senator. Didn\'t recognize you awake.']]); await h.walk([10.4, 8], { text: 'Go into Doric Hall', sub: 'Columns block their view', r: 1.2 });
+    },
+    async m => {
+      const h = await hall(m, 10.6, 8, WEST); m.music('tension');
+      const guards = [h.guard('cop', [[0, 9.4], [0, -2.6]], { speed: 1.2 }), h.guard('cop3', [[7.4, -26.4], [7.4, -12]], { speed: 1.1, rest: 2.2 }), h.guard('cop2', [[2.8, -27.8], [-2.8, -27.8]], { speed: .9, rest: 2.4 })];
+      const tour = h.ring([[-3, 4], [-3.4, -3.6, 0, .7], [-6.4, -4.8, 0, .6], [-6.4, -9.6, 0, .7], [-6.4, -19, 5], [-5.2, -26.2, .1], [0, -29, 0, .7], [0, -33.6, 6]], 5, { who: ['stylist', 'tourist', 'student', 'jogger2', 'local'], rest: m.again ? 9 : 14 }); tour.loop = true;
+      const eyes = creep(m, h, guards, { tour }), talk = ['The stairs cost more than the schools. They\'re very good stairs.', 'Do not touch the flags. Or each other. KEVIN.'];
+      tour.onStop = i => { if (m.gap(tour.list[0].a, m.mine()) < 16) m.bark('guide', [talk[i > 5 ? 1 : 0]], 6); };
+      m.chat([['guide', 'This is Doric Hall. Ten columns. None of them has ever done a thing. They have tenure.'], ['kenny', 'A tour group. Get in the middle. Nobody has ever looked at a tourist on purpose.']], .8); let hid = false;
+      m.each(() => { if (h.hides(tour) && !hid) { hid = true; m.toast('Blending in. Stay with them.', { icon: 'star', ms: 2600 }); } if (h.hides(tour) && eyes.value < .1) m.bark('fitzy', ['Ask where the bathroom is! Tourists always gotta piss!', 'You blend right in. You look lost and overcharged.'], 16); });
+      const goal = [0, -31.8]; let past = false; await h.walk(() => { past ||= tour.at > 5 || h.mine()[1] < -26; return past ? goal : tour.mid; }, { done: () => Math.hypot(h.mine()[0], h.mine()[1] + 31.8) < 1.7 || h.mine()[1] < -31 && abs(h.mine()[0]) < 2, text: 'Sneak to the Hall of Flags', sub: 'Hide in the tour group', r: 1.7 }); eyes.off();
+    },
+    async m => {
+      const h = await hall(m, 0, -31.6, 0); m.music('tension'); const guards = [h.guard('cop', ROUND, { speed: 1.3, rest: 0, shift: 1 }), h.guard('cop2', ROUND, { speed: 1.3, rest: 0, shift: 5 })], eyes = creep(m, h, guards, { range: 7.5 });
+      m.chat([['kenny', 'They walk in circles all day. It\'s the most honest thing in the building.']], .4);
+      await h.walk([-11, -40.5], { text: 'Cross the Hall of Flags', sub: 'Stay behind a guard. Go left.', r: 1.4 }); eyes.off();
+    },
+    async m => {
+      const h = await hall(m, -10.6, -40.5, WEST); m.music('tension'); const post = h.guard('cop3', [[-24, -40.5, EAST, 3.2], [-24.1, -40.5, WEST, 4.2]]), beat = h.guard('cop', [[-20.6, -40.5, 0, 2.4], [-15.4, -40.5, PI, 2.6]], { speed: 1.1, rest: .6, shift: 1 }), guards = [beat, post];
+      const eyes = creep(m, h, guards, { safe: [-15.2, -38.5, -12.4, -35.5], range: 9 }), copy = [-17.7, -36.5]; let fuse = 0, jam = false, beep = 0;
+      m.chat([['kenny', 'Steve\'s office is at the end. So is a cop. The copier is on the right. It has never once worked.']], .4);
+      m.each(dt => {
+        const [x, z] = h.mine(); if (z > -38.3 && x > -15.2 && x < -12.4) m.bark('kenny', ['A closet full of cleaning supplies. Nobody has ever opened it. You\'re the first.'], 60); if (z < -42.6) m.bark('kenny', ['Walk right past the clerks. They won\'t look up. It\'s after two.'], 60);
+        if (fuse > 0) { fuse -= dt; if ((beep -= dt) <= 0) { beep = fuse > 2 ? .7 : .3; m.sfx('tick', { at: h.at(...copy), vol: 1 }); } if (fuse <= 0) { const p = m.game.here(h.at(-16.6, -36.5)), y = h.floor(p.x, p.z) + 1.2; m.props.toss('paper', 34, { x: p.x, y, z: p.z }, { v: 3.4, up: 3.4, life: 11 }); m.sfx('crash', { at: h.at(...copy), vol: .5 }); m.sfx('fart', { at: h.at(...copy) }); h.lure(guards, [-18.6, -37], { reach: 16, time: 15, look: a => a.play('argue') }); m.bark('cop', ['It\'s jammed again. Everybody stand around it and sigh.'], 1); } }
+      });
+      m.goal('Get the cop off Steve\'s door', 'Jam the copier, or throw the phone'); const way = h.trail(copy); m.mark(way, { r: 1.1, icon: 'lock', route: false });
+      const near = () => Math.hypot(h.mine()[0] - copy[0], h.mine()[1] - copy[1]) < 1.7 && !jam, b = m.button('use', { label: 'Jam the copier', when: near, run: () => { if (jam) return; jam = true; fuse = 5; m.unmark(); m.goal('Get out of the copy room', 'It blows in five seconds'); m.chat([['kenny', 'You have five seconds. Hide with the mops.']], 0); } });
+      await m.until(() => post.mode === 'lure', { kind: 'use', inside: true, spot: h.at(...copy), thing: way, r: 1.7, press: () => near() && b.press(), then: h.at(-13.7, -37) }); b.off();
+      await h.walk([-26.8, -40.4], { text: 'Get into Steve\'s office', sub: 'The door is clear. Move your ass.', r: 1.3 }); eyes.off();
+    },
+    async m => {
+      const { S } = m.cut, h = await hall(m, -26.6, -40.3, WEST), file = h.prop('folder', -30.15, -40.75, { y: .8, yaw: .3, bob: .03, spin: .5, scale: 1.15 }); m.music('tension');
+      m.chat([['fitzy', 'Don\'t touch anything! Last guy who touched something got indicted!'], ['kenny', 'Forty years of dust. Still the best attendance in the building.']], .3);
+      await h.use([-29, -40.85], 'Steal the file', { text: 'Steal the secret file', sub: 'It\'s on Steve\'s desk', icon: 'lock', r: 1.5 }); file.hide(true); m.sfx('coin'); m.music('chase');
+      const k = h.actor('mack', -28.9, -40.9, WEST), run = [[-10.4, -40.1], [-9.2, -41], [-7.8, -40.3]].map(([x, z], i) => h.actor(['cop', 'cop3', 'cop2'][i], x, z, WEST)), yell = m.snd?.loop?.('yelp', { vol: .3 }); m.own({ free: () => yell?.stop() }); m.v.crew.push({ free: () => yell?.stop() });
+      await m.scene({ at: h.at(-28.9, -40.9), yaw: WEST + h.turn }, [
+        S.close(k, { t: 2, act: () => m.sfx('deny'), say: ['fitzy', 'Mack? Why is his coffee still WARM?'] }),
+        { from: [-.8, 1.9, 1.7], to: [-.4, 1.75, 2.1], look: [0, 1.4, 0], fov: 46, free: true, t: 2.4, act: () => { m.ui?.flash?.('#ff2a1a'); k.face(h.at(-24, -40.5)); m.act(k, 'hands'); }, say: ['cop', 'ALL UNITS! Somebody in this building is GETTING SOMETHING DONE!'] },
+        { from: [.4, 1.2, -8.5], to: [.4, 1.3, -7.8], look: [.4, 1.3, -20], fov: 44, free: true, t: 2.4, act: () => run.forEach((a, i) => a.to(h.at(-20 + i * 1.3, -40.5 + (i - 1) * .7), { speed: 3.4 })), say: ['kenny', 'Now walk. Don\'t run. Nobody runs in there. That\'s the whole problem.'] },
+        S.close(k, { side: -1, d: 1.5, t: 1.6, act: () => m.act(k, 'idle'), say: ['fitzy', 'RUN! RUN LIKE IT\'S A PENSION!'] }),
+      ], { face: EAST + h.turn }); m.v.alarm = yell;
+    },
+    async m => {
+      const h = await hall(m, -27.6, -40.5, EAST); m.music('chase'); const bell = m.snd?.loop?.('yelp', { vol: .22 }); m.own({ free: () => bell?.stop() }); m.v.crew.push({ free: () => bell?.stop() });
+      const wet = [h.spill(-14.6, -40.5, 1.25), h.spill(11.9, -21.6, 1.15)], first = [h.guard('cop', [[-8.6, -40.1]]), h.guard('cop3', [[-7, -41]])], block = [h.guard('cop2', [[-.9, -31.4, 0]]), h.guard('cop', [[.9, -31.4, 0]])], last = [h.guard('cop3', [[-9.8, 1.2, EAST]]), h.guard('cop2', [[-9.6, 5.6, EAST]])];
+      const nap = [[-.62, 6.7], [.38, 6.7], [.74, 8.5], [-.18, 8.5]].map(([q, d], i) => { const x = 20.3 + sin(q) * (d + .68), z = -48.3 + cos(q) * (d + .68); return h.actor(['banker', 'local', 'student', 'banker'][i], x, z, -q, { play: 'sit', solid: false }); });
+      h.chase(first, { slick: wet, speed: 3, why: 'Tackled by the state. It took four of them and a form.' }); const also = [];
+      m.each(() => {
+        const [x, z] = h.mine(), wake = (g, quick) => { if (g.mode === 'beat') { g.a.halt(); g.mode = 'hunt'; g.step = 0; g.quick = quick; first.push(g); also.push(g); m.bark('cop', ['STOP! In the name of the subcommittee!', 'You can\'t run in here! You need a PERMIT!', 'I haven\'t moved this fast since the buffet!'], 5); } };
+        if (z > -47 && z < -32 && x > -8.4 && x < 9) block.forEach((g, i) => wake(g, .86 - i * .06)); if (z > -4.5 && z < 14 && x < 11) last.forEach((g, i) => wake(g, .84 - i * .1));
+        if (x > 10.8 && z < -31) { m.bark('chair', ['The chair recognizes... whoever the hell that is.', 'All in favor of sitting back down? The ayes have it. Nobody moved.'], 7); if (!m.v.woke) { m.v.woke = true; nap[1].play('cheer'); m.bark('aide', ['Is it lunch? Did we do a law?'], 5); } }
+      });
+      h.onSlip = () => { m.v.slips = (m.v.slips || 0) + 1; m.bark('fitzy', ['HA! Wet floor, bitches! There was a SIGN!', 'Down like a tax plan!'], 6); };
+      m.chat([['kenny', 'The arch behind you is full of cops. Cut through the House. Nobody\'s awake in there.']], .2);
+      await h.walk([9.6, -40.5], { text: 'Run!', sub: 'Mind the wet floor. Head for the House.', r: 1.6 });
+      await h.walk([12.1, -30.6], { text: 'Cut through the House', sub: 'Do not wake the members', r: 1.5 });
+      await h.walk([6.4, -8.4], { text: 'Get back to Doric Hall', sub: 'Down the side aisle', r: 1.7 });
+      m.chat([['kenny', 'Take the front doors. They only open for governors. Walk out like you quit.']], 0); m.each(() => { if (h.on && h.mine()[1] > 9) h.leaving = true; });
+      await h.walk([0, 10.8], { text: 'Burst out the front doors', sub: 'Only governors use these', done: () => !h.on || h.mine()[1] > 9.9 && abs(h.mine()[0]) < 2.4 }); h.leaving = true; m.sfx('door'); bell?.stop(); if (h.on) { await m.ui?.fade?.(true, .12); m.game.host.inside.leave('front'); m.ui?.fade?.(false, .35); } m.sfx('cheer', { vol: .5 }); m.free(m.v.crew); m.v.crew = [];
+      m.chat([['fitzy', 'The FRONT doors?! Mack, that\'s like peeing on a flag!']], 0); await m.wait(.4); const r = BEACON(m);
+      m.goal('Get to the car', 'Down the steps'); m.mark(m.off(r, -6.4, 4), { r: 3, icon: 'car' }); await m.until(() => m.far(m.off(r, -6.4, 4)) < 5, { kind: 'go', spot: m.off(r, -6.4, 4), thing: m.off(r, -6.4, 4), r: 5, foot: true }); m.unmark();
+    },
+    async m => {
+      const r = BEACON(m), y = r.yaw; ['ken', 'f', 'k'].forEach(m.drop); m.free(m.v.crew || []); m.indoors(null); await m.hold(m.mount(['interceptor', 'police'])); if (!m.again || !m.me.car) { const l = m.lane(r.spot, y + PI); await m.hold(m.drive(l.spot, l.yaw)); }
       m.chat([['fitzy', 'GO GO GO! Whose car IS this?!'], ['kenny', 'Police auction. Tonight they get to chase their own receipt.'], ['fitzy', 'How are you so CALM?!'], ['kenny', 'I already know how this ends. You owe me money.']], .4);
       m.each(() => { if (m.law?.level) m.bark('kenny', ['I\'m on a call. Crash quietly.', 'You drive like you finish. Early, and into a wall.', 'I\'ve added a line to your invoice. It just says "why".', 'Fitzy, breathe. Through the nose. You sound like my third phone.'], 11); });
       await flee(m, { text: 'Lose the cops', level: 3, sub: 'Kenny is on a call. Break their line of sight.' }); m.sfx('cheer', { vol: .5 });
