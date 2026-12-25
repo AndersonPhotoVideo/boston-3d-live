@@ -5,6 +5,7 @@ import { SURF_U } from '../surfaces.js';
 import { build, BONES, POSE } from './people-motion.js';
 
 export const HEAD_TEXELS = 4, WIDTH = HEAD_TEXELS + BONES.length * 2, ROW = WIDTH * 4;
+export const JAW = { turn: .15, up: .03, back: .01, at: HEAD_TEXELS * 4 + 39 };
 export const ROWS = { desktop: [22, 84, 210], phone: [8, 24, 58] };
 const DIR = new URL('../../assets/people/', import.meta.url).href;
 let shared = null;
@@ -31,6 +32,7 @@ precision highp int;
 uniform highp usampler2D pGeo, pIdx;
 uniform highp sampler2D pPose;
 uniform ivec4 pTab[PLACES];
+uniform vec4 pMouth[FIGURES];
 attribute float row;
 varying vec2 vPUv;
 varying vec3 vPWorld;
@@ -51,6 +53,12 @@ void person() {
   vec2 o = vec2(a.w & 255u, a.w >> 8) / 127.5 - 1.;
   vec3 n = vec3(o, 1. - abs(o.x) - abs(o.y)); if (n.z < 0.) n.xy = (1. - abs(n.yx)) * vec2(n.x < 0. ? -1. : 1., n.y < 0. ? -1. : 1.); n = normalize(n);
   vPUv = vec2(b.xy) / 65535.;
+  float open = texelFetch(pPose, ivec2(${HEAD_TEXELS + 9}, r), 0).w;
+  if (open > .001 && (b.z >> 15) == 1u) {
+    vec4 m = pMouth[int(h1.x)]; float u = min(1., abs(p.x - m.x) / m.z), s = max(0., m.y - p.y);
+    float k = -${JAW.turn} * open * max(sqrt(1. - u * u), smoothstep(0., .03, s)) * (1. - smoothstep(.055, .10, s)) * (1. - smoothstep(.035, .11, p.z - m.w));
+    mat2 q = mat2(cos(k), sin(k), -sin(k), cos(k)); vec2 c = vec2(m.y + ${JAW.up}, ${JAW.back}); p.yz = c + q * (p.yz - c); n.yz = q * n.yz;
+  }
   float w0 = float(b.w & 255u) / 255., w1 = float(b.w >> 8) / 255.;
   pPos = vec3(0.); pNor = vec3(0.);
   for (int i = 0; i < 3; i++) {
@@ -86,17 +94,17 @@ export const STREET = /* glsl */`#include <lights_fragment_end>
 
 function material(T, A, mobile, room) {
   const m = new T.MeshStandardMaterial({ roughness: .93, metalness: 0 });
-  const own = { pGeo: { value: A.geo }, pIdx: { value: A.idx }, pPose: { value: A.pose }, pTab: { value: A.tab }, pColour: { value: A.colour }, pMask: { value: A.mask }, pNormal: { value: A.normal },
+  const own = { pGeo: { value: A.geo }, pIdx: { value: A.idx }, pPose: { value: A.pose }, pTab: { value: A.tab }, pMouth: { value: A.mouth }, pColour: { value: A.colour }, pMask: { value: A.mask }, pNormal: { value: A.normal },
     uAO: SURF_U.uAO, uIrradiance: SURF_U.uIrradiance, uAOBox: SURF_U.uAOBox, uNight: SURF_U.uNight, uLampGain: SURF_U.uLampGain, uRoom: room ? ROOM : { value: 0 } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, own);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT.replace('PLACES', A.tab.length / 4))
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT.replace('PLACES', A.tab.length / 4).replace('FIGURES', A.mouth.length / 4))
       .replace('#include <beginnormal_vertex>', 'person();\nvec3 objectNormal = pNor;').replace('#include <begin_vertex>', 'vec3 transformed = pPos;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRoom;\n' + FRAG)
       .replace('#include <map_fragment>', /* glsl */`
         if (vKind.y < 1.) { float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (g > vKind.y) discard; }   // far people thin out instead of popping
         vec3 pC = texture2D(pColour, vPUv).rgb; pC = mix(pC / 12.92, pow((pC + .055) / 1.055, vec3(2.4)), step(.04045, pC));
-        pM = texture2D(pMask, vPUv); if (vHair.a > .0005 && vNeck < 0.) { pM.r = max(pM.r, pM.b); pM.b = 0.; }
+        pM = texture2D(pMask, vPUv); if (vHair.a > .0005 && vNeck < 0.) { pM.r = max(pM.r, pM.b); pM.b = 0.; } pM.rg = mix(pM.rg, smoothstep(.45, .75, pM.rg), smoothstep(-.06, -.03, vNeck)) * (1. - smoothstep(.055, .07, vNeck));
         { float l = dot(pC, vec3(.2126, .7152, .0722)); vec3 tint;   // the cloth keeps its own folds; on dark cloth they are softened, or they would turn to blotches
           tint = vTop.rgb * vTop.rgb * pFold(l, vTop.a); pC = mix(pC, tint, pM.r * step(.0005, vTop.a));
           tint = vLow.rgb * vLow.rgb * pFold(l, vLow.a); pC = mix(pC, tint, pM.g * step(.0005, vLow.a));
@@ -144,6 +152,7 @@ export function* drawSteps(T, mobile, own) {
     A.idx = tex(new Uint16Array(L.bin, 2048 * meta.geoRows * 8, 2048 * meta.idxRows), 2048, meta.idxRows, T.RedIntegerFormat, T.UnsignedShortType, 'R16UI'); yield;
     A.colour = pic(L.colour); A.mask = pic(L.mask); A.normal = L.normal && pic(L.normal);
     A.tab = new Int32Array(meta.figures.flatMap(f => f.lods.flatMap(l => [l[0], l[1], l[2], Math.round(f.joints[10] * 1000)])));   // flat: three hands integer arrays straight to WebGL
+    A.mouth = new Float32Array(meta.figures.flatMap(f => f.mouth));
     A.bodies = meta.figures.map(f => build(f.joints, Object.assign(f.feet, { palm: f.palm, hip: f.body[2], name: f.name })));
     shared = A;
     yield;

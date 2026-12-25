@@ -45,7 +45,7 @@ async function save() {
   const now = await (await store.match(at('now')))?.json(), next = await (await store.match(at('next')))?.json();
   const held = new Set((await store.keys()).map(k => k.url));
   const need = Object.entries(list.files).filter(([, f]) => !held.has(at(f.hash)));
-  if (now?.version === list.version && !need.length) { await tidy(store, held, [now]); return; }
+  if (now?.version === list.version && !need.length) { await tidy(store, held, [now]); await voices(store, list); return; }
   if (next?.version !== list.version || need.length) {
     const total = need.reduce((s, [, f]) => s + f.size, 0), queue = need.slice();
     let done = 0;
@@ -62,11 +62,19 @@ async function save() {
   }
   await tidy(store, new Set((await store.keys()).map(k => k.url)), [now, list]);
   if (now) note('New version ready', ['Restart', () => location.reload()]);
-  else { const el = note('Saved. The city now works offline'); await wait(6000); el.hidden = true; }
+  voices(store, list).catch(() => {});
+  if (!now) { const el = note('Saved. The city now works offline'); await wait(6000); el.hidden = true; }
+}
+
+async function voices(store, list) {
+  const queue = Object.entries(list.later || {}), held = new Set((await store.keys()).map(k => k.url));
+  await Promise.all([0, 1].map(async () => {
+    for (let q; (q = queue.shift());) if (!held.has(at(q[1].hash))) await store.put(at(q[1].hash), await fetchFile(...q));
+  }));
 }
 
 async function tidy(store, held, lists) {
-  const keep = new Set([at('now'), at('next'), ...lists.filter(Boolean).flatMap(l => Object.values(l.files).map(f => at(f.hash)))]);
+  const keep = new Set([at('now'), at('next'), ...lists.filter(Boolean).flatMap(l => Object.values({ ...l.files, ...l.later }).map(f => at(f.hash)))]);
   await Promise.all([...held].filter(u => !keep.has(u)).map(u => store.delete(u)));
 }
 

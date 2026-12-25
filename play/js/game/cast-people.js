@@ -1,6 +1,6 @@
-import { drawSteps, HEAD_TEXELS, ROW } from '../life/people-draw.js';
+import { drawSteps, HEAD_TEXELS, ROW, JAW } from '../life/people-draw.js';
 import { faceLight } from './cast-skin.js';
-import { feet, step, pose, ang } from '../life/people-motion.js';
+import { feet, step, pose, ang, haste, steer } from '../life/people-motion.js';
 import { launch, fall, write, getUp, shove, release, AIR, LIE, RISE, DONE } from '../life/people-fall.js';
 import { ACTS, LOOPS, blank, reset } from './cast-acts.js';
 import { LOOKS, dressing } from './cast-looks.js';
@@ -121,13 +121,13 @@ export function createPeople(G, { env }) {
   function walk(a, dt) {
     wish(a, dt); let { wx, wz, want } = a;
     if (a.act === 'hurt' || a.act === 'hot' || a.act === 'dizzy') { wx *= .1; wz *= .1; }
-    const quick = a.mind ? 9 : 5; a.vx += (wx - a.vx) * (1 - exp(-dt * quick)); a.vz += (wz - a.vz) * (1 - exp(-dt * quick));
+    const go = hypot(wx, wz) > .2; haste(a, wx, wz, dt, want !== null || a.mind ? null : a.h, a.mind ? 12 : 6);
     const v = hypot(a.vx, a.vz), ox = a.x, oz = a.z;
     if (v > .01) slide(a, a.vx * dt, a.vz * dt);
-    if (v > .3 && want === null) want = atan2(a.vx, -a.vz);
+    if (want === null && (go || v > .3)) want = go ? atan2(wx, -wz) : atan2(a.vx, -a.vz);
     if (want === null && a.faceTo) { if (a.faceTo === 'you') want = atan2(G.me.x - a.x, -(G.me.z - a.z)); else if (a.faceTo.h !== undefined) want = a.faceTo.h; else { const p = a.faceTo.x !== undefined && a.faceTo.k ? G.here(a.faceTo) : a.faceTo; want = atan2(p.x - a.x, -(p.z - a.z)); } }
-    if (want !== null) { const off = ang(want - a.h), dead = v < .1 && !a.mind && abs(off) < .1 ? 0 : off, m = a.mind ? 11 : 5.5, to = max(-m, min(m, dead * (a.mind ? 10 : 5))); a.wh += (to - a.wh) * (1 - exp(-dt * 12)); } else a.wh *= exp(-dt * 10);
-    a.h = ang(a.h + a.wh * dt); a.v = hypot(a.x - ox, a.z - oz) / (dt || 1); a.mx = (a.x - ox) / (dt || 1); a.mz = (a.z - oz) / (dt || 1);
+    steer(a, want === null || v < .1 && !a.mind && abs(ang(want - a.h)) < .1 ? a.h : want, dt, a.mind ? 1.6 : go ? .9 : .5);
+    a.v = hypot(a.x - ox, a.z - oz) / (dt || 1); a.mx = (a.x - ox) / (dt || 1); a.mz = (a.z - oz) / (dt || 1);
   }
   const eye = new T.Vector3(), seenAt = (x, z) => { eye.set(x, G.camera.position.y, z).sub(G.camera.position); const d = hypot(eye.x, eye.z); if (d > 120) return false; const e = G.camera.matrixWorld.elements; return (eye.x * -e[8] + eye.z * -e[10]) > -.2 * d; }, seen = a => seenAt(a.x, a.z);
 
@@ -183,7 +183,8 @@ export function createPeople(G, { env }) {
       if (a.body) write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); else drawPose(a, data, o + HEAD_TEXELS * 4);
       data[o] = a.x; data[o + 1] = a.y; data[o + 2] = a.z; data[o + 3] = a.size; data[o + 4] = a.fig; data[o + 5] = a.top; data[o + 6] = a.low; data[o + 7] = a.hair;
       data[o + 8] = a.fade; data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0; data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall;
-      const near = a.d2 < (mobile ? 196 : 400) && a.def.wear; if (near) live(a, a.face_, dt, a === speaker || !who && a.base === 'talk' && !a.act, focus(a, dt));
+      const near = a.d2 < (mobile ? 196 : 400); if (near) live(a, a.face_, dt, a === speaker || !who && a.base === 'talk' && !a.act, focus(a, dt));
+      data[o + JAW.at] = near ? a.face_.open : 0;
       if (a.fade > .3) { W.show(a.def, a.prop || HELD[a.act || a.base], row, a.face_); if (!a.prop && HELD[a.act || a.base] === 'fists') tuck(a, data, o + HEAD_TEXELS * 4); };
     }
     for (let l = 0; l < 3; l++) for (let r = first[l] + used[l]; r < first[l] + rows[l]; r++) data[r * ROW + 3] = 0;

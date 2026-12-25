@@ -52,8 +52,8 @@ export function create(G) {
     const n = now; n.turn++; if (n.turn >= n.line.turns.length) return stop(0, true);
     const t = n.line.turns[n.turn], who = n.mouths[n.turn % n.mouths.length]; n.who = who; bubbles.hide(n.bubble); who.at(n.p);
     n.clip = voice.play(t.clip, { rate: n.rate * (n.mouths.length > 1 && n.turn % 2 ? 1.02 : 1), behind: n.behind, loud: LOUD.has(n.line.tag) ? 1.25 : 1 });
-    let how = n.clip ? 'clip' : 'caption'; if (t.aloud && voice.allowed() && G.mods.sound?.speak) { ours = 1.5 + t.text.length * .08; G.mods.sound.speak(t.text, { who: t.aloud }); how = 'browser'; }
-    n.bubble = n.cap ? bubbles.show(t.text) : null; if (n.bubble) capped = G.time; n.t = max(n.clip ? t.clip[3] / 100 / n.rate + .22 : .9, n.bubble?.secs || 0); n.long = n.t; if (n.line.turns[n.turn + 1]) voice.warm(n.line.turns[n.turn + 1].clip);
+    let how = n.clip ? 'clip' : 'caption', secs = 0; if (t.aloud && voice.allowed() && G.mods.sound?.speak) { ours = 1.5 + t.text.length * .08; secs = G.mods.sound.speak(t.text, { who: t.aloud }) || 0; ours = max(ours, secs + .4); how = secs ? 'recorded' : 'browser'; }
+    n.bubble = n.cap ? bubbles.show(t.text) : null; if (n.bubble) capped = G.time; n.t = max(n.clip ? t.clip[3] / 100 / n.rate + .22 : .9, n.bubble?.secs || 0, secs && secs + .3); n.long = n.t; if (n.line.turns[n.turn + 1]) voice.warm(n.line.turns[n.turn + 1].clip);
     if (who.person && !who.o.body) {
       const a = who.o, to = n.mouths.length > 1 ? n.mouths[(n.turn + 1) % 2].o : G.me; a.say = n.t; a.tel = n.line.tag === 'phone'; if (!a.tel) { a.lookTo = -max(-1, min(1, ang(atan2(to.x - a.x, -(to.z - a.z)) - a.h))); a.lookIn = n.t; }
     } else if (who.o?.play && who.o.busy === false) who.o.play('talk');

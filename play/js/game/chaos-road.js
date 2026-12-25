@@ -24,8 +24,8 @@ const storrow = {
       if (ahead > 0 && !hit) { hit = true; K.sound('crash', p, { vol: 1 }); K.shake(.6); truck.v = 9; }
       if (hit && k < 1) { k = clamp(ahead / 5.4, 0, 1); slats.forEach((s, i) => { s.rotation.x = smooth(k * 7 - (5 - i)) * (.62 + i * .06); }); K.fx()?.sparks(truck.x + (random() - .5) * 2, truck.y + 2.95, truck.z + (random() - .5) * .4, 2); if (random() < .1) K.sound('crash', p, { vol: .4, rate: 1.4 }); }
       while (hit && out < load.length && k > .12 + out * .11) { const n = load[out++], b = .4 + random() * 2.4, q = L.at(truck.s - truck.dir * b, truck.side + (random() - .5) * 1.2), t = K.thing(n, q.x, q.z, { h: random() * 6, r: n === 'couch' || n === 'mattress' ? 1 : .5, mid: .4, drag: 1.7, clang: n === 'tv' ? 'glass' : 'punch', last: 9 }); t.y = truck.y + 2.4; const s = (random() - .5) * 5; const w = random() * 4 - 3.2; t.toss(sin(truck.h) * w + cos(truck.h) * s, 4.5 + random() * 3, -cos(truck.h) * w + sin(truck.h) * s, 11); t.onTouch = (a, v) => { if (t.age > .8) take(a, v, t); }; items.push(t); }
-      if (k >= 1 && truck.v > 0) { truck.v = max(0, truck.v - 9 * dt); if (truck.v < 5 && said < 2) { said = 2; K.say(truck, pick(['I rented it for ONE DAY!', 'The app said I was a CAR!', 'Is that bad? That sounded bad.']), { who: 'lou', up: 3 }); K.toast(G.me.car ? 'Free furniture. Ram it.' : 'Free furniture. Grab it.', 'cash', 'good'); } if (truck.v === 0) truck.vx = truck.vz = 0; }
-      if (truck.v === 0 && said < 3 && e.t > 11) { said = 3; K.say(truck, 'Every September. EVERY September.', { who: 'lou', up: 3 }); }
+      if (k >= 1 && truck.v > 0) { truck.v = max(0, truck.v - 9 * dt); if (truck.v < 5 && said < 2) { said = 2; K.say(truck, pick(['I rented it for ONE DAY!', 'The app said I was a CAR!', 'Is that bad? That sounded bad.']), { who: 'renter', up: 3 }); K.toast(G.me.car ? 'Free furniture. Ram it.' : 'Free furniture. Grab it.', 'cash', 'good'); } if (truck.v === 0) truck.vx = truck.vz = 0; }
+      if (truck.v === 0 && said < 3 && e.t > 11) { said = 3; K.say(truck, 'Every September. EVERY September.', { who: 'renter', up: 3 }); }
       if (said >= 2 && e.t > 9) for (const q of [...posts, beam]) q.last = 6;
       return e.t > 26 || out === load.length && got === out && e.t > 8;
     };
@@ -82,8 +82,8 @@ const cashtruck = {
       const d = hypot(v.x - G.me.x, v.z - G.me.z), ahead = (v.x - G.me.x) * sin(K.inMe().h) - (v.z - G.me.z) * cos(K.inMe().h); if (v.opts) v.opts.speed = ahead > 6 && d < 40 ? car ? clamp(abs(G.me.speed) * .92, 8, 16) : 5.5 : d > 70 ? 9 : car ? 22 : 12;
       if ((next -= dt) < 0 && left > 0 && d < 60) { next = .85; left--; const x = v.x - f * (hl + .7), z = v.z - g * (hl + .7); K.cash(x, z, 10 + (random() * 16 | 0)); K.confetti(x, y + 1.3, z, 10, bits, { size: .09, life: 1.8 }); K.sound('tick', v, { rate: 1.7, vol: .3 }); }
       crowd.forEach((a, i) => { if (a.body || a.freed) return; const t = L.at(max(3, L.near(v.x, v.z) - hl - 2.4 - i * 1.7), side + (i - 1) * 1.3); K.steer(a, t.x, t.z, null, 0, 0, 1.5, 5.4); if (!a.act && random() < dt * .4) a.play('cheer'); });
-      if (e.t > 1.6 && !e.told) { e.told = true; K.toast(car ? 'That cash truck is leaking. Follow it.' : 'That cash truck is leaking.', 'cash', 'good'); if (crowd[0]) K.say(crowd[0], 'FINDERS KEEPERS!', { who: 'fitzy' }); }
-      if (e.t > 9 && !slow) { slow = true; K.say(v, 'Is it drafty in here, Gary?', { who: 'duggan' }); }
+      if (e.t > 1.6 && !e.told) { e.told = true; K.toast(car ? 'That cash truck is leaking. Follow it.' : 'That cash truck is leaking.', 'cash', 'good'); if (crowd[0]) K.say(crowd[0], 'FINDERS KEEPERS!', { who: 'passerby' }); }
+      if (e.t > 9 && !slow) { slow = true; K.say(v, 'Is it drafty in here, Gary?', { who: 'cashguard' }); }
       if (v.wrecked && left > 0) { left = 0; K.cash(v.x, v.z, 120); K.toast('The truck is fine. The money is yours.', 'cash', 'good'); }
       return v.gone || e.t > 24 || left <= 0 && e.t > 8 && next < -5;
     };
@@ -105,7 +105,7 @@ const pub = {
       const d = hypot(bar.x - G.me.x, bar.z - G.me.z); boost -= dt; const want = boost > 0 ? 17 : done ? 11 : d > 26 ? 9 : 2.1; bar.v += (want - bar.v) * min(1, dt * 1.6); if (bar.s < 6) bar.v = 0; L.roll(bar, dt); bar.rz = .03 * sin(e.t * 5) * (boost > 0 ? 2.4 : 1);
       for (const a of girls) { if (a.body || a.freed) continue; const [q, z] = a.seat, c = cos(bar.h), n = sin(bar.h); a.x = bar.x + q * .82 * c - z * n + bar.vx * dt; a.z = bar.z + q * .82 * n + z * c + bar.vz * dt; a.vx = a.vz = 0; a.h = bar.h - q * PI / 2; if (!a.act && random() < dt * .35) a.play(pick(['cheer', 'drink', 'wave'])); }
       if (cop && !cop.gone && cop.opts) { const gap = hypot(cop.x - bar.x, cop.z - bar.z); cop.opts.speed = done ? max(0, 3 - (e.d_ = (e.d_ || 0) + dt)) : clamp(bar.v + (gap - 9) * .8, 0, 13); }
-      if ((next -= dt) < 0 && d < 40) { next = 3.4; if (done && !e.quit && cop) { e.quit = true; K.say(cop, 'Dispatch, they\'re... still pedaling.', { who: 'duggan' }); } else if (said === 1 && cop && !done) { said++; K.say(cop, 'PULL THE BAR OVER.', { who: 'duggan' }); } else { said++; K.say(girls[said % girls.length], yell[said % yell.length], { who: 'dot' }); } }
+      if ((next -= dt) < 0 && d < 40) { next = 3.4; if (done && !e.quit && cop) { e.quit = true; K.say(cop, 'Dispatch, they\'re... still pedaling.', { who: 'cop' }); } else if (said === 1 && cop && !done) { said++; K.say(cop, 'PULL THE BAR OVER.', { who: 'cop' }); } else { said++; K.say(girls[said % girls.length], yell[said % yell.length], { who: 'bride' }); } }
       if (d < 30 && !e.told) { e.told = true; K.toast(G.me.car ? 'Pedal pub vs. police. Nudge the pub.' : 'Pedal pub vs. police. Give it a push.', 'beer'); }
       if (!done) K.offer(bar, 4, 'Push the pub', 'beer', shove); else K.prompt(null);
       return done && boost < -3 || bar.s < 6 || e.t > 42 || bar.s < L.me - 45;
@@ -122,11 +122,11 @@ const duck = {
     const top = () => (b.lift?.y ?? G.ground(b.x, b.z)) + 1.95, crew = ['tourist', 'student', 'lou'].slice(0, G.mobile ? 2 : 3).map((w, i) => { const a = K.person(w, b.x, b.z, 0, { solid: false, floor: top }); if (a) { a.seat = [[0, -2.6], [-.6, .6], [.6, 1.7]][i]; a.play(i ? 'ride' : 'idle'); } return a; }).filter(Boolean);
     let n = random() * 6 | 0, next = 1, near_ = 0, paid = false, quacks = 0; K.sound('quack', b, { vol: 1 });
     const blocked = () => { const x = G.me.x - b.x, z = G.me.z - b.z, on = x * sin(b.h) - z * cos(b.h), off = x * cos(b.h) + z * sin(b.h); return on > 0 && on < 11 && abs(off) < 2.4; };
-    const heckle = () => { if (paid) return; paid = true; K.win(40, 'Heckled a duck tour', 150); K.say(crew[0] || b, pick(['Finally! A LOCAL! Tip that jerk!', 'Folks, a REAL townie! Don\'t feed it!']), { who: 'lou' }); K.sound('cheer', b, { vol: .8 }); crew.forEach(a => !a.body && a.play('cheer')); K.confetti(b.x, top() + 1.5, b.z, 22); K.toast('The tourists throw money at you.', 'cash', 'good'); };
+    const heckle = () => { if (paid) return; paid = true; K.win(40, 'Heckled a duck tour', 150); K.say(crew[0] || b, pick(['Finally! A LOCAL! Tip that jerk!', 'Folks, a REAL townie! Don\'t feed it!']), { who: 'tourguide' }); K.sound('cheer', b, { vol: .8 }); crew.forEach(a => !a.body && a.play('cheer')); K.confetti(b.x, top() + 1.5, b.z, 22); K.toast('The tourists throw money at you.', 'cash', 'good'); };
     return dt => {
       const c = cos(b.h), f = sin(b.h), sw = .05 * sin(e.t * 2.3); for (const a of crew) { if (a.body || a.freed) continue; const [q, z] = a.seat; a.x = b.x + q * c - z * f + (b.vx || 0) * dt; a.z = b.z + q * f + z * c + (b.vz || 0) * dt; a.vx = a.vz = 0; a.h = b.h + (a === crew[0] ? PI + sw * 6 : 0); if (!a.act && random() < dt * .5) a.play(a === crew[0] ? pick(['point', 'drink', 'wave']) : pick(['wave', 'cheer'])); }
       const d = hypot(b.x - G.me.x, b.z - G.me.z), m = K.inMe(), ahead = (b.x - m.x) * sin(m.h) - (b.z - m.z) * cos(m.h); if (b.opts) b.opts.speed = paid ? 14 : car && G.me.car ? clamp(abs(G.me.speed) + (ahead > 9 ? -3 : ahead < 2 ? 6 : 0), 5, 24) : blocked() ? 0 : ahead < -3 ? 7 : d < 16 ? 2.2 : 11;
-      if ((next -= dt) < 0 && d < 45 && !(paid && next > -2)) { next = 4.6; if (!paid) K.say(crew[0] || b, TOUR[n++ % TOUR.length], { who: 'lou' }); if (quacks++ % 2) K.sound('quack', b, { vol: .9, rate: .8 + random() * .4 }); }
+      if ((next -= dt) < 0 && d < 45 && !(paid && next > -2)) { next = 4.6; if (!paid) K.say(crew[0] || b, TOUR[n++ % TOUR.length], { who: 'tourguide' }); if (quacks++ % 2) K.sound('quack', b, { vol: .9, rate: .8 + random() * .4 }); }
       if (d < 26 && !e.told) { e.told = true; K.toast(G.me.car ? 'Drunk duck tour. Stay beside it.' : 'Drunk duck tour. Heckle it.', 'duck'); }
       if (!paid) { K.offer(b, 11.5, 'Heckle the guide', 'speech', heckle); if (G.me.car && d < 13) { near_ += dt; if (near_ > 6) heckle(); } } else K.prompt(null);
       return b.gone || e.t > 34 || paid && (d > 60 || (e.p_ = (e.p_ || 0) + dt) > 8);

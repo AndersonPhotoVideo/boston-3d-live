@@ -26,10 +26,10 @@ export function create(G) {
 
   law.radio = (name, rank = 1, o = {}) => {
     if (G.busy === 'cut' || held || ui()?.talking && rank < 4 || clock < radioAt && rank <= radioRank) return; const list = Array.isArray(name) ? name : LINES[name]; if (!list) return;
-    const text = pick(list).replace(/@/g, o.street || kit.street()).replace(/%/g, o.what || 'somebody').replace(/^./, c => c.toUpperCase()), ms = 1700 + text.length * 42; radioAt = clock + ms / 1000 + .8; radioRank = rank;
-    ui()?.toast?.(text, { icon: 'radio', tone: 'info', ms }); if (!ui()?.talking) G.mods.sound?.speak?.(text, { who: name === 'duggan' ? 'duggan' : 'cop' }); G.emit('radio', { text, name });
+    const text = pick(list).replace(/@/g, o.street || kit.street()).replace(/%/g, o.what || 'somebody').replace(/^./, c => c.toUpperCase()), secs = !ui()?.talking && G.mods.sound?.speak?.(text, { who: name === 'duggan' ? 'duggan' : 'cop' }) || 0, ms = max(1700 + text.length * 42, secs * 1000 + 400); radioAt = clock + ms / 1000 + .8; radioRank = rank;
+    ui()?.toast?.(text, { icon: 'radio', tone: 'info', ms }); G.emit('radio', { text, name });
   };
-  law.shout = (f, text) => { if (G.mods.talk?.bark && G.mods.talk.say) { G.mods.talk.say(f.a, text); return; } if (f.d > 45) return; ui()?.toast?.((f.kind === 'duggan' ? 'Duggan: ' : '') + text, { icon: 'speech', ms: 2300 }); if (clock > radioAt - 1.5) G.mods.sound?.speak?.(text, { who: f.kind === 'duggan' ? 'duggan' : 'cop' }); G.emit('shout', { text, kind: f.kind }); };
+  law.shout = (f, text) => { const who = f.kind === 'duggan' ? 'duggan' : 'cop'; if (G.mods.talk?.bark && G.mods.talk.say) { G.mods.talk.say(f.a, text, { who }); return; } if (f.d > 45) return; ui()?.toast?.((f.kind === 'duggan' ? 'Duggan: ' : '') + text, { icon: 'speech', ms: 2300 }); if (clock > radioAt - 1.5) G.mods.sound?.speak?.(text, { who }); G.emit('shout', { text, kind: f.kind }); };
 
   const units = createUnits(G, kit, law), air = createAir(G, kit, law), scenes = createScenes(G, kit, law, units);
   law.crime = crime; law.heal = heal; law.clear = clear; law.quiet = () => { air.stop(true); music(''); drop(); };

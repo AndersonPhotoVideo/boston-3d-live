@@ -104,7 +104,7 @@ export function createKit(G) {
 
   function say(o, text, { who = '', kind = 'loud', s = 0, up = 0 } = {}) {
     if (!o || o.gone || o.freed) return null; for (const q of [...says]) if (q.o === o || says.length > 1) quiet(q); G.mods.talk?.hush?.(); bubbles ||= createBubbles(G, G.keep('talk', { on: true, voices: true, bubbles: true }));
-    const q = { o, up, t: s || 1.3 + text.split(' ').length * .3, b: bubbles.show(text, kind) }; says.push(q); if (G.mods.talk?.voice?.allowed?.() !== false && hypot(o.x - G.me.x, o.z - G.me.z) < 45) S()?.speak?.(text, { who }); if (o.play && !o.body && !o.act && o.base === 'idle' && !o.steer_) { o.play('talk'); q.idle = true; } follow(q); return q;
+    const q = { o, up, t: s || 1.3 + text.split(' ').length * .3, b: bubbles.show(text, kind) }; says.push(q); if (G.mods.talk?.voice?.allowed?.() !== false && hypot(o.x - G.me.x, o.z - G.me.z) < 45) q.t = max(q.t, (S()?.speak?.(text, { who }) || 0) + .2); if (o.play && !o.body && !o.act && o.base === 'idle' && !o.steer_) { o.play('talk'); q.idle = true; } follow(q); return q;
   }
   const quiet = q => { const i = says.indexOf(q); if (i >= 0) says.splice(i, 1); bubbles?.hide(q.b); if (q.idle && !q.o.freed) q.o.play('idle'); };
   function follow(q) { const o = q.o, y = (o.lift?.y ?? o.y ?? G.ground(o.x, o.z)) + (q.up || (o.height || (o.H ? o.H + .1 : 1.8)) * (o.body ? .4 : 1) + .2); bubbles?.move(q.b, o.x, y, o.z); }

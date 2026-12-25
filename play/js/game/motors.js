@@ -145,7 +145,7 @@ export function create(G) {
   async function evict(x, z, h, moving) {
     const lx = -cos(h), lz = -sin(h), at = { x: x + lx * 1.9 - sin(h) * 1.2, z: z + lz * 1.9 + cos(h) * 1.2 }, far = { x: x + lx * 4.5 - sin(h) * 9, z: z + lz * 4.5 + cos(h) * 9 };
     if (!gripes.length) gripes = GRIPES.slice().sort(() => random() - .5); const line = gripes.pop();
-    G.mods.ui?.toast?.(line, { icon: 'angry', ms: 2600 }); G.mods.sound?.speak?.(line, { who: 'driver' });
+    const secs = G.mods.sound?.speak?.(line, { who: 'driver' }) || 0; G.mods.ui?.toast?.(line, { icon: 'angry', ms: Math.max(2600, secs * 1000 + 400) });
     const who = await G.mods.cast?.spawn?.('jogger', { spot: G.there(at.x, at.z), yaw: h + 1.4 }); if (!who) return;
     who.play?.(moving > 3 ? 'fall' : 'wave'); G.after(1.8, () => { who.play?.('point'); who.face?.(G.there(G.me.x, G.me.z)); }); G.after(4, () => who.to?.(G.there(far.x, far.z), { speed: 2.4 })); G.after(14, () => who.free?.());
   }

@@ -1,5 +1,5 @@
 import { drawSteps, HEAD_TEXELS } from './life/people-draw.js';
-import { feet, step, pose } from './life/people-motion.js';
+import { feet, step, pose, steer } from './life/people-motion.js';
 import { gear, wear } from './inside/gear.js';
 
 const TAU = Math.PI * 2, { sin, cos, min, max, hypot, atan2 } = Math;
@@ -63,11 +63,11 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced }) {
     a.x = x; a.y = y; a.z = z; a.t += dt;
     if (jump) { home = world; a.h = state.yaw; a.v = 0; feet(a, a.B, ground); }
     a.v += (v - a.v) * (1 - Math.exp(-dt * 14));
-    const want = v > .25 ? near(atan2(vx, -vz) - a.h) : 0, turned = want * (1 - Math.exp(-dt * 9));
-    a.h += turned;
-    a.wh = dt ? turned / dt : 0;
-    const gaze = near(state.yaw - a.h), front = Math.abs(gaze) < 1.9;
-    a.look += ((front ? max(-1, min(1, -gaze)) : 0) - a.look) * (1 - Math.exp(-dt * 6));
+    const goal = state.going ?? (v > .25 ? atan2(vx, -vz) : a.h);
+    if (jump) a.wh = 0; else steer(a, goal, dt);
+    state.face = a.h; state.going = undefined;
+    const gaze = near(state.yaw - a.h), lead = near(goal - a.h), away = Math.abs(gaze), to = Math.abs(lead) > .5 ? lead * .7 : gaze * (away > 2.2 ? 0 : away < 1.6 ? 1 : (2.2 - away) / .6);
+    a.look += (max(-1, min(1, -to)) - a.look) * (1 - Math.exp(-dt * 6));
     step(a, a.B, dt, vx, vz, ground);
     const d = D.data;
     self.act?.(a, dt);
@@ -84,7 +84,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced }) {
     update(dt, camera, y) {
       const walking = !state.fly && !state.drive && !state.overview, on = third && walking && !document.body.classList.contains('armed');
       if (on && !asked) load();
-      const to = on && D ? 1 : 0;
+      const to = on && D ? 1 : 0; state.heft = to;
       mix = !walking ? 0 : reduced ? to : max(0, min(1, mix + (to ? 1 : -1) * dt * 3.2));
       if (!D) return;
       if (!mix) { D.group.visible = false; home = null; return; }

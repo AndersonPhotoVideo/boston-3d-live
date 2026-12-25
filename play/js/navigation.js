@@ -1,5 +1,7 @@
+import {haste} from './life/people-motion.js';
 export function installControls(s,canvas,reset,view,{fly,cars,drive}){
   const $=id=>document.getElementById(id), held=new Set(), pointers=new Map();
+  const pace={vx:0,vz:0};
   let vx=0,vy=0,vz=0,turn=0,nod=0,panel=null,up=0,down=0,tap=null,hinted=null,hintT=0;
   function close(){
     if(panel){$(panel.getAttribute('aria-controls')).hidden=true;panel.setAttribute('aria-expanded',false);panel=null;}
@@ -128,14 +130,20 @@ export function installControls(s,canvas,reset,view,{fly,cars,drive}){
     const r=move.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
     const speed=(pressed('ShiftLeft','ShiftRight')?3.85:1.82+2.03*move.rim)/Math.max(1,Math.hypot(f,r));
     const a=Math.sin(s.yaw),b=Math.cos(s.yaw),k=1-Math.exp(-dt*13);
-    vx+=((a*f+b*r)*speed-vx)*k; vz+=((a*r-b*f)*speed-vz)*k;
+    const wx=(a*f+b*r)*speed,wz=(a*r-b*f)*speed,go=Math.hypot(wx,wz)>.1;
+    if(s.heft){pace.vx=vx;pace.vz=vz;haste(pace,wx,wz,dt,s.face);vx=pace.vx;vz=pace.vz;}
+    else{vx+=(wx-vx)*k;vz+=(wz-vz)*k;}
+    s.going=go?Math.atan2(wx,-wz):null;
     if(Math.abs(vx)+Math.abs(vz)<.001)return 0;
     const x=s.x,z=s.z;
     world.moveWalker(s,vx*dt,vz*dt);
     const B=world.bounds;
     if(!world.beyond?.(s.x,s.z)){s.x=clamp(s.x,B.x0+40,B.x1-40);s.z=clamp(s.z,B.z0+40,B.z1-40);}   // past the edge: walk.js changes over
     if(world.submerged(s.x,s.z)&&!world.submerged(x,z)){s.x=x;s.z=z;}
-    return Math.hypot(s.x-x,s.z-z);
+    const mx=s.x-x,mz=s.z-z,far=Math.hypot(mx,mz),due=Math.hypot(vx,vz)*dt;
+    if(go&&far<due*.8&&far>due*.25)s.going=Math.atan2(mx,-mz);
+    if(s.heft&&far<due*.8){vx=mx/dt;vz=mz/dt;}
+    return far;
   }
   // A one-line tip the first time each mode is used on a touchscreen, remembered in localStorage.
   const tips={walk:'Left thumb: move. Right thumb: look, for as long as you hold it. Push to the rim to go faster.',

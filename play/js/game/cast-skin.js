@@ -1,5 +1,5 @@
 import { SURF_U } from '../surfaces.js';
-import { HEAD_TEXELS, STREET, ROOM } from '../life/people-draw.js';
+import { HEAD_TEXELS, STREET, ROOM, JAW } from '../life/people-draw.js';
 
 const { min, max, abs, hypot, floor, ceil, exp } = Math;
 
@@ -28,7 +28,6 @@ void skinned() { vec3 P = position, N = normal, B = bone; vec2 W = wt;
   if (bone.x > 39.5) { vec3 c = vec3(wt.y, bone.y, bone.z), q = P - c; int m = int(bone.x + .5); B = vec3(4., 0., 0.); W = vec2(1., 0.);
     if (m == 40) { q.xz = vec2(q.x * cos(gaze.x) - q.z * sin(gaze.x), q.x * sin(gaze.x) + q.z * cos(gaze.x)); q.yz = pTurn(q.yz, gaze.y); }
     else if (m == 41 || m == 42) { float a = m == 41 ? face.x * wt.x : -face.y * wt.x; q.yz = pTurn(q.yz, a); N.yz = pTurn(N.yz, a); }
-    else if (m == 43) { q.y *= face.y; q.x *= 1. - .38 * gaze.z; if (face.y < .03) q *= 0.; }
     else q.y += .0085 * face.z + .0052 * face.w * -wt.x;
     P = c + q; }
   int r = int(row); vec4 h0 = texelFetch(pPose, ivec2(0, r), 0); pPos = pNor = vec3(0.); vHead = 0.;
@@ -88,11 +87,11 @@ export function kit(T) {
 
 export function figureShells(T, D) {
   const G = D.geo.image.data, I = D.idx.image.data, C = new T.Color();
-  return function shell(fig, lod, { bones, clip = [], out = .012, ink = 0xffffff, shape, keep }) {
+  return function shell(fig, lod, { bones, clip = [], out = .012, ink = 0xffffff, shape, keep, bite }) {
     const [first, count, base] = D.tab.subarray((fig * 3 + lod) * 4), pick = new Set(bones), V = new Map();
     const read = v => { let r = V.get(v); if (r) return r; const o = v * 8, p = [G[o] / 65535 * 2.4 - 1.2, G[o + 1] / 65535 * 2.4 - .2, G[o + 2] / 65535 * 2.4 - 1.2], a = (G[o + 3] & 255) / 127.5 - 1, b = (G[o + 3] >> 8) / 127.5 - 1; let n = [a, b, 1 - abs(a) - abs(b)]; if (n[2] < 0) n = [(1 - abs(b)) * (a < 0 ? -1 : 1), (1 - abs(a)) * (b < 0 ? -1 : 1), n[2]]; const l = hypot(...n) || 1; n = n.map(q => q / l);
       const k = G[o + 6], w = G[o + 7], B = [k & 31, k >> 5 & 31, k >> 10 & 31], W = [(w & 255) / 255, (w >> 8) / 255], W3 = [...W, 1 - W[0] - W[1]]; let main = 0; for (let i = 1; i < 3; i++) if (W3[i] > W3[main]) main = i;
-      const e = typeof out === 'function' ? out(p, n) : out; r = { p, q: [p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e], n, B, W, main: B[main] }; if (shape) shape(r); V.set(v, r); return r; };
+      const e = typeof out === 'function' ? out(p, n) : out; r = { p, q: [p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e], n, B, W, main: B[main] }; if (bite && k >> 15) { r.B = [42, bite.my + JAW.up, JAW.back]; r.W = [bite.bite(p), 0]; } if (shape) shape(r); V.set(v, r); return r; };
     const pos = [], nor = [], col = [], bon = [], wei = [], uv = [];
     const cut = (a, b, t) => { const m = (k, i) => a[k][i] + (b[k][i] - a[k][i]) * t, s = t < .5 ? a : b; return { p: [0, 1, 2].map(i => m('p', i)), q: [0, 1, 2].map(i => m('q', i)), n: [0, 1, 2].map(i => m('n', i)), B: s.B, W: s.W, main: s.main }; };
     for (let c = first; c < first + count; c += 3) {

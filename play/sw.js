@@ -16,7 +16,7 @@ async function promote(store) {
 async function saved(path) {
   const store = await caches.open(STORE);
   current ??= await read(store, 'now');
-  const file = current?.files[path];
+  const file = current?.files[path] || current?.later?.[path];
   return file && store.match(at(file.hash));
 }
 

@@ -13,7 +13,7 @@ export function createTalk(G, ui) {
     picks.replaceChildren(); c.age = 0; c.life = c.choices ? Infinity : (c.ms ?? Math.max(1900, 1100 + c.text.length * 52)) / 1000; bust.classList.add('talk'); c.mouth = Math.min(c.life - .3, .4 + c.text.length * .045);
     c.choices?.forEach((t, i) => { const b = make('button', 'pick', '<kbd></kbd><span></span>', picks); b.firstChild.textContent = i + 1; b.lastChild.textContent = t; b.dataset.pick = i; b.onclick = e => { e.stopPropagation(); ui.tick(); end(i); }; });
     if (c.choices) { ui.letGo(); if (!ui.touch) picks.firstChild?.focus({ preventScroll: true }); }
-    G.mods.sound?.speak?.(c.text, { who: c.who });
+    c.secs = G.mods.sound?.speak?.(c.text, { who: c.who }) || 0; if (c.secs && !c.choices) c.life = Math.max(1.2, c.secs + .3);
   }
   function end(i = 0) { const c = now; if (!c) return; now = null; G.mods.sound?.hush?.(); if (c.choices) document.activeElement?.blur?.(); c.done(i); if (!queue.length) html.classList.remove('choosing'); queueMicrotask(() => { if (!now) next(); }); }
   box.addEventListener('click', () => { if (now && !now.choices && now.age > .25) { ui.buzz(6); end(); } });
@@ -26,7 +26,7 @@ export function createTalk(G, ui) {
     if (tap.has(e.code) || ui.quiet && (e.code === 'Space' || e.code === 'KeyE')) { if (!e.repeat && now.age > .15) end(); return true; }
     return false;
   }
-  function talkTick(dt, paused) { if (!now || paused) return; now.age += dt; if (now.age > now.mouth) bust.classList.remove('talk'); if (now.age > now.life && !G.mods.sound?.speaking?.(now.text)) end(); else if (now.age > now.life + 4) end(); }
+  function talkTick(dt, paused) { if (!now || paused) return; now.age += dt; if (now.secs) { const heard = G.mods.sound.aloud(now.text); bust.classList.toggle('talk', heard); if (heard) now.heard = true; else if (now.heard && !G.mods.sound.speaking(now.text)) { now.heard = false; now.life = Math.min(now.life, Math.max(1.2, now.age + .3)); } } else if (now.age > now.mouth) bust.classList.remove('talk'); if (now.age > now.life && !G.mods.sound?.speaking?.(now.text)) end(); else if (now.age > now.life + 4) end(); }
 
   let slam = null;
   const RANK = { gold: 'WICKED GOOD', silver: 'NOT BAD', bronze: 'MEH' };
