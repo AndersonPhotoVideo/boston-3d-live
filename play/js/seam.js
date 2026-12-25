@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAPS, KEYS, convert, out } from './aerial/maps.js';
 import { eyeUniform, standing, forget } from './dissolve.js';
+import { borrow, shared } from './looks.js';
 
 const INDEX = Object.fromEntries(KEYS.map((k, i) => [k, i + 1])), SEATS = 2, FAR = 9000;
 let pairs = [];
@@ -113,14 +114,14 @@ const maskFor = async (key, mobile) => {
 export async function createSide(key, mobile) {
   await loadSeams();
   if (!matesOf(key).length) return null;
-  const [image, edge] = await Promise.all([maskFor(key, mobile), json('data/city/edge/' + key + '.json')]);
+  const [image, edge, looks] = await Promise.all([maskFor(key, mobile), json('data/city/edge/' + key + '.json'), json('data/city/looks/' + key + '.json')]);
   const m = MAPS[key], cell = mobile ? 1 : .5, map = new THREE.DataTexture(image.data, image.width, image.height, THREE.RedFormat);
   map.flipY = false; map.generateMipmaps = false; map.minFilter = map.magFilter = THREE.NearestFilter; map.unpackAlignment = 1; map.needsUpdate = true;
   const u = {
     ...world, uCutInto: { value: new THREE.Matrix3() }, uCutBack: { value: new THREE.Matrix3() }, uCutLeads: { value: 1 }, uCutMe: { value: INDEX[key] }, uCutOwn: { value: new THREE.Vector4(...box(key)) },
     uCutBox: { value: new THREE.Vector4(Math.floor(m.box[0] + m.e) - 60, Math.floor(m.box[1] + m.s) - 60, image.width * cell, image.height * cell) }, uCutMap: { value: map },
   };
-  const eye = { value: new THREE.Vector4() }, ground = { uAO: { value: null }, uIrradiance: { value: null }, uProbes: { value: null }, uAOBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
+  const eye = { value: new THREE.Vector4() }, ground = { uAO: { value: null }, uIrradiance: { value: null }, uProbes: { value: null }, uAOBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uShared: { value: shared(THREE, key) } };
   const copies = new Map(), alphas = new Map(), me = {};
   function patch(m, flat) {
     const before = m.onBeforeCompile, name = m.customProgramCacheKey();
@@ -188,7 +189,7 @@ export async function createSide(key, mobile) {
   const at = new THREE.Vector3();
   const look = () => { const e = eyeUniform.value, v = at.set(e.x, e.z, 1).applyMatrix3(u.uCutInto.value); eye.value.set(v.x, e.y, v.y, e.w); };
   const dispose = () => { for (const m of held_) { forget(m); const [f, k] = me.first.get(m); m.onBeforeCompile = f; m.customProgramCacheKey = named(k); owned.delete(m); } held_.clear(); map.dispose(); for (const m of solids) m.dispose(); for (const m of [...alphas.values(), ...copies.values()]) m.dispose(); };
-  return Object.assign(me, { key, wire, light, place, look, dispose, road: edgeRoads(key, edge) });
+  return Object.assign(me, { key, ...borrow(key, looks), wire, light, place, look, dispose, road: edgeRoads(key, edge) });
 }
 
 function edgeRoads(key, edge) {

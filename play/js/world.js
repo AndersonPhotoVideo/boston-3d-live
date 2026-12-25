@@ -643,7 +643,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const col = base.map(c => Math.min(1, c * j));
     const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
     if (!b.sealed && !tiles.has(tk)) tiles.set(tk, new GB(true));
-    const gb = b.sealed ? new GB(true) : tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
+    b.look = opts.looks?.get(b.id);
+    const gb = b.sealed || b.look ? new GB(true) : tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
     const y0 = SIDEWALK_Y + b.minH, y1 = SIDEWALK_Y + b.h;
     b.edges = [];
     let u = 0;
@@ -661,6 +662,20 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const roofCol = col.map(c => c * 0.75);
     const idx = open.map(p => gb.v(p[0], y1, p[1], 0, 1, 0, p[0], p[1], roofCol));
     for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) gb.tri(idx[t[0]], idx[t[1]], idx[t[2]], 0, 1, 0);
+    if (b.look && !b.look.gone && !b.sealed) {
+      const L = b.look, to = tiles.get(tk), way = area(L.here) > 0, tint = L.tone, dark = tint.map(c => c * .75), a0 = SIDEWALK_Y + L.minH, a1 = SIDEWALK_Y + L.h;
+      let s = 0;
+      for (let i = 0; i < L.here.length - 1; i++) {
+        const p = L.here[i], q = L.here[i + 1], d = sub(q, p), l = len(d);
+        if (l < .05) continue;
+        const o = norm(way ? [d[1], -d[0]] : [-d[1], d[0]]), at = (r, y, w) => to.v(r[0], y, r[1], o[0], 0, o[1], w, y, tint);
+        to.quad(at(p, a0, s), at(q, a0, s + l), at(q, a1, s + l), at(p, a1, s), o[0], 0, o[1]);
+        s += l;
+      }
+      const flat = L.here.slice(0, -1), top = flat.map(p => to.v(p[0], a1, p[1], 0, 1, 0, p[0], p[1], dark));
+      for (const t of THREE.ShapeUtils.triangulateShape(flat.map(p => new THREE.Vector2(...p)), [])) to.tri(top[t[0]], top[t[1]], top[t[2]], 0, 1, 0);
+    }
+    b.tone = col;
     kept.push(b);
   }
   const buildingGroup = new THREE.Group(); buildingGroup.name = 'buildings';

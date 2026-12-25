@@ -562,7 +562,7 @@ function tunedAt(district, c) {
 export function dress(b, P, k, district) {
   const kind = P.kind;
   if (kind === 'row' || !b.ring || b.ring.length < 3) return false;
-  const ix = indexFor(district), R = addRecord(ix, b);
+  const ix = indexFor(b.town || district), R = addRecord(ix, b);
   if (R.ring.length < 3 || R.area < 20) return false;
   const ctx = context(ix, R);
   if (ctx.dup) return true;
@@ -676,7 +676,7 @@ export function roofTop(b, P, k, district, ring, y) {
   if (n < 3) return false;
   const c = rg.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), r = rng(seedAt(district, c));
   if (P.kind === 'row') { rowRoof(k, P, rg, y, district, r); return true; }
-  const ix = indexFor(district), R = addRecord(ix, b);
+  const ix = indexFor(b.town || district), R = addRecord(ix, b);
   if (around(ix, ...R.c).some(o => o !== R && Math.abs(o.minH - R.h) < .6 && o.h > R.h + 1 && sameRing(R, o))) return true;
   parapet(k, rg, y, { h: .55, t: .25, wall: '#8d887d', floor: membrane(r, 'block'), thin: true });
   plant(k, null, rg, y, null, r, { tall: false, wall: '#8d887d' });

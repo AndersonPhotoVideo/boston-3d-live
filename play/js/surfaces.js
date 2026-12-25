@@ -31,7 +31,7 @@ export const TUNING = {
 };
 
 export const SURF_U = {
-  uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null },
+  uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null }, uShared: { value: null },
   uMineral: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
   uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
@@ -49,6 +49,7 @@ uniform sampler2D uAO, uIrradiance, uMineral;
 uniform highp sampler3D uProbes;
 #endif
 uniform vec4 uAOBox;
+uniform mat3 uShared;
 uniform float uNight, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
 
 uniform float uCarve[4];
@@ -315,12 +316,14 @@ const COMMON = /* glsl */`
     sLight = mix(sLight,sampleLight,smoothstep(.3,5.,vSWorld.y));
   #endif
   vec3 sBounce = mix(vec3(1.0), mix(sLight,vec3(dot(sLight,vec3(.21,.72,.07))),.25)*1.5, sInside * (1.-smoothstep(26.,42.,vSWorld.y)));
-  vec2 sUV = (k == 5 || k == 6 || k == 9 || k == 10) ? vSWorld.xz : vMUv;
+  vec2 sCity = (uShared * vec3(vSWorld.xz, 1.0)).xy;
+  vec3 sGrain = k == 6 ? vec3(sCity.x, vSWorld.y, sCity.y) : vSWorld;
+  vec2 sUV = k == 6 ? sCity : (k == 5 || k == 9 || k == 10) ? vSWorld.xz : vMUv;
   {
     vec2 p = sUV;
     // Decouple mineral grain from repeating local UVs and repeated bays.
-    vec2 worldGrain = vec2(vSWorld.x*.793-vSWorld.z*.609,
-      vSWorld.y + dot(vSWorld.xz,vec2(.181,.247)));
+    vec2 worldGrain = vec2(sGrain.x*.793-sGrain.z*.609,
+      sGrain.y + dot(sGrain.xz,vec2(.181,.247)));
     vec2 fw = max(fwidth(p), vec2(0.00001));
     float footprint = max(fw.x, fw.y);
     #ifdef BOSTON_POM
@@ -535,8 +538,9 @@ const WALL = /* glsl */`
 
 const GROUND = /* glsl */`
     float crevice = 1.0;
-    vec2 drift=texture2D(uMineral,mat2(.0043,.0031,-.0031,.0043)*p).rg-.5;
-    vec2 wide = texture2D(uMineral, p*.036+.34+(k == 6 ? drift.xx * vec2(1.0, 0.6) : drift)*.15).rg;
+    vec2 q = k == 5 ? sCity : p;
+    vec2 drift=texture2D(uMineral,mat2(.0043,.0031,-.0031,.0043)*q).rg-.5;
+    vec2 wide = texture2D(uMineral, q*.036+.34+(k == 6 ? drift.xx * vec2(1.0, 0.6) : drift)*.15).rg;
     // ROOT CAUSE of the grainy white glare on wet roads: drift is built from the mineral texture's R and G channels, and
     // G is white noise. Warping the wetness lookup by drift.g threw it by up to 2 m between neighbouring texels, so the
     // wet/dry mask (and with it roughness) flipped texel to texel and the sun lit the glossy texels as salt-and-pepper.
@@ -953,6 +957,7 @@ function pattern(kind) {
 function init(THREE) {
   if (!SURF_U.uMineral.value) SURF_U.uMineral.value = mineralTexture(THREE);
   if (!SURF_U.uAOBox.value) SURF_U.uAOBox.value = new THREE.Vector4(0, 0, 1, 1);
+  if (!SURF_U.uShared.value) SURF_U.uShared.value = new THREE.Matrix3();
 }
 
 // 'attr' accepts arbitrary per-vertex SURF values. For specialized batches
@@ -1029,6 +1034,7 @@ export function useGround(ao) {
   SURF_U.uAO.value = ao.contact;
   SURF_U.uIrradiance.value = ao.bounce;
   SURF_U.uAOBox.value.set(...ao.box);
+  if (ao.shared) SURF_U.uShared.value.copy(ao.shared); else SURF_U.uShared.value.identity();
 }
 
 export function disposeSurfaces() {

@@ -36,6 +36,7 @@ import {statueObstacles} from './aerial/statues-west.js';
 import {MAPS,within,margin,convert} from './aerial/maps.js';
 import {lawnCuts} from './lawns.js';
 import {loadSeams,matesOf,seamOf,seamGap,ownerAt,createSide,arrange,mixOf,setMix,trim} from './seam.js';
+import {shared} from './looks.js';
 import {createChinatown} from './chinatown.js';
 
 const $=id=>document.getElementById(id);
@@ -264,7 +265,7 @@ function* releaseSteps(c){
   c.buildings.dispose();
   c.life?.dispose();
   c.seam?.dispose();
-  letGo(c.job);leaveTown(c.key,c.world.buildings);
+  letGo(c.job);leaveTown(c.key,c.world.buildings);if(c.seam)for(const [k,list] of c.seam.towns)leaveTown(k,list);
   for(const [k,v] of lawnCuts)if(v.world===c.world)lawnCuts.delete(k);
   yield;
   const live=yield* assetsOf(scene);
@@ -347,7 +348,7 @@ function floodlit(key,data){
 function* districtSteps(key,data,seam=null){
   const group=new T.Group();
   const height=terrain(key);
-  const opts={mobile,district:key,edgeRoad:seam?.road||null,far:()=>!far.failed,elevation:height===flat?null:height,sunDir:light.dir,
+  const opts={mobile,district:key,edgeRoad:seam?.road||null,looks:seam?.looks,far:()=>!far.failed,elevation:height===flat?null:height,sunDir:light.dir,
     keepClear:Object.values(places).filter(p=>p[2]===key).map(p=>({x:p[3],z:p[4],r:6})),
     onTile(g){if(height!==flat)drape(g,height); else if(key==='backbay')perch(g); light.wire(g); seam?.wire(g);}};
   if(key==='backbay')stripLandmarks(data);
@@ -417,6 +418,7 @@ function* districtSteps(key,data,seam=null){
   yield;
   const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
     size:mobile?1024:2048,sun:light.still,anisotropy:renderer.capabilities.getMaxAnisotropy()});
+  ao.shared=shared(T,key);
   light.wire(group);
   if(seam){
     seam.light(ao);
@@ -424,7 +426,7 @@ function* districtSteps(key,data,seam=null){
     seam.wire(streets.group,true);seam.wire(props.group,true);if(life)seam.wire(life.group,true);seam.wire(group);
   }
   world.beyond=(x,z)=>!!crossing(key,x,z);
-  town(key,world.buildings);
+  town(key,world.buildings);if(seam)for(const [k,list] of seam.towns)town(k,list);
   group.userData.district=true;
   return {key,seam,world,height,buildings,heroes,streets,props,life,group,mirror,floods,ao,rotation:data.meta.rotationDeg};
 }
@@ -676,7 +678,7 @@ const spare=m=>seamOf(city.key,m.city.key).phone==='fade'&&mobile;
 const joinAt=()=>Math.min(520,240+speed*8);
 const partAt=m=>spare(m)?40:joinAt()+180;
 // The neighbour you are heading into, if you will reach the edge soon: where you would come out in it, or null.
-let bound=0, speed=0, lastX=0, lastZ=0, goX=0, goZ=0, softFor=null;
+let bound=0, aimed='', aimedAt=0, speed=0, lastX=0, lastZ=0, goX=0, goZ=0, softFor=null;
 function beyond(x,z,gap=60,early=false){
   const into=key=>{const p=convert(city.key,key,x,z);return within(MAPS[key],...p,gap)?{key,x:p[0],z:p[1],turn:MAPS[key].angle-MAPS[city.key].angle}:null;};
   const own=ownerAt(city.key,x,z), held=next&&next.key!==city.key&&next.key!==own&&into(next.key);
@@ -983,17 +985,19 @@ function frame(now){
     else{
       for(const m of mates)m.entering=false;
       const ahead=heading(dt);
+      if((ahead?.key||'')!==aimed){aimed=ahead?.key||'';aimedAt=now;}
+      const steady=now-aimedAt>1200;
       if(next&&!next.city)next.hurry=!!ahead&&ahead.far<speed*(state.drive?20:14);
       const rushing=state.drive&&ahead&&own===city.key&&(now<bound||ahead.far<speed*(line[0]?.gap<80?12:21));
       const heading_=ahead&&!mates.some(m=>m.city.key===ahead.key)&&!(!rushing&&line[0]?.gap<200&&margin(MAPS[city.key],p.x,p.z)>110)?ahead:null;
       if(want&&mates.length<room&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.gap<200&&!rushing)){
         const [x,z]=convert(city.key,want.key,p.x,p.z);
         prepare(want.key,x,z,(state.drive?p.heading:state.yaw)+MAPS[want.key].angle-MAPS[city.key].angle);
-      }else if(heading_&&!(want&&next?.key===want.key&&want.gap<200)&&(next?.key!==heading_.key||next.city&&next.byCar!==byCar())){
+      }else if(heading_&&(steady||!next&&!(mobile&&mates.length))&&!(next&&!next.city&&!next.failed||releasing)&&!(want&&next?.key===want.key&&want.gap<200)&&(next?.key!==heading_.key||next.city&&next.byCar!==byCar())){
         if(mobile&&mates.length){part(mates[0]);bound=now+4000;}
         prepare(heading_.key,heading_.x,heading_.z,(state.drive?p.heading:state.yaw)+heading_.turn);
       }
-      if(next?.city&&!ahead&&!(matesOf(city.key).includes(next.key)&&seamGap(city.key,next.key,p.x,p.z)<joinAt()+180)&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
+      if(next?.city&&!ahead&&steady&&!(matesOf(city.key).includes(next.key)&&seamGap(city.key,next.key,p.x,p.z)<joinAt()+180)&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
     }
   }
   showCoords(now);rename(now);remember(now);

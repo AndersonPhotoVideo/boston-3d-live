@@ -15,14 +15,25 @@ import { createNewbury } from './newbury.js';
 import { frontage } from './chinatown.js';
 import { claims, claimed } from './aerial/northend-data.js';
 import { MAPS, convert } from './aerial/maps.js';
+import { mover } from './looks.js';
 
 export function createBuildings(THREE, world, opts = {}) {
   const mobile = !!opts.mobile;
   let reach = 1;   // how much farther detail loads while driving
   let NEAR = opts.near ?? (mobile ? 38 : 95), MID = opts.mid ?? (mobile ? 132 : 350), BUDGET = opts.budgetMs ?? 5;
-  const federal = opts.district === 'beacon', decker = opts.district === 'dorchester';
-  const victorian = !opts.district || opts.district === 'backbay' || opts.district === 'southend' || opts.district === 'northeastern';
-  const southEnd = opts.district === 'southend' || opts.district === 'northeastern';
+  let house, federal, decker, victorian, southEnd, shopWalls, bowed;
+  const walls = new Map(), here = (x, z) => house === opts.district ? [x, z] : convert(house, opts.district, x, z);
+  const BOWED = new Set([1584, 1608, 1665, 1700, 1747, 1754, 1761, 1775, 1793, 1821, 1850, 3791]), NONE = new Set();
+  function dwell(k) {
+    house = k;
+    federal = k === 'beacon'; decker = k === 'dorchester';
+    victorian = !k || k === 'backbay' || k === 'southend' || k === 'northeastern';
+    southEnd = k === 'southend' || k === 'northeastern';
+    bowed = k === 'backbay' ? BOWED : NONE;
+    if (!walls.has(k)) walls.set(k, MAPS[k] ? [...claims(k, convert), ...HEROES.filter(h => h.shopLine).map(h => h.shopLine.map(p => convert(h.home, k, ...p)))] : []);
+    shopWalls = walls.get(k);
+  }
+  dwell(opts.district);
   const SY = 0.15, TILE = 100;
 
   // ---------- geometry builder (auto-winding, vertex colours) ----------
@@ -444,16 +455,11 @@ export function createBuildings(THREE, world, opts = {}) {
 
   // North End shopfronts (js/aerial/northend-shops.js) stand in front of these walls: no house door, step or cellar vent behind them.
   // Every random draw and obstacle stays as it was, so nothing else in the district moves.
-  const shopWalls = MAPS[opts.district] ? [
-    ...claims(opts.district, convert),
-    ...HEROES.filter(h => h.shopLine).map(h => h.shopLine.map(p => convert(h.home,opts.district,...p)))
-  ] : [];
   const shopAt = (f, u) => shopWalls.length > 0 && claimed(shopWalls, f.P0[0] + f.U[0] * u, f.P0[1] + f.U[1] * u);
 
   let ghostPlan = false, chinaEdge = false;   // ghostPlan: plan a building as if it were not a Chinatown shopfront (see the obstacles below)
   // Edge starts are the original ring points, shared by the obstacle plan and both detail levels.
   const stores = new WeakMap(), retired = new Set();
-  const bowed = new Set(opts.district === 'backbay' ? [1584, 1608, 1665, 1700, 1747, 1754, 1761, 1775, 1793, 1821, 1850, 3791] : []);
   let asDrawn = false;
   const fronting = p => p[1] + 67 + .0695 * p[0] > -17;
   function flatFront(ring) {
@@ -506,21 +512,21 @@ export function createBuildings(THREE, world, opts = {}) {
     if (b.minH > 1 || H - y0 < 4 || n < 3) P.kind = 'plain';
     if (front) {
       P.newFront = edges[0];
-      const e = edges[0], near = world.nearestRoadPoint((front.p0[0] + front.p1[0]) / 2 + e.N[0] * 2, (front.p0[1] + front.p1[1]) / 2 + e.N[1] * 2, front.road);
+      const e = edges[0], near = world.nearestRoadPoint(...here((front.p0[0] + front.p1[0]) / 2 + e.N[0] * 2, (front.p0[1] + front.p1[1]) / 2 + e.N[1] * 2), front.road);
       front.roadDist = near?.dist ?? 14; front.width = near?.width ?? 8;
     }
-    for (const fc of front ? [...facadesOf.get(b.id) || [], front] : facadesOf.get(b.id) || []) {
+    for (const fc of front ? [...b.fronts || facadesOf.get(b.id) || [], front] : b.fronts || facadesOf.get(b.id) || []) {
       const e = edges.find(e => Math.abs(e.p0[0] - fc.p0[0]) < 1e-6 && Math.abs(e.p0[1] - fc.p0[1]) < 1e-6);
       if (!e || e.l < 2.5) continue;
-      const width = fc.width ?? world.nearestRoadPoint((e.p0[0] + e.p1[0]) / 2, (e.p0[1] + e.p1[1]) / 2, fc.road)?.width ?? 8;
+      const width = fc.width ?? world.nearestRoadPoint(...here((e.p0[0] + e.p1[0]) / 2, (e.p0[1] + e.p1[1]) / 2), fc.road)?.width ?? 8;
       // World probes roads from two metres in front of the wall.
       const setback = Math.max(0, fc.roadDist + 2 - width / 2);
-      const ct = !ghostPlan && frontage(opts.district, fc.road, fc.p0, fc.p1);   // Chinatown shopfronts: js/chinatown.js
+      const ct = !ghostPlan && frontage(house, fc.road, fc.p0, fc.p1);   // Chinatown shopfronts: js/chinatown.js
       if (ct) chinaEdge = true;
       e.fac = { road: fc.road, garden: ct || shopAt(e.f,e.l/2) ? 0 : Math.max(0, Math.min(8, setback - 2.25)), shop: ct || SHOP_STREETS.has(fc.road) || (b.terrace || southEnd) && /^(Columbus Avenue|Tremont Street|Washington Street)$/.test(fc.road), setback, nb: fc.road === 'Newbury Street' };
     }
     // Pedestrian-market and wharf frontages often have no vehicular road.
-    if ((opts.district==='civic' || opts.district==='northend') && P.kind==='row') for(const e of edges){
+    if ((house==='civic' || house==='northend') && P.kind==='row') for(const e of edges){
       if(!e.fac && e.l>5.6)e.fac={road:'',garden:0,shop:true,setback:0};
     }
     const hasFac = edges.some(e => e.fac);
@@ -577,7 +583,7 @@ export function createBuildings(THREE, world, opts = {}) {
       if (!atEnd && !atStart) return;
       const w = nb.wrapSpan(F || { mods: [] }, e.l, !!atStart);
       if (!w) return;
-      for (const u of [w.u0 + .5, (w.u0 + w.u1) / 2, w.u1 - .5]) if (coveredAt(e.p0[0] + e.U[0] * u + e.N[0] * 1.8, e.p0[1] + e.U[1] * u + e.N[1] * 1.8, b.id)) return;
+      for (const u of [w.u0 + .5, (w.u0 + w.u1) / 2, w.u1 - .5]) if (coveredAt(...here(e.p0[0] + e.U[0] * u + e.N[0] * 1.8, e.p0[1] + e.U[1] * u + e.N[1] * 1.8), b.host ?? b.id)) return;
       e.wrapNb = w; if (F) F.wrap = w;
     });
     // obstacles: bays, stoops, garden fences
@@ -627,14 +633,26 @@ export function createBuildings(THREE, world, opts = {}) {
   // A wall nothing leans against: no other building a metre away from its middle or either third.
   function openWall(b, e) {
     if (b.minH > 1 || b.h - b.minH < 5 || e.l < 3) return false;
-    return e.open ??= [.25, .5, .75].every(t => !world.collide(e.p0[0] + (e.p1[0] - e.p0[0]) * t + e.N[0], e.p0[1] + (e.p1[1] - e.p0[1]) * t + e.N[1], .2).hit);
+    return e.open ??= b.open ? b.open.has(e.p0) : [.25, .5, .75].every(t => !world.collide(...here(e.p0[0] + (e.p1[0] - e.p0[0]) * t + e.N[0], e.p0[1] + (e.p1[1] - e.p0[1]) * t + e.N[1]), .2).hit);
   }
 
   // ---------- emit one building ----------
+  const movers = new Map();
   function emit(b, lod, T) {
+    if (b.detached || !b.look) return draw(b, lod, T);
+    if (b.look.gone) return;
+    const look = b.look, into = movers.get(look.home) || movers.set(look.home, mover(look.home, opts.district)).get(look.home);
+    if (!look.ready) { look.ready = true; for (const [p, shops] of look.stores) stores.set(p, shops); }
+    const list = [T.body, T.glass, T.iron, T.shop, T.sign, ...Object.values(T.kit?.batches || {})], from = list.map(g => g.p.length), extra = T.kit?.extras.length;
+    dwell(look.home);
+    try { draw(look, lod, T); } finally { dwell(opts.district); }
+    list.forEach((g, i) => into.solid(g, from[i]));
+    T.kit?.extras.slice(extra).forEach(into.loose);
+  }
+  function draw(b, lod, T) {
     if (b.detached) return;
     const P = plan(b), r = rng(P.seed * 7919 + 13);
-    elevation(b,P,opts.district);
+    elevation(b,P,house);
     // Only apply relief after the fabric builder accepts a wall. Upper
     // parts, suppressed duplicates and setback shafts don't own a street base.
     if (T.kit && P.detail) {
@@ -646,8 +664,8 @@ export function createBuildings(THREE, world, opts = {}) {
     T.base = P.base; T.baseHeight = 0;
     const { y0, H, Hw, edges } = P, col = P.wallCol;
     const top = topRing(P), n = P.ring.length;
-    if (T.kit) frontages(T.kit, P, opts.district, shopAt);
-    if (T.kit && dress(b, P, T.kit, opts.district)) {   // towers, blocks and roofs: js/aerial/fabric.js
+    if (T.kit) frontages(T.kit, P, house, shopAt);
+    if (T.kit && dress(b, P, T.kit, house)) {   // towers, blocks and roofs: js/aerial/fabric.js
       if (P.kind !== 'row' && lod < 2) for (const e of edges) if (e.fac?.nb) nb.blockBase(P, e, T, lod);
       return;
     }
@@ -690,14 +708,14 @@ export function createBuildings(THREE, world, opts = {}) {
       } else if (P.kind === 'tower') { /* facade emitted above */ }
     });
     // roof
-    if (!T.kit || !roofTop(b, P, T.kit, opts.district, top, H - SY)) {
+    if (!T.kit || !roofTop(b, P, T.kit, house, top, H - SY)) {
       const tris = THREE.ShapeUtils.triangulateShape(top.map(p => new THREE.Vector2(p[0], p[1])), []);
       const ri = top.map(p => T.body.v(p[0], H, p[1], 0, 1, 0, p[0], p[1], TAR));
       for (const t of tris) T.body.tri(ri[t[0]], ri[t[1]], ri[t[2]], 0, 1, 0);
     }
     if (P.kind === 'tower' && !lod) for (const e of edges) if (e.l > 2) sweep(T.body, e.f, [[0, 0], [e.l, 0]], H - 0.25, P_TOWER_CORNICE, P.trim);
     if (P.kind === 'row' && (!lod || !mobile || b.terrace)) emitChimneys(P, T, r, lod);
-    if (!lod && P.kind === 'row' && (P.wood || opts.district === 'civic' || opts.district === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
+    if (!lod && P.kind === 'row' && (P.wood || house === 'civic' || house === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
   }
 
   // No shop tags in the district exports. Estimated retail stretches, in the named map's
@@ -732,12 +750,12 @@ export function createBuildings(THREE, world, opts = {}) {
   }
   function shopFront(e, F) {
     const [x, z] = e.p0;
-    if (opts.district === 'civic' && x > 65 && x < 280 && z > -112 && z < 32) return false;
+    if (house === 'civic' && x > 65 && x < 280 && z > -112 && z < 32) return false;
     if (F.shop) return true;
     const block = shoppingBlocks[F.road];
-    if (!block || F.garden >= 1.2 || e.l < 4 || !MAPS[opts.district]) return false;
+    if (!block || F.garden >= 1.2 || e.l < 4 || !MAPS[house]) return false;
     const [map, axis, lo, hi] = block;
-    const p = convert(opts.district, map, (x + e.p1[0]) / 2, (z + e.p1[1]) / 2);
+    const p = convert(house, map, (x + e.p1[0]) / 2, (z + e.p1[1]) / 2);
     // Exclude streets of the same name in Cambridge, Charlestown and the South End.
     if (map === 'beacon' && (p[1] > -280 || p[1] < -370 || e.N[1] > 0)) return false;
     if (map === 'civic' && (p[0] < 30 || p[0] > 346)) return false;
@@ -1133,7 +1151,7 @@ export function createBuildings(THREE, world, opts = {}) {
       const rise = (top - y0) / risers, steps = risers - 1, tread = .28;
       box(T.body, f, u - 0.95, u + 0.95, y0, top, 0, land, stone);
       sweep(T.body,f,[[u-.958,land],[u+.958,land]],top+.006,P_NOSE,stone);
-      if (opts.district==='backbay' && !F.shop && !F.nb &&
+      if (house==='backbay' && !F.shop && !F.nb &&
           /^(Beacon Street|Marlborough Street|Commonwealth Avenue)$/.test(F.road)) {
         const variant = (P.seed + Math.round(M.m0/(M.m1-M.m0))) % 4;
         const trim = variant%2 ? P.trim : stone, y = top + Math.min(P.fh-.18,2.92);
