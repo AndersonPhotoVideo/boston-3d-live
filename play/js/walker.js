@@ -5,22 +5,25 @@ import { gear, wear } from './inside/gear.js';
 const TAU = Math.PI * 2, { sin, cos, min, max, hypot, atan2 } = Math;
 const near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
 const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
-const FIGURE = 'm1', EYE = 1.68;
+const FIGURE = 'm1', EYE = 1.68, BOX = new URLSearchParams(location.search).get('lead') === 'box';
 
-export function createWalker(T, { scene, state, mobile, getCity, reduced }) {
+export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }) {
   const button = document.getElementById('viewBtn');
-  let third = localStorage.getItem('boston.third') === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null;
+  let third = BOX || localStorage.getItem('boston.third') === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null, box = null;
 
   async function load() {
     asked = true;
     try {
-      const g = drawSteps(T, mobile, [1, 0, 0]);
-      let r = g.next();
-      while (!r.done) r = g.next(await r.value);
-      D = r.value;
-      const fig = D.meta.figures.findIndex(f => f.name === FIGURE);
-      F = D.meta.figures[fig];
-      a = { fig, B: D.bodies[fig], size: 1, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: 0, seed: 1.3, lean: 0, crouch: 0, look: 0, nod: 0, chest: 0,
+      if (BOX) D = box = await (await import('./life/lead-box.js')).createLead(T, { mobile, wire });
+      else {
+        const g = drawSteps(T, mobile, [1, 0, 0]);
+        let r = g.next();
+        while (!r.done) r = g.next(await r.value);
+        D = r.value;
+      }
+      const fig = box ? 0 : D.meta.figures.findIndex(f => f.name === FIGURE);
+      F = box ? null : D.meta.figures[fig];
+      a = { fig, B: box ? null : D.bodies[fig], size: 1, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: 0, seed: 1.3, lean: 0, crouch: 0, look: 0, nod: 0, chest: 0,
         fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0],
         swing: 1, bend: .1, wide: .01, stride: 1, foot: 1, toe: .09, sway: .9, sit: 0, seat: .45, hurt: 0, armL: arm(), armR: arm() };
       D.group.name = 'Walker';
@@ -30,7 +33,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced }) {
     } catch (e) { asked = false; console.warn(e); }
   }
   function dress(l) {
-    look = l; if (!D) return;
+    look = l; if (!D || box) return;
     const fig = max(0, D.meta.figures.findIndex(f => f.name === (l?.fig || FIGURE)));
     F = D.meta.figures[fig]; a.fig = fig; a.B = D.bodies[fig]; home = null;
     if (hat) { hat.removeFromParent(); hat.geometry.dispose(); hat = null; }
@@ -61,13 +64,20 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced }) {
     const jump = home !== world || hypot(x - a.x, z - a.z) > 2;
     const vx = jump || !dt ? 0 : (x - a.x) / dt, vz = jump || !dt ? 0 : (z - a.z) / dt, v = hypot(vx, vz);
     a.x = x; a.y = y; a.z = z; a.t += dt;
-    if (jump) { home = world; a.h = state.yaw; a.v = 0; feet(a, a.B, ground); }
+    if (jump) { home = world; a.h = state.yaw; a.v = 0; if (!box) feet(a, a.B, ground); }
     a.v += (v - a.v) * (1 - Math.exp(-dt * 14));
     const goal = state.going ?? (v > .25 ? atan2(vx, -vz) : a.h);
-    if (jump) a.wh = 0; else steer(a, goal, dt);
-    state.face = a.h; state.going = undefined;
+    if (jump) a.wh = 0; else if (!box) steer(a, goal, dt);
+    const going = state.going;
+    if (!box) state.face = a.h; state.going = undefined;
     const gaze = near(state.yaw - a.h), lead = near(goal - a.h), away = Math.abs(gaze), to = Math.abs(lead) > .5 ? lead * .7 : gaze * (away > 2.2 ? 0 : away < 1.6 ? 1 : (2.2 - away) / .6);
     a.look += (max(-1, min(1, -to)) - a.look) * (1 - Math.exp(-dt * 6));
+    if (box) {
+      self.act?.(a, dt);
+      box.move(a, dt, vx, vz, { going, aim: state.aim, gaze, floor: ground, look: a.look, first: jump });
+      state.face = a.h; state.haul = box.haul;
+      return;
+    }
     step(a, a.B, dt, vx, vz, ground);
     const d = D.data;
     self.act?.(a, dt);
@@ -80,14 +90,14 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced }) {
 
   const self = {
     act: null,
-    get third() { return third; }, set, dress, get look() { return look; }, get body() { return a; }, get mix() { return mix; },
+    get third() { return third; }, set, dress, get look() { return look; }, get body() { return a; }, get mix() { return mix; }, get lead() { return box; },
     update(dt, camera, y) {
       const walking = !state.fly && !state.drive && !state.overview, on = third && walking && !document.body.classList.contains('armed');
       if (on && !asked) load();
       const to = on && D ? 1 : 0; state.heft = to;
       mix = !walking ? 0 : reduced ? to : max(0, min(1, mix + (to ? 1 : -1) * dt * 3.2));
       if (!D) return;
-      if (!mix) { D.group.visible = false; home = null; return; }
+      if (!mix) { D.group.visible = false; home = null; state.haul = undefined; return; }
       const city = getCity(), world = city.world, k = mix * mix * (3 - 2 * mix);
       floor = y;
       body(dt, y, city);

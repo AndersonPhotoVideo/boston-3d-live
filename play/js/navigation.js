@@ -131,7 +131,7 @@ export function installControls(s,canvas,reset,view,{fly,cars,drive}){
     const speed=(pressed('ShiftLeft','ShiftRight')?3.85:1.82+2.03*move.rim)/Math.max(1,Math.hypot(f,r));
     const a=Math.sin(s.yaw),b=Math.cos(s.yaw),k=1-Math.exp(-dt*13);
     const wx=(a*f+b*r)*speed,wz=(a*r-b*f)*speed,go=Math.hypot(wx,wz)>.1;
-    if(s.heft){pace.vx=vx;pace.vz=vz;haste(pace,wx,wz,dt,s.face);vx=pace.vx;vz=pace.vz;}
+    if(s.heft){pace.vx=vx;pace.vz=vz;haste(pace,wx,wz,dt,s.face,s.haul);if(s.haul)s.aim=go?speed*Math.hypot(f,r):0;vx=pace.vx;vz=pace.vz;}
     else{vx+=(wx-vx)*k;vz+=(wz-vz)*k;}
     s.going=go?Math.atan2(wx,-wz):null;
     if(Math.abs(vx)+Math.abs(vz)<.001)return 0;
