@@ -4,7 +4,7 @@ import { icon, known, paths } from './ui-icons.js';
 const { sin, cos, min, max, hypot, abs, floor, ceil, PI, atan2 } = Math;
 const INK = '#17120f', LAND = '#dfdccf', WATER = '#5fb0dc', PARK = '#a8cf84', KERB = '#aaa594', STREET = '#ffffff', MAIN = '#ffcd45', ALLEY = '#f0ede3', LINE = '#e8391d';
 const CELL = 200, TILE = 768, TPM = 1.2;
-const AREAS = { backbay: 'Back Bay', civic: 'Downtown', zakim: 'West End', beacon: 'Beacon Hill', common: 'The Common', southend: 'South End', dorchester: 'Dorchester', seaport: 'Seaport', chinatown: 'Chinatown', kendall: 'Kendall', fenway: 'Fenway', eastcambridge: 'East Cambridge', charlestown: 'Charlestown', northend: 'North End', northeastern: 'Northeastern' };
+const AREAS = { backbay: 'Back Bay', civic: 'Downtown', zakim: 'West End', beacon: 'Beacon Hill', common: 'The Common', southend: 'South End', dorchester: 'Dorchester', seaport: 'Seaport', chinatown: 'Chinatown', kendall: 'Kendall', fenway: 'Fenway', eastcambridge: 'East Cambridge', charlestown: 'Charlestown', northend: 'North End', northeastern: 'Northeastern', cambridgeport: 'Cambridgeport' };
 
 export function createMap(G, ui) {
   const { T, MAPS } = G, marks = new Map(), canvas = document.createElement('canvas'), pen = canvas.getContext('2d');

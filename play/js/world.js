@@ -610,12 +610,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
 
   const centroid = r => { let x = 0, z = 0; const n = r.length - 1 || 1; for (let i = 0; i < n; i++) { x += r[i][0]; z += r[i][1]; } return [x / n, z / n]; };
-  const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat, sealed], id) => {
+  const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat, sealed, was], id) => {
     const ring = pts(flat);
-    if (h === 0 && minH === 15 && !levels) rand();   // hero placeholder: the draw its building would have made
+    const roll = (h === 0 && minH === 15 && !levels || was && was[0] === 15 && !was[1]) && rand();   // hero placeholder: the draw its building would have made
     let lv = levels, H = h;
     if (!levels && h === 15) { lv = rand() < 0.55 ? 4 : 5; if (MAPS[opts.district]) lv = storeys(opts.district, flat); H = lv * 3.6 + 1.2; }   // the same in every map that holds it
-    return { id, ring, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, sealed, c: centroid(ring) };
+    const old = was && (was[0] === 15 && !was[1] ? MAPS[opts.district] ? storeys(opts.district, flat) : roll < 0.55 ? 4 : 5 : 0);
+    const before = was && { h: old ? old * 3.6 + 1.2 : was[0], levels: old || was[1], roof: was[2], roofH: was[3] };
+    return { id, ring, before, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, sealed, c: centroid(ring) };
   });
   const partGrid = new Map();
   for (const b of blds) if (b.isPart) { const k = Math.floor(b.c[0] / 50) + ',' + Math.floor(b.c[1] / 50); (partGrid.get(k) || partGrid.set(k, []).get(k)).push(b); }
@@ -633,7 +635,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     if (b.h === 0) { if (!b.skip) { rand(); rand(); vacant.push({ id: b.id, c: b.c }); } continue; }   // a hero stands here (aerial/index.js claim): keep the random sequence
     if (b.skip || b.ring.length < 4 || b.h <= 0.5) continue;
     const pick = rand();
-    b.style = b.h > 60 ? 'glass' : b.h > 25 ? 'stone' : pick < 0.5 ? 'brick' : pick < 0.85 ? 'brownstone' : 'limestone';
+    const styled = h => h > 60 ? 'glass' : h > 25 ? 'stone' : pick < 0.5 ? 'brick' : pick < 0.85 ? 'brownstone' : 'limestone';
+    b.style = styled(b.before && b.h <= 42 ? b.before.h : b.h);
+    if (b.before) b.before.style = styled(b.before.h);
     for (const [p, style, brick] of known) if (inside(p, b.ring)) Object.assign(b, { style, brick });      // North End shops whose brick or stone is known from photographs
     if (FACADES && facadeKept(opts.district || 'backbay', b.id)) {   // ?facades=data, or a kept cluster: the wall from the map's material and colour tags (js/facade-data.js). The two draws above and below stay, so nothing else moves.
       const key = opts.district || 'backbay', want = facadeFrom(b, key, Math.abs(area(b.ring)), b.style);

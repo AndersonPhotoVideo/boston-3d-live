@@ -27,7 +27,7 @@ export async function createGame(host) {
   function pin(object, spot, { y = 0, yaw = 0, tilt = false } = {}) {
     const p = { object, spot, y, yaw, tilt };
     pinned.add(p); if (!object.parent) scene.add(object); seat(p); light.wire?.(object);
-    return { spot, move(next, turn = p.yaw) { p.spot = next; p.yaw = turn; seat(p); }, free() { pinned.delete(p); object.removeFromParent(); } };
+    return { get spot() { return p.spot; }, move(next, turn = p.yaw) { p.spot = next; p.yaw = turn; seat(p); }, free() { pinned.delete(p); object.removeFromParent(); } };
   }
   function seat(p) { const h = here(p.spot); p.object.position.set(h.x, ground(h.x, h.z) + p.y, h.z); p.object.rotation.y = -(p.yaw + h.turn); }
 

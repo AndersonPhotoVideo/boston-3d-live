@@ -1,6 +1,7 @@
 // Back Bay streetscape: street trees (OSM positions), Boston gas lamps (OSM positions), parked cars along kerbs.
 // createStreetscape(THREE, BGU, world, B, opts) -> { group, update(x, z, force, overview, camera), stats, parked, setCarsVisible(on) }
 // opts.keepClear: [{x, z, r}] areas with no parked cars (spawn). Trees and lamps are instanced with a near/far LOD.
+import { lotLines } from './lots.js';
 import { streetView, uploadInstances } from './furniture.js';
 import { LINE_TREES } from './aerial/line-trees.js';
 import { onTod } from './night.js';
@@ -439,6 +440,17 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     }
   }
 
+  if (B.lots) {
+    const own = rng(4177);
+    for (const [x, z, turn, full] of B.lots) {
+      const kind = Math.floor(own() * carKinds.length), col = PALETTE[Math.floor(own() * PALETTE.length)], back = own() < .3 ? Math.PI : 0;
+      if (!full || (opts.keepClear || []).some(k => Math.hypot(k.x - x, k.z - z) < k.r + 3) || world.collide?.(x, z, 1.05).hit) continue;
+      parked.push({ x, z, y: elevation(x, z), slope: lean(x, z), h: turn * Math.PI / 180 + back, kind, col });
+      block(parked.at(-1));
+    }
+    group.add(lotLines(THREE, B.lots));
+  }
+
   yield;
   for (const o of ghosts) o.minH = 99;
   // Trees that heroes ask for (the Prado, Copp's Hill): the same elms and maples, planted last with their own dice.
@@ -544,7 +556,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     watch(x, above, z);
     lawns?.(x,z,overview);
     if (!view.refresh(x, z, force, overview, camera)) return false;
-    const batches = group.children;
+    const batches = group.children.filter(m => m.isInstancedMesh);
     for (let i = 0; i < batches.length; i++) batches[i].count = 0;
     stats.nearTrees = stats.farTrees = stats.cars = 0;
     const far = treeEnd, up2 = above*above, slack = overview ? 13 : 4;   // the lists are made again every few metres, so they reach a little past the bands

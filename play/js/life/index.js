@@ -15,7 +15,7 @@
 import { trafficSteps } from './traffic.js';
 import { peopleSteps } from './people.js';
 
-const LIVE = new Set(['backbay', 'common', 'beacon', 'charlestown', 'chinatown', 'civic', 'dorchester', 'eastcambridge', 'fenway', 'kendall', 'northeastern', 'northend', 'seaport', 'southend', 'zakim']);
+const LIVE = new Set(['backbay', 'cambridgeport', 'common', 'beacon', 'charlestown', 'chinatown', 'civic', 'dorchester', 'eastcambridge', 'fenway', 'kendall', 'northeastern', 'northend', 'seaport', 'southend', 'zakim']);
 const want = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('life');
 
 export function* lifeSteps(T, ctx) {

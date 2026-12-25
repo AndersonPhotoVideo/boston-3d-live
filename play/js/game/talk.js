@@ -6,7 +6,7 @@ const { hypot, min, max, random, sin, cos, abs, atan2, PI } = Math, REST = 1200,
 const RANK = { gun: 5, shout: 5, hit: 4, dhit: 4, stolen: 4, bump: 3, nearmiss: 3, crash: 3, sidewalk: 3, dhorn: 3, dcut: 3, horn: 3, cop: 2, goose: 2, stare: 2, dblock: 2, win: 2, lose: 2, naked: 2 };
 const QUIET = { gun: 4, hit: 3, bump: 5, nearmiss: 7, crash: 9, sidewalk: 9, dhorn: 4, horn: 4, dcut: 13, dhit: 6, dblock: 16, stare: 26, cop: 22, goose: 25, naked: 30, win: 12, lose: 12, stolen: 8 };
 const LOUD = new Set(['gun', 'shout', 'hit', 'dhit', 'stolen', 'bump', 'nearmiss', 'crash', 'sidewalk', 'dhorn', 'dcut', 'horn', 'dblock', 'dpass', 'names', 'venue', 'win', 'naked']);
-const WHERE = { eastcambridge: 'kendall', northeastern: 'college' }, CAMPUS = new Set(['kendall', 'northeastern', 'fenway', 'eastcambridge', 'backbay']), SIGHTS = new Set(['common', 'northend', 'backbay', 'charlestown', 'civic', 'beacon']);
+const WHERE = { eastcambridge: 'kendall', northeastern: 'college' }, CAMPUS = new Set(['kendall', 'northeastern', 'fenway', 'eastcambridge', 'backbay', 'cambridgeport']), SIGHTS = new Set(['common', 'northend', 'backbay', 'charlestown', 'civic', 'beacon']);
 const SILLY = new Set(['track', 'nun', 'runner', 'paint', 'night', 'gold']), HATS = /lobster|traffic|donut|shark|tricorn|cowboy|chef/;
 const ang = a => atan2(sin(a), cos(a)), any = a => a[random() * a.length | 0];
 

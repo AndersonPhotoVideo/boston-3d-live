@@ -15,6 +15,7 @@ import { zakim } from '../river-parks.js';
 import { stopAtFar } from './far.js';
 import { MAPS, KEYS, out, within, margin, convert, crossing, storeys, southTerrace } from './maps.js';
 import { narrowed } from '../narrow-rows.js';
+import { surveyed } from './surveyed.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from '../facade-data.js';
 
 export { convert, crossing };
@@ -29,13 +30,14 @@ export function mapText(key) {
 }
 export const mapData = async key => {
   const t = (await mapText(key)).trim(), all = await fixes();
-  return usual(correct(JSON.parse(key === 'backbay' ? t.slice('window.BACKBAY='.length, -1) : t), all[key]), key);
+  return surveyed(usual(correct(JSON.parse(key === 'backbay' ? t.slice('window.BACKBAY='.length, -1) : t), all[key]), key), (x, z) => out(MAPS[key], x, z));
 };
 // A building OpenStreetMap gives no height got its map's usual one (_tools/districts.py), so the same house
 // stood 13.8 m high in one map and 18 m in the next and jumped when you crossed. Each map now gives it the
 // usual height of the nearest map centre that covers it (Back Bay's core, nearest its own centre, is unchanged).
 // The North End map is an add-on strip: its centre never claims another map's buildings, so none of them changed height.
-const USUAL = { backbay: 15, civic: 22, zakim: 17, beacon: 13.8, common: 18, southend: 14.8, dorchester: 10.8, seaport: 16, chinatown: 16, kendall: 12, fenway: 13, eastcambridge: 10, charlestown: 10, northend: 22, northeastern: 14.2 };
+const USUAL = { backbay: 15, civic: 22, zakim: 17, beacon: 13.8, common: 18, southend: 14.8, dorchester: 10.8, seaport: 16, chinatown: 16, kendall: 12, fenway: 13, eastcambridge: 10, charlestown: 10, northend: 22, northeastern: 14.2, cambridgeport: 10.6 };
+const ADDED = new Set(['northeastern', 'cambridgeport']);
 function usual(data, key) {
   for (const b of data.buildings) {
     const f = b[8], n = f.length / 2 - 1;
@@ -44,8 +46,8 @@ function usual(data, key) {
     for (let i = 0; i < n; i++) { const j = 2 * i; x += f[j] / n; z += f[j + 1] / n; a += f[j] * f[j + 3] - f[j + 2] * f[j + 1]; l += Math.hypot(f[j + 2] - f[j], f[j + 3] - f[j + 1]); }
     if (Math.abs(a) < 120 || Math.abs(a) / l < 3.2) { b[0] = 3.6; b[4] = 1; b[2] = b[3] = 0; continue; }   // kiosks and sheds, as claim() in index.js
     const [e, s] = out(MAPS[key], x, z);
-    let best = key, far = key === 'northeastern' ? Infinity : Math.hypot(e - MAPS[key].e, s - MAPS[key].s);
-    for (const k of KEYS) { if (k === 'northend' && key !== 'northend' || k === 'northeastern') continue; const m = MAPS[k], d = Math.hypot(e - m.e, s - m.s); if (d < far && within(m, ...convert(key, k, x, z))) { far = d; best = k; } }
+    let best = key, far = ADDED.has(key) ? Infinity : Math.hypot(e - MAPS[key].e, s - MAPS[key].s);
+    for (const k of KEYS) { if (k === 'northend' && key !== 'northend' || ADDED.has(k)) continue; const m = MAPS[k], d = Math.hypot(e - m.e, s - m.s); if (d < far && within(m, ...convert(key, k, x, z))) { far = d; best = k; } }
     b[0] = USUAL[best];
   }
   return data;

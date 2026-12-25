@@ -6,7 +6,7 @@ import { finish } from './steps.js';
 export const SURF = {
   NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
   WINDOW: 11, SHOP: 12, FLEMISH: 13, CLAPBOARD: 14, RUSTIC: 15, CONCRETE: 16, SHUTTER: 17, OFFICE: 18,
-  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25,
+  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25, LIMESTONE: 31,
 };
 
 // Look tuning, read once from the URL so one build can render A/B with no code change.
@@ -408,12 +408,14 @@ const WALL = /* glsl */`
       sSlope=slope*.12;
       sRough=.8+.12*grain;
     }
-    if (k == 2 || k == 3 || k == 15 || k == 16) {
+    if (k == 2 || k == 3 || k == 15 || k == 16 || k == 31) {
       bool quarry = k == 15;
       bool concrete = k == 16;
-      vec2 size = concrete ? vec2(2.44, 1.22) : k == 3 ? vec2(1.05, 0.48) : vec2(.94, .38);
+      float even = k == 31 ? .26 : 1.;
+      vec2 size = concrete ? vec2(2.44, 1.22) : k == 31 ? vec2(1.74, .74) : k == 3 ? vec2(1.05, 0.48) : vec2(.94, .38);
       vec2 sp = p / uTexScale, sfw = fw / uTexScale;
       vec4 b = sBond(sp, sfw, size, quarry ? 0.032 : 0.01, concrete ? 0.0 : 0.5, false);
+      b.y = mix(.5, b.y, even);
       float layer = texture2D(uMineral, p * vec2(0.065, 1.1)).r - 0.5;
       float stone = (mineral.r + vein.y - 1.0) * (quarry ? 0.46 : 0.17);
       float strata=texture2D(uMineral,p*vec2(.15,2.4)+.018*mineral.r).r-.5;

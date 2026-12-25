@@ -69,7 +69,7 @@ export function createKit(G) {
     for (let i = 0; i < n; i++) { const q = w.nearestRoadPoint(x + sin(y) * 4 * s, z - cos(y) * 4 * s); if (!q || q.dist > 8) break; let t = q.heading; if (cos(t - y) < 0) t += PI; if (cos(t - y) < .2) break; x = q.x; z = q.z; y = t; }
     return { spot: G.there(x + cos(y) * side, z + sin(y) * side, spot.k), yaw: y - p.turn, width: r?.width || 8 };
   };
-  kit.scene = async (where, shots, o = {}) => { if (kit.skipCuts) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.hold(kit.cut.run(where, shots, o)); check(); };
+  kit.scene = async (where, shots, o = {}) => { const key = 'saw ' + shots.find(s => s?.say)?.say[1]; if (kit.skipCuts && (!o.fresh || o.fresh[key])) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.hold(kit.cut.run(where, shots, o)); if (o.fresh) o.fresh[key] = true; check(); };
   kit.dark = (mode = 'night') => { if (G.host.tod.mode !== mode) G.host.tod.set(mode, bot, false); };
   kit.bossOf = who => who;
   kit.behind = (d, side = 0) => { const y = G.me.yaw; return G.there(G.me.x - sin(y) * d + cos(y) * side, G.me.z + cos(y) * d + sin(y) * side); };

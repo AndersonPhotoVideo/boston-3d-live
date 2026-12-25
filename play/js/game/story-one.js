@@ -156,7 +156,7 @@ const dunked = {
       const spill = (n, dir) => { left = max(0, left - n); const y = G.me.yaw; m.props.toss('paper', 1, { x: G.me.x, y: G.ground(G.me.x, G.me.z) + 2, z: G.me.z }, { v: 4, up: 3 }); const s = m.behind(-1, dir * 3); const p = m.pool(s, { colour: '#4a2810', r: 1.1 + random(), opacity: .85 }); G.after(9, () => p.free()); m.sfx('splash', { vol: .4 }); void y; };
       m.onBump = v => { spill((.015 + min(.035, v * .004)) * m.ease, random() < .5 ? 1 : -1); m.bark('fitzy', ['That was a family of four, Mack!', 'I\'m wearing it. I\'m WEARING the coffee.', 'It\'s in my shoe. It\'s warm. I hate that I like it.'], 4); };
       m.chat([['fitzy', 'Easy on the corners. It\'s forty open cups and a dream.'], ['fitzy', 'Drip & Grin van! Swing it HARD when they\'re beside us!']], .8);
-      const goal = m.road(ne(-10, -26)).spot, c = m.clock(260, 'Puck drops in', 'Forty hockey moms. No coffee. We do not speak of what happened.', 'cop');
+      const goal = m.road(ne(-147, 4)).spot, c = m.clock(260, 'Puck drops in', 'Forty hockey moms. No coffee. We do not speak of what happened.', 'cop');
       m.each(dt => {
         const car = G.session?.car; if (!car || !m.me.car) return; rest -= dt; const g = abs(car.gLat || 0), hard = max(0, g - .55) * .055 + max(0, abs(car.gLong || 0) - .62) * .03; if (hard > 0 && rest <= 0) { left = max(0, left - hard * dt * 1.5 * m.ease); show(); }
         if (g > .5 && rest <= 0) for (const v of vans) if (v.on && m.far(v.c) < 11) { rest = 1.4; v.on = false; slung++; v.c.stop?.(); spill(.035, Math.sign(car.gLat) || 1); m.sfx('crash', { at: v.c.spot }); G.mods.ui?.flash?.('#5b2f12'); m.chat([['fitzy', pick(['SPLASHDOWN! That\'s a hot regular to the windshield!', 'He\'s got cream AND sugar on him! Beautiful!', 'He can\'t see! He can\'t see and he\'s AWAKE!'])]]); G.after(8, () => v.c.free()); break; }
@@ -167,7 +167,7 @@ const dunked = {
       m.style = { score: clamp(left * 1.25, 0, 1), label: 'Cups delivered', text: `${Math.round(left * 40)} of 40` }; m.v.left = left; vans.forEach(v => v.c.free()); m.v.slung = slung;
     },
     async m => {
-      const { S } = m.cut, a = m.road(ne(-10, -26)), mo = m.get('mo', () => m.actor('jogger2', m.open(m.off(a, a.width / 2 + 2, 2), .4))), kid = m.get('kid', () => m.actor('mack', m.off({ spot: mo.spot }, 1.3, 1.2))); mo.face(kid.spot); kid.face(mo.spot); const n = Math.round(m.v.left * 40);
+      const { S } = m.cut, a = m.road(ne(-147, 4)), mo = m.get('mo', () => m.actor('jogger2', m.open(m.off(a, a.width / 2 + 2, 2), .4))), kid = m.get('kid', () => m.actor('mack', m.off({ spot: mo.spot }, 1.3, 1.2))); mo.face(kid.spot); kid.face(mo.spot); const n = Math.round(m.v.left * 40);
       await m.scene({ at: mo.spot, yaw: m.yawTo(mo.spot, kid.spot) }, [
         { from: [2.6, 1.3, 3.8], to: [1.9, 1.5, 3], look: { on: mo, u: 1.45 }, fov: 40, t: 2.4, act: () => m.act(mo, 'point'), say: ['maureen', n >= 40 ? 'I ordered forty. You brought forty. What did you DO?' : `I ordered forty. I count ${n}. I count for a living, kid.`] },
         S.close(mo, { t: 2.6, act: () => m.act(mo, 'drink'), say: ['maureen', n > 24 ? 'Hot. Strong. Slightly on fire. Fine.' : 'My Kevin is in goal on HALF a coffee.'] }),

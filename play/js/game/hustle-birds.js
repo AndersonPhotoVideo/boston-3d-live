@@ -2,7 +2,7 @@ import { BIRDS } from './hustle-spots.js';
 
 const { min, max, sin, cos, PI, round, random, floor } = Math, HATS = ['none', 'cap', 'scarf', 'shades', 'cone', 'beanie'];
 const LINES = ['That one had a parking permit.', 'It was listening to your calls.', 'Nana says put it in the trunk.', 'It smelled like the harbor. On purpose.', 'Plastic. Judgmental. Yours.', 'It was charging rent.', 'A tourist was asking it for directions.', 'It has seen things. Mostly pigeons.'];
-export const WHERE = { backbay: 'Back Bay', civic: 'Downtown', zakim: 'West End', beacon: 'Beacon Hill', common: 'The Common', southend: 'South End', dorchester: 'Dorchester', seaport: 'Seaport', chinatown: 'Chinatown', kendall: 'Kendall', fenway: 'Fenway', eastcambridge: 'East Cambridge', charlestown: 'Charlestown', northend: 'North End', northeastern: 'Huntington' };
+export const WHERE = { backbay: 'Back Bay', civic: 'Downtown', zakim: 'West End', beacon: 'Beacon Hill', common: 'The Common', southend: 'South End', dorchester: 'Dorchester', seaport: 'Seaport', chinatown: 'Chinatown', kendall: 'Kendall', fenway: 'Fenway', eastcambridge: 'East Cambridge', charlestown: 'Charlestown', northend: 'North End', northeastern: 'Huntington', cambridgeport: 'Cambridgeport' };
 const TYPE = { park: 'On the grass', shore: 'By the water', alley: 'Down an alley', kerb: 'On the sidewalk' };
 
 export function createBirds(G, { count, record, prizes }) {

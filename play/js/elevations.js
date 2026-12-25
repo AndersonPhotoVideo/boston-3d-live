@@ -18,7 +18,7 @@ export function elevation(b,P,district) {
   const terrace = ['backbay','beacon','southend','northeastern'].includes(district);
   const trim = stone[seed%6], dark = paint[(seed>>>6)%6];
   const campus = MAPS[district] && inside(out(MAPS[district],...b.c),CAMPUS);
-  P.detail = {seed,north,loft,terrace,trim,dark,campus};
+  P.detail = {seed,north,loft,terrace,trim,dark,campus,grown:b.before?.h<=25 && b.h<=42};
   if (P.kind!=='row') return;
   const colour = north && !P.wood ? [.245,.064,.037] : P.wallCol;
   const gain = .72+(seed%67)/100;
@@ -103,7 +103,7 @@ export function relief(k,P,open,shopAt) {
     for(const y of levels) if(y>4.7 && (!k.mobile || e.fac && (y-.12>belt+.25 || y+.04<belt)))band(y-.12,.16,.16,seed%2?trim:dark);
     const back=!e.fac?.road;
     const walkup=P.kind==='row' && !P.wood && ['brick','brownstone','limestone'].includes(P.style);
-    if(walkup && !campus && !bay && !e.wrapNb && !e.ped && w>4.4 && levels.length && P.H<=25.2 && (back || north && seed%5!==0 || loft && seed%3!==0 || !terrace && seed%5===1))
+    if(walkup && !campus && !bay && !e.wrapNb && !e.ped && w>4.4 && levels.length && (P.H<=25.2 || P.detail.grown) && (back || north && seed%5!==0 || loft && seed%3!==0 || !terrace && seed%5===1))
       escape(k,f,levels.filter(y=>!store || y>=3.8),seed);
   }
 }

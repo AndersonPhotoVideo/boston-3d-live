@@ -9,7 +9,7 @@ const FACTS = [
   ['"Who threw the tea?"', ['"Ben Franklin. He was a coffee guy."', '"The moon landing people."', '"My uncle Sal, and he regrets nothing."'], ['Sounds right to me.', 'Nigel, are you getting this?', 'God bless Uncle Sal.']],
   ['"Is that ship historic?"', ['"Very. Built in 1492 by the Red Sox."', '"It\'s full of evil. And oats."', '"It\'s a boat, sir."'], ['Evil OATS, he says!', 'Marvellous! Can we throw something off it?', 'What a guide. Worth every penny.']],
 ];
-const SHIP = ct(596, -352);
+const SHIP = ct(628, -341);
 const tea = {
   id: 'teaparty', title: 'Steep Harder', by: 'fitzy', icon: 'flag', after: ['dunked', 'storrowed'], at: ct(440, -515), pitch: 'Four tons of oat milk. One harbor. Bad costumes.', par: [300, 440], clean: [4, 10], pay: 500, tod: 'night', stayDark: false, moral: 'No oats without representation.',
   unlock: { id: 'redcoat', text: 'You may keep the costume. You may not return it. They checked it.' },

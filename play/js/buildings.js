@@ -493,6 +493,16 @@ export function* buildingSteps(THREE, world, opts = {}) {
     ring.splice(0, n, a, b, ...rest);
     return { p0: a, p1: b, road: 'Newbury Street' };
   }
+  const ROOFING = ['#4a4b4e', '#57534d', '#5d5b58', '#4d453e', '#3f4246'];
+  function compact(ring, size) {
+    let best = Infinity;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+      const a = ring.map(v => v[0] * u[0] + v[1] * u[1]), c = ring.map(v => v[1] * u[0] - v[0] * u[1]);
+      best = Math.min(best, (Math.max(...a) - Math.min(...a)) * (Math.max(...c) - Math.min(...c)));
+    }
+    return Math.abs(size) > .74 * best;
+  }
   function plan(b) {
     chinaEdge = false;
     const r = rng(b.id * 2654435761 + 977);
@@ -553,6 +563,10 @@ export function* buildingSteps(THREE, world, opts = {}) {
       if(!e.fac && e.l>5.6)e.fac={road:'',garden:0,shop:true,setback:0};
     }
     const hasFac = edges.some(e => e.fac);
+    if (house === 'cambridgeport' && wood && P.kind === 'row' && (b.roof === 1 || b.roof === 2 || b.roof === 7) && b.roofH > 1.2 && compact(ring, A / 2)) {
+      P.pitch = { rise: Math.min(b.roofH, (H - y0) * .42), hip: b.roof === 2 ? .8 : 0, top: H };
+      P.H = P.Hw = H - P.pitch.rise;
+    }
     if (P.kind === 'row' && hasFac && H - y0 >= 11 && !wood && (b.roof === 3 || (victorian && b.roof === 0 && r() < .7))) {
       P.mansard = true; P.roofH = b.roofH > 1.5 && b.roofH < 6 ? b.roofH : 3.2 + r() * 0.6; P.Hw = H - P.roofH; P.dm = P.roofH * 0.32;
     }
@@ -562,10 +576,10 @@ export function* buildingSteps(THREE, world, opts = {}) {
       const yard = edges.reduce((m, e) => Math.max(m, e.fac?.garden || 0), 0);
       P.risers = federal || shopAny ? 1 : wood ? 3 : Math.max(1, Math.min(9, 1 + Math.floor((yard - (b.terrace ? -.08 : .92)) / .28)));
       P.fl1 = y0 + (shopAny ? 3.9 : P.risers * .165);
-      const avail = P.Hw - P.fl1 - .75, nF = b.terrace && !shopAny && avail>=7.2 && avail<12.6 ? 3 : wood ? 3 : Math.max(1, Math.floor(avail / 3.5 + .42));
+      const avail = P.Hw - P.fl1 - .75, nF = b.terrace && !shopAny && avail>=7.2 && avail<12.6 ? 3 : P.pitch ? Math.max(1, Math.round(avail / 2.9)) : wood ? 3 : Math.max(1, Math.floor(avail / 3.5 + .42));
       P.floors = []; for (let k = 0; k < nF; k++) P.floors.push(P.fl1 + k * avail / nF);
       P.fh = avail / nF;
-      if (P.fh < 2.2) { P.kind = 'plain'; P.mansard = false; P.Hw = H; }
+      if (P.fh < 2.2) { P.kind = 'plain'; P.mansard = false; P.Hw = P.H; }
     } else if (P.kind === 'tower') {
       P.fl1 = y0 + 4.6; P.fh = 3.7; P.floors = [];
       for (let y = P.fl1; y + P.fh < H - 1.0; y += P.fh) P.floors.push(y);
@@ -731,14 +745,16 @@ export function* buildingSteps(THREE, world, opts = {}) {
       } else if (P.kind === 'tower') { /* facade emitted above */ }
     });
     // roof
-    if (!T.kit || !roofTop(b, P, T.kit, house, top, H - SY)) {
+    if (P.pitch && T.kit) {
+      T.kit.pitched(P.ring, H - SY, P.pitch.top - SY, ROOFING[P.seed % ROOFING.length], { hip: P.pitch.hip, finish: SURF.NONE, gable: col, gableFinish: col.k || 0, eaves: .32 });
+    } else if (!T.kit || !roofTop(b, P, T.kit, house, top, H - SY)) {
       const tris = THREE.ShapeUtils.triangulateShape(top.map(p => new THREE.Vector2(p[0], p[1])), []);
       const ri = top.map(p => T.body.v(p[0], H, p[1], 0, 1, 0, p[0], p[1], TAR));
       for (const t of tris) T.body.tri(ri[t[0]], ri[t[1]], ri[t[2]], 0, 1, 0);
     }
     if (P.kind === 'tower' && !lod) for (const e of edges) if (e.l > 2) sweep(T.body, e.f, [[0, 0], [e.l, 0]], H - 0.25, P_TOWER_CORNICE, P.trim);
     if (P.kind === 'row') emitChimneys(P, T, r, lod);
-    if (!lod && P.kind === 'row' && (P.wood || house === 'civic' || house === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
+    if (!lod && P.kind === 'row' && !P.pitch && (P.wood || house === 'civic' || house === 'northend') && P.seed % 5 === 0) roofWalk(P, T);
   }
 
   // No shop tags in the district exports. Estimated retail stretches, in the named map's
@@ -788,7 +804,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
 
   // Choose once in map order, never in camera/tile order. Keep the same room behind every pane.
-  const neighbours = new Map(), totals = new Map();
+  const neighbours = new Map(), totals = new Map(); let turns = null;
   const paints = [...DOORS, [.025, .065, .12], [.18, .14, .09], [.09, .12, .135], [.28, .22, .16],
     [.06, .14, .15], [.16, .09, .06], [.35, .31, .23], [.08, .06, .12], [.14, .16, .08],
     [.21, .09, .09], [.14, .18, .2], [.03, .085, .075]];
@@ -801,6 +817,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
     let paint = Math.floor(pick() * 8); // reserve the second set for densely packed rows
     for (let i = 0; i < paints.length && used.has(paint); i++) paint = (paint + 1) % paints.length;
+    if (turns) return paint;
     if (!neighbours.has(key)) neighbours.set(key, []);
     neighbours.get(key).push({ x, z, room, paint });
     return paint;
@@ -815,7 +832,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
         const pick = rng(seed * 3571 + Math.round(10 * (x + z * 37)));
         const food = street === 'Hanover Street' || street === 'Salem Street';
         const count = (totals.get(street) || 0) + 1;
-        totals.set(street, count);
+        if (!turns) totals.set(street, count);
         let room = count % 12 === 0 ? 1 : food || pick() < .38 ? 2 : pick() < .55 ? 0 : 3;
         // Adjacent display bays on a long frontage should not show the same fixtures.
         if (!food && list.at(-1)?.room === room) room = room === 3 ? 2 : room === 2 ? 0 : 3;
@@ -849,7 +866,21 @@ export function* buildingSteps(THREE, world, opts = {}) {
     for (const index of F.fences || []) retired.add(P.obstacles[index]);
     const street = road || F.road;
     for (const m of F.mods) if (m.step !== undefined) retired.add(P.obstacles[m.step]);
-    stores.set(e.p0, takeTurns(street, P.seed, e.p0, e.U, F.mods));
+    const shops = takeTurns(street, P.seed, e.p0, e.U, F.mods), had = turns?.get(e.p0);
+    stores.set(e.p0, had?.length === shops.length ? had : shops);
+  }
+
+  function planShops(b, P) {
+    if (b.before) {
+      const now = Object.fromEntries(Object.keys(b.before).map(k => [k, b[k]])), had = new Map();
+      Object.assign(b, b.before);
+      const W = plan(b);
+      Object.assign(b, now);
+      for (const e of W.edges) { planStores(W, e); if (stores.has(e.p0)) { had.set(e.p0, stores.get(e.p0)); stores.delete(e.p0); } }
+      turns = had;
+    }
+    for (const e of P.edges) planStores(P, e);
+    turns = null;
   }
 
   function emitRowFacade(P, e, lod, T, r) {
@@ -1108,9 +1139,9 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
 
   function porch(P, T, f, door) {
-    const {u, landing: d} = door;
-    for (let i=0; i<3; i++) {
-      const y = i ? P.floors[i] : door.floor, top = i===2 ? P.Hw - .18 : P.floors[i+1];
+    const {u, landing: d} = door, tiers = P.pitch ? 1 : P.floors.length;
+    for (let i=0; i<tiers; i++) {
+      const y = i ? P.floors[i] : door.floor, top = i===P.floors.length-1 ? P.Hw - .18 : P.floors[i+1];
       box(T.body,f,u-1.02,u+1.02,top-.18,top,0,d+.12,P.trim,true);
       if (i) {
         ironPoly(T.iron,[W(f,u-.9,d,y),W(f,u+.9,d,y),W(f,u+.9,d,y+.88),W(f,u-.9,d,y+.88)],vN(f),[0,0,1,1]);
@@ -1399,14 +1430,14 @@ export function* buildingSteps(THREE, world, opts = {}) {
     for (; oldShops[0]?.id < b.id; oldShops.shift()) { const s = oldShops[0]; takeTurns(s.street, s.id, s.p0, s.U, s.mods); }
     const mapped = facadesOf.has(b.id);
     if (bowed.has(b.id)) {
-      const P = plan(b); shopBays.push(...P.obstacles); for (const e of P.edges) planStores(P, e);
+      const P = plan(b); shopBays.push(...P.obstacles); planShops(b, P);
       for (const e of P.edges) if (e.fac?.nb) shopBays.push(...nb.bays(e));
       if (mapped) { asDrawn = true; dataGhosts.push(...plan(b).obstacles); asDrawn = false; }
       continue;
     }
     if (!mapped && !['civic', 'northend', 'common', 'beacon'].includes(opts.district)) continue;
     const P = plan(b);
-    for (const e of P.edges) planStores(P, e);
+    planShops(b, P);
     if (!mapped) continue; // roadless edges never supplied obstacles
     (b.sealed ? ghosts : obstacles).push(...P.obstacles);
     for (const e of P.edges) if (e.fac?.nb) shopBays.push(...nb.bays(e));

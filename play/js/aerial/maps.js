@@ -9,15 +9,16 @@ export const MAPS = {
   beacon: { origin: [42.35826, -71.06805], box: [-510, -510, 510, 510] },
   common: { origin: [42.3554, -71.0654], box: [-565, -565, 565, 565] },
   southend: { origin: [42.3433, -71.07193], box: [-520, -520, 520, 520] },
-  dorchester: { origin: [42.31068, -71.05817], box: [-510, -510, 510, 510] },
+  cambridgeport: { origin: [42.3585, -71.1065], box: [-850, -850, 850, 845] },
   seaport: { origin: [42.3500, -71.0455], box: [-720, -720, 720, 720] },
   chinatown: { origin: [42.3490, -71.0590], box: [-660, -660, 660, 660] },
-  kendall: { origin: [42.3622, -71.0890], box: [-800, -800, 800, 800] },
+  kendall: { origin: [42.3622, -71.0890], box: [-800, -800, 800, 800], south: 6 },
   fenway: { origin: [42.3440, -71.0975], box: [-750, -750, 750, 750] },
   eastcambridge: { origin: [42.3690, -71.0770], box: [-700, -700, 700, 700] },
   charlestown: { origin: [42.3755, -71.0580], box: [-650, -650, 650, 650] },
   northend: { origin: [42.3680, -71.0553], box: [-380, -380, 380, 380] },   // last: where it overlaps civic, civic supplies the buildings
   northeastern: { origin: [42.33984, -71.08332], box: [-550, -550, 550, 550] },
+  dorchester: { origin: [42.31068, -71.05817], box: [-510, -510, 510, 510] },
 };
 export const KEYS = Object.keys(MAPS), LAT = 42.3554, LON = -71.0654;
 for (const k of KEYS) {
@@ -50,6 +51,7 @@ const LINKS = [
   { keys: ['beacon', 'kendall'], a: [-728, -665], b: [-1141, -710], half: 22 },
   { keys: ['backbay', 'fenway'], a: [-2192, 437], b: [-2397, 531], half: 60 },
   { keys: ['kendall', 'eastcambridge'], a: [-1141, -615], b: [-1081, -803], half: 70 },
+  { keys: ['cambridgeport', 'fenway'], a: [-2960, 436], b: [-2960, 576], half: 430 },
 ];
 export function link(from, x, z) {
   const [e, s] = out(MAPS[from], x, z);

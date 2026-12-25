@@ -74,6 +74,7 @@ const places={
   mit:['MIT','Killian Court','kendall',-196,384,-27,.12],
   fenway:['Fenway Park','Jersey Street','fenway',60,-260,320,.12],
   northeastern:['Northeastern','Huntington Avenue','northeastern',-382,-84.6,61,.1],
+  cambridgeport:['Cambridgeport','Micro Center','cambridgeport',-655,68,170,.05],
   science:['East Cambridge','Museum of Science','eastcambridge',625,290,312,.1],
   navyyard:['Charlestown','USS Constitution','charlestown',158,318,235,.08],
   northend:['North End','Salem Street','northend',60,330,0,.12],
@@ -278,7 +279,7 @@ function* releaseSteps(c){
 }
 const release=c=>finish(releaseSteps(c));
 const flat=()=>0;
-const CHARLES=new Set(['backbay','beacon','kendall','eastcambridge','zakim','fenway']);   // districts on the river basin
+const CHARLES=new Set(['backbay','beacon','kendall','eastcambridge','zakim','fenway','cambridgeport']);   // districts on the river basin
 function terrain(key){
   if(!['beacon','common','civic'].includes(key))return flat;
   return (x,z)=>{
@@ -343,6 +344,7 @@ function floodlit(key,data){
     common:[{x:250.3,y:21,z:182.4,r:27,rgb:[1,.2,.06],i:9}],
     zakim:[{x:-73,y:70,z:-86,r:130,rgb:[.12,.4,1],i:16},{x:73,y:64,z:86,r:130,rgb:[.12,.4,1],i:16}],   // blue cable lighting on both pylons
   }[key]||[];
+  if(key==='kendall')lights.push({x:-251.9,y:34,z:270,r:70,rgb:[1,.86,.62],i:4.5},{x:-342.4,y:22,z:332.2,r:44,rgb:[1,.84,.6],i:3.5});
   const dome=data.stateDome;
   if(dome&&(key==='common'||key==='beacon'))lights.push({x:dome[8][0],y:26,z:dome[8][1],r:95,rgb:[1,.78,.42],i:24});   // State House and its gilded dome
   for(const f of lights)addFlood(f);

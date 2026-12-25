@@ -77,7 +77,7 @@ const fortPoint = (key, x, z) => inZone('fortpoint', key, x, z);
 const BIG_DEFAULT = {
   kendall: 'lab', eastcambridge: 'lab',
   seaport: 'metalshed', fenway: 'brickwall', zakim: 'brickwall', dorchester: 'brickwall',   // Fenway, Dorchester and the West End are brick apartment and rowhouse country: concrete only when the tag says so
-  civic: 'brickwall', northend: 'brickwall', northeastern: 'brickwall', chinatown: 'brickwall', common: 'brickwall', charlestown: 'warehouse', southend: 'warehouse',   // loading docks only where the streets have them (Navy Yard, South End yards, Fort Point, Leather District)
+  civic: 'brickwall', northend: 'brickwall', northeastern: 'brickwall', cambridgeport: 'brickwall', chinatown: 'brickwall', common: 'brickwall', charlestown: 'warehouse', southend: 'warehouse',   // loading docks only where the streets have them (Navy Yard, South End yards, Fort Point, Leather District)
 };
 // Mid-rise (25 to 60 m) untagged: where the district is known for a kind of wall, the families it draws from (by hash of the building).
 // The dice's own six looks (cream, grey, tan, brick, granite, limestone) are what everyone else keeps.
@@ -89,6 +89,7 @@ const MID_DEFAULT = {
   fenway: ['brickwall', 'brickwall', 'paintedbrick', 'limestone', 'infill', 'brickwall', 'precast', 'limestone'],                      // Kenmore, Fenway, Longwood
   northeastern: ['brickwall', 'buffbrick', 'precast', 'brickwall', 'limestone', 'infill', 'paintedbrick', 'brickwall'],
   seaport: ['infill', 'precast', 'lab', 'metal'],
+  cambridgeport: ['brickwall', 'lab', 'precast', 'brickwall', 'infill', 'buffbrick'],
 };
 const MID_ZONE = { leather: ['warehouse', 'brickwall', 'warehouse', 'paintedbrick', 'brickwall'], fortpoint: ['warehouse', 'brickwall', 'warehouse'] };
 // the palette name (world.js, buildings.js) for a wall or a block family
@@ -111,7 +112,7 @@ const NOT_ROW = new Set(['concrete', 'metal', 'glass', 'lab']);
 // Rowhouse country: a low building here keeps its stoops, doors and bays however big OSM's merged footprint is. Only a tag
 // a row house never has (NOT_ROW: concrete, metal, glass; the record carries a material, not a use) turns it into a block.
 // (Fort Point and the Leather District are warehouse country: they are not listed.)
-const ROW_DISTRICT = new Set(['charlestown', 'southend', 'fenway', 'dorchester', 'zakim', 'chinatown', 'northend', 'beacon', 'backbay']);
+const ROW_DISTRICT = new Set(['charlestown', 'southend', 'fenway', 'dorchester', 'zakim', 'chinatown', 'northend', 'beacon', 'backbay', 'cambridgeport']);
 const rowCountry = (key, x, z) => (ROW_DISTRICT.has(key) && !inZone('leather', key, x, z)) || (key === 'civic' && z < -250);   // civic z < -250: the North End
 const MATCHES = {   // what the dice may already have drawn that agrees with the tag
   brick: ['brick'], stone: ['limestone', 'brownstone', 'stone'], plaster: [], clapboard: [], concrete: [], metal: [], glass: ['glass'], lab: [],
