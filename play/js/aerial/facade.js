@@ -134,7 +134,9 @@ export function facadeMaterial(T, mobile) {
     base(sh, r);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VARY + 'attribute vec4 cell; attribute vec4 deep; attribute vec4 glaze;\n')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vCell = cell; vDeep = deep; vGlaze = glaze; vFaceN = mat3(modelMatrix) * normal;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vCell = cell; vDeep = deep; vGlaze = glaze; vFaceN = mat3(modelMatrix) * normal;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+ float facing = min(dot(normalize(normalMatrix * normal), mvPosition.xyz), -.001); gl_Position.z += projectionMatrix[3][2] * .012 / (facing - .012);`);
     const fs = sh.fragmentShader, mark = /diffuseColor\.rgb = c;\s*\}/.exec(fs);
     if (!mark) throw new Error('facade.js: the colour block in surfaces.js moved');
     const end = mark.index + mark[0].length;
@@ -147,6 +149,6 @@ export function facadeMaterial(T, mobile) {
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.directDiffuse *= fShade; reflectedLight.directSpecular *= fShade;')
       .replace('#include <opaque_fragment>', REFLECT);
   };
-  m.customProgramCacheKey = () => 'boston-facade-1' + (mobile ? 'p' : '');
+  m.customProgramCacheKey = () => 'boston-facade-2' + (mobile ? 'p' : '');
   return m;
 }

@@ -315,7 +315,7 @@ function block(B) {
         }
       }
       if (close) for (let r = 1; r < 3; r++) for (const s of [.32, g.L - .32]) slab(s - .11, s + .11, 0, .05, ground + floor * r - .11, ground + floor * r + .11, '#2b2624');
-      if (close) slab(-.07, .07, .06, .2, .1, e0 - .1, LEAD);
+      if (close) slab(-.07, .07, .06, .24, .1, e0 - .1, LEAD);
     }
 
     [0, 1].forEach(end => {

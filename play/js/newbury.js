@@ -457,7 +457,7 @@ export function createNewbury(THREE, h) {
       quad(T.sign, [W(f, uu, 0, y), W(f, uu, out, y - drop), W(f, uu, out, vy), W(f, uu, 0, y - .22 - 0)], sn, fx, fy, fx + 8, fy + 8);
     }
     // underside
-    quad(T.sign, [W(f, u0, 0, y), W(f, u1, 0, y), W(f, u1, out, y - drop), W(f, u0, out, y - drop)], [0, -1, 0], fx, fy, fx + 8, fy + 8);
+    quad(T.sign, [W(f, u0, 0, y - .03), W(f, u1, 0, y - .03), W(f, u1, out, y - drop - .03), W(f, u0, out, y - drop - .03)], [0, -1, 0], fx, fy, fx + 8, fy + 8);
     void slope; void w; void lod;
   }
 

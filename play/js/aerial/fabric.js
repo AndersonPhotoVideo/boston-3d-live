@@ -455,7 +455,7 @@ function block(k, R, F, seed, ctx, y0, P) {
   const nf = Math.max(1, Math.round((H - baseH) / F.floor));
   // Fit the upper storeys between the shop lintel and cornice. Rounding
   // down from the roof otherwise draws two sets of windows over each other.
-  const fit = F.streetFit || noBase && nf * F.floor > H;
+  const fit = F.streetFit || nf * F.floor > H - baseH + .01;
   const yA = fit ? y0 + baseH : y1 - nf * F.floor;
   if (fit) F = { ...F, floor: (y1-yA)/nf };
   if (lod > 1) { k.prism(ring, y0, y1, { ...F, floor: H / Math.max(1, Math.round(H / F.floor)) }, false); k.cap(ring,y1,membrane(rng(seed+41),'block'),SURF.MEMBRANE); return; }

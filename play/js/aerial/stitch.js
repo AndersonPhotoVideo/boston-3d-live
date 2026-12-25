@@ -5,7 +5,7 @@
 //   crossing  which district lies past the edge, and where you are in it (walk.js changes over)
 // Shells are kept when the district changes. Phones keep the horizon boxes, but can cross.
 import { Kit, SURF, tidy, area, inside, rng } from './kit.js';
-import { claim, replaced, createHeroes, createMaterials, createHighways, createCanopyFar, dress } from './index.js';
+import { HEROES, claim, replaced, createHeroes, createMaterials, createHighways, createCanopyFar, dress } from './index.js';
 import { stripLandmarks, landmarkSteps } from '../landmarks.js';
 import { clearLent, lentSteps, lentAway } from '../lent.js';
 import { pace } from '../steps.js';
@@ -177,13 +177,29 @@ const box = k => { const m = MAPS[k], [a, b, c, d] = m.box; return [a + m.e, b +
 // Metres from a shared point to a map's box, 0 inside it.
 export const gap = (k, e, s) => { const [a, b, c, d] = box(k); return Math.hypot(Math.max(a - e, 0, e - c), Math.max(b - s, 0, s - d)); };
 const touching = k => { const [a, b, c, d] = box(k); return KEYS.filter(o => { if (o === k) return false; const [p, q, r, t] = box(o); return p < c + 400 && r > a - 400 && q < d + 400 && t > b - 400; }); };
+const reaches = (b, q) => q.h > b.h - 1.5 && q.minH <= b.minH + 1;
+const rim = b => b.rim ??= b.ring.flatMap((p, i) => {
+  const q = b.ring[(i + 1) % b.ring.length], u = q[0] - p[0], v = q[1] - p[1], l = Math.hypot(u, v);
+  if (l < 1) return [];
+  const at = s => [(p[0] + q[0]) / 2 + v / l * s, (p[1] + q[1]) / 2 - u / l * s];
+  return [inside(at(1), b.ring) ? at(1) : at(-1)];
+});
+const share = (b, key, o, hit) => rim(b).reduce((n, p) => n + hit(convert(key, o, ...p)), 0) / (rim(b).length || 1);
+const covers = (b, q, key, o) => reaches(b, q) && share(b, key, o, v => inside(v, q.ring)) > .8;
+function covered(b, p, key, o, x, z) {
+  const near = [];
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (const q of p.grid.get((x + i) + ',' + (z + j)) || []) if (reaches(b, q)) near.push(q);
+  return share(b, key, o, v => near.some(q => inside(v, q.ring))) > .8;
+}
+const crowned = (key, b, marks) => marks.reduce((mask, h) => h.height > b.h - 3 && (h.outline.some(r => inside(convert(key, h.home, ...b.c), r)) || b.ring.length > 8 && share(b, key, h.home, p => h.outline.some(r => inside(p, r))) > .7) ? mask | 1 << KEYS.length + KEYS.indexOf(h.home) : mask, 0);
 // Bits of the other maps that hold the same building: middles within 2 m, or each middle inside the other.
 export function holders(key, b, others) {
   let mask = 0;
   const x = Math.floor(b.s[0] / CELL), z = Math.floor(b.s[1] / CELL);
   for (const [o, p] of others) {
     found: for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of p.grid.get((x + i) + ',' + (z + j)) || [])
-      if (Math.hypot(q.s[0] - b.s[0], q.s[1] - b.s[1]) < 2 || inside(convert(key, o, ...b.c), q.ring) && inside(convert(o, key, ...q.c), b.ring)) { mask |= 1 << KEYS.indexOf(o); break found; }
+      if (Math.hypot(q.s[0] - b.s[0], q.s[1] - b.s[1]) < 2 || (inside(convert(key, o, ...b.c), q.ring) ? inside(convert(o, key, ...q.c), b.ring) || covers(b, q, key, o) : Math.abs(q.h - b.h) < 1.5 && inside(convert(o, key, ...q.c), b.ring) && covered(b, p, key, o, x, z))) { mask |= 1 << KEYS.indexOf(o); break found; }
+    if (b.h > 20 && b.ring.length > 5 && !(mask >> KEYS.indexOf(o) & 1) && covered(b, p, key, o, x, z)) mask |= 1 << KEYS.indexOf(o);
   }
   return mask;
 }
@@ -247,11 +263,11 @@ void main() {
     // Phones keep only what can be seen from the street of the map they are in.
     const near = (x, z) => !band || margin(MAPS[band], ...convert(key, band, x, z)) > -(reach + 150);
     await breathe();
-    const tiles = new Map(), size = 800;
+    const tiles = new Map(), size = 800, marks = HEROES.filter(h => !h.wide && !h.bare && others.some(([o]) => o === h.home));
     let start = performance.now();
     for (const b of list) {
       if (!near(...b.c)) continue;
-      const id = Math.floor(b.c[0] / size) + ',' + Math.floor(b.c[1] / size) + ',' + holders(key, b, others);
+      const id = Math.floor(b.c[0] / size) + ',' + Math.floor(b.c[1] / size) + ',' + (holders(key, b, others) | crowned(key, b, marks));
       (tiles.get(id) || tiles.set(id, []).get(id)).push(b);
       if (performance.now() - start > 5) { await breathe(); start = performance.now(); }
     }
@@ -324,6 +340,7 @@ void main() {
     // A building the current map holds is drawn by it in detail; one that a loaded map earlier in the list holds, by that one.
     let skip = 1 << KEYS.indexOf(current);
     for (const k of joined) skip |= 1 << KEYS.indexOf(k);
+    skip |= skip << KEYS.length;
     KEYS.slice(0, KEYS.indexOf(e.key)).forEach((k, i) => { if (made.has(k)) skip |= 1 << i; });
     for (const t of e.tiles) {
       t.userData.off = !!(t.userData.mask & skip) || !!t.userData.lent && (current === 'backbay' || joined.includes('backbay'));

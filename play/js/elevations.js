@@ -68,7 +68,8 @@ export function relief(k,P,open,shopAt) {
       : y0>24 ? pane(k,f,a,b,y0,y1,c,{d:d1}) : ledge(k,f.at(a),f.at(b),d1,y0,y1,c);
     const cap=seed%3===1?dark:trim;
     const band=(y,h,d,c)=>k.lod || k.mobile ? pane(k,f,0,w,y,y+h,c,{d:.05}) : project(0,w,-.06,d,y,y+h,c,{bottom:true});
-    if(!store && top>5 && !(row && P.fl1<3 && P.floors.length===1)) band(row && P.fl1<3 ? (P.floors[1]||3.5)-.25 : row?3.69:4.28,.25,.26,trim);
+    let belt=-9;
+    if(!store && top>5 && !(row && P.fl1<3 && P.floors.length===1)) band(belt=row && P.fl1<3 ? (P.floors[1]||3.5)-.25 : row?3.69:4.28,.25,.26,trim);
     if(top<5 && shopAt(e.f,w/2)) continue;
     band(top-.55,.44,.33,cap);
     if(k.lod) continue;
@@ -99,7 +100,7 @@ export function relief(k,P,open,shopAt) {
         project(u-1.19,u+1.19,0,1.2,3.36,3.57,dark,{bottom:true});
       }
     }
-    for(const y of levels) if(y>4.7 && (!k.mobile || e.fac))band(y-.12,.16,.16,seed%2?trim:dark);
+    for(const y of levels) if(y>4.7 && (!k.mobile || e.fac && (y-.12>belt+.25 || y+.04<belt)))band(y-.12,.16,.16,seed%2?trim:dark);
     const back=!e.fac?.road;
     const walkup=P.kind==='row' && !P.wood && ['brick','brownstone','limestone'].includes(P.style);
     if(walkup && !campus && !bay && !e.wrapNb && !e.ped && w>4.4 && levels.length && P.H<=25.2 && (back || north && seed%5!==0 || loft && seed%3!==0 || !terrace && seed%5===1))

@@ -61,6 +61,6 @@ export const garden=[{
         k.poly([[x0,a[1]+.12,z0],[x1,b[1]+.12,z1],[x2,b[1]+.12,z2],[x3,a[1]+.12,z3]],'#afb5bd',0,[0,1,0]);
       }
     }
-    for(const u of [-59,61])k.prism(rect(...at(u,-44),12,10,rot),0,39,{...ribbon,wall:'#bebfbd',win:[.24,.55]},steel);
+    for(const u of [-59,61])k.prism(rect(...at(u,-44.25),12,10,rot),0,39,{...ribbon,wall:'#bebfbd',win:[.24,.55]},steel);
   }
 }];

@@ -97,8 +97,8 @@ const NASHUA = [[[436.3, -847.5], [408.3, -886.8], [413, -890.4], [409.7, -894.8
 const avalon = hero('Avalon North Station', 'zakim', NASHUA, 142, (k, [pod, A, B], at) => {
   const white = { wall: '#e2e4e3', glass: '#4d6472', refl: .45, bay: 3.1, floor: 3.35, win: [.6, .7], recess: .3, bars: [1, 0] }, blue = { wall: '#4c5e69', glass: '#5f7d8e', refl: .66, bay: 1.55, floor: 3.35, win: [.95, .82], recess: .1 };
   k.prism(pod, 0, 14, { ...lobbyGlass, floor: 7, bay: 3.2 }, '#a5a9a9');
-  k.prism(A, 0, 137, white, false); roof(k, A, 137, '#e2e4e3');
-  k.prism(B, 0, 118.5, blue, false); roof(k, B, 118.5, '#5f717c');
+  k.prism(A, 14, 137, white, false); roof(k, A, 137, '#e2e4e3');
+  k.prism(B, 14, 118.5, blue, false); roof(k, B, 118.5, '#5f717c');
   for (const e of edges(A)) k.fins(e.a, e.b, 14, 138, { every: 6.2, w: .5, out: .35, colour: '#eef0ef' });
   if (k.lod < 2) for (let y = 14; y < 118; y += 13.4) k.sweep(B, y, [[0, -.25], [.25, -.25], [.25, .25], [0, .25]], '#dfe3e4');
   const [x, z] = at([376, -842]); plant(k, x, z, 16, 6, 137, 141, .97, { wall: '#cfd3d3' });
