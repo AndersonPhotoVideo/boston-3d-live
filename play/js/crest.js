@@ -1,4 +1,4 @@
-const OPEN = 1, RIVER = 2, PONDS = 4, HOLE = 16, ROAD = 64, SINK = .05;
+const OPEN = 1, RIVER = 2, PONDS = 4, HOLE = 16, ROAD = 64, SINK = .05, DEEP = .5;
 
 export const HILLSIDE = new Set(['beacon', 'common', 'civic', 'backbay', 'zakim', 'chinatown', 'northend']);
 
@@ -64,8 +64,9 @@ export function crest(T, group) {
   const plain = 'vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;';
   if (far) {
     far.material = Object.assign(ground.material.clone(), { onBeforeCompile: ground.material.onBeforeCompile, customProgramCacheKey: ground.material.customProgramCacheKey });
-    Object.assign(far.material, { depthFunc: T.AlwaysDepth, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 });
+    Object.assign(far.material, { depthFunc: T.AlwaysDepth, depthWrite: false });
   }
+  if (far) pass(far, 'far depth', -6.9, { depthWrite: true }, `at.y -= ${DEEP}; gl_Position = projectionMatrix * viewMatrix * at;`);
   pass(ground, 'hill', -6.4, { depthWrite: true }, `at.y -= ${SINK}; gl_Position = projectionMatrix * viewMatrix * at;`);
   for (const n of ['ground', 'parks', 'paths']) if (mesh(n)) Object.assign(mesh(n).material, only(0, OPEN), { depthFunc: T.LessEqualDepth, depthWrite: false });
   const cutter = mesh('street opening');
