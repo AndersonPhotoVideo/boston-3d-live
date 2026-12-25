@@ -137,7 +137,7 @@ export function create(G) {
     root.append(rows);
   }
 
-  const news = () => { G.mods.ui?.app?.('story', { name: 'Trouble', icon: 'star', badge: () => next().length, open: app }) ?? G.mods.ui?.phone?.app?.('story', { name: 'Trouble', icon: 'star', badge: () => next().length, open: app }); };
+  const news = () => { G.mods.ui?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }) ?? G.mods.ui?.phone?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }); };
   G.on('ready', news);
   G.on('play', () => { if (started) return; started = true; stale = true; if (!save.done.prologue && !G.params.has('nostory')) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
   const lost = why => () => { if (current && !kit.cut.on) kit.fail(why); };

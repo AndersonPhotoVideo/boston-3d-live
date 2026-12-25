@@ -438,8 +438,10 @@ function burying(k) {
   k.cap(rect(GATE[0] + into[0] * 1.4, GATE[1] + into[1] * 1.4, GATE_W + 1.2, 2.8, Math.atan2(GATE[3], GATE[2])), Y + .03, '#8c6b59', SURF.PAVING);
   if (lod < 2) for (const [a, b] of runs()) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    k.fins(a, b, 0, .62, { every: L / 2, w: L, out: .42, colour: '#8b8a82', finish: SURF.GRANITE, ends: false });
-    k.fins(a, b, .62, 1.9, { every: lod ? 2.6 : .55, w: .05, out: .05, colour: IRON, finish: SURF.IRON, ends: true });
+    for (const [p, q] of [[a, b], [b, a]]) {
+      k.fins(p, q, 0, .62, { every: L / 2, w: L, out: .21, colour: '#8b8a82', finish: SURF.GRANITE, ends: false });
+      k.fins(p, q, .62, 1.9, { every: lod ? 2.6 : .55, w: .05, out: .025, colour: IRON, finish: SURF.IRON, ends: true });
+    }
     for (const y of [.95, 1.8]) beam(k, [a[0], y, a[1]], [b[0], y, b[1]], .05, IRON);
   }
   if (lod < 2) {                                         // iron gate posts either side of the opening
