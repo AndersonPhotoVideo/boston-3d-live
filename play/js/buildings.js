@@ -423,6 +423,7 @@ export function createBuildings(THREE, world, opts = {}) {
     if (!cover) {
       cover = new Map();
       for (const bb of world.buildings) {
+        if (bb.sealed) continue;
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
         for (const p of bb.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
         for (let i = Math.floor(x0 / 40); i <= Math.floor(x1 / 40); i++) for (let j = Math.floor(z0 / 40); j <= Math.floor(z1 / 40); j++) {
@@ -1334,6 +1335,7 @@ export function createBuildings(THREE, world, opts = {}) {
   // ---------- tiles and LOD streaming ----------
   const tiles = new Map();
   for (const b of world.buildings) {
+    if (b.sealed) continue;
     const tk = Math.floor(b.c[0] / TILE) + ',' + Math.floor(b.c[1] / TILE);
     if (!tiles.has(tk)) { const [i, j] = tk.split(',').map(Number); tiles.set(tk, { tk, i, j, list: [], lod: 2, obj: null, plain: world.buildingGroup.getObjectByName('bld-' + tk) }); }
     tiles.get(tk).list.push(b);
@@ -1358,7 +1360,7 @@ export function createBuildings(THREE, world, opts = {}) {
     const P = plan(b);
     for (const e of P.edges) planStores(P, e);
     if (!mapped) continue; // roadless edges never supplied obstacles
-    obstacles.push(...P.obstacles);
+    (b.sealed ? ghosts : obstacles).push(...P.obstacles);
     for (const e of P.edges) if (e.fac?.nb) shopBays.push(...nb.bays(e));
     if (b.styleDice !== undefined && b.facadeTag !== undefined) {
       const now = { style: b.style, kit: b.kit, fam: b.fam, wood: b.wood, tint: b.tint };

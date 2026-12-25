@@ -73,6 +73,7 @@ function correct(data, fix) {
   for (const [i, h, minH, levels] of fix.set) { const b = data.buildings[i]; b[0] = h; b[1] = minH; b[4] = levels; }
   const drop = new Set(fix.drop), add = [...fix.add], raw = data.buildings.length;
   for (const [i, n] of fix.tuck || []) { const list = i < raw ? data.buildings : add, k = i < raw ? i : i - raw; list[k] = tucked(list[k], n * .04); }
+  for (const i of fix.sealed || []) (i < raw ? data.buildings[i] : add[i - raw])[9] = 1;
   data.buildings = data.buildings.filter((b, i) => !drop.has(i)).concat(add);
   data.parks = data.parks.filter((p, i) => !fix.bare?.includes(i)).concat(fix.parks);
   for (const k in fix.dry) data[k] = data[k].filter((r, i) => !fix.dry[k].includes(i));
@@ -124,12 +125,12 @@ function shrink(ring, by) {    // straight toward the middle: safe on any outlin
 
 // The same reading of the records as world.js: guessed heights, and parts in place of their whole.
 function records(data, key) {
-  const list = data.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, f], id) => {
+  const list = data.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, f, sealed], id) => {
     const raw = [];
     for (let i = 0; i < f.length; i += 2) raw.push([f[i], f[i + 1]]);
     const ring = tidy(raw), c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]), r = rng(id + 31)();
     if (!levels && h === 15) { levels = storeys(key, f); h = levels * 3.6 + 1.2; }
-    const rec = { id, ring, h, minH, roof, roofH, levels, colour, material, isPart: !!isPart, c, style: h > 60 ? 'glass' : h > 25 ? 'stone' : r < .5 ? 'brick' : r < .85 ? 'brownstone' : 'limestone' };
+    const rec = { id, ring, h, minH, roof, roofH, levels, colour, material, isPart: !!isPart, sealed, c, style: h > 60 ? 'glass' : h > 25 ? 'stone' : r < .5 ? 'brick' : r < .85 ? 'brownstone' : 'limestone' };
     if (FACADES && facadeKept(key, rec.id)) {   // ?facades=data or a kept cluster, as world.js
       if (!KEEP.has(key)) rec.facadeVary = true;
       const want = facadeFrom(rec, key, Math.abs(area(ring)), rec.style);
@@ -143,6 +144,7 @@ function records(data, key) {
   const cells = new Map(), cell = (x, z) => x + ',' + z;
   for (const b of list) if (b.isPart) { const k = cell(Math.floor(b.c[0] / 50), Math.floor(b.c[1] / 50)); (cells.get(k) || cells.set(k, []).get(k)).push(b); }
   return list.filter(b => {
+    if (b.sealed) return false;
     if (b.isPart) return true;
     const x = Math.floor(b.c[0] / 50), z = Math.floor(b.c[1] / 50);
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const p of cells.get(cell(x + i, z + j)) || []) if (inside(p.c, b.ring)) return false;

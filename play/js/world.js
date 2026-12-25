@@ -601,12 +601,12 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
 
   const centroid = r => { let x = 0, z = 0; const n = r.length - 1 || 1; for (let i = 0; i < n; i++) { x += r[i][0]; z += r[i][1]; } return [x / n, z / n]; };
-  const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat], id) => {
+  const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat, sealed], id) => {
     const ring = pts(flat);
     if (h === 0 && minH === 15 && !levels) rand();   // hero placeholder: the draw its building would have made
     let lv = levels, H = h;
     if (!levels && h === 15) { lv = rand() < 0.55 ? 4 : 5; if (MAPS[opts.district]) lv = storeys(opts.district, flat); H = lv * 3.6 + 1.2; }   // the same in every map that holds it
-    return { id, ring, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, c: centroid(ring) };
+    return { id, ring, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, sealed, c: centroid(ring) };
   });
   const partGrid = new Map();
   for (const b of blds) if (b.isPart) { const k = Math.floor(b.c[0] / 50) + ',' + Math.floor(b.c[1] / 50); (partGrid.get(k) || partGrid.set(k, []).get(k)).push(b); }
@@ -642,8 +642,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const base = PALETTE[b.style], j = 0.9 + rand() * 0.2;
     const col = base.map(c => Math.min(1, c * j));
     const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
-    if (!tiles.has(tk)) tiles.set(tk, new GB(true));
-    const gb = tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
+    if (!b.sealed && !tiles.has(tk)) tiles.set(tk, new GB(true));
+    const gb = b.sealed ? new GB(true) : tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
     const y0 = SIDEWALK_Y + b.minH, y1 = SIDEWALK_Y + b.h;
     b.edges = [];
     let u = 0;
@@ -844,7 +844,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     if (!r || r.type === 'service' || r.dist > 18 + r.width / 2) continue;
     const toRoad = norm(sub([r.x, r.z], mid));
     if (dot(toRoad, e.out) < 0.6) continue;
-    facades.push({ building: b.id, p0: e.p0, p1: e.p1, out: e.out, length: e.l, height: b.h, levels: b.levels, style: b.style, road: r.name, roadDist: r.dist, width: r.width });
+    facades.push({ building: b.id, sealed: b.sealed, p0: e.p0, p1: e.p1, out: e.out, length: e.l, height: b.h, levels: b.levels, style: b.style, road: r.name, roadDist: r.dist, width: r.width });
   }
 
   // ---------- minimap ----------

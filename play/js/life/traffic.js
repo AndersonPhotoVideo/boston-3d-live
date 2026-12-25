@@ -69,19 +69,20 @@ export function* trafficSteps(T, ctx) {
   }
 
   // Cars are solid to whoever walks: pushed out to the side, but never into a wall.
+  let drawn = () => true;
   const walk = world.moveWalker;
   world.moveWalker = (state, dx, dz, radius = .31) => {
     walk(state, dx, dz, radius);
     for (let i = 0; i < sim.list.length + sim.guests.length; i++) {
       const c = sim.list[i] || sim.guests[i - sim.list.length];
-      if (Math.abs(c.x - state.x) + Math.abs(c.z - state.z) < 12 && Math.abs(c.y - height(state.x, state.z)) < 2.5 && pushOut(c, state, radius)) walk(state, 0, 0, radius);
+      if (Math.abs(c.x - state.x) + Math.abs(c.z - state.z) < 12 && Math.abs(c.y - height(state.x, state.z)) < 2.5 && (i >= sim.list.length || drawn(c.x, c.z)) && pushOut(c, state, radius)) walk(state, 0, 0, radius);
     }
   };
 
   return {
-    group: cars.group, list: sim.list, hit: sim.hit, update, sim, cars,
+    group: cars.group, list: sim.list, hit(x, z, r) { const c = sim.hit(x, z, r); return c && drawn(c.x, c.z) ? c : null; }, update, sim, cars,
     // js/drive/session.js: your car against these, after its own step; the speed of a fresh blow, else 0. And where you left it.
-    strike: (car, me, fromX, fromZ) => strike(car, me, sim.list, fromX, fromZ), setStill: sim.setStill, berth,
+    strike: (car, me, fromX, fromZ) => strike(car, me, sim.list, fromX, fromZ, drawn), setStill: sim.setStill, berth, setDrawn(f) { drawn = f; },
     dispose() { world.moveWalker = walk; },
   };
 }

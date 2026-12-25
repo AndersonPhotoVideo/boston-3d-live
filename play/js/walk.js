@@ -407,7 +407,12 @@ function* districtSteps(key,data,seam=null){
   group.add(buildings.group,streets.group,props.group);
   streets.settle?.();
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
-  if(life){life.group.userData.moves=true;group.add(life.group);}
+  if(life){life.group.userData.moves=true;group.add(life.group);life.traffic?.setDrawn((x,z)=>{
+    if(!mates.length)return true;
+    const own=ownerAt(key,x,z);
+    return own===key||mixOf(own)<1||own!==city.key&&!mates.some(m=>m.city.key===own);
+  });}
+  for(const o of world.ghostObstacles||[])o.minH=99;
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   yield;
   const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
@@ -443,7 +448,10 @@ function* readySteps(c,x,z,yaw,budget){
   c.props.update(clock,x,z,true,false,eye);
   yield;
   // The roads, coast and far blocks seen from the edge of the map (world.js), drawn now if you arrive within sight of them.
-  if(margin(MAPS[c.key],x,z)<(mobile?420:700))yield c.world.horizon?.(budget,()=>ready);
+  if(margin(MAPS[c.key],x,z)<(mobile?420:700)){
+    if(next?.rush||next?.hurry)c.world.horizon?.(()=>6);
+    else yield c.world.horizon?.(budget,()=>ready);
+  }
   // Shader programs: compile, then link one at a time (the first draw with an unlinked program waits for it).
   const parallel=renderer.extensions.has('KHR_parallel_shader_compile'), linked=new Set(), settled=patience();
   // What is drawn besides the district (boats, race markers) may show there for the first time, and the river has its own scene.
@@ -474,6 +482,7 @@ function* readySteps(c,x,z,yaw,budget){
   const lights=[];
   scene.traverseVisible(o=>{if(o.isLight&&o.layers.test(camera.layers)&&!o.layers.isEnabled(PROBE))lights.push(o);});
   above.layers.set(PROBE);
+  let sent=0;
   for(const o of pieces(c.group)){
     // The ground hides the far horizon for a view from inside the district (world.js): show it for its own upload.
     const hidden=[], far=o.name==='Distant Boston';
@@ -488,7 +497,7 @@ function* readySteps(c,x,z,yaw,budget){
     for(const l of lights)l.layers.disable(PROBE);
     o.traverse(x=>x.layers.disable(PROBE));
     if(!done)break;
-    if(ready)yield drained(settled);   // or the pieces queue up on the card, and the view waits for all of them at once
+    if(ready&&(!next?.rush||++sent%6===0))yield drained(settled);   // or the pieces queue up on the card, and the view waits for all of them at once
     else yield;
   }
 }
@@ -520,7 +529,7 @@ function drop(c){
   releasing++;
   pace(releaseSteps(c),()=>SLICE).catch(fail).finally(()=>releasing--);
 }
-const SLICE=mobile?14:7, RUSH=mobile?45:28, LOADING=70;   // milliseconds of building a frame: walking along, waiting at the edge, behind the loading screen
+const SLICE=mobile?14:7, HURRY=mobile?22:12, RUSH=mobile?45:28, LOADING=70;   // milliseconds of building a frame: walking along, waiting at the edge, behind the loading screen
 const byCar=()=>!!(state.drive&&session);
 // The bar on the loading screen. Each part of a load owns a stretch of it and fills it by the steps it has done, out of the
 // number it took last time (counts are kept per district; the first visit uses a typical one). It never runs backwards.
@@ -549,7 +558,7 @@ function prepare(key,x,z,yaw){
   if(next&&!next.city&&!next.failed||releasing&&ready)return;
   const old=next, job={id:++jobs,key,city:null,rush:false,failed:null,byCar:byCar()};
   next=job;
-  const budget=()=>!ready?LOADING:job.rush?RUSH:SLICE;
+  const budget=()=>!ready?LOADING:job.rush?state.drive&&session&&Math.abs(session.car.vx)<1?LOADING:RUSH:job.hurry?HURRY:SLICE;
   job.done=(async()=>{
     let c=old?.city;
     if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=null;}
@@ -667,17 +676,23 @@ const spare=m=>seamOf(city.key,m.city.key).phone==='fade'&&mobile;
 const joinAt=()=>Math.min(520,240+speed*8);
 const partAt=m=>spare(m)?40:joinAt()+180;
 // The neighbour you are heading into, if you will reach the edge soon: where you would come out in it, or null.
-let speed=0, lastX=0, lastZ=0, goX=0, goZ=0, softFor=null;
+let bound=0, speed=0, lastX=0, lastZ=0, goX=0, goZ=0, softFor=null;
+function beyond(x,z,gap=60,early=false){
+  const into=key=>{const p=convert(city.key,key,x,z);return within(MAPS[key],...p,gap)?{key,x:p[0],z:p[1],turn:MAPS[key].angle-MAPS[city.key].angle}:null;};
+  const own=ownerAt(city.key,x,z), held=next&&next.key!==city.key&&next.key!==own&&into(next.key);
+  if(held&&(!early||own===city.key||seamOf(next.key,own)&&seamGap(next.key,own,held.x,held.z)<80))return held;
+  return own!==city.key&&into(own)||crossing(city.key,x,z,gap,early);
+}
 function heading(dt){
   const {x,z}=player();
   const moved=Math.hypot(x-lastX,z-lastZ);
   if(dt>0)speed+=(Math.min(moved/dt,200)-speed)*Math.min(1,dt*3);
   const dir=moved>.02&&!state.drive?Math.atan2(x-lastX,lastZ-z):state.drive&&session?session.car.heading:state.yaw;
   lastX=x;lastZ=z;
-  const reach=Math.min(1600,Math.max(mobile?70:110,speed*(mobile?14:11)));
+  const reach=Math.min(1600,Math.max(mobile?70:110,speed*(mobile?state.drive?24:14:state.drive?16:11)));
   for(let d=0;d<=reach;d+=10){
     const px=x+Math.sin(dir)*d, pz=z-Math.cos(dir)*d;
-    if(!within(MAPS[city.key],px,pz,40))return crossing(city.key,px,pz,60,true);
+    if(!within(MAPS[city.key],px,pz,40)){const to=beyond(px,pz,60,true);return to&&{...to,far:d};}
   }
   return null;
 }
@@ -717,6 +732,8 @@ function cross(to){
     if(next?.key===to.key)next.rush=true;
     return;
   }
+  if(!beside&&mates.length<room&&matesOf(city.key).includes(to.key)){const c=next.city;next=null;join(c);mates.at(-1).entering=true;return;}
+  if(beside&&beside.entering&&mixOf(to.key)<1)return;
   const {alt,yaw,pitch}=state;
   const near=Object.entries(places).filter(([,p])=>p[2]===to.key)
     .sort(([,a],[,b])=>Math.hypot(a[3]-to.x,a[4]-to.z)-Math.hypot(b[3]-to.x,b[4]-to.z))[0];
@@ -949,28 +966,31 @@ function frame(now){
   if(!inside.on&&(state.fly||!state.drive&&!state.overview||state.drive&&session)){
     const p=player();
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
-    for(const m of [...mates])if(seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
+    for(const m of [...mates])if(!m.entering&&seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
     const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap);
     if(mates.length>room)part(mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0][0]);
     const line=round.slice(0,room);
     let want=line.find(n=>!mates.some(m=>m.city.key===n.key));
     if(want&&mates.length>=room){
       const far=mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0];
-      if(far[1]>want.gap+120)part(far[0]);
+      if(!far[0].entering&&far[1]>want.gap+120)part(far[0]);
     }
     if(want&&mates.length<room&&next?.key===want.key&&next.city&&(!(mobile&&seamOf(city.key,want.key).phone==='fade')||want.gap<15)){const c=next.city;next=null;join(c);want=null;}
     const own=mates.length?ownerAt(city.key,p.x,p.z):city.key, over=own!==city.key&&mates.some(m=>m.city.key===own&&mixOf(own)>=1)&&seamGap(city.key,own,p.x,p.z)>5;
     const [mx,mz]=over?convert(city.key,own,p.x,p.z):[0,0];
-    const to=over&&within(MAPS[own],mx,mz,45)?{key:own,x:mx,z:mz,turn:MAPS[own].angle-MAPS[city.key].angle}:!within(MAPS[city.key],p.x,p.z,40)?crossing(city.key,p.x,p.z):null;
+    const to=over&&within(MAPS[own],mx,mz,45)?{key:own,x:mx,z:mz,turn:MAPS[own].angle-MAPS[city.key].angle}:!within(MAPS[city.key],p.x,p.z,40)?beyond(p.x,p.z):null;
     if(to){if(state.drive)state.yaw=p.heading;cross(to);}
     else{
+      for(const m of mates)m.entering=false;
       const ahead=heading(dt);
-      const heading_=ahead&&!mates.some(m=>m.city.key===ahead.key)&&!(line[0]?.gap<200&&margin(MAPS[city.key],p.x,p.z)>110)?ahead:null;
-      if(want&&mates.length<room&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.gap<200)){
+      if(next&&!next.city)next.hurry=!!ahead&&ahead.far<speed*(state.drive?20:14);
+      const rushing=state.drive&&ahead&&own===city.key&&(now<bound||ahead.far<speed*(line[0]?.gap<80?12:21));
+      const heading_=ahead&&!mates.some(m=>m.city.key===ahead.key)&&!(!rushing&&line[0]?.gap<200&&margin(MAPS[city.key],p.x,p.z)>110)?ahead:null;
+      if(want&&mates.length<room&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.gap<200&&!rushing)){
         const [x,z]=convert(city.key,want.key,p.x,p.z);
         prepare(want.key,x,z,(state.drive?p.heading:state.yaw)+MAPS[want.key].angle-MAPS[city.key].angle);
       }else if(heading_&&!(want&&next?.key===want.key&&want.gap<200)&&(next?.key!==heading_.key||next.city&&next.byCar!==byCar())){
-        if(mobile&&mates.length)part(mates[0]);
+        if(mobile&&mates.length){part(mates[0]);bound=now+4000;}
         prepare(heading_.key,heading_.x,heading_.z,(state.drive?p.heading:state.yaw)+heading_.turn);
       }
       if(next?.city&&!ahead&&!(matesOf(city.key).includes(next.key)&&seamGap(city.key,next.key,p.x,p.z)<joinAt()+180)&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}

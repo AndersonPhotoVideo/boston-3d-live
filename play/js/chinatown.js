@@ -94,6 +94,7 @@ export function createChinatown(T, world, { streets, mobile = false } = {}) {
   const facades = (world.facades || []).filter(f => STREETS.has(f.road) && inBox((f.p0[0] + f.p1[0]) / 2, (f.p0[1] + f.p1[1]) / 2));
   const shops = [];
   for (const f of facades) {
+    if (f.sealed) continue;
     const L = f.length ?? Math.hypot(f.p1[0] - f.p0[0], f.p1[1] - f.p0[1]);
     if (L < 4.6) continue;
     const n = f.out, R = [n[1], -n[0]], mid = [(f.p0[0] + f.p1[0]) / 2, (f.p0[1] + f.p1[1]) / 2];

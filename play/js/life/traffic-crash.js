@@ -85,14 +85,14 @@ export function createTosser({ floor, walls, max, tell }) {
   }
   return { toss, step, drop, get busy() { return busy.length; } };
 }
-export function strike(car, me, cars, fromX, fromZ) {
+export function strike(car, me, cars, fromX, fromZ, drawn) {
   let worst = 0;
   const gone = Math.hypot(car.x - fromX, car.z - fromZ), steps = gone < 12 ? Math.min(6, Math.ceil(gone / .8)) : 1;
   box.hl = me.hl; box.hw = me.hw; box.h = car.heading;
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), lx = -Math.cos(car.heading), lz = -Math.sin(car.heading);
   for (let i = 0; i < cars.length; i++) {
     const o = cars[i];
-    if (Math.abs(o.x - car.x) + Math.abs(o.z - car.z) > 14 + gone * 1.5 || me.y !== undefined && Math.abs(o.y - me.y) > 2.5) continue;
+    if (Math.abs(o.x - car.x) + Math.abs(o.z - car.z) > 14 + gone * 1.5 || me.y !== undefined && Math.abs(o.y - me.y) > 2.5 || !drawn(o.x, o.z)) continue;
     for (let k = 1; k <= Math.max(1, steps); k++) {   // at speed, look at the places between the last frame and this one
       const t = steps < 2 ? 1 : k / steps, px = steps < 2 ? car.x : fromX + (car.x - fromX) * t, pz = steps < 2 ? car.z : fromZ + (car.z - fromZ) * t;
       box.x = px + fx * me.mid; box.z = pz + fz * me.mid;

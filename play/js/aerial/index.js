@@ -112,10 +112,16 @@ const here = key => HEROES.filter(h => h.home === key || within(MAPS[key], ...co
 const moved = (h, key) => h.home === key ? h.outline : h.outline.map(r => r.map(p => convert(h.home, key, ...p)));
 // The distant boxes standing where a hero marked `clear` is built: world.js leaves them out of the horizon layer.
 // world.js asks this for every horizon box, so each district's cleared outlines are worked out once.
+const boxes = new WeakMap();
+const holds = (p, r) => {
+  let b = boxes.get(r);
+  if (!b) { b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } boxes.set(r, b); }
+  return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] && inside(p, r);
+};
 const clearRings = new Map();
 export const horizonCleared = (home, x, z) => {
   if (!clearRings.has(home)) clearRings.set(home, here(home).filter(h => h.clear).flatMap(h => moved(h, home)));
-  return clearRings.get(home).some(r => inside([x, z], r));
+  return clearRings.get(home).some(r => holds([x, z], r));
 };
 
 const middle = f => { let x = 0, z = 0; const n = f.length / 2 - 1; for (let i = 0; i < n; i++) { x += f[2 * i]; z += f[2 * i + 1]; } return [x / n, z / n]; };
@@ -140,7 +146,7 @@ export function claim(data, home) {
   data.heroTrees = here(home).flatMap(h => (h.trees || []).flatMap(p => h.home === home ? p : convert(h.home, home, ...p)));
   const mine = here(home).filter(h => !h.wide && !h.bare), wide = HEROES.filter(h => h.wide);
   const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home)), ghosts = wide.filter(h => h.ghost).flatMap(h => moved(h, home)), stands = wide.filter(h => h.stands).flatMap(h => moved(h, home));
-  const hit = (c, set) => set.some(r => inside(c, r));
+  const hit = (c, set) => set.some(r => holds(c, r));
   data.stands = [];
   data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
   for (const h of wide) if (h.ghost && h.home === home) for (const f of h.ghostObstacles || []) data.ghosts.push(f);   // plus the stoops and bays those buildings planned (see pos-obstacles.js)
