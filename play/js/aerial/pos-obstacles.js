@@ -1,5 +1,5 @@
 // Stoop, bay and fence footprints of the buildings the Langham and McCormack heroes take over (civic metres, flat [x, z, x, z, ...] rings).
-// buildings.js plans these obstacles for every building it draws, and streetscape.js lays trees, lamps and parked cars with them in the way
+// buildings.js plans these obstacles for every building it draws, and streetscape.js lays trees and lamps with them in the way
 // on one shared random sequence. A hero that swallows a building (`wide`) removes its obstacles, so one parked car freed beside the Langham
 // would move every car laid after it. The heroes declare them as `ghostObstacles`: index.js hands them to the street planner like the old
 // footprints (`ghost`), and they are lifted (minH 99) once the streets are laid out. Read from origin/main:

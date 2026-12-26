@@ -1,19 +1,20 @@
 // Moving traffic. The contract is at the top of js/life/index.js. This file puts the parts together:
 //   traffic-graph.js  the lanes, read off the street network       traffic-sim.js   how the cars drive
 //   traffic-crash.js  boxes touching, and you hitting a car        traffic-cars.js  how they look
-import { laneGraph, kerbCars } from './traffic-graph.js';
+import { laneGraph } from './traffic-graph.js';
 import { createSim } from './traffic-sim.js';
 import { carSteps, KINDS } from './traffic-cars.js';
 import { strike, pushOut } from './traffic-crash.js';
 import { onTod } from '../night.js';
 import { MAPS, margin } from '../aerial/maps.js';
+import { painted } from '../aerial/decks.js';
 
 // metres: how much main-street lane there is per car. Phones get fewer cars on fewer blocks.
 const DESKTOP = { max: 64, reach: 230, metres: 34 }, PHONE = { max: 32, reach: 150, metres: 40 };
 
 export function* trafficSteps(T, ctx) {
   const { key, world, height, props, streets, mobile } = ctx, size = mobile ? PHONE : DESKTOP, map = MAPS[key];
-  const graph = yield* laneGraph(world, height, { signals: props.signals, edge: (x, z) => margin(map, x, z), solid: (x, z, r) => world.collide(x, z, r).hit });
+  const graph = yield* laneGraph(world, height, { signals: props.signals, painted: line => painted(key, line), edge: (x, z) => margin(map, x, z), solid: (x, z, r) => world.collide(x, z, r).hit });
   yield;
   // A house between two places on the street: what is behind it cannot be seen.
   const hides = (ax, az, bx, bz) => {
@@ -21,11 +22,8 @@ export function* trafficSteps(T, ctx) {
     for (let s = 6; s < d - 3; s += 5) if (world.buildingAt(ax + (bx - ax) * s / d, az + (bz - az) * s / d)) return true;
     return false;
   };
-  // The cars at the kerb can be switched on and off (V), and are only solid while they show.
-  const spot = streets.parked?.[0]; let clock = 0;
-  const parkedSolid = () => !!spot && world.collide(spot.x, spot.z, .3).hit;
-  const sim = createSim(graph, { ...size, kinds: KINDS, seed: 7719, collide: world.collide, height, hides, parkedSolid });
-  yield* kerbCars(graph, streets.parked);
+  let clock = 0;
+  const sim = createSim(graph, { ...size, kinds: KINDS, seed: 7719, collide: world.collide, height, hides });
   const cars = yield* carSteps(T, { max: size.max, mobile });
   onTod('traffic-' + key, cars.tod);
 
@@ -40,7 +38,7 @@ export function* trafficSteps(T, ctx) {
   function berth(x, z, yaw) {
     const fx = Math.sin(yaw), fz = -Math.cos(yaw); let best = null, cost = 60;
     for (const l of graph.links) {
-      if (!l.edge || l.slim || l.halt < 24 || l.shut && parkedSolid()) continue;
+      if (!l.edge || l.slim || l.halt < 24) continue;
       for (let i = 1; i < l.n - 1; i++) {
         const px = l.x[i], pz = l.z[i], s = i * l.ds, d = Math.hypot(px - x, pz - z); if (d > cost || s < 8 || s > l.halt - 10) continue;
         const ux = l.x[i + 1] - px, uz = l.z[i + 1] - pz, n = Math.hypot(ux, uz) || 1, w = d + (ux * fx + uz * fz < 0 ? 12 : 0); if (w >= cost) continue;

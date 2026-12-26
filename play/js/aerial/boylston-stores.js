@@ -426,7 +426,7 @@ function sport(k) {
 }
 
 // Stoop, bay and fence rings that buildings.js planned for the two buildings replaced here. The street planner still lays trees, lamps and
-// parked cars round them (see pos-obstacles.js), so nothing on the street moves; they are lifted once the streets are laid out.
+// lamps round them (see pos-obstacles.js), so nothing on the street moves; they are lifted once the streets are laid out.
 const APPLE_OBSTACLES = [
   [-384.42, 44.86, -401.72, 46.16, -401.71, 46.36, -384.41, 45.06],
 ];

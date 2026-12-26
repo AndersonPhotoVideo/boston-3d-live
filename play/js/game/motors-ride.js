@@ -54,7 +54,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
     shake = max(shake, clamp(force / 22, .08, .9));
     fx.sparks(x, y, z, min(14, 3 + force | 0), -(s * f + k * l), -(k * f - s * l)); if (force > 7) { fx.glass(x, y + .3, z, min(14, force | 0), L.y); sound()?.play?.('glass', { vol: min(.7, force / 22) }); }
     sound()?.play?.('crash', { vol: clamp(force / 16, .15, 1) });
-    if (force > 6 && !me.invincible) { hurt((force - 5) * .0105, f, l, force); G.emit('hurt', { by: 'crash', amount: Math.round((force - 6) * .5) }); }
+    if (force > 6 && !me.invincible) { hurt((force - 5) * .0072, f, l, force); G.emit('hurt', { by: 'crash', amount: Math.round((force - 6) * .5) }); }
     G.emit('crash', { force: +force.toFixed(1), damage: me.damage, kind: hot.kind?.() });
     trick.drift = null; trick.near.clear();
   }
@@ -201,7 +201,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
       if (p && p.key === G.key && (me.countdown > 0 || me.wrecked)) { const x = p.x + (random() - .5) * 1.6, z = p.z + (random() - .5) * 1.6, y = floor.at(p.x, p.z); if (random() < dt * 14) fx.fire(x, y + 1.35, z, .85); if (random() < dt * 5) fx.smoke(x, y + 1.6, z, 1, 1.3); }
       me.tank = min(1, me.tank + me.refill * dt); shake = 0;
     } else if (me.countdown > 0 || me.wrecked) { const c = S().car; if (random() < dt * 26) { engineAt(c); fx.fire(P.x, P.y, P.z, 1.2); } }
-    if (me.damage > .84 && me.damage < 1 && !me.wrecked && S()?.active) { me.damage = min(1, me.damage + dt * .006); if (me.damage >= 1) hurt(.001); }
+    if (me.damage > .94 && me.damage < 1 && !me.wrecked && S()?.active) { me.damage = min(1, me.damage + dt * .003); if (me.damage >= 1) hurt(.001); }
   }
   return { me, hook, lift: L, hurt, repair, wreck, blast, boost, idle, shake(k) { shake = max(shake, k); }, get trick() { return trick; }, get stuck() { return stuck; }, home() { L.live = false; road = null; roadAt = 0; } };
 }

@@ -151,8 +151,8 @@ export function* drawSteps(T, mobile, own) {
     A.geo = tex(new Uint16Array(L.bin, 0, 2048 * meta.geoRows * 4), 2048, meta.geoRows, T.RGBAIntegerFormat, T.UnsignedShortType, 'RGBA16UI'); yield;
     A.idx = tex(new Uint16Array(L.bin, 2048 * meta.geoRows * 8, 2048 * meta.idxRows), 2048, meta.idxRows, T.RedIntegerFormat, T.UnsignedShortType, 'R16UI'); yield;
     A.colour = pic(L.colour); A.mask = pic(L.mask); A.normal = L.normal && pic(L.normal);
-    A.tab = new Int32Array(meta.figures.flatMap(f => f.lods.flatMap(l => [l[0], l[1], l[2], Math.round(f.joints[10] * 1000)])));   // flat: three hands integer arrays straight to WebGL
-    A.mouth = new Float32Array(meta.figures.flatMap(f => f.mouth));
+    A.tab = new Int32Array([...meta.figures.flatMap(f => f.lods.flatMap(l => [l[0], l[1], l[2], Math.round(f.joints[10] * 1000)])), ...Array(12).fill(0)]); A.blank = meta.figures.length;
+    A.mouth = new Float32Array([...meta.figures.flatMap(f => f.mouth), 0, 0, 1, 0]);
     A.bodies = meta.figures.map(f => build(f.joints, Object.assign(f.feet, { palm: f.palm, hip: f.body[2], name: f.name })));
     shared = A;
     yield;

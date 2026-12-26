@@ -9,8 +9,7 @@ import { createDents } from '../drive/dents.js';
 import { KINDS } from '../life/traffic-cars.js';
 
 const { sin, cos, tan, abs, hypot, min, max, random } = Math;
-const GRIPES = ['Hey! I JUST got that inspected!', 'My coffee is in there, ya animal!', 'I had four payments left!', 'Take it. The transmission is a lie.', 'There is a CHILD SEAT in there! No child! But still!', 'You will never find parking for it!', 'I am calling my cousin!', 'The heat only works on full, idiot!', 'Not the lease! NOT THE LEASE!', 'Joke is on you, it has eleven tickets.', 'My sandwich is on the dash!', 'I moved here for the CULTURE!'];
-const KERB = ['sedan', 'suv', 'hatch'];
+const GRIPES = ['Hey! I JUST got that inspected!', 'My coffee is in there, ya animal!', 'I had four payments left!', 'Take it! The transmission\'s shot! You\'ll SEE!', 'There\'s a CHILD SEAT in there! No child! But still!', 'Good luck PARKING it, pal!', 'I\'m calling my cousin! He\'s bigger than me!', 'The heat only works on FULL! You\'ll be SORRY!', 'Not the lease! NOT THE LEASE!', 'Joke\'s on you! That\'s got eleven tickets on it!', 'My sandwich is on the dash!', 'I moved here for the CULTURE!'];
 
 export function create(G) {
   const floor = createFloor(G), fx = createFx(G), bars = createBars(G, fx), T = G.T;
@@ -113,22 +112,19 @@ export function create(G) {
     const s = G.session, p = !G.mods.ui && s?.parked; if (p && p.key === G.key && !ride.me.wrecked && !ride.me.countdown) { parkedBox.x = p.x; parkedBox.z = p.z; parkedBox.h = p.heading; parkedBox.hl = s.outline.hl; parkedBox.hw = s.outline.hw; look('mine', p, gapTo(parkedBox, x, z) - .3); }
     for (const c of cars.list) if (!c.driven && !c.wrecked && !(c.burn > 0) && !c.locked) look('actor', c, gapTo(c, x, z));
     if (cars.sim) for (const c of cars.sim.list) if (c.v < 10) look('traffic', c, gapTo(c, x, z));
-    const kerb = G.city.streets?.parked; if (kerb) for (const c of kerb) { if (c.gone || !c.solid || c.solid.minH > 2 || abs(c.x - x) + abs(c.z - z) > 8) continue; kerbBox.x = c.x; kerbBox.z = c.z; kerbBox.h = c.h; look('kerb', c, gapTo(kerbBox, x, z)); }
     return best;
   }
-  const kerbBox = { x: 0, z: 0, h: 0, hl: 2.3, hw: .92 };
-  function nameFor(t) { if (t.from === 'mine') return 'your ride'; if (t.from === 'kerb') return describe(KERB[t.o.kind] || 'sedan').name; return t.o.name || describe(nameOf(t.o)).name; }
+  function nameFor(t) { if (t.from === 'mine') return 'your ride'; return t.o.name || describe(nameOf(t.o)).name; }
 
   async function steal(t, o = {}) {
-    if (taking) return false; if (t && !t.from) t = cars.list.includes(t) ? { from: 'actor', o: t } : cars.sim?.list.includes(t) ? { from: 'traffic', o: t } : { from: 'kerb', o: t };
+    if (taking) return false; if (t && !t.from) t = cars.list.includes(t) ? { from: 'actor', o: t } : { from: 'traffic', o: t };
     t ||= reach(G.me.x, G.me.z, 4); if (!t) return false; taking = true; prompt(null);
     try {
       if (G.me.car) G.host.setDrive(false);
       if (t.from === 'mine') { await G.host.enterDrive(); return true; }
       const c = t.o, moving = hypot(c.vx || 0, c.vz || 0), occupied = t.from === 'traffic' || t.from === 'actor' && !c.left && c.job; let body = null, spec, rig = null;
-      const x = c.x, z = c.z, h = c.h, id = t.from === 'kerb' ? KERB[c.kind] || 'sedan' : t.from === 'actor' ? c.kindName : nameOf(c), hp = c.hp ?? 1;
+      const x = c.x, z = c.z, h = c.h, id = t.from === 'actor' ? c.kindName : nameOf(c), hp = c.hp ?? 1;
       if (t.from === 'traffic') { const more = { tint: c.tint, spin: c.spin }; if (!cars.sim.take(c)) return false; body = cars.make(id, x, z, h, { ...more, driven: true }); dents.move(c, body); }
-      else if (t.from === 'kerb') { c.gone = true; c.solid.gone = true; c.solid.minH = 99; body = cars.make(id, x, z, h, { paint: c.col.slice(0, 3), driven: true }); G.host.redraw?.(); }
       else { c.siren?.(false); c.lights = false; c.job = ''; c.left = c.valet = false; c.driven = true; if (c.model) { rig = c.rig; } else body = c; }
       if (body) cars.seen(body, false); spec = LOOKS[id] ? streetSpec(id) : findVehicle(id);
       G.mods.sound?.play?.('engine-start', { at: G.there(x, z), vol: .8 }); if (occupied && !o.quiet) evict(x, z, h, moving);

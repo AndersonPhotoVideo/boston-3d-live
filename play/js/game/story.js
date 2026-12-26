@@ -24,12 +24,12 @@ export function create(G) {
     for (const m of next()) { const spot = spotOf(m); marks.set(m.id, kit.props.ring(spot, { r: 2.6, tall: 4, colour: hue[m.by] || '#ffd23c' })); G.mods.ui?.map?.mark?.('job:' + m.id, { spot, icon: m.icon || 'star', colour: hue[m.by] || '#ffd23c', label: m.title, big: true }); }
   }
 
-  let offered = null;
+  let offered = null, onRing = false;
   function offer() {
     let best = null, d = 9; if (!current && !G.busy && started && !calling) for (const m of next()) { const f = G.dist(spotOf(m)); if (f < d) { d = f; best = m; } }
-    if (best?.id === offered) return;
-    G.mods.ui?.prompt?.('story', null); offered = best?.id || null;
-    if (best) { const m = best; if (G.mods.ui?.prompt) G.mods.ui.prompt('story', { label: 'Start: ' + m.title, key: 'E', icon: 'star', run: () => ask(m) }); }
+    const ring = !!best && d < 3.5; if (best?.id === offered && ring === onRing) return;
+    if (best?.id !== offered) G.mods.ui?.prompt?.('story', null); onRing = ring; offered = best?.id || null;
+    if (best) { const m = best; if (G.mods.ui?.prompt) G.mods.ui.prompt('story', { label: 'Start: ' + m.title, key: 'E', icon: 'star', near: ring ? .1 : 1, run: () => ask(m) }); }
   }
   async function ask(m) {
     const best = save.best[m.id], ui = G.mods.ui; if (current || G.busy) return;
@@ -59,7 +59,7 @@ export function create(G) {
       }
       passed = m.stage >= M.stages.length;
     } finally {
-      kit.stop(new Quit()); kit.scrub(); kit.music(null); G.held = false; m.onBump = null; if (M.end) try { M.end(m); } catch (e) { console.warn(e); }
+      kit.stop(new Quit()); kit.scrub(); kit.music(null); G.held = false; m.onBump = null; kit.costume(null); if (M.end) try { M.end(m); } catch (e) { console.warn(e); }
       kit.skipCuts = false; if (m.rode && kit.motors?.swap) try { const back = m.was ?? m.rode.was; if (back) await kit.motors.swap(back); else { await kit.walk(null); await kit.motors.none(); } } catch (e) { console.warn(e); }
       kit.law?.hold?.(false); kit.law?.clear?.(); if (G.host.tod.mode === 'night' && !M.stayDark) G.host.tod.set('golden', false, false);
       current = null; stale = true; freeAt = G.time;
@@ -90,7 +90,7 @@ export function create(G) {
   async function won(M, m) {
     const p = M.par || [240, 420], c = M.clean || [6, 16], st = m.style ? clamp(m.style.score, 0, 1) : 1;
     const medal = m.time <= p[0] && m.hits <= c[0] && st >= .66 && !m.tries ? 3 : m.time <= p[1] && m.hits <= c[1] && st >= .33 ? 2 : 1, old = save.best[M.id], first = !save.done[M.id];
-    const pay = Math.round((M.pay || 200) * [0, 1, 1.4, 2][medal] * (first ? 1 : .4) / 10) * 10;
+    const pay = Math.min(M.cap ?? Infinity, Math.round((M.pay || 200) * [0, 1, 1.4, 2][medal] * (first ? 1 : .4) / 10) * 10);
     save.done[M.id] = (save.done[M.id] || 0) + 1; if (!old || medal > old.medal || medal === old.medal && m.time < old.time) save.best[M.id] = { medal, time: Math.round(m.time) }; save.last = M.id; G.dirty(); board();
     kit.sfx('pass'); kit.music('victory'); G.pay(pay, M.title); G.emit('medal', { id: M.id, medal, first });
     const stats = [['Time', clock(m.time)], ['Things hit', String(m.hits)]]; if (m.style) stats.push([m.style.label, m.style.text]); stats.push(['Paid', '$' + pay]);

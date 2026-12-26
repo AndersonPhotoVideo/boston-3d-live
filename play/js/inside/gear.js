@@ -35,6 +35,7 @@ const HATS = {
   bun: (p, c) => [p.ball(.055, c, 0, Y + .1, Z + .075), p.cone(.004, .004, .19, '#8b5a2b', 0, Y + .11, Z + .075, 0, 0, 1.2)],
   headset: (p) => [p.ring(R + .012, .009, '#1b1c20', 0, Y - .03, Z, 0, 0, 0, PI), ...[-1, 1].map(s => p.cone(.034, .034, .026, '#1b1c20', s * (R - .012), Y - .04, Z, 0, 0, PI / 2)), p.cone(.004, .004, .1, '#1b1c20', -.085, Y - .08, Z - .06, 1.2, 0, 0)],
   goggles: (p) => [p.ring(R + .005, .009, '#2a2422', 0, Y + .03, Z), ...[-1, 1].flatMap(s => [p.cone(.035, .035, .035, '#8a6a3a', s * .042, Y + .035, Z - .115, PI / 2), p.cone(.028, .028, .038, '#55e0c8', s * .042, Y + .035, Z - .117, PI / 2)])],
+  crossbelts: (p, c) => [...[-1, 1].map(s => p.put(new p.T.TorusGeometry(1, .075, 6, 40).rotateX(PI / 2).scale(.235, .42, .182).rotateZ(s * .82), c, 0, .02, .008)), p.box(.055, .06, .014, '#e0b84a', 0, .015, -.178), p.box(.05, .12, .1, '#1c1a1a', .2, -.2, .06), ...[-1, 1].map(s => p.box(.15, .4, .025, '#a51c26', s * .083, -.47, .165, -.16, 0, s * .05))],
   shades: (p) => [p.box(.15, .012, .01, '#101114', 0, Y - .035, Z - .098), ...[-1, 1].flatMap(s => [p.box(.058, .042, .01, '#101114', s * .036, Y - .05, Z - .098), p.box(.006, .012, .1, '#101114', s * .077, Y - .038, Z - .05)])],
 };
 
@@ -43,8 +44,8 @@ function peak(T, w, d) {
   return new T.ExtrudeGeometry(s, { depth: .006, bevelEnabled: false, curveSegments: 8 }).rotateX(-PI / 2);
 }
 
-export function wear(hat, a, d, o, J) {
-  const q = o + HEAD * 8, at = bone([0, 0, 0], d, o, HEAD, J[HEAD * 3], J[HEAD * 3 + 1], J[HEAD * 3 + 2]);
+export function wear(hat, a, d, o, J, B = HEAD) {
+  const q = o + B * 8, at = bone([0, 0, 0], d, o, B, J[B * 3], J[B * 3 + 1], J[B * 3 + 2]);
   hat.position.set(a.x + at[0] * a.size, a.y + at[1] * a.size, a.z + at[2] * a.size); hat.quaternion.set(d[q], d[q + 1], d[q + 2], d[q + 3]); hat.scale.setScalar(a.size);
 }
 export const HAT_IDS = Object.keys(HATS);

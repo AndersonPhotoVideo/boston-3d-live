@@ -28,8 +28,8 @@ export function createKit(G) {
     }
     return far;
   }
-  function lane({ back = 60, fore = 170, wide = 6 } = {}) {
-    const g = roads(world()), m = inMe(), car = G.me.car; let at = null, score = -1e9;
+  function lane({ back = 60, fore = 170, wide = 6, from = null } = {}) {
+    const g = roads(world()), m = from || inMe(), car = !from && G.me.car; let at = null, score = -1e9;
     for (const d of car ? [0, 10] : [0, 7, 14, 24]) for (const a of car || !d ? [0] : [0, .45, -.45]) { const x = m.x + sin(m.h + a) * d, z = m.z - cos(m.h + a) * d, n = nearest(g, x, z); if (!n || n.e.w < wide || n.d > (car ? 9 : 24)) continue; if (!clearSight(m.x, m.z, n.x, n.z)) continue; const s = min(14, n.e.w) - n.d * .5 - hypot(n.x - m.x, n.z - m.z) * .25 - abs(a) * 3; if (s > score) { score = s; at = n; } }
     if (!at) return null; const dot = at.ux * sin(m.h) - at.uz * cos(m.h), e = dot >= 0 ? at.e : at.e.back, on = [e], rear = []; reachOut(e, fore, on); reachOut(e.back, back, rear);
     const legs = [...rear.map(o => o.back).reverse(), ...on].map(q => ({ e: { ...q, one: true } })), p = pathOf(legs); if (!p || p.n < 8) return null;
@@ -102,12 +102,17 @@ export function createKit(G) {
   }
   function steer(a, x, z, h, vx = 0, vz = 0, k = 2.2, cap = 7) { let wx = vx + (x - a.x) * k, wz = vz + (z - a.z) * k; const v = hypot(wx, wz); if (v > cap) { wx *= cap / v; wz *= cap / v; } (a.steer_ ||= [0, 0, null])[0] = wx; a.steer_[1] = wz; a.steer_[2] = v < .35 ? h : null; }
 
-  function say(o, text, { who = '', kind = 'loud', s = 0, up = 0 } = {}) {
-    if (!o || o.gone || o.freed) return null; for (const q of [...says]) if (q.o === o || says.length > 1) quiet(q); G.mods.talk?.hush?.(); bubbles ||= createBubbles(G, G.keep('talk', { on: true, voices: true, bubbles: true }));
-    const q = { o, up, t: s || 1.3 + text.split(' ').length * .3, b: bubbles.show(text, kind) }; says.push(q); if (G.mods.talk?.voice?.allowed?.() !== false && hypot(o.x - G.me.x, o.z - G.me.z) < 45) q.t = max(q.t, (S()?.speak?.(text, { who }) || 0) + .2); if (o.play && !o.body && !o.act && o.base === 'idle' && !o.steer_) { o.play('talk'); q.idle = true; } follow(q); return q;
+  function voiced(q, text, who, clip) {
+    const V = G.mods.talk?.voice, far = hypot(q.o.x - G.me.x, q.o.z - G.me.z); if (V?.allowed?.() === false || far > 45) return 0;
+    if (clip && !S()?.tapes?.find?.(who, text) && (q.h = V.play(clip, { loud: 1.25 }))) { hear(q); return clip[3] / 100; } return S()?.speak?.(text, { who }) || 0;
   }
-  const quiet = q => { const i = says.indexOf(q); if (i >= 0) says.splice(i, 1); bubbles?.hide(q.b); if (q.idle && !q.o.freed) q.o.play('idle'); };
-  function follow(q) { const o = q.o, y = (o.lift?.y ?? o.y ?? G.ground(o.x, o.z)) + (q.up || (o.height || (o.H ? o.H + .1 : 1.8)) * (o.body ? .4 : 1) + .2); bubbles?.move(q.b, o.x, y, o.z); }
+  function hear(q) { const e = G.camera.matrixWorld.elements, dx = q.o.x - G.me.x, dz = q.o.z - G.me.z, d = hypot(dx, dz); q.h?.place(min(1, 8 / (8 + max(0, d - 3))) * max(0, 1 - d / 60), clamp(((q.o.x - e[12]) * e[0] + (q.o.z - e[14]) * e[2]) / max(1, d), -.85, .85)); }
+  function say(o, text, { who = '', kind = 'loud', s = 0, up = 0, clip = null } = {}) {
+    if (!o || o.gone || o.freed) return null; for (const q of [...says]) if (q.o === o || says.length > 1) quiet(q); G.mods.talk?.hush?.(); bubbles ||= createBubbles(G, G.keep('talk', { on: true, voices: true, bubbles: true }));
+    const q = { o, up, pin: !!G.mods.chaos?.kit?.scene, t: s || 1.3 + text.split(' ').length * .3, b: bubbles.show(text, kind) }; says.push(q); q.t = max(q.t, voiced(q, text, who, clip) + .2, q.b?.secs || 0); if (o.play && !o.body && !o.act && o.base === 'idle' && !o.steer_) { o.play('talk'); q.idle = true; } follow(q); return q;
+  }
+  const quiet = q => { const i = says.indexOf(q); if (i >= 0) says.splice(i, 1); q.out = true; if (q.t > 0) q.h?.stop(.12); bubbles?.hide(q.b); if (q.idle && !q.o.freed) q.o.play('idle'); };
+  function follow(q) { const o = q.o, y = (o.lift?.y ?? o.y ?? G.ground(o.x, o.z)) + (q.up || (o.height || (o.H ? o.H + .1 : 1.8)) * (o.body ? .4 : 1) + .2); bubbles?.move(q.b, o.x, y, o.z, q.pin); if (q.h) hear(q); }
   const toast = (text, icon = 'star', tone = 'info', ms = 3000) => U()?.toast?.(text, { icon, tone, ms });
   const win = (n, why, points = 0) => { if (n) G.pay(n, why); if (points) G.mods.hustle?.meter?.add?.('chaos', points, why); if (now) now.won = (now.won || 0) + n; };
   const prompt = o => { if (o) { prompted = true; U()?.prompt?.('chaos', { key: 'E', icon: 'action', near: .15, ...o }); } else if (prompted) { prompted = false; U()?.prompt?.('chaos', null); } };
@@ -140,5 +145,5 @@ export function createKit(G) {
     for (const t of [...things, ...guests]) { if (t.moved === G.time) continue; t.moved = G.time; [t.x, t.z] = move(t.x, t.z); t.h += turn; const c = cos(turn), s = sin(turn), x = t.vx; t.vx = x * c - t.vz * s; t.vz = x * s + t.vz * c; }
     const L = now?.L; if (L) for (let i = 0; i < L.n; i++) [L.X[i], L.Z[i]] = move(L.X[i], L.Z[i]); now?.move?.(move, turn);
   });
-  return { G, T, props, warm, things, fx, lane, spotAhead, free, visible, inView, clearSight, inMe, thing, guest, person, beast, car, fetch, steer, say, toast, win, prompt, offer, sound, loop, confetti, cash, folk, topple, traffic, listen, own, begin, end, sweep, update, get lingering() { return lingering.length; }, get now() { return now; }, get says() { return says.length; }, get guests() { return guests.size; }, shake: k => M()?.shake?.(G.me.car ? k : k), get sim() { return sim; } };
+  return { G, T, props, warm, things, fx, lane, spotAhead, free, visible, inView, clearSight, inMe, thing, guest, person, beast, car, fetch, steer, say, toast, win, prompt, offer, sound, loop, confetti, cash, folk, topple, traffic, listen, own, begin, end, sweep, update, get lingering() { return lingering.length; }, get now() { return now; }, get says() { return says.length; }, get speaker() { return says.at(-1)?.o || null; }, get guests() { return guests.size; }, shake: k => M()?.shake?.(G.me.car ? k : k), get sim() { return sim; } };
 }

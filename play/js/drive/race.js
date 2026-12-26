@@ -23,8 +23,7 @@ export function createRace(THREE, scene, getCity) {
   function clear() {
     for (const o of [...group.children]) {
       o.geometry?.dispose();
-      if (o.material?.map) o.material.map.dispose();
-      o.material?.dispose();
+      for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); }
       group.remove(o);
     }
     gates.length = 0;

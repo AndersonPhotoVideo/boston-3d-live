@@ -1,3 +1,5 @@
+import { NEXT } from './story-next.js';
+
 const FOLDER = new URL('../../assets/game/voice/', import.meta.url), LANES = 4, KEEP = 6, SPARE = 24;
 
 export function lineId(who, text) {
@@ -28,8 +30,9 @@ export function createShelf(G, context) {
     return p;
   }
   function find(who, text) { if (!index) return null; let id = lineId(who, text), secs = index.secs[id]; if (!secs) { id = like.find(l => l.who === who && l.test.test(text))?.id; secs = index.secs[id]; } return secs ? { id, secs } : null; }
+  function wording(who, text) { const t = NEXT[who]?.[text]; return t && index?.secs[lineId(who, t)] ? t : text; }
   function next(id) { const n = set[set.indexOf(id) + 1]; if (n && set.includes(id)) get(n); }
 
   G.on('ready', open); G.on('story', e => { if (e.state === 'start') want(e.id); });
-  return { find, get, next, want, get loaded() { return raw.size; }, get known() { return index ? Object.keys(index.secs).length : 0; } };
+  return { find, wording, get, next, want, get loaded() { return raw.size; }, get known() { return index ? Object.keys(index.secs).length : 0; } };
 }

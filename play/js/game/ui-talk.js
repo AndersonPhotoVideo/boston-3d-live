@@ -1,12 +1,25 @@
 import { icon } from './ui-icons.js';
 
+const LOOK = `
+#g-reply{position:fixed;z-index:6;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:none;translate:-50% -100%}
+#g-reply[hidden]{display:none}
+#g-reply button{pointer-events:auto;min-height:44px;max-width:220px;margin:0;padding:6px 14px;border:1.5px solid #ffffffb0;border-radius:22px;background:#101418d9;color:#fff;font:700 14px/1.15 "G Text","Atkinson Hyperlegible",system-ui,sans-serif;text-align:center;touch-action:manipulation;cursor:pointer;transition:background .1s,opacity .15s}
+#g-reply button:active,#g-reply button.on{background:#f4c430;color:#14171a;border-color:#f4c430}
+#g-reply.done button:not(.on){opacity:0}
+#g-reply kbd{font:inherit;opacity:.6;margin-right:7px}
+html.touch #g-reply kbd,html.coarse #g-reply kbd{display:none}
+html:is(.talking,.bars,.menu,.peek) #g-reply{visibility:hidden}
+html.answering:not(.talking,.bars,.menu,.peek) #g-act{visibility:hidden}
+`;
+
 export function createTalk(G, ui) {
   const { root, make, write, pop, face, nameOf, colourOf, dollars } = ui, html = document.documentElement;
   const box = make('div', '', '<div class="bust"></div><div class="speech"><b></b><p></p><div class="picks"></div></div>'); box.id = 'g-say'; box.hidden = true; box.setAttribute('role', 'status');
   const [bust, speech] = box.children, [name, line, picks] = speech.children;
   let queue = [], now = null;
-  function say(who, text, { ms, choices = null, mood = '' } = {}) { return new Promise(done => { queue.push({ who, text: String(text), ms, choices, mood, done }); if (!now) next(); }); }
+  function say(who, text, { ms, choices = null, mood = '' } = {}) { return new Promise(done => { queue.push({ who, text: G.mods.sound?.tapes?.wording?.(who, String(text)) ?? String(text), ms, choices, mood, done }); if (!now) next(); }); }
   function next() {
+    if (queue.length && held()) { if (now || !box.hidden) { now = null; box.hidden = true; html.classList.remove('talking', 'choosing'); } return; }
     const c = now = queue.shift() || null; if (!c) { box.classList.add('gone'); setTimeout(() => { if (!now) { box.hidden = true; box.classList.remove('gone'); html.classList.remove('talking', 'choosing'); } }, 160); return; }
     const same = !box.hidden && box.dataset.who === c.who && !box.classList.contains('gone'); box.classList.remove('gone'); box.hidden = false; box.dataset.who = c.who; html.classList.add('talking'); html.classList.toggle('choosing', !!c.choices);
     if (!same) { bust.innerHTML = face(c.who); pop(box, 'enter'); } write(name, nameOf(c.who)); name.style.background = colourOf(c.who); write(line, c.text); if (same) pop(line, 'turn');
@@ -21,12 +34,33 @@ export function createTalk(G, ui) {
   const tap = new Set(['Enter', 'NumpadEnter']);
   function talkKey(e) {
     if (slam) { if (tap.has(e.code) || e.code === 'KeyE' || e.code === 'Escape') { if (!e.repeat) slam.shut(); return true; } }
+    if (!now && wait) { const d = /^Digit([1-9])$/.exec(e.code); if (d && d[1] <= wait.n) { if (!e.repeat) chips.children[d[1] - 1].click(); return true; } return false; }
     if (!now) return false;
     if (now.choices) { const list = [...picks.children], at = list.indexOf(document.activeElement), d = /^Digit([1-9])$/.exec(e.code); if (d && list[d[1] - 1]) { list[d[1] - 1].click(); return true; } if (['ArrowDown', 'KeyS', 'ArrowRight', 'KeyD'].includes(e.code)) { list[(at + 1) % list.length].focus(); return true; } if (['ArrowUp', 'KeyW', 'ArrowLeft', 'KeyA'].includes(e.code)) { list[(at - 1 + list.length) % list.length].focus(); return true; } if (tap.has(e.code) || e.code === 'KeyE' || e.code === 'Space') { if (!e.repeat) list[Math.max(0, at)].click(); return true; } return !['Escape', 'KeyP'].includes(e.code); }
     if (tap.has(e.code) || ui.quiet && (e.code === 'Space' || e.code === 'KeyE')) { if (!e.repeat && now.age > .15) end(); return true; }
     return false;
   }
-  function talkTick(dt, paused) { if (!now || paused) return; now.age += dt; if (now.secs) { const heard = G.mods.sound.aloud(now.text); bust.classList.toggle('talk', heard); if (heard) now.heard = true; else if (now.heard && !G.mods.sound.speaking(now.text)) { now.heard = false; now.life = Math.min(now.life, Math.max(1.2, now.age + .3)); } } else if (now.age > now.mouth) bust.classList.remove('talk'); if (now.age > now.life && !G.mods.sound?.speaking?.(now.text)) end(); else if (now.age > now.life + 4) end(); }
+  function talkTick(dt, paused) { if (!paused) { replyTick(dt); if (!now && queue.length && !held()) next(); } if (!now || paused) return; now.age += dt; if (now.secs) { const heard = G.mods.sound.aloud(now.text); bust.classList.toggle('talk', heard); if (heard) now.heard = true; else if (now.heard && !G.mods.sound.speaking(now.text)) { now.heard = false; now.life = Math.min(now.life, Math.max(1.2, now.age + .3)); } } else if (now.age > now.mouth) bust.classList.remove('talk'); if (now.age > now.life && !G.mods.sound?.speaking?.(now.text)) end(); else if (now.age > now.life + 4) end(); }
+
+  const chips = document.createElement('div'), style = document.createElement('style'); let wait = null, seat = 0;
+  style.textContent = LOOK; document.head.append(style); chips.id = 'g-reply'; chips.hidden = true; document.body.append(chips);
+  const PADS = ['stick', 'look', 'punchBtn', 'tossBtn', 'gunBtn', 'fireBtn', 'g-run', 'g-reload', 'gunHud'];
+  function place() {
+    const s = ui.safe, W = innerWidth, H = innerHeight, l = s?.on ? s.l + 6 : 12, r = s?.on ? s.r - 6 : W - 12, wide = r - l > 190; let left = 12, right = W - 12;
+    for (const id of PADS) { const b = document.getElementById(id)?.getBoundingClientRect(); if (!b?.width || b.bottom < H - 66) continue; if (b.left + b.right < W) left = Math.max(left, b.right + 8); else right = Math.min(right, b.left - 8); }
+    chips.style.width = 'max-content'; chips.style.maxWidth = 'none'; const low = right - left >= chips.offsetWidth && W > H, x = low ? (left + right) / 2 : wide ? (l + r) / 2 : W / 2, foot = low ? H - 14 : Math.min(s?.on ? s.b : H * .8, H - 20) - 8;
+    if (!low) chips.style.maxWidth = (wide ? r - l : W - 24) + 'px'; chips.style.left = x + 'px'; chips.style.top = foot + 'px';
+  }
+  const held = () => !G.busy && !!G.mods.chaos?.current && !queue[0]?.choices;
+  function reply(options, { secs = 9 } = {}) {
+    if (wait) shut(-1); if (!options?.length) return Promise.resolve(-1);
+    return new Promise(done => {
+      chips.replaceChildren(); chips.className = ''; options.forEach((t, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.pick = i; if (!ui.touch) { const k = document.createElement('kbd'); k.textContent = i + 1; b.append(k); } b.append(t); b.addEventListener('pointerdown', e => e.stopPropagation()); b.onclick = e => { e.stopPropagation(); if (!wait) return; b.classList.add('on'); ui.tick(); ui.buzz(8); shut(i); }; chips.append(b); });
+      chips.hidden = false; place(); wait = { done, t: secs, n: options.length }; html.classList.add('answering'); seat = .25;
+    });
+  }
+  function shut(i) { const w = wait; if (!w) return; wait = null; html.classList.remove('answering'); if (i < 0) chips.hidden = true; else { chips.classList.add('done'); setTimeout(() => { if (!wait) chips.hidden = true; }, 170); } w.done(i); }
+  function replyTick(dt) { if (!wait) return; if ((seat -= dt) < 0) { seat = .25; place(); } if ((wait.t -= dt) <= 0) shut(-1); }
 
   let slam = null;
   const RANK = { gold: 'WICKED GOOD', silver: 'NOT BAD', bronze: 'MEH' };
@@ -55,5 +89,5 @@ export function createTalk(G, ui) {
       ui.layer(el, { name: 'ask' + Math.random(), close: close === false ? null : () => finish(-1) });
     });
   }
-  return { say, banner, ask, talkKey, talkTick, hush() { queue.forEach(q => q.done(0)); queue = []; end(); }, get talking() { return !!now; } };
+  return { say, banner, ask, reply, talkKey, talkTick, get replying() { return !!wait; }, get replyTop() { return wait ? chips.offsetTop - chips.offsetHeight : 0; }, hush() { queue.forEach(q => q.done(0)); queue = []; end(); }, get talking() { return !!now; } };
 }

@@ -8,7 +8,7 @@ const NO_CARS = /Turnpike|Foot Bridge/;
 const NO_PARK = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
 const NO_PARK_NAME = /Storrow|Turnpike|Charlesgate|Mugar|Leverett|Fiedler/;
 const BUSY = /^(Boylston Street|Beacon Street|Commonwealth Avenue|Massachusetts Avenue|Tremont Street|Charles Street|Arlington Street|Stuart Street|Cambridge Street|Huntington Avenue|Washington Street|Charles Street South)$/;
-const STEP = 1.5, KERB = .4, PARKED = 2.15;   // PARKED: kerb to the near side of a parked car
+const STEP = 1.5, KERB = .4, BAY = 2.15;   // BAY: kerb to the inner line of the parking lane
 const STORE = 7;   // metres of street a car needs to wait between two junctions
 
 const key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
@@ -57,11 +57,11 @@ function even(line, rounds) {   // even spacing, corners eased
 }
 
 // Lane middles across a street, metres right of its centreline, kerb lane first; the same rule the markings and the
-// parking lanes are drawn by (world.js, streetscape.js), so no lane runs over a parked car or along a painted line.
+// parking lanes are drawn by (world.js, streetscape.js), so no lane runs along the bays or along a painted line.
 function lanesOf(pc) {
   const half = pc.w / 2, room = pc.w - (pc.oneway ? 3.4 : 6.4);
   const sides = pc.service || pc.bridge || !pc.name || NO_PARK.has(pc.type) || NO_PARK_NAME.test(pc.name) ? 0 : Math.max(0, Math.min(2, Math.floor(room / 2.2)));
-  const right = half - (sides > 0 ? PARKED : KERB), left = half - (sides > 1 ? PARKED : KERB);
+  const right = half - (sides > 0 ? BAY : KERB), left = half - (sides > 1 ? BAY : KERB);
   if (!pc.oneway) {
     const one = H => H - pc.w / 4 > 2.8 && pc.w >= 14 ? [(pc.w / 4 + Math.min(H, pc.w / 4 + 3.6)) / 2, pc.w / 8 + .1] : [(.2 + Math.min(H, 3.9)) / 2];
     return { on: one(right), back: one(left), right, left, sides };
@@ -95,7 +95,7 @@ export function* laneGraph(world, height, opts) {
     const gap = Math.min(6, L * .3);
     let t0 = Math.max(t[0], nodes.get(ka).arms === 2 ? gap : 0), t1 = Math.max(t[1], nodes.get(kb).arms === 2 ? gap : 0);
     if (t0 + t1 > L - .6) { const k = (L - .6) / (t0 + t1); t0 *= k; t1 *= k; }
-    const line = cut(pc.line, t0, L - t1), lanes = lanesOf(pc), lift = pc.ri !== undefined ? world.overpass?.lift(pc.ri) : null;
+    const line = cut(pc.line, t0, L - t1), lanes = opts.painted?.(pc.line) || lanesOf(pc), lift = pc.ri !== undefined ? world.overpass?.lift(pc.ri) : null;
     for (const dir of pc.oneway ? [1] : [1, -1]) {
       const way = dir > 0 ? line : [...line].reverse(), offs = dir > 0 ? lanes.on : lanes.back;
       const a = nodes.get(dir > 0 ? ka : kb), b = nodes.get(dir > 0 ? kb : ka), long = L - t0 - t1;
@@ -329,39 +329,4 @@ function curve(from, to) {
     line.push([p * ax + q * cx + r * ex + s * bx, p * az + q * cz + r * ez + s * bz]);
   }
   return d < .05 ? { n: 0 } : even(line, 0);
-}
-
-// The cars at the kerb, for when they are shown (V): some reach into a lane, a few stand in the middle of one. A lane with
-// a little too little room gets `dodge`, metres to keep to the right (minus: left) of its line; one without room is `shut`.
-export function* kerbCars(graph, parked) {
-  if (!parked || !parked.length) return;
-  const cell = 8, cells = new Map(), id = (x, z) => Math.floor(x / cell) * 8192 + Math.floor(z / cell);
-  for (const p of parked) { const k = id(p.x, p.z), a = cells.get(k); if (a) a.push(p); else cells.set(k, [p]); }
-  yield;
-  const need = 1.16;   // half a car and a hand's breadth
-  let n = 0;
-  for (const l of graph.links) {
-    let left = 9, right = 9;
-    for (let i = 0; i < l.n - 1; i++) {
-      const x = l.x[i], z = l.z[i], h = Math.atan2(l.x[i + 1] - x, z - l.z[i + 1]), sh = Math.sin(h), ch = Math.cos(h);
-      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) {
-        const list = cells.get(id(x + a * cell, z + b * cell)); if (!list) continue;
-        for (const p of list) {
-          const dx = p.x - x, dz = p.z - z, t = p.h - h, s = Math.abs(Math.sin(t)), c = Math.abs(Math.cos(t));
-          if (Math.abs(dx * sh - dz * ch) > c * 2.2 + s * .88 + .7) continue;
-          const side = dx * ch + dz * sh, free = Math.abs(side) - s * 2.2 - c * .88;
-          if (side > 0) right = Math.min(right, free); else left = Math.min(left, free);
-        }
-      }
-      if (++n % 1500 === 0) yield;
-    }
-    const move = left < need ? need - left : right < need ? right - need : 0;
-    l.dodge = l.edge ? move : 0;
-    l.shut = left + right < 2 * need || Math.abs(move) > (l.edge ? .95 : .16);
-  }
-  for (let again = true; again;) {   // and the lanes that lead nowhere else
-    again = false;
-    for (const l of graph.links) if (l.edge && !l.shut && l.out.length && !l.exit && l.out.every(o => o.shut || o.to.shut)) { l.shut = true; again = true; }
-    yield;
-  }
 }

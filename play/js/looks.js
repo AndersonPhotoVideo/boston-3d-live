@@ -29,7 +29,7 @@ export function mover(from, to) {
   const loose = m => { [m.position.x, m.position.z] = convert(from, to, m.position.x, m.position.z); m.rotation.y += turn; };
   const solid = (batch, first) => {
     const p = batch.p, n = batch.n;
-    for (let i = first; i < p.length; i += 3) {
+    for (let i = first, end = batch.count === undefined ? p.length : batch.count * 3; i < end; i += 3) {
       const u = p[i], v = p[i + 2], s = n[i], t = n[i + 2];
       p[i] = a * u + b * v + o[0]; p[i + 2] = c * u + d * v + o[1];
       n[i] = Math.round(a * s + b * t); n[i + 2] = Math.round(c * s + d * t);

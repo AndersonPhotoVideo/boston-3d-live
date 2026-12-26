@@ -19,6 +19,9 @@ import {createWalker} from './walker.js';
 import {createInside} from './inside/index.js';
 import {addFlood,collectFloods,setFloods,scoped,letGo} from './night.js';
 import {pace,finish} from './steps.js';
+import {flat,terrain,drapeSteps,settleOn} from './terrain.js';
+import {createHelper} from './tiles/helper.js';
+import {relay,relayed} from './life/relay.js';
 import {lifeSteps} from './life/index.js';
 import {spotName} from './place-names.js';
 import {prepareCivic} from './civic.js';
@@ -45,6 +48,8 @@ const params=new URLSearchParams(location.search);
 const quality=params.get('q');
 const mobile=quality==='low'||(quality!=='high'&&
   (matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1&&innerWidth<1024));
+const helper=new URLSearchParams(location.search).get('helper')==='off'?null:createHelper(mobile);
+const closeUp=racing=>mobile&&helper?.ready()?racing?2.9:1.6:racing?mobile?1.9:1.6:1;
 // Local metres, yaw clockwise from -Z, positive pitch looks up.
 const places={
   trinity:['Copley Square','Trinity Church','backbay',112,88.1,84.7,.36],
@@ -189,17 +194,7 @@ function fly(on){
   state.fly=on;
   modes();
 }
-// Street cars on / off (CLAUDE 2026-12-16). Same saved setting as the CARS button in drive.html.
-// Every visit starts with the street cars off (Tyler 2026-12-17); V or the light panel button brings them back.
-let cars=false;
-function showCars(on,save=true){
-  cars=on;
-  if(save)localStorage.setItem('gt3cars',on?'on':'off');
-  $('cars').textContent='Street cars: '+(on?'on':'off');
-  city?.streets.setCarsVisible(on);
-}
-showCars(false,false);
-const control=installControls(state,renderer.domElement,reset,view,{fly,cars:()=>showCars(!cars),drive:on=>setDrive(on)});
+const control=installControls(state,renderer.domElement,reset,view,{fly,drive:on=>setDrive(on)});
 async function enterDrive(){
   if(!ready||state.drive||driveBusy)return;
   driveBusy=true;
@@ -278,59 +273,7 @@ function* releaseSteps(c){
   renderer.renderLists.dispose();
 }
 const release=c=>finish(releaseSteps(c));
-const flat=()=>0;
 const CHARLES=new Set(['backbay','beacon','kendall','eastcambridge','zakim','fenway','cambridgeport']);   // districts on the river basin
-function terrain(key){
-  if(!['beacon','common','civic'].includes(key))return flat;
-  return (x,z)=>{
-    const [east,south]=convert(key,'beacon',x,z);
-    const [bx,bz]=convert(key,'backbay',x,z), toe=Math.max(24*T.MathUtils.smoothstep(-bz,585,606),.5*Math.max(0,-640-bz)), rise=T.MathUtils.smoothstep(bx-toe,718,795);
-    if(!rise)return 0;
-    const r=((east-164)/283)**2+((south-18)/238)**2;
-    if(r>=4)return 0;
-    const t=Math.min(1,(4-r)/3);
-    const hill=21*Math.exp(-r)*t*t*(3-2*t);
-    const d=Math.hypot(Math.max(0,Math.abs(east-358)-76),Math.max(0,Math.abs(south+37)-84));
-    const u=Math.min(1,d/145);
-    return rise*(12+(hill-12)*u*u*(3-2*u));
-  };
-}
-function drape(obj,height){finish(drapeSteps(obj,height));}
-function* drapeSteps(obj,height){
-  const own=new T.Matrix4(), at=new T.Matrix4(), v=new T.Vector3();
-  const all=[];
-  obj.traverse(o=>{if(o.geometry)all.push(o);});
-  for(const o of all){
-    yield;
-    own.identity();
-    for(let q=o;q&&q!==obj;q=q.parent){q.updateMatrix();own.premultiply(q.matrix);}
-    if(o.isInstancedMesh){
-      for(let i=0;i<o.count;i++){
-        o.getMatrixAt(i,at);
-        v.setFromMatrixPosition(at).applyMatrix4(own);
-        at.elements[13]+=height(v.x,v.z)/(own.elements[5]||1);
-        o.setMatrixAt(i,at);
-      }
-      o.instanceMatrix.needsUpdate=true;
-      o.computeBoundingSphere();
-      continue;
-    }
-    const p=o.geometry.attributes.position;
-    for(let i=0;i<p.count;i++){
-      v.set(p.getX(i),0,p.getZ(i)).applyMatrix4(own);
-      p.setY(i,p.getY(i)+height(v.x,v.z)/(own.elements[5]||1));
-      if(i%4000===3999)yield;
-    }
-    o.geometry.computeBoundingSphere();
-  }
-}
-function perch(g){
-  const hill=terrain('beacon'), at=(x,z)=>convert('backbay','beacon',x,z), on=([e,s])=>e>-365&&e<-197&&s>8&&s<296;
-  const box=new T.Box3().setFromObject(g);
-  const [e,s]=at((box.min.x+box.max.x)/2,(box.min.z+box.max.z)/2), r=Math.hypot(box.max.x-box.min.x,box.max.z-box.min.z)/2;
-  if(!(e+r>-365&&e-r<-197&&s+r>8&&s-r<296))return;
-  drape(g,(x,z)=>on(at(x,z))?hill(...at(x,z)):0);
-}
 // Real floodlit landmarks, as cheap radial lights (js/light.js floodLight). Positions are the district's local metres.
 function floodlit(key,data){
   const lights={
@@ -353,10 +296,11 @@ function floodlit(key,data){
 // The order of the steps (and so every random draw and obstacle) is the same as when the district loaded in one go.
 function* districtSteps(key,data,seam=null){
   const group=new T.Group();
-  const height=terrain(key);
+  const height=terrain(key), settle=settleOn(key);
   const opts={mobile,district:key,edgeRoad:seam?.road||null,looks:seam?.looks,far:()=>!far.failed,elevation:height===flat?null:height,sunDir:light.dir,
     keepClear:Object.values(places).filter(p=>p[2]===key).map(p=>({x:p[3],z:p[4],r:6})),
-    onTile(g){if(height!==flat)drape(g,height); else if(key==='backbay')perch(g); light.wire(g); seam?.wire(g);}};
+    helper,wire(g){light.wire(g);seam?.wire(g);},
+    onTile(g){settle(g);opts.wire(g);}};
   if(key==='backbay')stripLandmarks(data);
   if(key==='backbay'){
     const i=data.roads.findIndex(r=>data.names[r[2]]==='Public Garden Foot Bridge'&&(r[3]&2));
@@ -406,11 +350,10 @@ function* districtSteps(key,data,seam=null){
   const buildings=yield* buildingSteps(T,world,opts);
   yield;
   const streets=yield* streetscapeSteps(T,BGU,world,data,opts);
-  streets.setCarsVisible(cars);
   yield;
   if(streets.narrow)yield* streets.narrow(streets);
   yield;
-  const props=yield* propsSteps(T,BGU,world,{...opts,parked:streets.parked,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
+  const props=yield* propsSteps(T,BGU,world,{...opts,meters:data.meters,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
   yield;
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)
@@ -427,7 +370,7 @@ function* districtSteps(key,data,seam=null){
   for(const o of world.ghostObstacles||[])o.minH=99;
   if(key==='chinatown')group.add(createChinatown(T,world,{streets,mobile}).group);   // shop signs, lanterns, pagoda lamps (js/chinatown.js)
   yield;
-  const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,parked:streets.parked,lamps:streets.lamps,
+  const ao=yield* groundSteps(T,{bounds:world.bounds,buildings:walls,trees:streets.trees,lamps:streets.lamps,
     size:mobile?1024:2048,sun:light.still,anisotropy:renderer.capabilities.getMaxAnisotropy()});
   ao.shared=shared(T,key);
   light.wire(group);
@@ -454,7 +397,7 @@ function* readySteps(c,x,z,yaw,budget){
   const driving=state.drive&&session, ahead=driving?lookAhead(session.car.vx):0;
   c.buildings.setReach(driving?(mobile?1.9:1.6):1);c.streets.setReach(driving?1.7:1,true);c.props.setReach(driving?(mobile?1.2:1.5):1,true);
   const lx=x+Math.sin(yaw)*ahead, lz=z-Math.cos(yaw)*ahead;
-  while(c.buildings.update(lx,lz)>0)yield;   // each call stops after its own few milliseconds
+  while(c.buildings.update(lx,lz,false,false,0,false,0,x,z)>0)yield;   // each call stops after its own few milliseconds
   while(c.heroes.update(eye,renderer.domElement.height))yield;   // one hero a call
   c.streets.update(x,z,true,false,eye);
   yield;
@@ -603,7 +546,6 @@ function show(c){
   if(old&&!joined)scene.remove(old.group);
   scene.add(c.group);
   useGround(c.ao);
-  c.streets.setCarsVisible(cars);
   city=c;
   if(next?.city===c)next=null;
   for(const m of rest){
@@ -640,7 +582,6 @@ function reseat(){
     scene.add(c.group);
     c.group.updateMatrixWorld(true);
     c.group.matrixWorldAutoUpdate=false;
-    c.streets.setCarsVisible(cars);
   }
   arrange(city,mates.map(m=>m.city));
   stitch.join(mates.map(m=>m.city.key));
@@ -668,15 +609,15 @@ function beside(m,dt,v){
   [mateEye.position.x,mateEye.position.z]=convert(city.key,c.key,camera.position.x,camera.position.z);
   mateEye.quaternion.premultiply(mateTurn.setFromAxisAngle(UP,-turn));
   mateEye.updateMatrixWorld();
-  c.buildings.setReach(v.racing?(mobile?1.9:1.6):1);c.streets.setReach(v.driving?1.7:1);c.props.setReach(v.driving?(mobile?1.2:1.5):1);
+  c.buildings.setReach(closeUp(v.racing));c.streets.setReach(v.driving?1.7:1);c.props.setReach(v.driving?(mobile?1.2:1.5):1);
   let changed=false;
   if(v.refresh||m.pending||(x-m.x)**2+(z-m.z)**2>9){
-    const n=c.buildings.update(lx,lz,false,v.high,v.high?camera.position.y-v.y:0,true,v.fast);
+    const n=c.buildings.update(lx,lz,false,v.high,v.high?camera.position.y-v.y:0,true,v.fast,x,z);
     m.pending=n>0;changed=n===0;
     m.x=x;m.z=z;
     for(const b of c.world.buildingGroup.children){
       const s=b.geometry.boundingSphere;
-      if(!b.userData.detailed)b.visible=v.high||s.center.y>=40||(s.center.x-x)**2+(s.center.z-z)**2<=(v.driving||!mobile?900:700)**2;
+      if(!b.userData.detailed)b.visible=v.high||far.ready?v.high||(s.center.x-x)**2+(s.center.z-z)**2<=(far.uniforms.ownFrom.value+95)**2:s.center.y>=40||(s.center.x-x)**2+(s.center.z-z)**2<=(v.driving||!mobile?900:700)**2;
     }
   }else c.buildings.settle();
   if(c.heroes.update(camera,renderer.domElement.height,false,true))changed=true;
@@ -686,6 +627,7 @@ function beside(m,dt,v){
   if(c.life){
     Object.assign(mateWho,who,{x,z,yaw:who.yaw+turn});
     Object.assign(mateSight,{clock,x,z,camera:mateEye,high:v.high});
+    if(c.life.traffic)c.life.traffic.sim.calm=true;
     c.life.update(dt,mateSight);
   }
   return changed;
@@ -891,7 +833,7 @@ function update(dt,force=false,soft=false){
   // Driving: load farther out, and centre the loading ahead of the car instead of around it.
   const driving=state.drive&&session, fast=driving?Math.abs(session.car.vx):speed;
   const racing=driving||state.fly&&speed>14;   // flying fast loads ahead like driving does
-  buildings.setReach(racing?(mobile?1.9:1.6):1);streets.setReach(driving?1.7:1);props.setReach(driving?(mobile?1.2:1.5):1);
+  buildings.setReach(closeUp(racing));streets.setReach(driving?1.7:1);props.setReach(driving?(mobile?1.2:1.5):1);
   // On foot or flying you may move sideways: look along the way you are really going.
   const way=Math.hypot(x-goX,z-goZ)||1, ux=driving?Math.sin(yaw):(x-goX)/way, uz=driving?-Math.cos(yaw):(z-goZ)/way;
   const ahead=lookAhead(driving?session.car.vx:state.fly?speed:0), lx=x+ux*ahead, lz=z+uz*ahead;
@@ -914,7 +856,7 @@ function update(dt,force=false,soft=false){
   if(refresh||pending||(x-lastLOD)**2+(z-lastLZ)**2>9){
     if(soft)pending=true;   // the arrival frame has enough to do: the detail streams in from the next one
     else{
-      const n=buildings.update(lx,lz,force,high,high?lift:0,!force,fast);
+      const n=buildings.update(lx,lz,force,high,high?lift:0,!force,fast,x,z);
       pending=!force&&n>0;
       changed=!pending&&n===0;
     }
@@ -922,7 +864,7 @@ function update(dt,force=false,soft=false){
     for(const m of world.buildingGroup.children){
       const s=m.geometry.boundingSphere;
       if(!m.userData.detailed){
-        const hide=!high&&s.center.y<40&&(s.center.x-x)**2+(s.center.z-z)**2>(driving||!mobile?900:700)**2;
+        const away=(s.center.x-x)**2+(s.center.z-z)**2, hide=!high&&(far.ready?away>(far.uniforms.ownFrom.value+95)**2:s.center.y<40&&away>(driving||!mobile?900:700)**2);
         m.visible=!hide;
       }
     }
@@ -939,8 +881,10 @@ function update(dt,force=false,soft=false){
     const car=driving?session.car:null;
     Object.assign(who,{x,y,z,yaw,speed:car?car.vx:moved/(dt||1),car:!!car});
     Object.assign(sight,{clock,x,z,camera,high});
+    if(city.life.traffic)city.life.traffic.sim.calm=false;
     city.life.update(dt,sight);
   }
+  relay(clock,[city,...mates.map(m=>m.city)]);
   light.position(x,y,z,high,refresh||changed,h,driving);
   light.time.value=clock;
   city.seam?.look();for(const m of mates)m.city.seam.look();
@@ -1065,7 +1009,7 @@ for(const p of inside.PLACES.filter(p=>!p.dev&&!p.shop)){
   b.onclick=()=>visit(p.id).catch(fail);
   document.querySelector('nav').append(b);
 }
-window.boston={guns,walker,inside,visit,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
+window.boston={guns,walker,inside,visit,relayed,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,far,bridges,flyovers,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0||!!light.twist&&!light.hold;},get owner(){return city&&ownerAt(city.key,state.x,state.z);},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},
@@ -1122,7 +1066,7 @@ async function startGame(){
 addEventListener('pagehide',e=>{
   if(e.persisted)return;
   ready=false;release(city);for(const m of mates)release(m.city);if(next?.city)release(next.city);disposeSurfaces();post.dispose();
-  scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();o.shadow?.dispose();});
+  scene.traverse(o=>{o.geometry?.dispose();for(const m of [o.material].flat())m?.dispose?.();o.shadow?.dispose();});
   renderer.dispose();
 });
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;$('load').classList.remove('done');$('progress').textContent='Restoring the view';});

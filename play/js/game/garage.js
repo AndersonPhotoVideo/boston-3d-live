@@ -70,7 +70,7 @@ export function create(G) {
     return best || { x: m.x, z: m.z, yaw: m.yaw };
   }
   function clear(x, z, yaw) {
-    let d = 99; const s = Math.sin(yaw), k = -Math.cos(yaw); for (const o of G.city.streets?.parked || []) { if (o.gone || !o.solid || o.solid.minH > 2 && !o.flat) continue; const a = Math.abs((o.x - x) * s + (o.z - z) * k), b = Math.abs((o.x - x) * k - (o.z - z) * s); if (b < 2.3) d = Math.min(d, a); }
+    let d = 99;
     for (const o of G.life?.traffic?.list || []) d = Math.min(d, Math.hypot(o.x - x, o.z - z)); for (const o of G.mods.motors?.cars || []) d = Math.min(d, Math.hypot(o.x - x, o.z - z)); return d;
   }
 

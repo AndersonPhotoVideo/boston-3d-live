@@ -6,25 +6,32 @@ import { ACTS, LOOPS, blank, reset } from './cast-acts.js';
 import { LOOKS, dressing } from './cast-looks.js';
 import { still, live } from './cast-face.js';
 import { loadMoves, moving } from './cast-moves.js';
+import { leadFigures, LEADS } from '../life/lead-figures.js';
+import { createFitzy } from '../life/lead-fitzy.js';
+import { FITZY } from './cast-fitzy.js';
 
 const HELD = { guard: 'fists', windup: 'fists', jab: 'fists', punch: 'fists', hook: 'fists', shoot: 'gun', aim: 'gun', phone: 'phone', text: 'phone', drink: 'beer', puff: 'vape' };
 const { sin, cos, min, max, abs, hypot, atan2, exp, PI } = Math;
 
 export function createPeople(G, { env }) {
   const { T, scene, mobile } = G, rows = mobile ? [6, 16, 16] : [14, 16, 16], all = [], used = [0, 0, 0], wear = new Map(), order = [];
-  let D = null, asked = null, W = null, ids = 0;
+  let D = null, asked = null, W = null, ids = 0, own = null, fitzy = null;
 
   function ready() {
     return asked ||= (async () => {
       const g = drawSteps(T, mobile, rows); let r = g.next(); while (!r.done) r = g.next(await r.value);
       D = r.value; D.group.name = 'Cast'; D.group.userData.indoors = true; scene.add(D.group); faceLight(D.group); G.light.wire?.(D.group);
       W = dressing(T, D, mobile); D.group.add(W.group); G.light.wire?.(W.group);
+      own = await leadFigures(T, D, { mobile, most: 3 }).catch(e => (console.warn('leads', e), null)); if (own) { D.group.add(own.group); faceLight(own.group); G.light.wire?.(own.group); }
       for (const a of all) dress(a); setTimeout(loadMoves, 1500);
+      if (G.params.get('fitzy') !== 'old') createFitzy(T, D, { mobile }).then(async f => {
+        D.group.add(f.group); faceLight(f.group); G.light.wire?.(f.group); for (const t of f.textures) G.renderer.initTexture(t); await G.renderer.compileAsync(f.group, G.camera, scene); fitzy = f;
+      }).catch(e => console.warn('fitzy', e));
     })().catch(e => { asked = null; console.error('cast', e); });
   }
   function dress(a) {
     const L = a.def, fig = max(0, D.meta.figures.findIndex(f => f.name === L.fig)), F = D.meta.figures[fig];
-    a.fig = fig; a.F = F; a.B = D.bodies[fig]; a.top = L.top || 0; a.low = L.low || 0; a.hair = L.hair || 0; a.warm = false; W.want(a.def, a.prop);
+    a.own = LEADS[L.key] ?? (a.who === 'mack' && L.fig === 'm1' && !L.wear ? LEADS.mack : undefined); a.fine = a.own !== undefined || a.who === 'mack' && L.fig === 'm1'; a.fig = fig; a.F = F; a.B = D.bodies[fig]; a.top = L.top || 0; a.low = L.low || 0; a.hair = L.hair || 0; a.warm = false; W.want(a.def, a.prop);
   }
   const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
   const probe = { x: 0, z: 0 };
@@ -144,10 +151,10 @@ export function createPeople(G, { env }) {
     eyeAt.x = t.x; eyeAt.z = t.z; eyeAt.y = t === G.me ? G.state.y !== undefined ? G.camera.position.y : a.y + 1.6 : (t.y || a.y) + (t.height ? t.height * .93 : 1.5); return eyeAt;
   }
   function act(a, dt) {
-    const o = a.o; reset(o); a.t += dt; a.actT += dt; const was = a.sitTo; if (a.base !== 'sit' && a.base !== 'ride' && a.base !== 'steer') a.sitTo = 0;
-    if (a.v < .6 || a.act || LOOPS.has(a.base) && a.base !== 'idle' && a.base !== 'talk') ACTS[a.base]?.(o, a, a.actT);
+    const o = a.o, acts = fitzy && a.own === LEADS.fitzy ? FITZY : ACTS; reset(o); a.t += dt; a.actT += dt; const was = a.sitTo; if (a.base !== 'sit' && a.base !== 'ride' && a.base !== 'steer') a.sitTo = 0;
+    if (a.v < .6 || a.act || LOOPS.has(a.base) && a.base !== 'idle' && a.base !== 'talk') acts[a.base]?.(o, a, a.actT);
     else if (a.def.carry) ACTS.idle({ ...o, dx: 0 }, a, a.actT);
-    if (a.act) { const sitting = a.sitTo; if (ACTS[a.act](o, a, a.actT) === false) { const d = a.actDone; a.act = null; a.actDone = null; a.actT = 0; d?.(true); } if (sitting) { o.F[1] = o.F[4] = .4; o.dz = 0; } }
+    if (a.act) { const sitting = a.sitTo; if (acts[a.act](o, a, a.actT) === false) { const d = a.actDone; a.act = null; a.actDone = null; a.actT = 0; d?.(true); } if (sitting) { o.F[1] = o.F[4] = .4; o.dz = 0; } }
     if (a.gaze || a.faceTo === 'you') { const g = a.gaze && a.gaze !== 'you' && a.gaze !== G.me ? a.gaze.k ? G.here(a.gaze) : a.gaze : G.me, d = ang(atan2(g.x - a.x, -(g.z - a.z)) - a.h); if (abs(d) < 1.9) o.look -= max(-1.1, min(1.1, d)) * .85; }
     else if (a.eyes && a.v < .5 && !a.act && !a.sitTo && !a.mind && a.d2 < 400) { const d = ang(atan2(a.eyes.x - a.x, -(a.eyes.z - a.z)) - a.h); if (abs(d) < 1.5) o.look = o.look * .5 - max(-.8, min(.8, d)) * .7; }
     const q = 1 - exp(-dt * o.rate), slow = 1 - exp(-dt * min(9, o.rate));
@@ -181,14 +188,16 @@ export function createPeople(G, { env }) {
       let l = a.d2 < n0 ? 0 : a.d2 < n1 ? 1 : 2; while (l < 3 && used[l] >= rows[l]) l++; if (l > 2) continue;
       const row = first[l] + used[l]++, o = row * ROW, F = a.F; a.row = row;
       if (a.body) write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); else drawPose(a, data, o + HEAD_TEXELS * 4);
-      data[o] = a.x; data[o + 1] = a.y; data[o + 2] = a.z; data[o + 3] = a.size; data[o + 4] = a.fig; data[o + 5] = a.top; data[o + 6] = a.low; data[o + 7] = a.hair;
+      const neo = !!fitzy && a.own === LEADS.fitzy && a.fade > .3 && fitzy.add(a, data, o + HEAD_TEXELS * 4, dt);
+      data[o] = a.x; data[o + 1] = a.y; data[o + 2] = a.z; data[o + 3] = a.size; data[o + 4] = neo || own && a.own !== undefined && own.add(a.own, row) ? D.blank : a.fig; data[o + 5] = a.top; data[o + 6] = a.low; data[o + 7] = a.hair;
       data[o + 8] = a.fade; data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0; data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall;
       const near = a.d2 < (mobile ? 196 : 400); if (near) live(a, a.face_, dt, a === speaker || !who && a.base === 'talk' && !a.act, focus(a, dt));
       data[o + JAW.at] = near ? a.face_.open : 0;
-      if (a.fade > .3) { W.show(a.def, a.prop || HELD[a.act || a.base], row, a.face_); if (!a.prop && HELD[a.act || a.base] === 'fists') tuck(a, data, o + HEAD_TEXELS * 4); };
+      if (neo) W.hold(a.def, a.prop || HELD[a.act || a.base], row);
+      else if (a.fade > .3) { W.show(a.def, a.prop || HELD[a.act || a.base], row, a.face_); if (!a.prop && HELD[a.act || a.base] === 'fists') tuck(a, data, o + HEAD_TEXELS * 4); };
     }
     for (let l = 0; l < 3; l++) for (let r = first[l] + used[l]; r < first[l] + rows[l]; r++) data[r * ROW + 3] = 0;
-    D.flush(used); W.flush(); D.group.visible = order.length > 0;
+    D.flush(used); W.flush(); own?.flush(); fitzy?.flush(); D.group.visible = order.length > 0;
   }
   function tuck(a, data, o) {
     const J = a.B.J, k = W.measure(a.fig).tuck; for (const b of [7, 10]) { const at = (n, j) => { const i = o + n * 8, qx = data[i], qy = data[i + 1], qz = data[i + 2], qw = data[i + 3], x = J[j * 3], y = J[j * 3 + 1], z = J[j * 3 + 2], tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x); return [x + qw * tx + qy * tz - qz * ty + data[i + 4], y + qw * ty + qz * tx - qx * tz + data[i + 5], z + qw * tz + qx * ty - qy * tx + data[i + 6]]; };
@@ -208,7 +217,7 @@ export function createPeople(G, { env }) {
     for (const a of all) { [a.x, a.z] = move(a.x, a.z); a.h = ang(a.h + turn); a.vx = a.vz = 0; if (a.body) { release(a.body); a.body = null; a.fall = a.high = 0; } a.warm = false; }
   });
   return {
-    all, ready, get D() { return D; }, get W() { return W; }, update, clearTo: (a, x, z) => clearTo(a, x, z), slide, seen, wish, Actor,
+    all, ready, get D() { return D; }, get W() { return W; }, get fitzy() { return fitzy; }, update, clearTo: (a, x, z) => clearTo(a, x, z), slide, seen, wish, Actor,
     spawn(who, opts = {}) { const a = new Actor(who, opts); all.push(a); if (D) dress(a); else ready(); return a; },
     hit(x, z, r) { for (const a of all) if (a.solid && !a.body && !a.hidden && !a.mount_ && a.indoors === !!G.me.inside) { const q = r + a.r; if ((a.x - x) ** 2 + (a.z - z) ** 2 < q * q) return a; } return null; },
   };

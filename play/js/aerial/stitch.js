@@ -28,9 +28,12 @@ export function mapText(key) {
   }).catch(e => { texts.delete(key); throw e; }));
   return texts.get(key);
 }
+const meterSpots = key => fetch('data/meters/' + key + '.json').then(r => r.ok ? r.json() : []).catch(() => []);
 export const mapData = async key => {
-  const t = (await mapText(key)).trim(), all = await fixes();
-  return surveyed(usual(correct(JSON.parse(key === 'backbay' ? t.slice('window.BACKBAY='.length, -1) : t), all[key]), key), (x, z) => out(MAPS[key], x, z));
+  const [text, all, meters] = await Promise.all([mapText(key), fixes(), meterSpots(key)]), t = text.trim();
+  const data = surveyed(usual(correct(JSON.parse(key === 'backbay' ? t.slice('window.BACKBAY='.length, -1) : t), all[key]), key), (x, z) => out(MAPS[key], x, z));
+  data.meters = meters;
+  return data;
 };
 // A building OpenStreetMap gives no height got its map's usual one (_tools/districts.py), so the same house
 // stood 13.8 m high in one map and 18 m in the next and jumped when you crossed. Each map now gives it the

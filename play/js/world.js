@@ -6,7 +6,7 @@ import { builtOf } from './aerial/northend-data.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
-import { carry, bridged } from './aerial/decks.js';
+import { carry, bridged, landing } from './aerial/decks.js';
 import { carried, replaced } from './aerial/flyovers.js';
 import { finish, pace } from './steps.js';
 import { paving, outline, leave, placeRamps, drawKerbs, levels, pack } from './kerbs.js';
@@ -187,7 +187,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   // Bridges over Storrow Drive stand on their own decks (overpasses.js). Every way stays in this network, so
   // junctions, parking and trees come out exactly as before; only the road surface under a deck is left out.
   // The bridges over the Charles (aerial/decks.js) count as decks too.
-  const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, replaced(opts.district, held))));
+  const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, replaced(opts.district, held), held)));
   yield;
   B.roads.forEach(([t, w, ni, fl, flat], ri) => {
     if (fl & 12) return;
@@ -395,7 +395,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
         if (Lm - ms - me > 2 && pc.w >= 7) {
           for (const ml of outsideRuns(pc,cut(line, ms, Lm - me))) {
-            if (lengths(ml).at(-1)<2) continue;
+            if (lengths(ml).at(-1) < (landing(opts.district, ...ml[0]) ? 4 : 2)) continue;
             if (!pc.oneway) {
               ribbon(gYellow, fine(ml), 0.06, 0.18, 0.005, ro);
               ribbon(gYellow, fine(ml), -0.18, -0.06, 0.005, ro);
@@ -844,7 +844,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     return street.level(x, z, ref !== undefined);
   }
 
-  // extra solid footprints (bays, stoops, fences, parked cars); ring [[x,z],...] open or closed
+  // extra solid footprints (bays, stoops, fences); ring [[x,z],...] open or closed
   function addObstacle(ring) {
     const r = key(ring[0]) === key(ring[ring.length - 1]) ? ring : [...ring, ring[0]];
     const ccw = area(r) > 0, o = { minH: 0, ring: r, edges: [] };

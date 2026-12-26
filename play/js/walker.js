@@ -1,16 +1,18 @@
 import { drawSteps, HEAD_TEXELS } from './life/people-draw.js';
-import { feet, step, pose, steer } from './life/people-motion.js';
+import { feet, step, pose, steer, BONES } from './life/people-motion.js';
 import { gear, wear } from './inside/gear.js';
+import { leadFigures, LEADS } from './life/lead-figures.js';
 
 const TAU = Math.PI * 2, { sin, cos, min, max, hypot, atan2 } = Math;
 const near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
 const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
-const FIGURE = 'm1', EYE = 1.68, BOX = new URLSearchParams(location.search).get('lead') === 'box';
+const CHEST = BONES.indexOf('chest'), FIGURE = 'm1', EYE = 1.68, BOX = new URLSearchParams(location.search).get('lead') === 'box';
 
 export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }) {
   const button = document.getElementById('viewBtn');
-  let third = BOX || localStorage.getItem('boston.third') === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null, box = null;
+  let third = BOX || localStorage.getItem('boston.third') === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null, belt = null, box = null, tailor = null, W = null;
 
+  let own = null;
   async function load() {
     asked = true;
     try {
@@ -25,19 +27,26 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       F = box ? null : D.meta.figures[fig];
       a = { fig, B: box ? null : D.bodies[fig], size: 1, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: 0, seed: 1.3, lean: 0, crouch: 0, look: 0, nod: 0, chest: 0,
         fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0],
-        swing: 1, bend: .1, wide: .01, stride: 1, foot: 1, toe: .09, sway: .9, sit: 0, seat: .45, hurt: 0, armL: arm(), armR: arm() };
+        swing: 1, bend: .1, wide: .01, stride: 1, foot: 1, toe: .09, sway: .9, fine: !box, sit: 0, seat: .45, hurt: 0, armL: arm(), armR: arm() };
       D.group.name = 'Walker';
       D.group.visible = false;
       scene.add(D.group);
+      own = box ? null : await leadFigures(T, D, { mobile, most: 1, only: LEADS.mack }).catch(e => (console.warn(e), null)); if (own) { D.group.add(own.group); dress(look); }
       home = null; if (look) dress(look);
     } catch (e) { asked = false; console.warn(e); }
   }
+  function fit() {
+    tailor ||= import('./game/cast-looks.js').then(m => { W = m.dressing(T, D, mobile); D.group.add(W.group); wire?.(W.group); W.want(look || {}); }, e => { tailor = null; console.warn(e); });
+    W?.want(look);
+  }
   function dress(l) {
-    look = l; if (!D || box) return;
+    look = l; if (l?.wear && !asked) load(); if (!D || box) return; if (l?.wear) fit();
     const fig = max(0, D.meta.figures.findIndex(f => f.name === (l?.fig || FIGURE)));
-    F = D.meta.figures[fig]; a.fig = fig; a.B = D.bodies[fig]; home = null;
+    F = D.meta.figures[fig]; a.fig = own && F.name === FIGURE && !l?.wear ? D.blank : fig; a.B = D.bodies[fig]; home = null;
     if (hat) { hat.removeFromParent(); hat.geometry.dispose(); hat = null; }
     if (l?.hat) { hat = gear(T, l.hat); hat.frustumCulled = false; D.group.add(hat); }
+    if (belt) { belt.removeFromParent(); belt.geometry.dispose(); belt = null; }
+    if (l?.belt) { belt = gear(T, l.belt); belt.frustumCulled = false; D.group.add(belt); }
   }
   function set(on) {
     third = on;
@@ -79,13 +88,14 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       return;
     }
     step(a, a.B, dt, vx, vz, ground);
+    if (own) { if (a.fig === D.blank) own.add(LEADS.mack, 0); own.flush(); }
     const d = D.data;
     self.act?.(a, dt);
     pose(a, a.B, d, HEAD_TEXELS * 4);
     d[0] = a.x; d[1] = a.y; d[2] = a.z; d[3] = a.size; d[4] = a.fig; d[5] = look?.top || 0; d[6] = look?.low || 0; d[7] = look?.hair || 0;
-    d[8] = 1; d[9] = d[5] ? F.lum[0] : 0; d[10] = d[6] ? F.lum[1] : 0; d[11] = d[7] ? F.lum[2] : 0; if (hat) wear(hat, a, d, HEAD_TEXELS * 4, F.joints);
+    d[8] = 1; d[9] = d[5] ? F.lum[0] : 0; d[10] = d[6] ? F.lum[1] : 0; d[11] = d[7] ? F.lum[2] : 0; if (hat) wear(hat, a, d, HEAD_TEXELS * 4, F.joints); if (belt) wear(belt, a, d, HEAD_TEXELS * 4, F.joints, CHEST);
     d[12] = F.joints[39]; d[13] = F.joints[41] - .06; d[14] = F.joints[51]; d[15] = 0;
-    D.flush([1, 0, 0]);
+    D.flush([1, 0, 0]); if (W) { if (look?.wear) W.show(look, null, 0); W.flush(); }
   }
 
   const self = {
@@ -97,6 +107,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       const to = on && D ? 1 : 0; state.heft = to;
       mix = !walking ? 0 : reduced ? to : max(0, min(1, mix + (to ? 1 : -1) * dt * 3.2));
       if (!D) return;
+      W?.clear(); const sewn = !!(W && look?.wear && !W.waiting); for (const g of [hat, belt]) if (g) g.visible = !sewn;
       if (!mix) { D.group.visible = false; home = null; state.haul = undefined; return; }
       const city = getCity(), world = city.world, k = mix * mix * (3 - 2 * mix);
       floor = y;

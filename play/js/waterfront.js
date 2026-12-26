@@ -40,8 +40,24 @@ export function* waterfront(world,data,group){
     for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*(i<8?depth:w),uv.getY(i)*(i>=8&&i<16?depth:h));
     list.push(g.rotateY(-Math.atan2(dz,dx)).translate(x,y,z));
   }
-  function* seawall(r,port){
-    for(let i=2;i<r.length;i+=2){
+  const over=world.overpass?.held;
+  function open(line){
+    const runs=[];let run=[line[0],line[1]],cut=false;
+    for(let i=2;i<line.length;i+=2){
+      const x=line[i-2],z=line[i-1],dx=line[i]-x,dz=line[i+1]-z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.25));
+      let was=over(x,z)!==null;
+      for(let j=1;j<=n;j++){
+        const px=x+dx*j/n,pz=z+dz*j/n,now=over(px,pz)!==null;
+        if(now!==was){cut=true;if(now){run.push(px-dx/n,pz-dz/n);runs.push(run);run=[]}else run=[px,pz]}
+        was=now;
+      }
+      if(!was)run.push(line[i],line[i+1]);
+    }
+    if(run.length>2)runs.push(run);
+    return cut?runs:[line];
+  }
+  function* seawall(line,port){
+    for(const r of over?open(line):[line])for(let i=2;i<r.length;i+=2){
       if(i%40===0)yield;
       const x=(r[i]+r[i-2])/2,z=(r[i+1]+r[i-1])/2;
       const dx=r[i]-r[i-2],dz=r[i+1]-r[i-1],length=Math.hypot(dx,dz);
@@ -153,7 +169,7 @@ export function* waterfront(world,data,group){
       for(let i=2;i<line.length;i+=2){
         const x=(line[i]+line[i-2])/2,z=(line[i+1]+line[i-1])/2;
         const dx=line[i]-line[i-2],dz=line[i+1]-line[i-1],L=Math.hypot(dx,dz);
-        if(L<.5)continue;
+        if(L<.5||over&&L<4&&(over(line[i-2],line[i-1])!==null||over(line[i],line[i+1])!==null))continue;
         const ux=dx/L,uz=dz/L,hw=w/2+(type<12?1.7:.16);
         bridge.push({x,z,ux,uz,hw,L});
         beam(stone,x,z,dx,dz,L+.05,-.19,.36,hw*2);

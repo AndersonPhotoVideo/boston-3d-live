@@ -4,7 +4,7 @@
 // LOD 1 (mid):  same massing (bays, mansards, dormers, cornices, chimneys) with flush window panes.
 // LOD 2 (far):  the plain world tiles (world.buildingGroup).
 import { applySurface, SURF, TUNING } from './surfaces.js';
-import { HEROES, dress, roofTop, Kit, createMaterials } from './aerial/index.js';
+import { HEROES, dress, roofTop, Kit, createMaterials, townOf } from './aerial/index.js';
 import { frontages } from './aerial/frontages.js';
 import { elevation, relief } from './elevations.js';
 import { finishCrossings } from './crossings.js';
@@ -39,42 +39,53 @@ export function* buildingSteps(THREE, world, opts = {}) {
   const SY = 0.15, TILE = 100;
 
   // ---------- geometry builder (auto-winding, vertex colours) ----------
+  const START = 1024, twice = a => { const b = new a.constructor(a.length * 2); b.set(a); return b; };
   class GB {
     constructor(body=false, panes=false) {
-      this.p=[]; this.n=[]; this.u=[]; this.c=[]; this.s=[]; this.i=[];
+      this.count=0; this.used=0; this.room=0;
+      this.p=this.n=this.u=this.c=this.s=this.i=null;
       this.weather=body?[]:null;
       this.panes=panes?[]:null;
     }
+    grow() {
+      if (this.room) { for (const k of 'pnucs') this[k] = twice(this[k]); this.room *= 2; return; }
+      this.room = START;
+      this.p = new Float32Array(START * 3); this.n = new Int8Array(START * 3); this.u = new Float32Array(START * 2); this.c = new Uint8Array(START * 3); this.s = new Uint8Array(START); this.i = new Uint32Array(START * 2);
+    }
     v(x, y, z, nx, ny, nz, u, v, c) {
-      this.p.push(x, y, z);
-      this.n.push(Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127));
-      this.u.push(u, v);
-      this.c.push(Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255));
-      this.s.push(c.k || 0);
-      return this.p.length / 3 - 1;
+      if (this.count === this.room) this.grow();
+      const k = this.count++, a = k * 3, P = this.p, N = this.n, C = this.c;
+      P[a] = x; P[a + 1] = y; P[a + 2] = z;
+      N[a] = Math.round(nx * 127); N[a + 1] = Math.round(ny * 127); N[a + 2] = Math.round(nz * 127);
+      this.u[k * 2] = u; this.u[k * 2 + 1] = v;
+      C[a] = Math.round(c[0] * 255); C[a + 1] = Math.round(c[1] * 255); C[a + 2] = Math.round(c[2] * 255);
+      this.s[k] = c.k || 0;
+      return k;
     }
     tri(a, b, c, nx, ny, nz) {
       const P = this.p, ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
       const e1x = P[b * 3] - ax, e1y = P[b * 3 + 1] - ay, e1z = P[b * 3 + 2] - az;
       const e2x = P[c * 3] - ax, e2y = P[c * 3 + 1] - ay, e2z = P[c * 3 + 2] - az;
-      const cx = e1y * e2z - e1z * e2y, cy = e1z * e2x - e1x * e2z, cz = e1x * e2y - e1y * e2x;
-      if (cx * nx + cy * ny + cz * nz >= 0) this.i.push(a, b, c); else this.i.push(a, c, b);
+      const cx = e1y * e2z - e1z * e2y, cy = e1z * e2x - e1x * e2z, cz = e1x * e2y - e1y * e2x, out = cx * nx + cy * ny + cz * nz >= 0;
+      if (this.used + 3 > this.i.length) this.i = twice(this.i);
+      const I = this.i, k = this.used; this.used = k + 3;
+      I[k] = a; I[k + 1] = out ? b : c; I[k + 2] = out ? c : b;
     }
-    get empty() { return this.i.length === 0; }
+    get empty() { return this.used === 0; }
     geo() {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-      g.setAttribute('normal', new THREE.Int8BufferAttribute(this.n, 3, true));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-      g.setAttribute('color', new THREE.Uint8BufferAttribute(this.c, 3, true));
-      g.setAttribute('surf', new THREE.Uint8BufferAttribute(this.s, 1));
+      const g = new THREE.BufferGeometry(), n = this.count;
+      g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, n * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(this.n.slice(0, n * 3), 3, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(this.u.slice(0, n * 2), 2));
+      g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, n * 3), 3, true));
+      g.setAttribute('surf', new THREE.BufferAttribute(this.s.slice(0, n), 1));
       if(this.weather){
-        const mask=new Uint8Array(this.s.length*4);
+        const mask=new Uint8Array(n*4);
         for(let j=0;j<this.weather.length;j+=2)mask.set(this.weather[j+1],4*this.weather[j]);
         g.setAttribute('weather',new THREE.Uint8BufferAttribute(mask,4,true));
       }
       if(this.panes){
-        const n=this.s.length, pane=new Uint16Array(n*4), edge=new Uint8Array(n*4), flank=new Uint8Array(n*4);
+        const pane=new Uint16Array(n*4), edge=new Uint8Array(n*4), flank=new Uint8Array(n*4);
         for(const [first,spots,e,f] of this.panes){
           pane.set(spots,first*4);
           for(let k=0;k<4;k++){edge.set(e,(first+k)*4);flank.set(f,(first+k)*4);}
@@ -83,7 +94,8 @@ export function* buildingSteps(THREE, world, opts = {}) {
         g.setAttribute('edge',new THREE.Uint8BufferAttribute(edge,4,true));
         g.setAttribute('flank',new THREE.Uint8BufferAttribute(flank,4,true));
       }
-      g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
+      const I = this.i.subarray(0, this.used);
+      g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
       g.computeBoundingSphere();
       return g;
     }
@@ -99,7 +111,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   const worn = new Set([0, SURF.BROWNSTONE, SURF.ASHLAR, SURF.GRANITE, SURF.CONCRETE]);
   function hewn(gb, P, n, col, left, right, low, high) {
-    const first = gb.s.length, z = (left + 3 * right + 9 * low + 27 * high) * 3;
+    const first = gb.count, z = (left + 3 * right + 9 * low + 27 * high) * 3;
     poly(gb, P, n, col);
     if (TUNING.edge > 0 && gb.weather && worn.has(col.k || 0)) gb.weather.push(first, [0, 0, z, 230, 255, 0, z, 230, 255, 255, z, 230, 0, 255, z, 230]);
   }
@@ -205,7 +217,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
     const cap = profile.at(-1);
     const at = center.map((x,k) => x + axis[k]*cap[0]);
-    const face = prev.map(i => gb.v(...gb.p.slice(3*i,3*i+3), ...axis, at[0], at[2], color));
+    const face = prev.map(i => gb.v(gb.p[3*i], gb.p[3*i+1], gb.p[3*i+2], ...axis, at[0], at[2], color));
     for (let i=2; i<sides; i++) gb.tri(face[0], face[i-1], face[i], ...axis);
   }
 
@@ -310,7 +322,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
         if(Math.abs(h-lip)<.001&&Math.abs(jamb-u)>Math.abs(edge-u))continue;
         lip=h;edge=jamb;
       }
-      const first=gb.s.length;
+      const first=gb.count;
       rect(gb,f,x,end,y0,y1,0,stone);
       const mask=[];
       for(const [p,y] of [[x,y0],[end,y0],[end,y1],[x,y1]]){
@@ -324,7 +336,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   const byte = c => Math.max(0, Math.min(255, Math.round(c * 255))), metre = v => Math.max(0, Math.min(65535, Math.round((v + 1) / 16 * 65535)));
   function paintedWindow(T, f, o, col) {
     const win = o.kind === 'win', side = !win ? 0 : o.shutters ? .482 : .12, low = win ? .12 : 0, high = win ? .18 : 0;
-    const w = o.u1 - o.u0, h = o.v1 - o.v0, first = T.glass.s.length;
+    const w = o.u1 - o.u0, h = o.v1 - o.v0, first = T.glass.count;
     rect(T.glass, f, o.u0 - side, o.u1 + side, o.v0 - low, o.v1 + high, .03, o.col);
     const spots = [[-side, -low], [w + side, -low], [w + side, h + high], [-side, h + high]].flatMap(([x, y]) => [metre(x), metre(y), Math.round(w / 16 * 65535), Math.round(h / 16 * 65535)]);
     const sash = Math.max(0, FRAMES.indexOf(T.frame)), trim = T.trim;
@@ -678,17 +690,21 @@ export function* buildingSteps(THREE, world, opts = {}) {
   function emit(b, lod, T) {
     if (b.detached || !b.look) return draw(b, lod, T);
     if (b.look.gone) return;
-    const look = b.look, into = movers.get(look.home) || movers.set(look.home, mover(look.home, opts.district)).get(look.home);
-    if (!look.ready) { look.ready = true; for (const [p, shops] of look.stores) stores.set(p, shops); }
-    const list = [T.body, T.glass, T.iron, T.shop, T.sign, ...Object.values(T.kit?.batches || {})], from = list.map(g => g.p.length), extra = T.kit?.extras.length;
+    stock(b.look);
+    abroad(b.look, lod, T);
+  }
+  function stock(look) { if (!look.ready) { look.ready = true; for (const [p, shops] of look.stores) stores.set(p, shops); } }
+  function abroad(look, lod, T, P) {
+    const into = movers.get(look.home) || movers.set(look.home, mover(look.home, opts.district)).get(look.home);
+    const list = [T.body, T.glass, T.iron, T.shop, T.sign, ...Object.values(T.kit?.batches || {})], from = list.map(g => g.count === undefined ? g.p.length : g.count * 3), extra = T.kit?.extras.length;
     dwell(look.home);
-    try { draw(look, lod, T); } finally { dwell(opts.district); }
+    try { draw(look, lod, T, P); } finally { dwell(opts.district); }
     list.forEach((g, i) => into.solid(g, from[i]));
     T.kit?.extras.slice(extra).forEach(into.loose);
   }
-  function draw(b, lod, T) {
-    if (b.detached) return;
-    const P = plan(b), r = rng(P.seed * 7919 + 13);
+  function draw(b, lod, T, P = b.detached ? null : plan(b)) {
+    if (!P) return;
+    const r = rng(P.seed * 7919 + 13);
     elevation(b,P,house);
     // Only apply relief after the fabric builder accepts a wall. Upper
     // parts, suppressed duplicates and setback shafts don't own a street base.
@@ -1233,7 +1249,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
         box(T.body,f,u-.85,u+.85,y0,y,d-tread,d,stone);
         // Last four vertices are the horizontal tread. X measures traffic
         // across its width and Y runs from riser to leading edge.
-        T.body.weather.push(T.body.s.length-4,[0,0,0,255,255,0,0,255,255,255,0,255,0,255,0,255]);
+        T.body.weather.push(T.body.count-4,[0,0,0,255,255,0,0,255,255,255,0,255,0,255,0,255]);
         sweep(T.body,f,[[u-.858,d],[u+.858,d]],y+.006,P_NOSE,stone);
       }
       for (const s of [-1, 1]) {
@@ -1418,7 +1434,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   const group = new THREE.Group(); group.name = 'BackBayBuildings';
   const obstacles = [], shopBays = [];
-  // ?facades=data swaps a building's kit, and the new kit has other stoops and fences. Street trees, lamps, parked cars and props are
+  // ?facades=data swaps a building's kit, and the new kit has other stoops and fences. Street trees, lamps and props are
   // placed around those obstacles, so they would all move. The old kit's obstacles stay as `ghost`s: placement sees them (collide),
   // the walker does not (moveWalker), so the street furniture lands exactly where it does by default.
   const dataGhosts = [];
@@ -1474,14 +1490,36 @@ export function* buildingSteps(THREE, world, opts = {}) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + t.want;
     return { tile: t, lod: t.want, next: 0, group: g, parts: [], made: [], ...fresh(t.want) };
   }
+  const ROLES = { body: () => M.body, glass: () => M.glass, iron: () => M.iron, shop: () => nb.materials.shop, sign: () => nb.materials.sign };
+  const roleOf = m => { for (const k in ROLES) if (m.material === ROLES[k]()) return k; for (const k of ['body', 'facade', 'metal']) if (m.name === 'aerial-' + k) return m.name; throw Error('no role for ' + m.name); };
+  const materialOf = role => ROLES[role]?.() || air[role.slice(7)];
+  function brief(b) {
+    if (b.detached || b.look?.gone) return null;
+    const own = b.look || b;
+    if (b.look) { stock(own); dwell(own.home); }
+    try {
+      const P = plan(own);
+      nb.nameAll(P);
+      for (const e of P.edges) if (!e.fac || P.kind === 'plain') openWall(own, e);
+      return { P, own, frame: FRAMES.indexOf(P.frame), home: b.look && own.home, town: own.town || null, b: { ...own, look: undefined, edges: undefined, stores: undefined, open: undefined, fronts: undefined, here: undefined } };
+    } finally { dwell(opts.district); }
+  }
+  function bake(T, one, last) {
+    if (one?.frame >= 0) one.P.frame = FRAMES[one.frame];
+    if (one?.home) abroad(one.b, T.lod, T, one.P); else if (one) draw(one.b, T.lod, T, one.P);
+    pack(T, last);
+    while (T.parts.length) assemble(T);
+    if (T.kit.extras.length) throw Error('needs the page');
+  }
+  const begin = lod => ({ lod, parts: [], made: [], ...fresh(lod) });
   const PARTS = [['body', () => M.body, true], ['glass', () => M.glass, true], ['iron', () => M.iron, !mobile], ['shop', () => nb.materials.shop, true], ['sign', () => nb.materials.sign, true]];
   function pack(T, all) {
     const next = fresh(T.lod);
     for (const [name, mat, shadow] of PARTS) {
       const gb = T[name];
-      if (gb.empty || !all && gb.s.length < FULL) continue;
+      if (gb.empty || !all && gb.count < FULL) continue;
       T[name] = next[name];
-      T.parts.push(g => { const m = new THREE.Mesh(gb.geo(), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.i.length / 3; });
+      T.parts.push(g => { const m = new THREE.Mesh(gb.geo(), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.used / 3; });
     }
     const kit = T.kit;
     if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); stats.tris += kit.triangles; }); }
@@ -1548,58 +1586,130 @@ export function* buildingSteps(THREE, world, opts = {}) {
   const FLIGHT = mobile ? 900 : 2600, SKYLINE = mobile ? 1400 : 2200;
   for (const t of all) t.reach = Math.min(SKYLINE, 12 * t.list.reduce((h, b) => Math.max(h, b.h || 0), 0));
   const NEAR0 = NEAR, setReach = k => { if (k !== reach) { reach = k; NEAR = NEAR0*k; BUDGET = (opts.budgetMs ?? 5)*(k > 1 ? 1.5 : 1); } };
-  // soft: swaps dissolve (the district on screen). rush: metres a second, so the queue favours what is still plain.
-  let settled = false;
-  function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0) {
+  let settled = false, before = 0, asking = null, closed = false;
+  const sent = new Set(), helper = opts.helper, mine = new WeakSet();
+  function ask(t) {
+    const J = asking ||= { tile: t, lod: t.want, next: 0, job: helper.open(opts.district, t.want) };
+    const items = [], end = Math.min(t.list.length, J.next + 4);
+    while (J.next < end) items.push(brief(t.list[J.next++]));
+    const last = J.next === t.list.length, towns = [...new Set([opts.district, ...items.map(i => i?.town).filter(Boolean)])];
+    J.job.add(items, last, towns);
+    if (!last) return true;
+    asking = null; sent.add(J);
+    J.job.done(made => {
+      sent.delete(J);
+      if (closed) return;
+      if (!made) { mine.add(t); return; }
+      if (t.want !== J.lod || t.lod === J.lod) return;
+      const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + J.lod;
+      const T = { tile: t, lod: J.lod, group: g, made: [] };
+      for (const q of made) {
+        const m = new THREE.Mesh(q.geometry, materialOf(q.role));
+        m.castShadow = q.cast; m.receiveShadow = true; if (q.role.startsWith('aerial-')) m.name = q.role;
+        stats.tris += q.geometry.index.count / 3;
+        T.made.push(m);
+      }
+      const all = new THREE.Group(); for (const m of T.made) all.add(m); opts.wire?.(all); T.made = [...all.children];
+      if (J.lod === 0) for (const m of T.made) lighten(m.geometry);
+      landing.push(T);
+    });
+    return false;
+  }
+  const landing = [], UPLOAD = mobile ? 30000 : 90000, HOLD = 45, SOON = 45;
+  function along(t, x, z, ox, oz) {
+    let d = Infinity;
+    for (let k = 0; k <= 4; k++) d = Math.min(d, tileDist(t, ox + (x - ox) * k / 4, oz + (z - oz) * k / 4));
+    return d;
+  }
+  function land() {
+    let room = UPLOAD;
+    while (landing.length && room > 0) {
+      const T = landing[0], t = T.tile;
+      if (t.want !== T.lod) { scrap(T); landing.shift(); continue; }
+      if (T.group.parent !== group) group.add(T.group);
+      while (T.made.length && room > 0) { const m = T.made.shift(); room -= m.geometry.attributes.position?.count || 0; show(T, m, true); }
+      if (T.made.length) return;
+      landing.shift();
+      apply(t, T.lod, T, true);
+    }
+  }
+  function build(T) {
+    if (T.parts.length) assemble(T);
+    else if (T.next < T.tile.list.length) { emit(T.tile.list[T.next++], T.lod, T); pack(T, T.next === T.tile.list.length); }
+    return T.parts.length > 0 || T.next < T.tile.list.length;
+  }
+  function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0, ox = x, oz = z) {
     if (!settled) { groundParts(tiles, opts.district); finishCrossings(world); settled = true; }
-    const late = Math.min(120, Math.max(0, rush - 15)*4);
+    const late = Math.min(120, Math.max(0, rush - 15)*4), wx = x - ox, wz = z - oz, going = Math.hypot(wx, wz) > 5;
     queue.length = 0;
     for (let i = 0; i < all.length; i++) {
-      const t = all[i], d = overview ? Math.hypot(tileDist(t, x, z), height) : tileDist(t, x, z);
+      const t = all[i], flat = going ? along(t, x, z, ox, oz) : tileDist(t, x, z), d = overview ? Math.hypot(flat, height) : flat;
       const far = Math.max(overview ? FLIGHT : MID, t.reach);
       let want = d < NEAR ? 0 : d < far ? 1 : 2;
-      if (t.lod === 0 && want === 1 && d < NEAR + 12) want = 0;
+      if (t.lod === 0 && want === 1 && d < NEAR + HOLD) want = 0;
       if (t.lod === 1 && want === 2 && d < far + 20) want = 1;
       t.want = want;
       t.dist = d + (t.lod === 1 && want === 0 ? late : 0);
+      if (going && ((t.i + .5) * TILE - ox) * wx + ((t.j + .5) * TILE - oz) * wz < 0) t.dist += 60;
       if (want !== t.lod) queue.push(t);
     }
     if (pending && pending.tile.want !== pending.lod) { scrap(pending); pending = null; }
-    if (!queue.length) { stats.buildMs = 0; return 0; }
+    if (!soft || force) for (const T of landing.splice(0)) scrap(T);
+    if (!queue.length) { land(); stats.buildMs = 0; before = 0; return landing.length; }
     queue.sort(priority);
-    const t0 = performance.now();
-    // Keep the previous tile visible until all three new batches are ready.
-    // One in-flight tile bounds JS array memory even during rapid movement.
-    if (pending) {
-      const i = queue.indexOf(pending.tile);
-      queue[i] = queue[0]; queue[0] = pending.tile;
-    }
-    const first = queue.find(t => t.want < 2), urgent = first && first.lod === 2 && first.dist < 60;
-    const spend = soft && !urgent ? Math.min(BUDGET, 3) : BUDGET;
-    for (const t of queue) {
-      if (t.want === 2) { apply(t, 2, null, soft); continue; }
-      const T = pending ||= start(t), over = () => !force && performance.now() - t0 > spend;
-      while (T.next < t.list.length && !over()) { emit(t.list[T.next++], t.want, T); pack(T, T.next === t.list.length); }
-      if (soft && !force) {
-        if (T.group.parent !== group) group.add(T.group);
-        while (T.parts.length && !T.made.length && !over()) assemble(T);
-        if (T.made.length) { show(T, T.made.shift(), true); break; }
-        if (T.next < t.list.length || T.parts.length) break;
-      } else {
-        while (T.parts.length && !over()) assemble(T);
-        while (T.made.length) show(T, T.made.shift(), false);
-        if (T.next < t.list.length || T.parts.length) break;
+    const t0 = performance.now(), gap = before ? Math.min(50, t0 - before) : 16;
+    before = t0;
+    if (soft && !force) {
+      land();
+      const next = queue.find(t => t.want < 2 && !landing.some(T => T.tile === t)), urgent = next && (next.lod === 2 ? next.dist < 60 : next.want === 0 && tileDist(next, ox, oz) < SOON);
+      const spend = Math.min(BUDGET * 1.6, Math.max(3, gap * (urgent ? .3 : .18))), over = () => performance.now() - t0 > spend;
+      for (const t of queue) if (t.want === 2) apply(t, 2, null, true);
+      if (asking && asking.tile.want !== asking.lod) { asking.job.drop(); asking = null; }
+      const ready = helper?.ready() && !pending;
+      if (ready) for (const t of [asking?.tile, ...queue]) {
+        if (!t || t.want === 2 || t.lod === t.want || mine.has(t) || over() || sent.size + landing.length > 3) continue;
+        if (landing.some(T => T.tile === t) || [...sent].some(J => J.tile === t && J.lod === t.want)) continue;
+        if (asking && asking.tile !== t) continue;
+        let more = true;
+        while (more && !over()) more = ask(t);
+        if (more) break;
       }
-      apply(t, t.want, T, soft);
-      pending = null;
-      if (over()) break;
+      for (const t of [pending?.tile, ...queue]) {
+        if (!t || t.want === 2 || t.lod === t.want || ready && !mine.has(t) || over() || landing.length > 1) continue;
+        if (landing.some(T => T.tile === t)) continue;
+        const T = pending ||= start(t);
+        if (T.tile !== t) continue;
+        let more = true;
+        while (more && !over()) more = build(T);
+        if (more) break;
+        landing.push(T); pending = null;
+      }
+    } else {
+      const over = () => !force && performance.now() - t0 > BUDGET;
+      if (pending) {
+        const i = queue.indexOf(pending.tile);
+        queue[i] = queue[0]; queue[0] = pending.tile;
+      }
+      for (const t of queue) {
+        if (t.want === 2) { apply(t, 2, null, false); continue; }
+        const T = pending ||= start(t);
+        let more = true;
+        while (more && !over()) more = build(T);
+        if (more) break;
+        while (T.made.length) show(T, T.made.shift(), false);
+        apply(t, t.want, T, false);
+        pending = null;
+        if (over()) break;
+      }
     }
     stats.buildMs = performance.now() - t0;
     stats.lod0 = 0; stats.lod1 = 0; for (const t of tiles.values()) { if (t.lod === 0) stats.lod0++; else if (t.lod === 1) stats.lod1++; }
-    return queue.length;
+    return queue.length + landing.length;
   }
   function dispose() {
+    closed = true; asking?.job.drop(); asking = null;
     if (pending) scrap(pending); pending = null;
+    for (const T of landing.splice(0)) scrap(T);
     blocks?.dispose();
     for (const t of all) { t.settle?.(); if (t.obj) apply(t,2); }
     railTex.dispose(); nb.dispose();
@@ -1607,5 +1717,5 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   // Between builds, join one block of distant tiles per call to save draw calls.
   const settle = () => blocks?.join();
-  return { group, update, setReach, settle, obstacles, stats, materials: M, plan, dispose };
+  return { group, update, setReach, settle, obstacles, stats, materials: M, plan, dispose, brief, begin, bake, roleOf };
 }

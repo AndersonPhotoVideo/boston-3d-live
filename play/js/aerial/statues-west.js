@@ -3,7 +3,7 @@
 // sizes and poses come from the photographs listed in _review/statues-west/SOURCES.txt.
 //
 // Nothing here claims a building (every hero is `bare`) and nothing is solid while the district is being laid out (`open`): the street
-// trees, lamps, benches and parked cars come from one random sequence that reacts to every obstacle already in the world, so a statue
+// trees, lamps and benches come from one random sequence that reacts to every obstacle already in the world, so a statue
 // that is solid too early would re-roll them across the whole district. statueObstacles() (called from walk.js after the streetscape
 // and props exist) makes the plinths solid and adds the night uplights.
 import { SURF, PROFILE, rng, rect, circle, tidy } from './kit.js';

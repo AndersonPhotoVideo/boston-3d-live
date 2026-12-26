@@ -18,7 +18,9 @@ const prologue = {
         { from: { on: fitzy, r: .5, u: 1.5, f: 2.7 }, to: { on: fitzy, r: .3, u: 1.55, f: 2.1 }, look: { on: fitzy, u: 1.4 }, fov: 38, t: 2.4, music: 'comedy', act: () => m.act(fitzy, 'wave'), say: ['fitzy', 'Mack! Perfect timing. Do NOT look at the truck.'] },
         S.close(mack, { side: -1, t: 1.1, act: () => mack.face(truck.spot) }),
         { from: [-2.4, 1.2, 2.2], to: [-2.9, 1.9, .6], look: { on: truck, u: 1.8 }, lookTo: { on: truck, u: 2.2 }, fov: 48, wide: true, t: 2.6, act: () => m.act(fitzy, 'talk'), say: ['fitzy', 'Okay. So you\'re looking at the truck.'] },
+        S.close(mack, { side: 1, t: 1.8, say: ['mack', 'I\'ve been back in Boston nine minutes.'] }),
         S.two(fitzy, mack, { side: 1, t: 2.6, act: () => { mack.face(fitzy.spot); fitzy.face(mack.spot); }, say: ['fitzy', 'It\'s not stolen. It\'s pre-borrowed. Get in, you\'re driving.'] }),
+        S.close(mack, { side: -1, t: 1.2, say: ['mack', 'Why am I driving?'] }),
         S.over(mack, fitzy, { t: 2.4, act: () => m.act(fitzy, 'talk'), say: ['fitzy', 'I lost my license in a card game. With a cop.'] }),
         { from: { on: cop, r: 1.6, u: 1.3, f: 3.4 }, to: { on: cop, r: 1.1, u: 1.5, f: 2.6 }, look: { on: cop, u: 1.55 }, fov: 38, t: 1.7, act: () => { m.act(cop, 'point'); m.sfx('siren', { at: cop.spot, vol: .5 }); }, say: ['cop', 'STEP AWAY FROM THE FRIGGIN\' CRULLERS!'] },
         S.over(fitzy, cop, { back: 1.5, fov: 32, t: 1.5, act: () => { fitzy.face(cop.spot); mack.face(cop.spot); cop.to(m.off(fitzy.spot, -2.2, 0), { speed: 3 }); }, say: ['fitzy', 'That\'s the cop.'] }),
@@ -31,11 +33,13 @@ const prologue = {
       const drop = () => {
         const y = G.me.yaw, from = { x: G.me.x - sin(y) * 4, y: G.ground(G.me.x, G.me.z) + 1.6, z: G.me.z + cos(y) * 4 }; m.props.toss('donut', 9, from, { v: 4, up: 3, scale: 2.1, life: 9, dir: [-sin(y) * .7, cos(y) * .7] }); m.props.toss('donutbox', 1, from, { v: 2, up: 3, scale: 1.6 }); m.sfx('whoosh'); dozen++; loose = 1.1;
       };
+      const lost = new Map(), rejoin = (a, dt, reach, wait, back, side = 0) => { const n = m.far(a) > reach ? (lost.get(a) || 0) + dt : 0; lost.set(a, n < wait ? n : 0); if (n < wait) return false; const s = m.behind(back, side), p = m.here(s); if (a.place) a.place(s, G.me.yaw); else Object.assign(a, { x: p.x, z: p.z, h: G.me.yaw + p.turn, v: 0, vx: 0, vz: 0, path: null }); return true; };
       m.button('dozen', { label: 'Drop a dozen', run: drop, cool: 1.7, when: () => full().length > 0 || !!m.has('biscuit') });
       add(30, 0, .35); m.chat([['fitzy', 'Drive! DRIVE! Mind the donuts!'], ['fitzy', 'Actually, no. LOSE the donuts. They\'re cops, Mack. Think about it.']]);
       const lines = ['It\'s working! He pulled over! He\'s got a napkin!', 'Two down! That one\'s taking a box for his wife!'];
       m.each(dt => {
         if (abs(G.me.speed) > 4 || fed) for (const o of cops) if (!o.off) { o.off = true; o.c.chase({ aggression: o.a }); }
+        for (const o of full()) if (rejoin(o.c, dt, 110, 6, 30)) o.off = false;
         loose -= dt; if (!m.cut.on && abs(G.me.speed) > 6 && random() < dt * 1.1) { const y = G.me.yaw; m.props.toss('donut', 1, { x: G.me.x - sin(y) * 3, y: G.ground(G.me.x, G.me.z) + 2.4, z: G.me.z + cos(y) * 3 }, { v: 3, up: 4, scale: 1.7, life: 6 }); }
         for (const o of full()) if (loose > 0 && m.far(o.c) < 34) { o.on = false; loose = 0; o.c.stop?.(); o.c.park?.(); o.c.siren?.(false); const s = o.c.spot; G.after(.8, () => { if (!m.ended) { const a = m.actor('cop', m.off(o.c, 2.2, .5)); a.hold?.('donut'); m.act(a, 'cheer'); } }); m.sfx('cheer', { at: s }); m.chat([['fitzy', lines[fed++] || 'NOM. That\'s a direct quote.']]); break; }
       });
@@ -46,15 +50,15 @@ const prologue = {
       const spot = m.behind(24), horse = m.get('biscuit', () => m.actor('horse', spot, G.me.yaw, { exact: true })), duggan = m.get('duggan', () => m.actor('duggan', spot, G.me.yaw, { exact: true }));
       m.act(duggan, 'ride'); try { horse.carry ? horse.carry(duggan) : (duggan.mount || horse.mount)?.call(duggan.mount ? duggan : horse, duggan.mount ? horse : duggan); } catch {}
       m.sfx('neigh'); m.chat([['duggan', 'This is Sergeant Duggan! I\'m gluten free! And I have a HORSE!'], ['fitzy', 'She\'s gluten free, Mack! We got NOTHING!'], ['fitzy', 'Wait. Is the HORSE gluten free?']]);
-      let t = 0, ate = false; m.each(dt => { if (ate) return; if ((t += dt) > .5) { t = 0; const d = m.far(horse); horse.to(m.behind(d > 12 ? 3 : 7), { speed: clamp(abs(G.me.speed) + (d - 10) * .5, 4, 15), through: true }); } if (loose > 0 && m.far(horse) < 40) { ate = true; horse.halt?.(); horse.to(m.off(horse, 0, 1.2)); m.act(horse, 'eat'); m.sfx('neigh', { at: horse.spot }); m.chat([['duggan', 'Biscuit, no. Biscuit. BISCUIT, NO!'], ['fitzy', 'HA! Get in there, Biscuit!']]); } });
+      m.goal('Feed the horse', 'Drop a dozen'); const before = dozen; let t = 0, ate = false; m.each(dt => { if (ate) return; rejoin(horse, dt, 40, 3, 20); if ((t += dt) > .5) { t = 0; const d = m.far(horse); horse.to(m.behind(d > 12 ? 3 : 7), { speed: clamp(abs(G.me.speed) + (d - 10) * .5, 4, 15), through: true }); } if (loose > 0 && (m.far(horse) < 40 || dozen > before + 3)) { ate = true; horse.halt?.(); horse.to(m.off(horse, 0, 1.2)); m.act(horse, 'eat'); m.sfx('neigh', { at: horse.spot }); m.chat([['duggan', 'Biscuit, no. Biscuit. BISCUIT, NO!'], ['fitzy', 'HA! Get in there, Biscuit!']]); } });
       await m.until(() => ate, { kind: 'press', press: drop }); m.goal('Drive to Nana\'s', 'North End'); await m.wait(5);
       m.v.dozen = dozen; m.free(cops.map(c => c.c)); m.drop('biscuit'); m.drop('duggan');
     },
     async m => {
       const n = m.road(NANA(m)); m.music('comedy'); m.each(() => { if ((m.motors?.damage || 0) > .55) { m.motors.repair(); m.sfx('punch'); m.bark('fitzy', ['That\'s fine. That part was decorative.', 'I got tape. Keep driving.', 'It\'s supposed to sound like that now.']); } }); 
-      m.chat([['fitzy', 'Okay. Breathe. So I need to tell you a thing.'], ['fitzy', 'I owe fifty grand to Chip Worthington the Fourth. Due Christmas.'], ['fitzy', 'And he\'s knocking down Nana\'s building. For micro-lofts.'], ['fitzy', 'You know what a micro-loft is? It\'s a closet with a view of a closet.'], ['fitzy', 'So we get fifty grand. Or we piss him off so bad he leaves Boston.'], ['fitzy', 'Honestly? The second one\'s more our skill set.'], ['fitzy', 'Also he put oat milk in the holy water at Saint Leonard\'s. Allegedly.']], .9);
+      m.chat([['fitzy', 'Okay. Breathe. So I need to tell you a thing.'], ['fitzy', 'I owe fifty grand to Chip Worthington the Fourth. Due Christmas.'], ['mack', 'Who lends YOU fifty grand?'], ['fitzy', 'I put down collateral. I thought that meant, like, a reference.'], ['mack', 'What did you put down, Fitzy?'], ['fitzy', 'And he\'s knocking down Nana\'s building. For micro-lofts.'], ['mack', 'Fitzy. You didn\'t.'], ['fitzy', 'She doesn\'t know that part. Please don\'t tell her that part.'], ['fitzy', 'You know what a micro-loft is? It\'s a closet with a view of a closet.'], ['fitzy', 'So we get fifty grand. Or we piss him off so bad he leaves Boston.'], ['fitzy', 'Honestly? The second one\'s more our skill set.'], ['fitzy', 'Also he put oat milk in the holy water at Saint Leonard\'s. Allegedly.']], .9);
       await m.go(n.spot, { text: 'Drive to Nana\'s', sub: 'North End', r: 12, slow: 5, leash: 3, keep: m.markAt });
-      m.hush(); await m.wait(.3);
+      await m.heard(20); await m.wait(.3);
     },
     async m => {
       const { S } = m.cut, n = NANA(m), dot = m.get('dot', () => m.actor('dot', n, 0)), side = m.yawTo(n, m.mine()); dot.face(m.mine());
@@ -64,6 +68,7 @@ const prologue = {
         { from: [3.2, 1.2, 7], to: [2.4, 1.6, 5.2], look: { on: dot, u: 1.4 }, fov: 40, t: 2.8, act: () => m.act(dot, 'talk'), say: ['dot', 'You\'re late, and you smell like a fryer\'s ass. Sit.'] },
         S.close(f, { t: 2, say: ['fitzy', 'Nana, we got donuts.'] }), S.close(dot, { t: 2.4, side: -1, act: () => m.act(dot, 'talk'), say: ['dot', 'You got ONE donut. The rest are on Boylston. It\'s on the news.'] }),
         S.two(dot, k, { t: 2.6, say: ['dot', 'Mack. Forty years I made that building\'s sauce. I\'m not leaving it.'] }),
+        S.close(k, { t: 1.6, say: ['mack', 'When does he want you out?'] }), S.close(dot, { side: 1, t: 2.8, say: ['dot', 'Christmas Eve. He sent a card about it. There\'s a snowman on it.'] }),
         S.close(dot, { d: 1.35, t: 2.8, act: () => m.act(dot, 'point'), say: ['dot', 'So we ruin that little shit\'s whole life. But first, you eat.'] }),
       ], { face: side + PI });
     },
@@ -83,7 +88,8 @@ const saver = {
       await m.scene({ at: m.v.bay, yaw: y }, [
         { from: { on: cone, r: -side * 2.4, u: .5, f: 1.6, flat: true }, to: { on: cone, r: -side * 1.8, u: .7, f: 1.1, flat: true }, look: { on: cone, u: .4 }, fov: 40, t: 2.6, music: 'tension', say: ['dot', 'Thirty-one years I have parked there.'] },
         S.close(dot, { side, t: 2.4, act: () => m.act(dot, 'point'), say: ['dot', 'I shoveled that spot in the blizzard of \'78. Pregnant. With a spoon.'] }),
-        S.close(bro, { t: 2.4, music: 'comedy', act: () => m.act(bro, 'shrug'), say: ['bryce', 'Lady, it\'s a public street. I moved your little cone.'] }),
+        S.close(bro, { side: -1, t: 2.4, music: 'comedy', act: () => m.act(bro, 'talk'), say: ['bryce', 'Chip Worthington said the spot comes with my apartment.'] }),
+        S.close(bro, { t: 2.4, act: () => m.act(bro, 'shrug'), say: ['bryce', 'Lady, it\'s a public street. I moved your little cone.'] }),
         S.close(dot, { side: -side, d: 1.25, t: 1.8, say: ['dot', 'Little.'] }),
         S.two(dot, bro, { side: -side, t: 2.2, act: () => m.act(dot, 'talk'), say: ['dot', 'Mack. Use the car. Be polite about it. Nah, screw polite.'] }),
       ]);
@@ -95,7 +101,7 @@ const saver = {
     },
     async m => {
       m.free(m.has('lease'), m.has('bro')); m.drop('lease'); m.drop('bro'); const cone = m.get('cone2', () => m.prop('cone', m.v.bay));
-      m.chat([['dot', 'Now somebody took my OTHER cone. It\'s the whole street, Mack.'], ['dot', 'You want war? Take ALL their space savers. Every last one.']]); m.music('chase');
+      m.chat([['dot', 'Now somebody took my OTHER cone. It\'s the whole street, Mack.'], ['dot', 'They all got a letter from Chip. Cash for the building, sign by Friday. Half of them have the pen out.'], ['dot', 'You want war? Take ALL their space savers. Every last one.'], ['mack', 'How does stealing a toilet help?'], ['dot', 'It gets them outside. Nobody signs anything while they\'re outside screaming.']]); m.music('chase');
       const left = JUNK.map(([name, at, where, yell], i) => { const r = m.road(at), side = i % 2 ? 1 : -1, s = m.off(r, side * max(.3, r.width / 2 - 2.6), 0); return { name, where, yell, s, p: m.prop(name, s, { yaw: r.yaw + (side > 0 ? -1 : 1), scale: 1.25 }), owner: m.actor(pick(['clerk', 'jogger', 'bouncer']), m.off(r, side * (r.width / 2 + 1.6), 1), r.yaw) }; });
       if (!m.me.car) { m.goal('Get back in a car'); await m.until(() => m.me.car, { kind: 'car' }); }
       const c = m.clock(150, 'Neighbours wake up in', 'The whole block came out. In slippers. With shovels.', 'dot'); let n = 0, now = null, load = [];
@@ -107,7 +113,7 @@ const saver = {
     },
     async m => {
       m.music('tension'); const start = m.along(m.v.bay, 62), G = m.game; let crullers = 14;
-      m.chat([['dot', 'Good. Now I want something in that spot nobody will EVER move.'], ['dot', 'Duggan\'s on the phone with her lawyer. Her horse is right there.']]);
+      m.chat([['dot', 'You hear that? Five families out there in their slippers, yelling. That\'s a neighborhood.'], ['dot', 'Good. Now I want something in that spot nobody will EVER move.'], ['dot', 'Duggan\'s on the phone with her lawyer. Her horse is right there.']]);
       const horse = m.get('horse', () => m.actor('horse', start.spot, start.yaw + PI)), duggan = m.get('dug', () => m.actor('duggan', m.off(start, 2.6, 5), start.yaw + PI)); m.act(duggan, 'phone');
       await m.go(horse, { text: 'Go to the police horse', sub: 'On foot. Casually.', r: 7, foot: true, icon: 'star' });
       m.chat([['fitzy', 'She\'s on hold. When she looks up, FREEZE. You\'re a statue. Be a statue.']]);
@@ -132,6 +138,7 @@ const saver = {
         { from: [-4.5, 1.1, 5.5], to: [-3.4, 1.6, 4.4], look: { on: horse, u: 1.6 }, fov: 42, t: 2.4, music: 'comedy', say: ['duggan', 'Is that my HORSE?'] },
         S.close(dot, { side: -1, t: 1.8, say: ['dot', 'That\'s a Honda.'] }), S.close(dug, { t: 2.4, act: () => m.act(dug, 'talk'), say: ['duggan', 'It\'s got a tail. It\'s wearing my hat box.'] }),
         S.close(dot, { side: 1, d: 1.3, t: 2, say: ['dot', 'It\'s an old Honda.'] }), S.two(dug, dot, { t: 3, side: -1, act: () => m.act(dug, 'shrug'), say: ['duggan', 'It\'s... twelve inches from the curb. It\'s parked legally. Son of a bitch.'] }),
+        S.close(dot, { side: -1, d: 1.35, t: 2.2, say: ['dot', 'Then it stays. And so do I.'] }),
       ]);
     },
   ],
@@ -148,6 +155,7 @@ const dunked = {
         { from: [2.4, 1.5, 3.6], to: [1.6, 1.5, 2.8], look: { on: joe, u: 1.4 }, fov: 40, t: 2.6, music: 'comedy', act: () => m.act(joe, 'talk'), say: ['joe', 'Forty larges. Steriti rink. Six minutes.'] },
         S.close(f, { t: 2, say: ['fitzy', 'Where\'s the lids, Joe?'] }), S.close(joe, { side: -1, t: 2.2, act: () => m.act(joe, 'shrug'), say: ['joe', 'Lids are for people who drive like shit.'] }),
         S.close(joe, { d: 1.3, t: 3, say: ['joe', 'And watch for Drip & Grin. They do latte art. They fight dirty.'] }),
+        S.close(f, { side: -1, t: 1.6, say: ['fitzy', 'Since when is there a Drip & Grin?'] }), S.close(joe, { side: 1, t: 3.6, say: ['joe', 'Since Chip doubled my rent and opened one across the street. I lose the rink, I lose the shop.'] }),
       ]);
       m.free(joe, f); ['joe', 'f'].forEach(m.drop); await m.hold(m.mount(TRUCK)); await m.hold(m.drive(r.spot, r.yaw));
     },
@@ -173,6 +181,7 @@ const dunked = {
         S.close(mo, { t: 2.6, act: () => m.act(mo, 'drink'), say: ['maureen', n > 24 ? 'Hot. Strong. Slightly on fire. Fine.' : 'My Kevin is in goal on HALF a coffee.'] }),
         S.two(mo, kid, { t: 2.8, act: () => m.act(mo, 'talk'), say: ['maureen', 'You drive like I parent. Here. It\'s a key. Don\'t ask what for.'] }),
         S.close(mo, { side: -1, d: 1.3, t: 2, say: ['maureen', 'Okay, it\'s for the Zamboni.'] }),
+        S.close(mo, { side: 1, t: 3.4, say: ['maureen', 'That Worthington rents our ice machine. For storage, he says. You go see what he\'s storing. And tell Joe he keeps the rink.'] }),
       ]);
     },
   ],
@@ -182,13 +191,14 @@ const LOW = bb(-905, -412);
 const storrowed = {
   id: 'storrowed', title: 'Storrowed', by: 'fitzy', icon: 'car', after: ['saver'], at: bb(-179, -374), pitch: 'Chip\'s movers have a tall truck. Boston has a low bridge.', par: [150, 240], clean: [5, 12], pay: 400, moral: 'The bridge remains undefeated since 1951.',
   unlock: { id: 'recliner', text: 'You keep the recliner. It keeps you, really.' },
-  then: { id: 'after3', name: 'Fitzy', lines: [['fitzy', 'Chip\'s got a ship coming in. Four tons of oat milk. In OUR harbor.'], ['fitzy', 'I know a guy with costumes. Don\'t say no yet.']] },
+  then: { id: 'after3', name: 'Fitzy', lines: [['fitzy', 'No couches, no showroom. He cancelled Saturday! Nana made me say it twice.'], ['fitzy', 'Chip\'s got a ship coming in. Four tons of oat milk. In OUR harbor.'], ['fitzy', 'I know a guy with costumes. Don\'t say no yet.']] },
   stages: [
     async m => {
       const { S } = m.cut, at = bb(-179, -379), y = -94 * D, truck = m.get('mover', () => mover(m, m.off({ spot: at, yaw: y }, 0, -17), y)), f = m.get('f', () => m.actor('fitzy', m.open(m.off({ spot: at, yaw: y }, 5.4, 1), .4))), g = m.get('g', () => m.actor('goon', m.open(m.off({ spot: at, yaw: y }, 5.6, -10), .4)));
       const chair = m.get('chair', () => m.prop('recliner', m.off({ spot: at, yaw: y }, 4.2, -.6), { yaw: y })); m.dark('day'); f.face(g.spot);
       await m.scene({ at, yaw: y }, [
         { from: [9, 2.4, 4], to: [7.6, 1.8, 2], look: { on: truck, u: 2 }, fov: 44, t: 2.8, music: 'comedy', say: ['fitzy', 'That truck\'s got all of Chip\'s showroom furniture. And it\'s twelve foot tall.'] },
+        S.close(f, { side: 1, t: 3.6, say: ['fitzy', 'Saturday he\'s setting it up in Nana\'s building. People come in, sit on the couch, buy her kitchen.'] }),
         S.close(f, { t: 2.6, say: ['fitzy', 'Storrow Drive bridge is ten. I\'m not good at math, but.'] }),
         { from: { on: chair, r: 1.8, u: 1, f: 2.6 }, to: { on: chair, r: 1.3, u: 1, f: 2 }, look: { on: chair, u: .6 }, fov: 36, t: 2.4, say: ['fitzy', 'So I borrowed his favourite recliner. It\'s going on YOUR roof.'] },
         S.close(g, { t: 2, act: () => m.act(g, 'point'), say: ['goon', 'HEY! That\'s the display model!'] }),

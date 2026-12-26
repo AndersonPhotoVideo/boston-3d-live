@@ -44,9 +44,13 @@ export function createCars(G, { floor, fx, bars, prey }) {
     return c;
   }
   const far = c => hypot(c.x - G.me.x, c.z - G.me.z);
+  async function gt() {
+    const [{ createCar }, BGU] = await Promise.all([import('../car.js'), import('../../vendor/BufferGeometryUtils.js')]), k = await createCar(T, BGU, { aCG: 1.4, bCG: 1.05, trackF: 1.58, trackR: 1.56, Rf: .34, Rr: .355, lite: G.mobile }), lights = [];
+    k.group.traverse(o => { if (o.isLight) lights.push(o); }); Object.assign(k.group.userData, { wheels: k.wheels, body: k.body, materials: k.materials, lights }); return k.group;
+  }
   async function model(c) {
     try {
-      const g = await c.spec.build(T); if (c.gone) return;
+      const g = await (c.spec ? c.spec.build(T) : gt()); if (c.gone) return;
       const u = g.userData; c.group = g; c.wheels = u.wheels; c.shell = u.body; c.mats = u.materials; g.rotation.order = 'YXZ'; scene.add(g); G.light.wire?.(g);
       for (const l of u.lights || []) l.visible = false;
     } catch (e) { console.error('game motors', e); }

@@ -231,7 +231,7 @@ export function* createNewbury(THREE, h) {
     nb.board = r() < .3; nb.pots = r() < .45;
   }
   function named(nb, front) {
-    if (front.sign < 0) return front;
+    if (front.sign < 0 || front.named) return front;
     if (!ranked) {
       const all = [...street.values()].sort((a, b) => a.x - b.x || a.s - b.s);
       const room = (v, i) => all.reduce((m, o) => o !== v && o.i === i ? Math.min(m, Math.abs(o.x - v.x) + (o.s === v.s ? 0 : 45)) : m, 1e9);
@@ -243,6 +243,7 @@ export function* createNewbury(THREE, h) {
     front.sign = nb.known >= 0 && front.k === 0 ? GENERIC + nb.known : street.get(front.key)?.i ?? 0;
     front.room = front.sign >= GENERIC ? KNOWN[front.sign - GENERIC].room : ROOM_OF[front.sign];
     front.style = styleOf(front.sign);
+    front.named = true;
     if (front.k === 0) {
       nb.style = front.style;
       if (nb.blade >= 0 && nb.known < 0) { const list = BLADES_FOR[front.room]; nb.blade = list[Math.floor(nb.bladePick * list.length)]; }
@@ -788,6 +789,7 @@ export function* createNewbury(THREE, h) {
     for (const M of e.fac?.mods || []) for (const q of M.nb?.fronts || []) if (q.p) out.push((q.look === 'bay' ? bayShape(e.f, q).pts : [[q.u0 - .16, 0], [q.u0 - .16, q.p], [q.u1 + .16, q.p], [q.u1 + .16, 0]]).map(([u, d]) => { const w = W(e.f, u, d, 0); return [w[0], w[2]]; }));
     return out;
   }
-  return { materials, bays, planModule, shopOps, storefront, flat, fasciaAndAwnings, forecourt, blockBase, cornerWrap, wrapSpan, wrapGround, burnShop, burnGarden, dispose };
+  function nameAll(P) { for (const e of P.edges) for (const M of e.fac?.mods || []) for (const front of M.nb?.fronts || []) named(M.nb, front); }
+  return { materials, nameAll, bays, planModule, shopOps, storefront, flat, fasciaAndAwnings, forecourt, blockBase, cornerWrap, wrapSpan, wrapGround, burnShop, burnGarden, dispose };
 }
 const P_UNUSED = 0;

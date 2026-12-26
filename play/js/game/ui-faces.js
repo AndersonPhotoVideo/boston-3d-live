@@ -6,13 +6,12 @@ const ear = (x, y, c) => `<ellipse cx="${x}" cy="${y}" rx="10" ry="14" fill="${c
 const talk = (x, y, w = 14, h = 11) => `<path d="M${x - w} ${y}q${w} ${-h * .5} ${w * 2} 0q${-w * .2} ${h * 1.9} ${-w} ${h * 1.9}t${-w} ${-h * 1.9}Z" fill="#5d1518" ${o}/><path d="M${x - w * .55} ${y + h}q${w * .55} ${-h * .5} ${w * 1.1} 0" fill="#e4666a" stroke="none"/>`;
 
 const F = {
-  mack: () => `<path d="M8 200c2-38 24-54 52-58h60c28 4 50 20 52 58Z" fill="#2c4f80" ${o}/><path d="M52 146c4 22 18 34 38 34s34-12 38-34l-12-14H64Z" fill="#234068" ${o}/><path d="M78 176v24M102 176v24" ${thin} stroke="#f2eee4"/>
-    <path d="M46 76c-6 34 0 60 12 72h64c12-12 18-38 12-72Z" fill="#3a2418" ${o}/><path d="M72 128h36v26c-6 10-30 10-36 0Z" fill="#c98d62" ${o}/>
-    <path d="M52 74c0 44 14 68 38 68s38-24 38-68c0-18-76-18-76 0Z" fill="#dda276" ${o}/><path d="M112 66c4 40-6 66-24 74 26 2 40-22 40-66Z" fill="#c98d62"/>
-    <path d="M44 78c4 10 10 6 12-6M136 78c-4 10-10 6-12-6" fill="#3a2418" ${o}/>
-    <path d="M62 82q10-7 19-1M99 81q9-6 19 1" ${thin} stroke-width="5"/>${eyes(73, 108, 93)}<path d="M90 94q-6 12 2 14" ${thin}/>
-    ${mouths(`<path d="M77 121q14 6 27-4" ${thin} stroke-width="5"/>`, talk(91, 117, 12, 8))}
-    <path d="M36 70c4-34 30-48 56-48s50 14 52 44c-30-12-72-12-108 4Z" fill="#6d6a5a" ${o}/><path d="M34 74c26-20 84-24 110-6 4 6 2 12-4 14-30-16-66-14-98 0-8 0-12-4-8-8Z" fill="#57543f" ${o}/><path d="M60 30c-6 10-8 20-8 32M92 23v34M122 32c6 10 8 18 8 28" stroke="#8c8872" stroke-width="3" fill="none"/>`,
+  mack: () => `<path d="M8 200c2-38 24-54 52-58h60c28 4 50 20 52 58Z" fill="#23242a" ${o}/><path d="M60 143c6 16 16 24 30 24s24-8 30-24" fill="#dda276" ${o}/>
+    ${ear(44, 94, '#dda276')}${ear(136, 94, '#dda276')}<path d="M46 72c-2 46 12 76 44 76s46-30 44-76c0-20-88-20-88 0Z" fill="#e6b089" ${o}/>
+    <path d="M46 88c-2 42 14 68 44 68s46-26 44-68c-4 14-10 20-18 18-16-6-36-6-52 0-8 2-14-4-18-18Z" fill="#33231b" ${o}/>
+    <path d="M60 80q11-8 22-1M98 79q11-7 22 1" stroke="#2a1c15" stroke-width="7" fill="none" stroke-linecap="round"/>${eyes(73, 108, 91)}<path d="M89 92q-6 11 3 13" ${thin}/>
+    ${mouths(`<path d="M75 124q15 6 30-3" ${thin} stroke="#e4a58c" stroke-width="5"/>`, talk(90, 118, 13, 8))}
+    <path d="M44 84c-8-34 4-62 40-66 34-4 58 18 52 66-4-12-8-22-14-28-20 6-44 4-62-4-8 8-12 18-16 32Z" fill="#33231b" ${o}/><path d="M66 30q12-8 28-6M106 28q12 5 18 16" ${thin} stroke="#5b4032"/>`,
   fitzy: () => `<path d="M2 200c2-40 26-56 56-58h64c30 2 54 18 56 58Z" fill="#11824a" ${o}/><path d="M24 158 14 200M34 153l-8 47M156 158l10 42M146 153l8 47" stroke="#fff" stroke-width="4"/><path d="M70 146l20 54 20-54" fill="#f6f3ea" ${o}/>
     <path d="M62 148c4 20 14 30 28 32 14-2 24-12 28-32" fill="none" stroke="#17120f" stroke-width="9"/><path d="M62 148c4 20 14 30 28 32 14-2 24-12 28-32" fill="none" stroke="#f3b62c" stroke-width="5" stroke-dasharray="6 3"/>
     ${ear(42, 92, '#f2b795')}${ear(138, 92, '#f2b795')}<path d="M44 66c-4 54 14 84 46 84s50-30 46-84c-2-20-90-20-92 0Z" fill="#f7c4a3" ${o}/>
@@ -60,7 +59,7 @@ F.guard = F.goon;
 F.megaclaw = F.lorenzo = F.mascot;
 F.sully = () => plain('#d9a07c', '#3a2c24', '#c8231c', '<path d="M22 178h138M42 155v43M140 155v43M91 160v38" stroke="#3d0c0a" stroke-width="12" opacity=".7"/><path d="M44 64C42 32 62 16 91 16s52 18 49 48c-28-10-70-10-96 0Z" fill="#1b1c20" stroke="#17120f" stroke-width="5"/><path d="M34 68q56-22 114 0l-4 9q-52-16-106 0Z" fill="#0e0f12" stroke="#17120f" stroke-width="5"/>');
 F.banker = () => plain('#8a5a3c', '#17120f', '#3f4248', '<path d="M66 146l25 46 25-46-8-6H74Z" fill="#fff" stroke="#17120f" stroke-width="5"/>');
-F.nigel = F.paul = F.guide = F.redcoat;
+
 F.joe = () => plain('#e9a48c', '#c9c8c4', '#f4efe4', VISOR + '<path d="M52 200v-28h78v28M58 172l-2-24M124 172l2-24" fill="#e2632a" stroke="#17120f" stroke-width="5"/><path d="M56 84q14-6 28 0M98 84q14-6 28 0" stroke="#17120f" stroke-width="4" fill="none"/><g fill="none" stroke="#17120f" stroke-width="4"><circle cx="73" cy="95" r="16"/><circle cx="110" cy="95" r="16"/></g>');
 F.lou = () => plain('#e9a48c', '#c9c8c4', '#c8322b', '<path d="M16 200l20-30 20 30M126 200l20-30 20 30" fill="#ffd84a"/><path d="M66 146l25 30 25-30-8-6H74Z" fill="#f2d13d" stroke="#17120f" stroke-width="5"/><path d="M24 60q67-18 134 0l-4 10q-63-14-126 0Z" fill="#e9dfc9" stroke="#17120f" stroke-width="5"/><path d="M48 56l8-38h70l8 38q-43-9-86 0Z" fill="#e9dfc9" stroke="#17120f" stroke-width="5"/><path d="M50 48q41-9 82 0l2 8q-43-9-86 0Z" fill="#7a1524"/><path d="M54 88h34c0 26-32 26-34 0ZM95 88h34c-2 26-34 26-34 0Z" fill="#5b3a14" stroke="#e2b94c" stroke-width="5"/>');
 F.jogger = () => plain('#7a4630', '#17120f', '#b8e23a', '<path d="M46 66q45-20 91 0v10q-45-18-91 0Z" fill="#fff" stroke="#17120f" stroke-width="5"/>');
@@ -68,9 +67,20 @@ F.redcoat = () => plain('#ecb49e', '#f3f1ea', '#b01e29', '<g fill="#f3f1ea" stro
 F.someone = () => plain('#c98d62', '#4a2d1c', '#7a7f86');
 F.trader = () => plain('#f1c3a6', '#8a6a3c', '#2b6d9c');
 F.phone = () => '<rect x="42" y="16" width="98" height="174" rx="16" fill="#1a2326" stroke="#17120f" stroke-width="5"/><rect x="52" y="34" width="78" height="128" fill="#7ee0d0"/><path d="M70 76h42M70 94h42M70 112h26" stroke="#17120f" stroke-width="6" stroke-linecap="round"/>';
+const K = 'stroke="#17120f" stroke-width="5" stroke-linejoin="round"', specs = c => `<g fill="none" stroke="${c}" stroke-width="5"><circle cx="72" cy="95" r="16"/><circle cx="110" cy="95" r="16"/><path d="M88 95h6"/></g>`;
+const tie = c => `<path d="M66 146l25 46 25-46-8-6H74Z" fill="#fff" ${K}/><path d="M84 150h14l-3 10 6 32-10 8-10-8 6-32Z" fill="${c}" ${K}/>`, long = c => `<path d="M46 74C30 110 34 150 48 160c10-10 8-50 8-82ZM136 74c16 36 12 76-2 86-10-10-8-50-8-82Z" fill="${c}" ${K}/>`;
+F.paul = F.redcoat;
+F.nigel = () => plain('#efb9a0', '#dcdad2', '#2f9c95', `${specs('#17120f')}<path d="M24 66q67-20 134 0l-4 10q-63-16-126 0Z" fill="#f2ede0" ${K}/><path d="M50 60l6-32q35-14 70 0l6 32q-41-10-82 0Z" fill="#f2ede0" ${K}/><path d="M62 148l16 40M120 148l-16 40" stroke="#b3202a" stroke-width="6"/><rect x="72" y="178" width="38" height="22" rx="4" fill="#26262b" ${K}/>`);
+F.nonna = () => plain('#e6b59a', '#e4e2de', '#5a7d4a', `<path d="M62 26c4-22 54-22 58 0Z" fill="#e4e2de" ${K}/><path d="M62 150q29 26 58 0" fill="none" stroke="#c9952c" stroke-width="6"/>`);
+F.maureen = () => plain('#f0c3a8', '#1d1a1c', '#ee7fae', `${long('#1d1a1c')}<path d="M46 66q45-20 90 0v12q-45-18-90 0Z" fill="#fff" ${K}/>`);
+F.bryce = () => plain('#f1c3a6', '#d9b064', '#8fb6d8', '<path d="M50 88h38c0 24-34 24-38 0ZM94 88h38c-4 24-38 24-38 0Z" fill="#26262b"/><path d="M84 92h14" stroke="#26262b" stroke-width="5"/>');
+F.lawyer = () => plain('#6b4430', '#17120f', '#2a2c33', tie('#8a1f2c'));
+F.neighbour = () => plain('#d9a07c', '#5a3a28', '#c77fa6', `${[[56, 40], [78, 26], [104, 26], [126, 40]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="13" fill="#e88fb4" ${K}/>`).join('')}`);
+F.goose = () => `<path d="M10 200c4-34 30-50 62-52h40c34 2 56 20 60 52Z" fill="#a08a6c" ${K}/><path d="M66 200c0-26 2-60 4-88h42c2 28 6 62 8 88Z" fill="#17120f" ${K}/><path d="M50 78c0-34 18-54 42-54s42 20 42 54-18 48-42 48-42-14-42-48Z" fill="#17120f" ${K}/><path d="M56 98c8 26 64 26 72 0 2 22-14 32-36 32s-38-10-36-32Z" fill="#fff"/><g class="blink"><circle cx="72" cy="68" r="7" fill="#fff"/><circle cx="112" cy="68" r="7" fill="#fff"/><circle cx="74" cy="69" r="3.6" fill="#17120f"/><circle cx="110" cy="69" r="3.6" fill="#17120f"/></g><path d="M60 54l20 8M124 54l-20 8" stroke="#fff" stroke-width="6" stroke-linecap="round"/>${mouths('<path d="M72 86q20-14 40 0l-8 16q-12 6-24 0Z" fill="#3b3a3d" stroke="#8a8a90" stroke-width="3"/>', '<path d="M70 84q22-14 44 0l-10 8H80Z" fill="#3b3a3d" stroke="#8a8a90" stroke-width="3"/><path d="M80 92h24l-3 22q-9 6-18 0Z" fill="#d9565b" stroke="#8a8a90" stroke-width="3"/>')}`;
+F.organist = () => plain('#e6b59a', '#8a8478', '#17120f', `<path d="M91 152l-24-12v24ZM91 152l24-12v24Z" fill="#8a1f2c" ${K}/>`);
 export const CAST = {
   mack: ['You', '#3a69a8'], fitzy: ['Fitzy', '#11824a'], dot: ['Nana Dot', '#8a2741'], prof: ['Prof', '#b85f12'], duggan: ['Sgt. Duggan', '#23416f'], chip: ['Chip Worthington IV', '#c9476a'],
-  goon: ['Goon', '#b24a62'], bouncer: ['Bouncer', '#3a3a42'], clerk: ['Clerk', '#c44d1c'], cop: ['Officer', '#23416f'], redcoat: ['Redcoat', '#c4171f'], jogger: ['Jogger', '#1f8f82'], phone: ['Unknown number', '#2c3c40'],
+  goon: ['Goon', '#b24a62'], bouncer: ['Bouncer', '#3a3a42'], clerk: ['Clerk', '#c44d1c'], cop: ['Officer', '#23416f'], redcoat: ['Redcoat', '#c4171f'], jogger: ['Jogger', '#1f8f82'], phone: ['Unknown number', '#2c3c40'], goose: ['Gerald', '#6d5b43'],
 };
 export const nameOf = who => CAST[who]?.[0] || String(who || '').replace(/[-_]/g, ' ').replace(/^./, c => c.toUpperCase());
 export const colourOf = who => CAST[who]?.[1] || '#5c4a3a';

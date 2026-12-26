@@ -130,6 +130,7 @@ export function createMenus(G, ui, { restore }) {
     pick('How hard', [[0, 'Tourist'], [1, 'Local'], [2, 'Masshole']], () => cfg.difficulty, v => { cfg.difficulty = v; G.emit('difficulty', v); });
     if (ui.touch) {
       pick('Steering size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], () => cfg.steer, v => { cfg.steer = v; });
+      pick('Look speed', [['s', 'Slow'], ['m', 'Medium'], ['f', 'Fast']], () => cfg.look, v => { cfg.look = v; });
       flip('Left-handed', () => cfg.left, v => { cfg.left = v; }, 'Swaps the thumbs around');
     }
     if (ui.touch) flip('Buzz', () => cfg.haptics, v => { cfg.haptics = v; }, 'Shakes the phone on hits, where it can');

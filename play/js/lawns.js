@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from '../vendor/three.module.min.js';
 // Patches of paving laid over the lawn (statues-east.js pad()): no blades stand inside them. The blades are dropped as they are drawn,
 // after patch() has rolled them, so the random sequence, and every tree, lamp and car, stays exactly as it was.
 export const lawnCuts=new Map();   // key -> {world, inside(x,z)}

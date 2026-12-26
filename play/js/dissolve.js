@@ -3,7 +3,7 @@
 //     share from how far it is from `watch(x, above, z)`: it comes in across the last `fromBand` metres before `from` and is
 //     gone at `to`. A near model ending where a far one starts uses the same numbers, and the two share the pixels exactly.
 //   By time: crossfade(out, in, done) swaps two models of one thing over SWAP seconds. Materials are only changed while it runs.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 const SWAP = .6, PATIENCE = 2.5, eye = { value: new THREE.Vector4(0, 0, 0, 0) };   // x, metres above the ground, z, 1 once a viewer is known
 const MAIN = /void\s+main\s*\(\s*(void)?\s*\)\s*\{/;

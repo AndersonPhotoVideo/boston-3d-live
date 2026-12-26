@@ -30,7 +30,7 @@ export function createShop(G, garage) {
 
   function aside() { const own = G.session?.rig?.carGroup; if (own?.visible) { own.visible = false; hidden.push(own); } }
   function clearest(k) {
-    const w = G.city.world, long = innerHeight > innerWidth ? 17 : 12, bulk = [...(G.life?.traffic?.list || []), ...(G.mods.motors?.cars || []).filter(o => !o.driven), ...(G.city.streets?.parked || []).filter(o => o.solid && !o.gone && o.solid.minH < 2)].filter(o => hypot(o.x - k.x, o.z - k.z) < long + 4); let best = 0, most = -1;
+    const w = G.city.world, long = innerHeight > innerWidth ? 17 : 12, bulk = [...(G.life?.traffic?.list || []), ...(G.mods.motors?.cars || []).filter(o => !o.driven)].filter(o => hypot(o.x - k.x, o.z - k.z) < long + 4); let best = 0, most = -1;
     for (let i = 0; i < 24; i++) {
       const a = PI - k.yaw + i * PI / 12, s = sin(a), c = cos(a); let d = 2;
       for (; d < long; d += 0.8) { const x = k.x + s * d, z = k.z + c * d; if (w.buildingAt?.(x, z) || w.collide(x, z, 0.6).hit || bulk.some(o => hypot(o.x - x, o.z - z) < 2.4)) break; }

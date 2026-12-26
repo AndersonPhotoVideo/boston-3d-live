@@ -163,7 +163,7 @@ function* irradiance(T, bounds, buildings, size, sun) {
 // instead of depending on canvas filter support or allocating full-size blurs.
 export function bakeDistrict(THREE, options) { return finish(bakeSteps(THREE, options)); }
 // The same, a piece at a time (js/steps.js).
-export function* bakeSteps(THREE, { bounds, buildings = [], trees = [], parked = [], lamps = [], size = 1024, sun = {x:-.86,y:.42,z:.29} }) {
+export function* bakeSteps(THREE, { bounds, buildings = [], trees = [], lamps = [], size = 1024, sun = {x:-.86,y:.42,z:.29} }) {
   const w = bounds.x1 - bounds.x0, h = bounds.z1 - bounds.z0;
   const scale = Math.min(2048, Math.max(1, size)) / Math.max(w, h);
   const dim = m => 2 ** Math.floor(Math.log2(Math.max(1, m * scale)));
@@ -207,16 +207,6 @@ export function* bakeSteps(THREE, { bounds, buildings = [], trees = [], parked =
     const r = 5 * (t.s || 1);
     a.drawImage(stamp.canvas, t.x - r, t.z - r, 2 * r, 2 * r);
   }
-  a.globalAlpha = 0.85;
-  for (const p of parked) {
-    if (++n % 400 === 0) { drawn(); yield; }
-    a.save();
-    a.translate(p.x, p.z);
-    a.rotate(p.h);
-    a.fillRect(-0.87, -2.1, 1.74, 4.2);
-    a.restore();
-  }
-  a.globalAlpha = 1;
   a.globalCompositeOperation = 'lighter';
   gradient('0,255,0', 0.92);
   for (const p of lamps) {

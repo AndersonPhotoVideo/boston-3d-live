@@ -44,6 +44,7 @@ const seedAt = (district, c) => hash(Math.round(c[0]), Math.round(c[1]), KEYS.in
 // is drawn: a district is made ready while another is still on screen. Otherwise from the records this file has been shown so far.
 const indexes = new Map(), towns = new Map();
 export const town = (district, buildings) => { towns.set(district, buildings); };
+export const townOf = district => towns.get(district);
 export const leaveTown = (district, buildings) => { if (towns.get(district) !== buildings) return; towns.delete(district); indexes.delete(district); };
 const CELL = 60;
 const cellKey = (i, j) => i * 4096 + j;

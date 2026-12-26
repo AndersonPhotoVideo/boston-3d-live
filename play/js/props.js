@@ -1,5 +1,5 @@
 // Back Bay street furniture: street-name signs, traffic signals (animated), hydrants, Big Belly bins,
-// parking meters, manholes and storm drains. Placed from world.junctions / world.pieces / parked cars.
+// parking meters, manholes and storm drains. Placed from world.junctions / world.pieces / data/meters.
 // update(t, x, z, force, overview, camera) also accepts the driving sim's update(t).
 import { streetView, uploadInstances } from './furniture.js';
 import { finish } from './steps.js';
@@ -284,17 +284,11 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     box(0.42, 0.2, 0.01, 0, 0.92, 0.335, [0.02, 0.02, 0.02]), box(0.5, 0.12, 0.01, 0, 0.35, 0.335, BBT),
   ]), M.body, bins);
 
-  // ---------- parking meters along the parked-car lanes (every other bay) ----------
-  const meters = [];
-  for (const [i, p] of (opts.parked || []).entries()) {
-    if (i % 2) continue;
-    yield;
-    const q = world.nearestRoadPoint(p.x, p.z); if (!q) continue;
-    const out = norm([p.x - q.x, p.z - q.z]), fwd = [Math.sin(p.h), -Math.cos(p.h)];
-    const x = p.x + out[0] * 1.62 + fwd[0] * 2.1, z = p.z + out[1] * 1.62 + fwd[1] * 2.1;
-    if (!clear(x, z, 0.25)) continue;
-    const it = { x, z, rot: Math.atan2(out[0], out[1]) }; meters.push(it);
-    it.solid = obstacle(x, z, 0.08);
+  const meters = [], spots = opts.meters || [];
+  for (let i = 0; i < spots.length; i += 3) {
+    if (i % 120 === 0) yield;
+    const x = spots[i], z = spots[i + 1];
+    if (clear(x, z, 0.2)) meters.push({ x, z, rot: spots[i + 2], solid: obstacle(x, z, 0.08) });
   }
   const MET = [0.2, 0.21, 0.22], MHEAD = [0.32, 0.33, 0.34];
   inst(merge([

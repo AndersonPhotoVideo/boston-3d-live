@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const html = document.documentElement;
 
 export function create(G) {
-  const root = document.createElement('div'), cfg = G.keep('ui', { steer: 'm', left: false, difficulty: 1, haptics: true, started: false, spot: null });
+  const root = document.createElement('div'), cfg = G.keep('ui', { steer: 'm', look: 'm', left: false, difficulty: 1, haptics: true, started: false, spot: null });
   const touch = matchMedia('(pointer:coarse)').matches || G.mobile && navigator.maxTouchPoints > 0;
   root.id = 'game-ui'; html.classList.add('game'); html.classList.toggle('touch', touch); document.body.append(root);
   const make = (tag, cls = '', inner = '', into = root) => { const e = document.createElement(tag); if (cls) e.className = cls; if (inner) e.innerHTML = inner; if (tag === 'button') e.type = 'button'; into?.append(e); return e; };
@@ -202,7 +202,7 @@ export function create(G) {
     boost(o) { boost = o || null; $('g-nitro').hidden = !o; if (o) $('g-nitro').style.setProperty('--full', Math.max(0, Math.min(1, o.value ?? 1))); }, guns(on) { html.classList.toggle('unarmed', !on); } });
   Object.defineProperties(ui, Object.getOwnPropertyDescriptors(createTalk(G, ui))); ui.phone = createPhone(G, ui); ui.menus = createMenus(G, ui, { restore });
 
-  function sizes() { const s = html.classList; s.toggle('lefty', !!cfg.left); s.remove('steer-s', 'steer-m', 'steer-l'); s.add('steer-' + (cfg.steer || 'm')); }
+  function sizes() { const s = html.classList; s.toggle('lefty', !!cfg.left); s.remove('steer-s', 'steer-m', 'steer-l'); s.add('steer-' + (cfg.steer || 'm')); G.state.lookGain = { s: .7, f: 1.4 }[cfg.look] || 1; }
   ui.sizes = sizes; sizes();
   function restore(game) {
     html.classList.toggle('game', game); 

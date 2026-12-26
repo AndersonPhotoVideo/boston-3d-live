@@ -85,14 +85,14 @@ export function createHouse(m, id, { nodes, level = 0 }) {
       return { x, z, r, hit: g => gap(room(g.a), [x, z]) < r };
     },
     chase(guards, { speed = 3.05, reach = .95, slick = [], why = 'Tackled.', who = 'cop' } = {}) {
-      let grab = 0; house.pace = speed; house.slick = slick; for (const g of guards) { g.a.halt(); g.mode = 'hunt'; g.step = 0; g.pace = speed; }
-      return m.each(dt => { let close = false; for (const g of guards) if (g.mode === 'hunt' && !g.down && !up() && gap(room(g.a), mine()) < reach) close = true; grab = close ? grab + dt : max(0, grab - dt * 2); if (grab > (m.ease < 1 ? .5 : .3) && !m.bot && !m.cut.on) m.fail(why, who); });
+      let grab = 0, shown = false; const limit = .8 / m.ease; house.pace = speed; house.slick = slick; for (const g of guards) { g.a.halt(); g.mode = 'hunt'; g.step = 0; g.pace = speed; }
+      return m.each(dt => { let close = false; for (const g of guards) if (g.mode === 'hunt' && !g.down && !up() && gap(room(g.a), mine()) < reach) close = true; grab = close ? grab + dt : max(0, grab - dt * 1.4); if (grab > 0 || shown) { shown = grab > 0; m.meter('grab', shown ? { label: 'Break free!', value: min(1, grab / limit), tone: 'bad' } : null); } if (grab > limit && !m.bot && !m.cut.on) { m.meter('grab', null); m.fail(why, who); } });
     },
   };
   function hunt(g, dt) {
     for (const s of house.slick || []) if (!g.a.body && (g.wet || 0) < G.time && s.hit(g) && g.a.v > 1.4) { g.wet = G.time + 9; const y = g.a.yaw; g.a.knock(sin(y), -cos(y), 3.4); m.sfx('whoosh', { vol: .6 }); m.sfx('punch', { vol: .5 }); house.onSlip?.(g); return; }
     if ((g.step -= dt) > 0 || m.cut.on) return; g.step = .22; const p = room(g.a), to = mine(), d = gap(p, to); if (up()) return;
-    const q = lead(p, to), l = hypot(q[0] - p[0], q[1] - p[1]) || 1; g.a.to(at(q[0] + (q[0] - p[0]) / l * .1, q[1] + (q[1] - p[1]) / l * .1), { speed: (g.quick || 1) * house.pace * (d > 14 ? 1.15 : 1) * (m.ease < 1 ? .92 : 1), stop: .3, through: true });
+    const q = lead(p, to), l = hypot(q[0] - p[0], q[1] - p[1]) || 1; g.a.to(at(q[0] + (q[0] - p[0]) / l * .1, q[1] + (q[1] - p[1]) / l * .1), { speed: (g.quick || 1) * house.pace * (d > 14 ? 1.15 : 1) * (.76 + .24 * m.ease), stop: .3, through: true });
   }
   m.indoors(house); return house;
 }

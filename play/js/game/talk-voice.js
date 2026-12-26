@@ -1,9 +1,10 @@
 import { PACKS } from './talk-lines.js';
+import { MORE } from './talk-clips.js';
 
 const FOLDER = new URL('../../assets/game/talk/', import.meta.url), KEEP = 10;
 
 export function createVoice(G, cfg) {
-  const packs = PACKS.map(() => null), ready = new Map(), live = new Set();
+  const names = [...PACKS, ...MORE], packs = names.map(() => null), coming = new Set(), ready = new Map(), live = new Set();
   let own = null, room = null, asked = false;
 
   function wake() {
@@ -21,13 +22,15 @@ export function createVoice(G, cfg) {
 
   function load() {
     if (asked || !allowed()) return; asked = true;
-    PACKS.reduce((before, name, i) => before.then(async () => { const r = await fetch(new URL(name, FOLDER)); if (!r.ok) throw Error(name + ' ' + r.status); packs[i] = await r.arrayBuffer(); }).catch(() => {}), Promise.resolve());
+    PACKS.reduce((before, name, i) => before.then(() => fetchPack(i)), Promise.resolve());
   }
+  async function fetchPack(i) { if (packs[i] || coming.has(i) || !names[i]) return; coming.add(i); try { const r = await fetch(new URL(names[i], FOLDER)); if (!r.ok) throw Error(names[i] + ' ' + r.status); packs[i] = await r.arrayBuffer(); } catch {} coming.delete(i); }
+  function need(clip) { return clip && allowed() ? fetchPack(clip[0]) : null; }
 
   function cut(clip) {
     const key = clip[0] + ':' + clip[1]; let b = ready.get(key);
     if (b) { ready.delete(key); ready.set(key, b); return b; }
-    const d = desk(), raw = packs[clip[0]]; if (!d || !raw) return null;
+    const d = desk(), raw = packs[clip[0]]; if (!raw) need(clip); if (!d || !raw) return null;
     b = d.ctx.decodeAudioData(raw.slice(clip[1], clip[1] + clip[2])).catch(() => null);
     ready.set(key, b); if (ready.size > KEEP) ready.delete(ready.keys().next().value);
     return b;
@@ -48,5 +51,5 @@ export function createVoice(G, cfg) {
   }
   function hush(fade = .15) { for (const h of [...live]) h.stop(fade); }
 
-  return { load, play, hush, allowed, warm: clip => { if (clip && allowed()) cut(clip); }, get loaded() { return packs.filter(Boolean).length; }, get awake() { return desk()?.ctx.state === 'running'; }, get desk() { return desk(); } };
+  return { load, need, here: clip => !clip || !allowed() || !!packs[clip[0]], play, hush, allowed, warm: clip => { if (clip && allowed()) cut(clip); }, get loaded() { return packs.filter(Boolean).length; }, get awake() { return desk()?.ctx.state === 'running'; }, get desk() { return desk(); } };
 }

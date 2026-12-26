@@ -1,5 +1,5 @@
 import {haste} from './life/people-motion.js';
-export function installControls(s,canvas,reset,view,{fly,cars,drive}){
+export function installControls(s,canvas,reset,view,{fly,drive}){
   const $=id=>document.getElementById(id), held=new Set(), pointers=new Map();
   const pace={vx:0,vz:0};
   let vx=0,vy=0,vz=0,turn=0,nod=0,panel=null,up=0,down=0,tap=null,hinted=null,hintT=0;
@@ -15,7 +15,6 @@ export function installControls(s,canvas,reset,view,{fly,cars,drive}){
   $('walking').onclick=e=>{if(s.drive)drive(false);else view(false);close();grab(e);};
   $('flying').onclick=e=>{fly(!s.fly);close();grab(e);};
   $('driving').onclick=e=>{e.currentTarget.blur();drive();close();};
-  $('cars').onclick=cars;
   // Touch buttons (2026-12-17). Drive ones press the same keys the keyboard does, so js/drive reads them as usual.
   const key=(code,on)=>window.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code}));
   function hold(id,set){
@@ -87,7 +86,8 @@ export function installControls(s,canvas,reset,view,{fly,cars,drive}){
   // The right stick turns for as long as it is held: gentle near the middle for aiming, quick at the rim.
   function turnView(dt){
     const h=Math.hypot(look.x,look.y),r=h<.1?0:((h-.1)/.9)**1.5/h*(1+.8*look.rim),k=1-Math.exp(-dt*16);
-    const calm=s.steady||1;turn+=(look.x*r*1.9*calm-turn)*k;nod+=(look.y*r*1.2*calm-nod)*k;
+    const calm=(s.steady||1)*(s.lookGain||1),lean=clamp((Math.abs(look.y)/Math.max(h,.001)-.25)/.45,0,1),rise=s.fly?1.2:.62*lean;
+    turn+=(look.x*r*(s.fly?1.9:1.4)*calm-turn)*k;nod+=(look.y*r*rise*calm-nod)*k;
     if(Math.abs(turn)+Math.abs(nod)<.001)return;
     s.yaw+=turn*dt;s.pitch=clamp(s.pitch+nod*dt,-1.27,1.51);
   }
@@ -101,7 +101,6 @@ export function installControls(s,canvas,reset,view,{fly,cars,drive}){
     if(e.code==='KeyO')view(!s.overview);
     if(e.code==='KeyF'){fly(!s.fly);grab();}
     if(e.code==='KeyG'){const out=s.drive;drive();if(out)grab();}
-    if(e.code==='KeyV')cars();
     if(e.code==='KeyH'){close();document.body.classList.toggle('clean');}
   });
   addEventListener('keyup',e=>held.delete(e.code));

@@ -108,8 +108,8 @@ export function carried(B, key, base) {
     return mine.get(i);
   };
   const flat = new Map();
-  const lift = (i, before) => {
-    const b = base?.lift(i, before) || null, S = before ? null : strandsOf(i);
+  const lift = i => {
+    const b = base?.lift(i) || null, S = strandsOf(i);
     if (!S) return b;
     if (!flat.has(i)) flat.set(i, (x, z) => { let y = 0, t = 9; for (const f of surfaces(...out(m, x, z), 1)) if (S.includes(f.S) && Math.abs(f.t) < t) { t = Math.abs(f.t); y = f.y; } return y || (b ? b(x, z) : 0); });
     return flat.get(i);
@@ -136,10 +136,10 @@ export function carried(B, key, base) {
 export function* clearUnder(streets, key) {
   if (!reaches(key)) return;
   const m = MAPS[key];
-  for (const [list, pad] of [[streets.lamps, .8], [streets.trees, 2.2], [streets.parked, 1.2]]) for (let i = list.length - 1; i >= 0; i--) {
+  for (const [list, pad] of [[streets.lamps, .8], [streets.trees, 2.2]]) for (let i = list.length - 1; i >= 0; i--) {
     if (i % 40 === 0) yield;
-    const o = list[i], [e, s] = out(m, o.x, o.z), hit = hole(e, s) || surfaces(e, s, .4).some(f => Math.abs(f.y) < .1) || surfaces(e, s, pad).some(f => list !== streets.parked ? f.y > .1 : f.y > .06 && f.y < 3.4);
-    if (!hit && !(list === streets.parked && PIERS.some(p => p.cols.some(c => Math.hypot(p.e - p.v * c - e, p.s + p.u * c - s) < 3.2)))) continue;
+    const o = list[i], [e, s] = out(m, o.x, o.z), hit = hole(e, s) || surfaces(e, s, .4).some(f => Math.abs(f.y) < .1) || surfaces(e, s, pad).some(f => f.y > .1);
+    if (!hit) continue;
     if (o.solid) { o.solid.minH = 99; o.solid.gone = true; }
     list.splice(i, 1);
   }

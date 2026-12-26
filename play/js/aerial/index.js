@@ -7,7 +7,7 @@
 //   outline  footprints that replace the map's plain buildings (any whose middle falls inside)
 //   build    draws with a Kit (kit.js) in home-district metres; k.lod is 0, 1 or 2
 //   open     true when people can walk through it (arches, pergolas): no collision walls
-//   ghost    true: streets, lamps and parked cars are planned as if this hero were not there and the buildings it replaces still stood;
+//   ghost    true: streets and lamps are planned as if this hero were not there and the buildings it replaces still stood;
 //            its collision walls arrive afterwards (heroes.settle()), so no neighbouring tree, lamp or car changes
 //   ghostObstacles  with `ghost`: flat [x, z, x, z, ...] stoop, bay and fence rings that buildings.js planned for the buildings it replaces,
 //            so cars, trees and lamps next to them keep their places (the footprints alone leave those obstacles out)
@@ -113,6 +113,7 @@ export { createCanopyFar } from './canopy-far.js';
 export const dress = fabric.dress;
 export const town = fabric.town;
 export const leaveTown = fabric.leaveTown;
+export const townOf = fabric.townOf;
 // The flat top of a building buildings.js drew itself: true when fabric.js drew it, plant and all.
 export const roofTop = (b, P, k, district, ring, y) => !!fabric.roofTop?.(b, P, k, district, ring, y);
 

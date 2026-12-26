@@ -8,41 +8,24 @@ function shape(f, q, hl, hw, H) {
 }
 
 export function climber({ group, wheels, tuning }) {
-  const held = new Map(), at = [0, 0, 0, 0], fall = [0, 0, 0, 0], L = tuning.L, W = tuning.trackF;
-  let last = 0, timer = 0, heard = -9, clock = 0;
-  const free = () => { for (const p of held.keys()) if (p.solid && !p.gone && !p.solid.gone) p.solid.minH = 0; held.clear(); };
-  const watch = () => { if (performance.now() - last < 300) return; free(); clearInterval(timer); timer = 0; };
+  const at = [0, 0, 0, 0], fall = [0, 0, 0, 0], L = tuning.L, W = tuning.trackF;
   const met = new WeakSet();
   return (dt, car) => {
     const city = here()?.city; if (!car || !city) return;
-    clock += dt; last = performance.now();
-    const parked = city.streets?.parked || [], moving = [...(city.life?.traffic?.list || []), ...(here()?.game?.mods?.motors?.cars || []).filter(o => !o.driven)], near = [];
-    for (const p of parked) {
-      if (p.gone || !p.solid) continue; const d = abs(p.x - car.x) + abs(p.z - car.z);
-      if (d < 13) { if (!held.has(p) && p.solid.minH < 2) { held.set(p, 1); p.solid.minH = 99; } if (held.has(p)) near.push(p); }
-      else if (held.has(p) && d > 16) { held.delete(p); p.solid.minH = 0; }
-    }
-    if (held.size && !timer) timer = setInterval(watch, 200);
+    const moving = [...(city.life?.traffic?.list || []), ...(here()?.game?.mods?.motors?.cars || []).filter(o => !o.driven)], near = [];
     for (const o of moving) if (abs(o.x - car.x) + abs(o.z - car.z) < 13) near.push(o);
-    const s = sin(car.heading), c = -cos(car.heading); let rising = 0, crushed = false;
+    const s = sin(car.heading), c = -cos(car.heading); let rising = 0;
     for (let i = 0; i < 4; i++) {
       const p = wheels[i].steer.position, x = car.x + s * p.z + c * p.x, z = car.z + c * p.z - s * p.x; let h = 0;
       for (const o of near) {
-        const dx = x - o.x, dz = z - o.z, a = sin(o.h), b = -cos(o.h), flat = o.flat || 1, y = shape(dx * a + dz * b, dx * b - dz * a, o.hl || 2.3, o.hw || 0.92, o.kind === 1 || o.H > 1.7 ? 1.7 : 1.42) * flat;
+        const dx = x - o.x, dz = z - o.z, a = sin(o.h), b = -cos(o.h), y = shape(dx * a + dz * b, dx * b - dz * a, o.hl || 2.3, o.hw || 0.92, o.kind === 1 || o.H > 1.7 ? 1.7 : 1.42);
         if (y > h) h = y;
-        if (y > 0.35 && dt) {
-          if (o.solid) { if (flat > 0.62) { o.flat = max(0.6, flat - dt * 1.7); crushed = true; } }
-          else if (!met.has(o)) { met.add(o); o.knock?.(0, 0, x, z); setTimeout(() => met.delete(o), 4000); }
-        }
+        if (y > 0.35 && dt && !met.has(o)) { met.add(o); o.knock?.(0, 0, x, z); setTimeout(() => met.delete(o), 4000); }
       }
       const was = at[i];
       if (h >= was) { at[i] = was + (h - was) * (1 - exp(-dt * 13)); fall[i] = 0; rising += at[i] - was; } else { fall[i] += 13 * dt; at[i] = max(h, was - fall[i] * dt); }
     }
     if (dt && rising > 0.004 && abs(car.vx) > 4.5) car.vx -= Math.sign(car.vx) * min(abs(car.vx) - 4.5, rising * 0.55);
-    if (crushed) {
-      here()?.city.streets.update(here().state.x, here().state.z, true, false, here().camera);
-      if (clock - heard > 0.5) { heard = clock; const m = here()?.game?.G?.mods || here()?.game?.mods; m?.sound?.play?.('crash', { vol: 0.8, rate: 0.75 }); m?.motors?.shake?.(0.35); }
-    }
     const front = (at[0] + at[1]) / 2, rear = (at[2] + at[3]) / 2, left = (at[0] + at[2]) / 2, right = (at[1] + at[3]) / 2;
     group.position.y += (front + rear) / 2; group.rotation.x += atan2(rear - front, L); group.rotation.z += atan2(left - right, W);
     group.userData.aloft = (front + rear) / 2;

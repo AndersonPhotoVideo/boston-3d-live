@@ -2,11 +2,11 @@ import { pick } from './story-kit.js';
 
 export const FAILS = ['Nobody saw. Everybody saw.', 'Go get a coffee. Think about it.', 'Nana is not mad. She is worse.', 'There is always Connecticut.'];
 export const NAGS = {
-  fitzy: [['fitzy', 'Mack! Where are you? I got a thing. It\'s "%".'], ['fitzy', 'You busy? You look busy. You\'re not busy. Come do "%".'], ['fitzy', 'I\'ve been standing here so long a pigeon named me. "%", let\'s go.']],
-  dot: [['dot', 'Mack, it\'s Nana. "%". And wear a hat.'], ['dot', 'I made too much lasagna. Also, "%". In that order.'], ['dot', 'The cone and I are waiting. "%", sweetheart.']],
-  prof: [['prof', 'Your assignment, "%", is late. Technically so is civilisation.'], ['prof', 'I have calculated the odds on "%". Bring a helmet.']],
+  fitzy: [['fitzy', 'Mack! Where are you? It\'s "%". It has to be today.'], ['fitzy', 'I already told a guy we\'d do it. "%". So we kind of have to.'], ['fitzy', 'I\'m on the corner like somebody stood me up. "%", Mack. Come on.']],
+  dot: [['dot', 'Mack, it\'s Nana. "%". And wear a hat.'], ['dot', 'I made too much lasagna. Come eat, and then "%".'], ['dot', 'The cone and I are waiting. "%", sweetheart.']],
+  prof: [['prof', 'Your assignment, "%", is late. I have started marking you absent.'], ['prof', 'I have calculated the odds on "%". Bring a helmet.']],
 };
-export const FINDS = [['fitzy', 'Nothing on the books. So, crimes for fun?'], ['dot', 'Sunday dinner is at two. It is always Sunday.'], ['prof', 'Gerald asked about you. Well. He bit your photograph.']];
+export const FINDS = [['fitzy', 'Nothing today. You want to sit on Nana\'s stoop and judge people\'s parking?'], ['dot', 'Sunday dinner is at two. It is always Sunday.'], ['prof', 'Gerald asked about you. Well. He bit your photograph.']];
 
 const ROLL = [['MASSHOLE', 'A true story, except all of it'], ['Mack', 'played by You'], ['Fitzy', 'on loan from a holding cell'], ['Nana Dot', 'did her own stunts'], ['The Prof', 'has tenure, so tough'], ['Gerald', 'as Himself. He bit the director.'], ['Sgt. Duggan', 'is still on hold'], ['Biscuit', 'gluten full'], ['The Bridge', 'as The Bridge. Undefeated.'], ['Donuts harmed', '1,919'], ['Turn signals used', '0'], ['No oats', 'were spared'], ['Map and photos', 'see the city credits page'], ['Made in Boston', 'Sorry about the parking']];
 export async function credits(G, kit) {

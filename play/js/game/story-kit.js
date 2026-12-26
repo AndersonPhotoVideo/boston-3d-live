@@ -69,15 +69,27 @@ export function createKit(G) {
     for (let i = 0; i < n; i++) { const q = w.nearestRoadPoint(x + sin(y) * 4 * s, z - cos(y) * 4 * s); if (!q || q.dist > 8) break; let t = q.heading; if (cos(t - y) < 0) t += PI; if (cos(t - y) < .2) break; x = q.x; z = q.z; y = t; }
     return { spot: G.there(x + cos(y) * side, z + sin(y) * side, spot.k), yaw: y - p.turn, width: r?.width || 8 };
   };
-  kit.scene = async (where, shots, o = {}) => { const key = 'saw ' + shots.find(s => s?.say)?.say[1]; if (kit.skipCuts && (!o.fresh || o.fresh[key])) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.hold(kit.cut.run(where, shots, o)); if (o.fresh) o.fresh[key] = true; check(); };
+  kit.scene = async (where, shots, o = {}) => { const key = 'saw ' + shots.find(s => s?.say)?.say[1]; if (kit.skipCuts && (!o.fresh || o.fresh[key])) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.heard(); await kit.hold(kit.cut.run(where, shots, o)); if (o.fresh) o.fresh[key] = true; check(); };
   kit.dark = (mode = 'night') => { if (G.host.tod.mode !== mode) G.host.tod.set(mode, bot, false); };
+  let mine = null, peek = 0, shy = false;
+  const arms = hex => G.host.guns?.hands?.().then(h => h.sleeves?.(hex), () => {});
+  kit.costume = (look, { show = 5, sleeve = null } = {}) => {
+    const w = G.host.walker; if (!w?.dress || !look && !mine) return;
+    if (!look) { w.dress(mine.look); arms(null); if (peek > 0 && shy) w.set(false); mine = null; peek = 0; return; }
+    if (!mine) mine = { look: w.look }; w.dress({ ...look, fig: look.fig || mine.look?.fig || 'm1', hair: mine.look?.hair || 0 }); arms(sleeve);
+    if (show && !(peek > 0)) { shy = !w.third; if (shy) { w.set(true); localStorage.setItem('boston.third', 'off'); } peek = show; }
+  };
+  kit.dressed = () => !!mine;
+  function undress(dt) { if (!(peek > 0) || kit.cut.on || (peek -= dt) > 0) return; peek = 0; if (shy) G.host.walker.set(false); }
   kit.bossOf = who => who;
   kit.behind = (d, side = 0) => { const y = G.me.yaw; return G.there(G.me.x - sin(y) * d + cos(y) * side, G.me.z + cos(y) * d + sin(y) * side); };
   kit.trail = [];
 
   const names = () => guard(() => kit.motors?.kinds?.(), null) || [], has = id => id === 'storrow-gt' || names().includes(id);
   const extra = { inspector: 'cop' };
+  const mine_ = () => { const l = G.host.walker?.look; if (!l) return 'mack'; const d = { like: 'mack', name: 'Mack', fig: l.fig }; for (const k of ['top', 'low', 'hair', 'wear']) if (l[k]) d[k] = l[k]; return d; };
   kit.actor = (who, spot, yaw = 0, o = {}) => {
+    if (who === 'mack') who = mine_();
     const s = o.exact ? spot : kit.open(spot, .35), a = guard(() => ['goose', 'horse', 'turkey', 'rat', 'lobster', 'dog'].includes(who) ? kit.cast?.beast?.(who, { spot: s, yaw, ...o }) : kit.cast?.spawn?.(typeof who === 'string' && kit.cast.looks && !kit.cast.looks[who] ? extra[who] || 'clerk' : who, { spot: s, yaw, ...o })) || stand.person(who.like || who, { spot: s, yaw });
     if (who === 'horse') a.rideable = false; if (o.hold) guard(() => a.hold?.(o.hold)); if (o.play) guard(() => a.play?.(o.play)); return kit.own(a);
   };
@@ -123,15 +135,15 @@ export function createKit(G) {
   kit.clock = (seconds, label, why, who) => { let t = seconds * min(2, .75 + .25 / (kit.ease || 1) + (kit.ease < 1 ? .15 : 0)); kit.timer(t, { label }); const off = kit.each(dt => { t -= dt; if (t <= 0) { off(); kit.timer(null); if (!bot) kit.fail(why, who); } }); return { get left() { return t; }, add(s) { t += s; kit.timer(t, { label }); }, off() { off(); kit.timer(null); } }; };
 
   kit.talk = async lines => { for (const l of lines) { if (!l) continue; await kit.hold(kit.line(...l)); } };
-  let hushes = 0; kit.mute = () => { hushes++; talkLine = Promise.resolve(); kit.hush(); };
+  let hushes = 0, unsaid = 0; kit.heard = (most = 14) => { let t = bot ? 0 : most; return unsaid > 0 && t ? kit.until(dt => unsaid <= 0 || (t -= dt) <= 0) : null; }; kit.mute = () => { hushes++; unsaid = 0; talkLine = Promise.resolve(); kit.hush(); };
   kit.veil = on => { props.veil(on); };
-  kit.chat = (lines, gap = .25) => {
-    const run = broken, id = ++talkId, era = hushes;
-    talkLine = talkLine.then(async () => { for (const l of lines) { if (run !== broken || ended || era !== hushes) return; let t = gap; await new Promise(ok => { const w = { test: dt => (t -= dt) <= 0, ok, no: ok }; waits.add(w); }); if (run !== broken || ended || era !== hushes) return; await Promise.race([kit.line(...l), run]).catch(() => {}); } }).catch(() => {});
+  kit.chat = (lines, gap = .25, aside = false) => {
+    const run = broken, id = ++talkId, era = hushes; let mine = aside ? 0 : lines.length; unsaid += mine; const said = n => { if (era === hushes) unsaid = max(0, unsaid - n); mine -= n; };
+    talkLine = talkLine.then(async () => { for (const l of lines) { if (run !== broken || ended || era !== hushes) return; let t = gap; await new Promise(ok => { const w = { test: dt => (t -= dt) <= 0, ok, no: ok }; waits.add(w); }); if (run !== broken || ended || era !== hushes) return; await Promise.race([kit.line(...l), run]).catch(() => {}); if (mine > 0) said(1); } }).catch(() => {}).finally(() => { if (mine > 0) said(mine); });
     return { done: talkLine, id };
   };
   const last = new Map();
-  kit.bark = (who, lines, every = 7) => { const now = G.time, k = who + lines[0]; if (now - (last.get(k)?.t ?? -99) < every || kit.talking > 0 || bot) return false; const seen = last.get(k)?.i ?? -1; let i = Math.floor(random() * lines.length); if (i === seen) i = (i + 1) % lines.length; last.set(k, { t: now, i }); kit.chat([[who, lines[i], { ms: length(lines[i]) * .85 }]], 0); return true; };
+  kit.bark = (who, lines, every = 7) => { const now = G.time, k = who + lines[0]; if (now - (last.get(k)?.t ?? -99) < every || kit.talking > 0 || bot) return false; const seen = last.get(k)?.i ?? -1; let i = Math.floor(random() * lines.length); if (i === seen) i = (i + 1) % lines.length; last.set(k, { t: now, i }); kit.chat([[who, lines[i], { ms: length(lines[i]) * .85 }]], 0, true); return true; };
   kit.choose = async (who, text, options) => { if (bot) { await kit.wait(.1); return 0; } const i = kit.ui?.say ? await kit.hold(kit.ui.say(who, text, { choices: options })) : await kit.hold(fallbackLine(who, text, 1200)); return clamp(+i || 0, 0, options.length - 1); };
 
   kit.seat = async (spot, yaw = 0) => {
@@ -224,7 +236,7 @@ export function createKit(G) {
 
   kit.pose = G.me;
   kit.update = dt => {
-    follow(dt); props.update(dt); stand.update(dt); kit.cut.update(dt); bumps(dt);
+    follow(dt); undress(dt); props.update(dt); stand.update(dt); kit.cut.update(dt); bumps(dt);
     for (const t of [...ticks]) if (ticks.has(t)) { try { t.fn(dt); } catch (e) { ticks.delete(t); console.error('story tick', e); } }
     for (const w of [...waits]) if (waits.has(w)) { let v; try { v = w.test(dt); } catch (e) { waits.delete(w); w.no(e); continue; } if (v) { waits.delete(w); w.ok(v); } }
   };

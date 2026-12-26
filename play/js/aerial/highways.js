@@ -5,6 +5,7 @@ import { MAPS, convert } from './maps.js';
 import { rng } from './kit.js';
 import { RAMP, toST } from '../zakim-ramp.js';
 import { built } from './flyovers.js';
+import { deck } from './decks.js';
 
 const DECK = .28;
 const ASPHALT = '#4a4b4c', MARK = '#d8d4c8', PIER = '#8a8782', GIRDER = '#86847d';
@@ -167,7 +168,7 @@ export async function createHighways(T, scene, { mobile, wire }) {
   for (const [yDeck, w, , fl, flat] of data.segs) {
     const whole = [];
     for (let i = 0; i < flat.length; i += 2) whole.push([flat[i], flat[i + 1]]);
-    if (whole.length < 2) continue;
+    if (whole.length < 2 || [whole[0], whole.at(-1)].some(p => deck(...convert('civic', 'common', ...p)) !== null)) continue;
     let pieces = [whole];
     if (overBox(whole)) {
       if (!(fl & 4)) { dropped.push([whole, w / 2 + 3]); continue; }

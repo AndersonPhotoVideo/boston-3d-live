@@ -7,6 +7,7 @@ export const OUTFITS = [
   { id: 'runner', name: 'Marathon Liar', sub: 'You stopped at mile two', price: 140, fig: 'f1', top: 0xf2d21f, low: 0x15161a, hat: 'visor:#ff5a1f' },
   { id: 'paint', name: 'Freedom Fighter', sub: 'Tea sold separately', price: 350, fig: 'm6', top: 0x23418a, low: 0xe9e2d2, hat: 'tricorn:#1c1a1a' },
   { id: 'night', name: 'Club Regular', sub: 'Glows in photos and in court', price: 420, fig: 'f4', top: 0xff3dbb, low: 0x15101c, hat: 'headset' },
+  { id: 'redcoat', name: 'The Wrong Army', sub: 'Technically stolen from a costume shop', price: 0, fig: 'm1', wear: 'turncoat', top: 0xb3202a, low: 0xe9e3d3, hat: 'tricorn:#1c1a1a', belt: 'crossbelts:#f1ece0' },
   { id: 'gold', name: 'New Money', sub: 'Everything gold but the credit score', price: 2500, fig: 'm4', top: 0xe0b13f, low: 0xe0b13f, hat: 'crown' },
 ];
 export const HATS = [
@@ -27,9 +28,11 @@ export const HATS = [
 export function createCloset(G, P) {
   const c = G.keep('closet', { own: ['mack'], hats: [''], on: 'mack', hat: null, hair: 0 });
   const outfit = () => OUTFITS.find(o => o.id === c.on) || OUTFITS[0];
-  function look() { const o = outfit(), hat = c.hat === null ? o.hat : c.hat; return { fig: o.fig, top: o.top || 0, low: o.low || 0, hair: c.hair || 0, hat: hat || '' }; }
+  function look() { const o = outfit(), hat = c.hat === null ? o.hat : c.hat; return { fig: o.fig, top: o.top || 0, low: o.low || 0, hair: c.hair || 0, hat: hat || '', belt: o.belt, wear: c.hat === null ? o.wear : undefined }; }
   function show() { const l = look(), plain = l.fig === 'm1' && !l.top && !l.low && !l.hair && !l.hat; G.host.walker.dress(plain ? null : l); G.dirty(); G.emit('look', { outfit: c.on, hat: l.hat }); }
   function win(id, say = true) { if (c.hats.includes(id)) return false; c.hats.push(id); G.dirty(); const h = HATS.find(q => q.id === id); if (say) { P.sound('pass'); G.mods.ui?.toast?.(`New hat: ${h?.name}. It is at Nana's.`, { icon: 'star', tone: 'good', ms: 4200 }); } return true; }
+  const keep = id => { if (OUTFITS.some(o => o.id === id) && !c.own.includes(id)) { c.own.push(id); G.dirty(); } };
+  G.on('unlock', e => keep(e.id));
   let back = null;
   function admire(s = 5) { const w = G.host.walker; if (back === null) back = w.third; w.set(true); admire.t = s; }
   const put = o => { c.on = o.id; c.hat = null; if (!c.own.includes(o.id)) c.own.push(o.id); show(); admire(); };

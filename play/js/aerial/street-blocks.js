@@ -12,7 +12,7 @@ import { metre, at, xyz, block, solid, closed, elevator, entrance, shelter } fro
 //   Common garage        a pavilion with a pale metal roof (roof from the overhead photo, walls a guess)
 //   bus shelters         Huntington Avenue, Massachusetts Avenue, St. James Avenue (tagged so; the usual city pattern)
 //   parking booth        Newbury Street, at the mouth of a car park (a guess)
-// Everything is `ghost`: trees, lamps and parked cars keep their places.
+// Everything is `ghost`: trees and lamps keep their places.
 const STEEL = { metal: true }, GRANITE = { finish: SURF.GRANITE }, BLACK = '#1b1e22', STONE = '#b3a897', PALE = '#c3b9a8';
 
 // ---------- printed signs, one sheet for everything here ----------

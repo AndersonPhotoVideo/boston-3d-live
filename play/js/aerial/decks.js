@@ -5,7 +5,7 @@
 // The map marks both bridges with a flag and no height, so they lay flat on the water. Here the Longfellow climbs from
 // Charles Circle over Storrow Drive to its crown in mid-river and comes down to Main Street; the Harvard Bridge carries on
 // level from its overpass over Storrow Drive (overpasses.js) and comes down to Memorial Drive.
-import { MAPS, out } from './maps.js';
+import { MAPS, convert, out } from './maps.js';
 
 export const PAVED = .06;            // a street lower than this lies on the ground
 const LIP = .9, CLEAR = 3;           // step you can take on to a ramp from the side; below CLEAR a ramp is solid
@@ -45,21 +45,40 @@ export const LONG = {
 };
 // Harvard Bridge (Massachusetts Avenue). s from Boston to Cambridge, t positive downstream (east).
 const H = axis([-2025, 383], [-2222, -154]);
-export const HARV = { ...H, half: 10.7, from: 14, end: 598, shore: [40, 566], h: curve([[14, 5.7], [60, 5.75], [300, 6.3], [465, 5.9], [530, 3.9], [583, .6], [598, 0]]) };
+const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, EDGE = 10.7;
+const rise = curve([[-122, 0], [-117, .28], [-109, .88], [-101, 1.52], [-93, 2.19], [-85, 2.88], [-77, 3.56], [-69, 4.23], [-62, 4.74], [-53, 5.44], [-44, 5.7], [14, 5.7], [60, 5.75], [300, 6.3], [465, 5.9], [530, 3.9], [576, .85], [587, .33], [592, .2], [596, 0]]);
+export const HARV = {
+  ...H, half: EDGE, from: -121.5, end: 596, shore: [40, 566], paved: [-115.5, 590], clear: 3.7, h: rise,
+  mouth: [-35.4, -32.9, -25.9, -23.2], gate: [9.5, 12.5], wall: -74, smoot: -31.1, barrier: [-108.5, 583.5], rail: [-112, 591.5], ends: [594.4, 596],
+  kerb(s, g) {
+    const k = 7.35 + .65 * ease(-116, -96, s), [a, b, c, d] = HARV.mouth;
+    return g < 0 || s <= a || s >= d ? k : s < b ? k + (EDGE - k) * (s - a) / (b - a) : s > c ? k + (EDGE - k) * (d - s) / (d - c) : EDGE;
+  },
+  walk: s => Math.max(.16, rise(s) + .13 * ease(-119, -112, s) * (1 - ease(585, 591, s))),
+};
+const strip = (g, t, half, ...runs) => runs.map(([a, b]) => [a, b, g * t, half]);
+const flared = (g, ...runs) => runs.flatMap(([a, b]) => [
+  ...strip(g, 8.15, .15, [a + 4.5, b - 4.5]),
+  ...[8.6, 8.45, 8.3].flatMap((t, i) => strip(g, t, .15, [a + 1.5 * i, a + 1.5 * i + 1.5], [b - 1.5 * i - 1.5, b - 1.5 * i])),
+]);
+const FENCES = [
+  ...flared(-1, HARV.barrier), ...flared(1, [HARV.barrier[0], HARV.mouth[0] - 1.5], [HARV.mouth[3] + 1.5, HARV.barrier[1]]),
+  ...strip(-1, 10.45, .1, HARV.rail), ...strip(1, 10.45, .1, [HARV.rail[0], HARV.mouth[1]], [HARV.mouth[2], HARV.gate[0]], [HARV.gate[1], HARV.rail[1]]),
+];
 
 // The deck at a shared point, or null: its height above the street.
 export function deck(e, s) {
   if (s > -700 - 25 && s < -600 && e < -470 && e > -1185) {
     const [a, t] = L.to(e, s);
-    if (a >= LONG.from - .01 && a <= LONG.end && Math.abs(t) <= LONG.half) return LONG.h(a);
+    if (a >= LONG.from - .01 && a <= LONG.end && Math.abs(t) <= LONG.half) return LONG.h(a) + (Math.abs(t) > 13.2 ? .14 : 0);
     if (a < LONG.from) for (const R of LONG.ramps) for (let i = 1; i < R.length; i++) {
       const p = R[i - 1], q = R[i], dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy, k = ((e - p[0]) * dx + (s - p[1]) * dy) / l;
       if (k < -.02 || k > 1.02) continue;
       if (Math.abs((e - p[0]) * dy - (s - p[1]) * dx) / Math.sqrt(l) <= p[2] + (q[2] - p[2]) * k) return Math.max(0, p[3] + (q[3] - p[3]) * k);
     }
-  } else if (e < -2000 && e > -2245 && s > -190 && s < 385) {
+  } else if (e < -1960 && e > -2245 && s > -190 && s < 505) {
     const [a, t] = H.to(e, s);
-    if (a >= HARV.from && a <= HARV.end && Math.abs(t) <= HARV.half) return HARV.h(a);
+    if (a >= HARV.from && a <= HARV.end && Math.abs(t) <= HARV.half) return Math.abs(t) <= HARV.kerb(a, Math.sign(t)) ? HARV.h(a) : a <= HARV.ends[t < 0 ? 0 : 1] ? HARV.walk(a) : null;
   }
   return null;
 }
@@ -67,6 +86,17 @@ export function deck(e, s) {
 const river = (e, s) => { const B = e > -1300 ? LONG : HARV, a = B.to(e, s)[0]; return a > B.shore[0] && a < B.shore[1]; };
 // On the painted ground beyond the map (world.js) a bridge is a road like any other, flat on the water: is (e, s) on one?
 export const bridged = (e, s) => e > -2300 && e < -500 && s > -800 && s < 450 && deck(e, s) !== null && river(e, s);
+export const landing = (key, x, z) => {
+  if (!MAPS[key]) return false;
+  const [s, t] = HARV.to(...out(MAPS[key], x, z));
+  return s > HARV.end && s < HARV.end + 40 && Math.abs(t) < 14;
+};
+export const painted = (key, line) => {
+  if (!MAPS[key]) return null;
+  const [a, b] = [line[0], line.at(-1)].map(p => HARV.to(...out(MAPS[key], ...p))), s = (a[0] + b[0]) / 2, t = (a[1] + b[1]) / 2, way = Math.sign(b[0] - a[0]);
+  if (s < HARV.from || s > HARV.end || Math.abs(a[1]) > 1.5 || Math.abs(b[1]) > 1.5) return null;
+  return { on: [4.8 - way * t, 1.6 - way * t], back: [4.8 + way * t, 1.6 + way * t], right: 6.2, left: 6.2, sides: 0 };
+};
 // Between the two carriageways of the Longfellow: tracks behind a fence.
 const tracks = (e, s) => { if (s > -590 || s < -725) return false; const [a, t] = L.to(e, s); return a > LONG.from && a < LONG.end - 30 && Math.abs(t) < LONG.rail; };
 
@@ -77,27 +107,29 @@ export function held(key) {
   return (x, z) => deck(...out(m, x, z));
 }
 // The overpass plan of a district (overpasses.js), and on top of it the stretches of street these bridges carry: world.js
-// leaves the road surface, kerbs, markings and parked cars out there and keeps everything else as it was.
+// leaves the road surface, kerbs and markings out there and keeps everything else as it was.
 const NAMES = /Longfellow|Massachusetts Avenue|Main Street|Harvard Bridge/;
 export function carry(B, key, plan) {
-  const up = held(key), base = plan(up);
-  if (!up) return base;
+  const up = held(key);
+  if (!up) return plan(up);
+  const m = MAPS[key], laid = (x, z) => { const d = up(x, z); if (d === null) return d; const [e, s] = out(m, x, z), a = e < -1960 ? H.to(e, s)[0] : 0; return e < -1960 && (a < HARV.paved[0] || a > HARV.paved[1]) ? 0 : d; };
+  const base = plan(laid);
   const mine = new Map();
   const spans = i => {
     if (!mine.has(i)) {
       const r = B.roads[i], f = r?.[4] || []; let on = false;
-      if (r && (r[3] & 2 || NAMES.test(B.names[r[2]]))) for (let j = 0; j + 3 < f.length && !on; j += 2) for (let k = 0; k <= 4; k++) on ||= up(f[j] + (f[j + 2] - f[j]) * k / 4, f[j + 1] + (f[j + 3] - f[j + 1]) * k / 4) > PAVED;
+      if (r && (r[3] & 2 || NAMES.test(B.names[r[2]]))) for (let j = 0; j + 3 < f.length && !on; j += 2) for (let k = 0; k <= 4; k++) on ||= laid(f[j] + (f[j + 2] - f[j]) * k / 4, f[j + 1] + (f[j + 3] - f[j + 1]) * k / 4) > PAVED;
       mine.set(i, on);
     }
     return mine.get(i);
   };
   return { ground: PAVED, ways: [], groundParts: () => null, ...base, held: up,
-    lift(i, before) { const b = base?.lift(i, before) || null; return !before && spans(i) ? (x, z) => Math.max(b ? b(x, z) : 0, up(x, z) || 0) : b; } };
+    lift(i) { const b = base?.lift(i) || null; return spans(i) ? (x, z) => Math.max(b ? b(x, z) : 0, laid(x, z) || 0) : b; } };
 }
-// The lamps, trees and parked cars of the flat street go, once everything is placed (so nothing else in the district moves).
+// The lamps and trees of the flat street go, once everything is placed (so nothing else in the district moves).
 export function clearDecks(streets, key) {
   const up = held(key);
-  if (up) for (const list of [streets.lamps, streets.trees, streets.parked]) for (let i = list.length - 1; i >= 0; i--) if (up(list[i].x, list[i].z) > PAVED) {
+  if (up) for (const list of [streets.lamps, streets.trees]) for (let i = list.length - 1; i >= 0; i--) if (up(list[i].x, list[i].z) > PAVED) {
     if (list[i].solid) { list[i].solid.minH = 99; list[i].solid.gone = true; }
     list.splice(i, 1);
   }
@@ -106,23 +138,53 @@ export function clearDecks(streets, key) {
 // height they stand at, tells a deck from the street or the water under it.
 export function stand(world, key, spot, hill = () => 0) {
   const m = MAPS[key], height = (x, z) => deck(...out(m, x, z)), pavement = world.pavementY, wet = world.submerged, decks = world.deckHeights;
+  const solid = e => e > -1300 ? CLEAR : HARV.clear;
   let level = 0;
   world.pavementY = (x, z, ref) => {
     const g = pavement(x, z, ref);
     if (ref === undefined) return g;
     const [e, s] = out(m, x, z), d = deck(e, s);
-    const y = d === null ? g : river(e, s) ? d : d < CLEAR ? (ref > d - LIP ? d : g) : Math.abs(d - ref) < Math.abs(g - ref) ? d : g;
+    const y = d === null ? g : river(e, s) ? d : d < solid(e) ? (ref > d - LIP ? d : g) : Math.abs(d - ref) < Math.abs(g - ref) ? d : g;
     const p = spot(); if (Math.abs(p.x - x) + Math.abs(p.z - z) < 1.5) level = y;
     return y;
   };
   world.submerged = (x, z) => {
     const [e, s] = out(m, x, z), d = deck(e, s);
-    if (d === null) return level > 1 && deckHere(x, z) ? true : wet(x, z);
+    if (d === null) return level > 1 && deckHere(x, z) ? true : !decks?.(x, z).some(o => Math.abs(o.h - level) < 1.5) && wet(x, z);
     if (level > d - LIP || river(e, s) && deckHere(x, z, true)) return tracks(e, s);
-    return d < CLEAR || wet(x, z);
+    return d < solid(e) || wet(x, z);
   };
   // Standing on one of these decks, off its edge is as good as water: the railing keeps you on.
   const deckHere = (x, z, only) => { const p = spot(), d = height(p.x, p.z); return d !== null && Math.abs(level - d) < 1.2 && (only || !decks?.(x, z).some(o => Math.abs(o.h - level) < 1.5)); };
-  if (decks) world.deckHeights = (x, z) => { const r = decks(x, z), d = height(x, z); if (d !== null) r.push({ h: d, clear: d < CLEAR ? 0 : d - 1 }); return r; };
-  else world.deckHeights = (x, z) => { const d = height(x, z); return d === null ? [] : [{ h: d, clear: d < CLEAR ? 0 : d - 1 }]; };
+  if (decks) world.deckHeights = (x, z) => { const r = decks(x, z), d = height(x, z); if (d !== null) r.push({ h: d, clear: d < solid(out(m, x, z)[0]) ? 0 : d - 1.1 }); return r; };
+  else world.deckHeights = (x, z) => { const d = height(x, z); return d === null ? [] : [{ h: d, clear: d < solid(out(m, x, z)[0]) ? 0 : d - 1.1 }]; };
+  if (key === 'beacon') return;
+  const collide = world.collide, walk = world.moveWalker, back = (s, t) => convert('common', key, ...HARV.at(s, t));
+  const aboard = (x, z, r) => {
+    const p = spot(); if (Math.abs(p.x - x) + Math.abs(p.z - z) > r) return null;
+    const [e, s] = out(m, x, z), d = deck(e, s); if (d === null || e > -1960 || Math.abs(level - d) > 1.3) return null;
+    return HARV.to(e, s);
+  };
+  const push = (p, r) => {
+    let n = null;
+    for (const [a, b, t, half] of FENCES) {
+      const s = p[0] - Math.max(a, Math.min(b, p[0])), q = p[1] - t, l = Math.hypot(s, q);
+      if (l >= half + r) continue;
+      n = l > 1e-4 ? [s / l, q / l] : [0, -Math.sign(t)];
+      p = [p[0] + n[0] * (half + r - l), p[1] + n[1] * (half + r - l)];
+    }
+    return n && [p, n];
+  };
+  world.collide = (x, z, r, smash) => {
+    const at = aboard(x, z, 4); if (!at) return collide(x, z, r, smash);
+    const c = level > 1.4 ? { x, z, hit: false, nx: 0, nz: 0 } : collide(x, z, r, smash), got = push(HARV.to(...out(m, c.x, c.z)), r);
+    if (!got) return c;
+    const [px, pz] = back(...got[0]), [qx, qz] = back(got[0][0] + got[1][0], got[0][1] + got[1][1]), nx = qx - px + (c.hit ? c.nx : 0), nz = qz - pz + (c.hit ? c.nz : 0), l = Math.hypot(nx, nz) || 1;
+    return { x: px, z: pz, hit: true, nx: nx / l, nz: nz / l };
+  };
+  world.moveWalker = (state, dx, dz, radius = .31) => {
+    if (!aboard(state.x, state.z, .6)) return walk(state, dx, dz, radius);
+    if (level > 1.4) { state.x += dx; state.z += dz; } else walk(state, dx, dz, radius);
+    const got = push(HARV.to(...out(m, state.x, state.z)), radius); if (got) [state.x, state.z] = back(...got[0]);
+  };
 }

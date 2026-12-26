@@ -1,9 +1,11 @@
 import { LINES, FIT } from './talk-lines.js';
 import { createVoice } from './talk-voice.js';
 import { createBubbles } from './talk-bubble.js';
+import { createStage } from './talk-stage.js';
+import { CLIPS } from './talk-clips.js';
 
 const { hypot, min, max, random, sin, cos, abs, atan2, PI } = Math, REST = 1200, PHONE = 1;
-const RANK = { gun: 5, shout: 5, hit: 4, dhit: 4, stolen: 4, bump: 3, nearmiss: 3, crash: 3, sidewalk: 3, dhorn: 3, dcut: 3, horn: 3, cop: 2, goose: 2, stare: 2, dblock: 2, win: 2, lose: 2, naked: 2 };
+const RANK = { gun: 5, shout: 5, hit: 4, dhit: 4, stolen: 4, bump: 3, nearmiss: 3, crash: 3, sidewalk: 3, dhorn: 3, dcut: 3, horn: 3, cop: 2, goose: 2, stare: 2, dblock: 2, win: 2, lose: 2, naked: 2, scene: 2 };
 const QUIET = { gun: 4, hit: 3, bump: 5, nearmiss: 7, crash: 9, sidewalk: 9, dhorn: 4, horn: 4, dcut: 13, dhit: 6, dblock: 16, stare: 26, cop: 22, goose: 25, naked: 30, win: 12, lose: 12, stolen: 8 };
 const LOUD = new Set(['gun', 'shout', 'hit', 'dhit', 'stolen', 'bump', 'nearmiss', 'crash', 'sidewalk', 'dhorn', 'dcut', 'horn', 'dblock', 'dpass', 'names', 'venue', 'win', 'naked']);
 const WHERE = { eastcambridge: 'kendall', northeastern: 'college' }, CAMPUS = new Set(['kendall', 'northeastern', 'fenway', 'eastcambridge', 'backbay', 'cambridgeport']), SIGHTS = new Set(['common', 'northend', 'backbay', 'charlestown', 'civic', 'beacon']);
@@ -13,7 +15,7 @@ const ang = a => atan2(sin(a), cos(a)), any = a => a[random() * a.length | 0];
 export function create(G) {
   const cfg = G.keep('talk', { on: true, voices: true, bubbles: true }), voice = createVoice(G, cfg), bubbles = createBubbles(G, cfg);
   const by = new Map(), said = new Map(), rested = new Map(), tired = new WeakMap(), fell = new WeakSet(), ducked = new WeakSet(), drivers = new WeakMap(), log = [];
-  for (const l of LINES) { const line = { key: l[0], tag: l[1], turns: l[2].map(t => ({ cls: t[0], text: t[1], clip: t[2] || null, voice: t[3] || '' })) }; (by.get(line.tag) || by.set(line.tag, []).get(line.tag)).push(line); }
+  for (const l of LINES) { const line = { key: l[0], tag: l[1], turns: l[2].map((t, i) => ({ cls: t[0], text: t[1], clip: t[2] || CLIPS[l[0] + '.' + i] || null, voice: t[3] || '' })) }; (by.get(line.tag) || by.set(line.tag, []).get(line.tag)).push(line); }
   let now = null, next = 6, gap = 0, shots = 0, speed = 0, gaze = null, gazeT = 0, stood = 0, curb = 0, stuck = 0, wanted = 0, beat = 0, silly = false, box = null, hear = 1, sound = 0, scene = false, other = 0, ours = 0; const spot = { x: 0, y: 0, z: 0 };
 
   let capped = -99; const REPLY = new Set(['horn', 'dhorn', 'bump']), heard = () => voice.allowed() && voice.awake;
@@ -21,6 +23,7 @@ export function create(G) {
     const U = G.mods.ui; if (!cfg.bubbles) return false; if (document.body.classList.contains('armed') || (U?.heat || 0) >= 2 || (U?.secondsLeft ?? 99) < 20) return false;
     return REPLY.has(tag) || abs(G.me.speed) < 17.9 && G.time - capped > (heard() ? 8 : 5);
   }
+  const replying = () => !!G.mods.ui?.replying;
   const people = () => G.life?.people?.list || [], cars = () => G.life?.traffic?.list || [];
   const isPerson = o => o && o.does !== undefined && o.fig !== undefined, isCar = o => o && o.hl !== undefined && o.hw !== undefined;
   const classOf = name => ({ m2: 'o', f3: 'n' })[name] || (name?.[0] === 'f' ? 'w' : name ? 'm' : '');
@@ -40,11 +43,11 @@ export function create(G) {
   }
   const rest = (tag, s = QUIET[tag] || 0) => rested.set(tag, G.time + s), ready = tag => !(rested.get(tag) > G.time);
   const story = () => scene || G.busy === 'cut' || !!(box ||= document.getElementById('g-say')) && !box.hidden || other > 0 && other < 14 && ours <= 0;
-  const quiet = () => !cfg.on || story() || (G.mods.ui?.screen || 'play') !== 'play';
+  const quiet = () => !cfg.on || story() || !!(G.mods.chaos?.kit?.scene || G.mods.chaos?.kit?.says) || (G.mods.ui?.screen || 'play') !== 'play';
 
-  function start(line, mouths, { why = line.tag, behind = false } = {}) {
-    const cap = room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
-    now = { line, mouths, why, cap, behind, turn: -1, t: 0, bubble: null, clip: null, rank: RANK[line.tag] || 1, kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
+  function start(line, mouths, { why = line.tag, behind = false, near = false, from = 0 } = {}) {
+    const cap = near ? cfg.bubbles && !document.body.classList.contains('armed') && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
+    now = { line, mouths, why, cap, behind, turn: from - 1, t: 0, bubble: null, clip: null, rank: RANK[line.tag] || 1, kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
     for (const m of mouths) if (m.o && typeof m.o === 'object') tired.set(m.o, G.time);
     turn(); return line.key;
   }
@@ -56,7 +59,7 @@ export function create(G) {
     n.bubble = n.cap ? bubbles.show(t.text) : null; if (n.bubble) capped = G.time; n.t = max(n.clip ? t.clip[3] / 100 / n.rate + .22 : .9, n.bubble?.secs || 0, secs && secs + .3); n.long = n.t; if (n.line.turns[n.turn + 1]) voice.warm(n.line.turns[n.turn + 1].clip);
     if (who.person && !who.o.body) {
       const a = who.o, to = n.mouths.length > 1 ? n.mouths[(n.turn + 1) % 2].o : G.me; a.say = n.t; a.tel = n.line.tag === 'phone'; if (!a.tel) { a.lookTo = -max(-1, min(1, ang(atan2(to.x - a.x, -(to.z - a.z)) - a.h))); a.lookIn = n.t; }
-    } else if (who.o?.play && who.o.busy === false) who.o.play('talk');
+    } else if (who.o?.staged) { for (const m of n.mouths) if (m.o !== who.o) m.o.play('idle'); who.o.play(n.turn && n.turn % 3 === 0 ? 'argue' : 'talk'); } else if (who.o?.play && who.o.busy === false) who.o.play('talk');
     follow(); log.push({ t: +G.time.toFixed(1), key: n.line.key, turn: n.turn, why: n.why, who: who.person ? who.fit : isCar(who.o) ? 'driver' : who.o?.who || 'spot', voice: t.voice, text: t.text, how, d: +hypot(n.p.x - G.me.x, n.p.z - G.me.z).toFixed(1), gain: +hear.toFixed(2), pan: +sound.toFixed(2), s: +n.t.toFixed(2) }); if (log.length > 300) log.shift();
   }
   function follow() {
@@ -65,7 +68,7 @@ export function create(G) {
     n.clip?.place(hear, sound); if (n.bubble) { capped = G.time; if (d > 20 || (G.mods.ui?.heat || 0) >= 2 || document.body.classList.contains('armed')) { bubbles.hide(n.bubble); n.bubble = null; } else bubbles.move(n.bubble, p.x, p.y, p.z); } return d;
   }
   function stop(fade = .15, done = false) {
-    const n = now; if (!n) return; now = null; if (!done) n.clip?.stop(fade); bubbles.hide(n.bubble); for (const m of n.mouths) if (m.person) { m.o.say = 0; m.o.tel = false; } gap = n.rank > 2 ? .9 : 2.2; next = max(next, 13 + random() * 9);
+    const n = now; if (!n) return; now = null; if (!done) { n.clip?.stop(fade); stage.cut(n.line, n.turn); } bubbles.hide(n.bubble); for (const m of n.mouths) if (m.person) { m.o.say = 0; m.o.tel = false; } else if (m.o?.staged && !m.o.freed) m.o.play('idle'); gap = n.rank > 2 ? .9 : 2.2; next = max(next, 13 + random() * 9);
   }
 
   function bark(target, tag = 'pass', o = {}) {
@@ -98,7 +101,7 @@ export function create(G) {
   }
   function pair(list) {
     for (const a of list) {
-      const b = a.mate; if (!b || !awake(b) || !b.on || hypot(a.x - b.x, a.z - b.z) > 3.2) continue; const A = mouth(a), B = mouth(b), open = (by.get('pair') || []).filter(l => !(G.time - said.get(l.key) < REST));
+      const b = a.mate; if (!b || !awake(b) || !b.on || hypot(a.x - b.x, a.z - b.z) > 3.2) continue; const A = mouth(a), B = mouth(b), key = stage.pair(a, b, A, B); if (key) return key; const open = (by.get('pair') || []).filter(l => !(G.time - said.get(l.key) < REST));
       const fits = (l, p, q) => l.turns[0].cls === p.cls && l.turns[1].cls === q.cls, one = open.filter(l => fits(l, A, B)), two = open.filter(l => fits(l, B, A)), line = any([...one, ...two]); if (!line) continue;
       return start(line, one.includes(line) ? [A, B] : [B, A], { why: 'overheard argument' });
     }
@@ -114,14 +117,14 @@ export function create(G) {
     const grumble = () => { const c = driver(car ? 17 : 15, car ? -.3 : .1, o => off(o) && abs(o.v) < 6 && o.mode === 0); return !!c && !!bark(c, 'dpass', { why: 'driver muttering' }); }; if (random() < (car ? .6 : .14) && grumble()) return true;
     const list = people().filter(a => { if (!awake(a) || !off(a) || a.does > 1) return false; const { d, f } = toward(a); a.near = d; return d > 1.6 && d < 21 && f > (car ? 0 : .15) && a.seen !== false; }).sort((a, b) => a.near - b.near); if (!car) { const door = random() < .45 && doorway(); if (door && bark(door, 'venue', { why: 'drifting out of a door', behind: true })) return true; }
     if (!list.length) return random() < .3 && grumble(); const roll = random();
-    if (roll < .4 && pair(list.filter(a => a.mate && a.near < 12))) return true;
-    if (roll < .68) { const a = list.find(o => o.item === PHONE && o.near < 11 && (o.does === 1 || (G.me.x - o.x) * sin(o.h) - (G.me.z - o.z) * cos(o.h) > 0)); if (a && bark(a, 'phone', { why: 'overheard phone call' })) return true; }
+    if (roll < .75 && pair(list.filter(a => a.mate && a.near < 12))) return true;
+    if (roll < .8) { const a = list.find(o => o.item === PHONE && o.near < 11 && (o.does === 1 || (G.me.x - o.x) * sin(o.h) - (G.me.z - o.z) * cos(o.h) > 0)); if (a && bark(a, 'phone', { why: 'overheard phone call' })) return true; }
     return !!remark(any(list.slice(0, 4)), car ? 'as you drive by' : 'as you pass');
   }
 
   function watch(dt) {
     const me = G.me, car = me.car, v = abs(me.speed), list = people(), s = G.session?.car;
-    const fired = G.host.guns?.stats?.shots || 0; if (fired !== shots) { const more = fired > shots; shots = fired; if (more && ready('gun')) { rest('gun', .8); G.after(.35, () => { const a = near(28, o => o.on && !o.body); if (a) bark(a, 'gun', { why: 'you fired a gun' }); }); } }
+    const fired = G.host.guns?.stats?.shots || 0; if (fired !== shots) { const more = fired > shots; shots = fired; if (more) stage.shot(); if (more && ready('gun')) { rest('gun', .8); G.after(.35, () => { const a = near(28, o => o.on && !o.body); if (a) bark(a, 'gun', { why: 'you fired a gun' }); }); } }
     let close = null, least = 9, front = null, best = .93;
     for (const a of list) {
       const dx = a.x - me.x, dz = a.z - me.z, d = abs(dx) + abs(dz); if (d > 34) continue; const real = hypot(dx, dz);
@@ -147,6 +150,7 @@ export function create(G) {
     if (c && ready('dhit')) { rest('dhit', 2); G.after(.7, () => bark(c, 'dhit', { why: 'you hit their car' })); } else if (ready('crash')) { rest('crash', 2); G.after(.8, () => { const a = near(27); if (a) bark(a, 'crash', { why: 'you crashed (' + force.toFixed(0) + ')' }); }); }
   }
 
+  const stage = createStage(G, { start, mouth, voice, silly: e => SILLY.has(e?.outfit) || HATS.test(e?.hat || '') });
   const soon = (s, tag, reach, why) => G.after(s, () => { if (!G.me.inside) { const a = near(reach); if (a) bark(a, tag, { why }); } });
   G.on('horn', e => { if (!e?.on) return; G.after(.35, () => { const c = driver(24, .2), a = near(20, awake, -.2), dc = c ? toward(c).d : 99, da = a ? toward(a).d + 3 : 99; if (!(dc < da && bark(c, 'dhorn', { why: 'you honked' })) && a) bark(a, 'horn', { why: 'you honked' }); }); });
   G.on('crash', e => { if ((e?.force || 0) > 5) crashed(e.force); });
@@ -167,14 +171,14 @@ export function create(G) {
   for (const e of ['quit', 'explore']) G.on(e, () => stop(.1));
 
   return {
-    bark, say, log, cfg, lines: by, voice, get now() { return now && { key: now.line.key, tag: now.line.tag, turn: now.turn, why: now.why }; }, hush: () => stop(.12), overhear: () => stroll(), said,
+    bark, say, log, cfg, lines: by, voice, get now() { return now && { key: now.line.key, tag: now.line.tag, turn: now.turn, why: now.why }; }, hush: () => stop(.12), overhear: () => stroll(), said, stage, mouth, start,
     update(dt) {
-      if (!cfg.on) { if (now) stop(); return; } if (G.mods.ui && G.mods.ui.screen !== 'play') { if (now) stop(.1); return; } voice.load(); ours = max(0, ours - dt); other = G.mods.sound?.talking ? other + dt : 0; if (quiet()) { if (now) stop(.12); next = max(next, 7); return; }
+      if (!cfg.on) { if (now) stop(); return; } if (G.mods.ui && G.mods.ui.screen !== 'play') { if (now) stop(.1); return; } voice.load(); ours = max(0, ours - dt); other = G.mods.sound?.talking ? other + dt : 0; const hush = quiet(); stage.update(dt, !hush && gap <= 0 && !G.mods.chaos?.kit?.says && !replying(), !!now); if (hush) { if (now) stop(.12); next = max(next, 7); return; }
       gap = max(0, gap - dt); next -= dt;
-      if (now) { const d = follow(), n = now; if (!n.who.there() || d > 42 || n.who.person && n.who.o.body && n.line.tag !== 'hit' || n.mouths.length > 1 && n.mouths.some(m => m.o.body || m.o.fear > 0) || n.rank < 3 && n.who.person && n.who.o.fear > 0 && n.line.tag !== 'cop') stop(.1); else if ((n.t -= dt) <= 0) turn(); }
+      if (now) { const d = follow(), n = now; if (!n.who.there() || d > 42 || n.who.person && n.who.o.body && n.line.tag !== 'hit' || n.mouths.length > 1 && n.mouths.some(m => m.o.body || m.o.down || m.o.fear > 0) || n.rank < 3 && n.who.person && n.who.o.fear > 0 && n.line.tag !== 'cop') stop(.1); else if ((n.t -= dt) <= 0) turn(); }
       if (G.me.inside || !G.me.free) { if (now && !now.forced && now.who.person) stop(.1); return; }
       watch(dt);
-      if (!now && next <= 0 && gap <= 0) next = stroll() ? 13 + random() * 9 : 1.4;
+      if (!now && next <= 0 && gap <= 0 && !stage.near && !replying()) next = stroll() ? 13 + random() * 9 : 1.4;
     },
   };
 }

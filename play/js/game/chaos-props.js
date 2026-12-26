@@ -7,6 +7,7 @@ export function createProps(G) {
   const paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: .6, metalness: .02, side: T.DoubleSide });
   const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: .38, metalness: .55 });
   const water = new T.MeshStandardMaterial({ vertexColors: true, roughness: .25, transparent: true, opacity: .55, depthWrite: false, side: T.DoubleSide, emissive: '#7fa9bd', emissiveIntensity: .12 });
+  const glow = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .85, depthWrite: false, side: T.DoubleSide }), LIT = new Set(['mark', 'bay', 'drop']);
   const tint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const c = new T.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
   const box = (w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) => tint(new T.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z), c);
   const tube = (a, b, h, x, y, z, c, n = 12, rx = 0, rz = 0) => tint(new T.CylinderGeometry(a, b, h, n).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
@@ -51,6 +52,18 @@ export function createProps(G) {
     general1: () => bronze(rest, [[.42, 1.5, -.3], [.3, 1.55, -.66]], [limb(.02, [.3, 1.55, -.66], [.28, 1.56, -.78], BL)]),
     general2: () => bronze([[-.52, 1.35, .05], [-.24, 1.18, .02]], [[.5, 1.45, -.12], [.27, 1.72, -.24]], [tube(.05, .038, .15, .2, 1.76, -.27, '#f3ede0'), tube(.052, .046, .06, .2, 1.76, -.27, '#e2632a')]),
     general3: () => bronze(rest, [[.38, 1.3, -.24], [.28, 1.22, -.6]], [ball(.09, .28, 1.24, -.66, BL, 1, .25, 1.2), box(.12, .01, .06, .28, 1.27, -.66, '#4c9a5b')]),
+    mark: () => [tint(new T.RingGeometry(.86, 1, 40).rotateX(-PI / 2), '#ffd21f'), tint(new T.RingGeometry(.1, .16, 20).rotateX(-PI / 2), '#ffd21f')],
+    drop: () => [tint(new T.RingGeometry(.86, 1, 40).rotateX(-PI / 2), '#ffd21f'), ...[0, 1, 2, 3].map(i => box(.035, 2.3, .035, cos(i * PI / 2 + .78) * .93, 1.15, sin(i * PI / 2 + .78) * .93, '#ffd21f'))],
+    bay: () => [box(.09, .012, 4.6, -1.05, 0, 0, '#ffd21f'), box(.09, .012, 4.6, 1.05, 0, 0, '#ffd21f'), box(2.1, .012, .09, 0, 0, -2.3, '#ffd21f'), box(2.1, .012, .09, 0, 0, 2.3, '#ffd21f')],
+    stall: () => [box(1.25, .05, .55, 0, .92, 0, '#1f4d3a'), box(1.27, .22, .57, 0, .82, 0, '#1f4d3a'), box(.5, .8, .42, -.3, .4, 0, '#b5651d'), box(.5, .8, .42, .3, .4, 0, '#c2773a'), box(.52, .06, .44, -.3, .5, 0, '#8d4a12'), box(.52, .06, .44, .3, .22, 0, '#8d4a12')],
+    bowl: () => [tint(new T.LatheGeometry([[0, .15], [.07, .15], [.1, .12], [.125, .05], [.135, 0]].map(q => new T.Vector2(...q)), 20), '#f4efe2'), hoop(.133, .008, 0, .006, 0, '#c23b32', PI / 2, 0, 24), tube(.055, .055, .018, 0, .157, 0, '#f4efe2', 16)],
+    clam: () => [ball(.05, 0, .02, 0, '#c9b79a', 1.1, .42, .85), ball(.048, 0, .034, .004, '#a8927a', 1.08, .4, .83)],
+    landing: () => [...Array.from({ length: 9 }, (_, i) => box(2.6, .03, .06, 0, 0, -.46 + i * .115, '#23262a')), box(.05, .06, 1.02, -1.3, 0, 0, '#23262a'), box(.05, .06, 1.02, 1.3, 0, 0, '#23262a'), box(2.65, .045, .045, 0, 1, -.5, '#23262a'), box(2.65, .035, .035, 0, .52, -.5, '#23262a'), ...[-1.3, 1.3].flatMap(x => [box(.04, .045, 1, x, 1, 0, '#23262a'), box(.03, .035, 1, x, .52, 0, '#23262a')]), ...Array.from({ length: 11 }, (_, i) => box(.022, 1, .022, -1.3 + i * .26, .5, -.5, '#23262a')), limb(.025, [-1.2, 0, -.45], [-1.2, -.8, .5], '#23262a'), limb(.025, [1.2, 0, -.45], [1.2, -.8, .5], '#23262a')],
+    bucket: () => [tint(new T.LatheGeometry([[0, .38], [.17, .38], [.165, .34], [.145, 0]].map(q => new T.Vector2(...q)), 20), '#f2f2ee'), hoop(.172, .012, 0, .02, 0, '#d9d9d2', PI / 2), hoop(.166, .008, 0, .3, 0, '#c9c9c2', PI / 2), box(.2, .12, .005, 0, .2, -.158, '#2f6fb5')],
+    hat: () => [tube(.12, .13, .1, 0, .05, 0, '#3b2f25', 18), tint(new T.RingGeometry(.1, .22, 24).rotateX(-PI / 2).translate(0, .1, 0), '#3b2f25'), box(.1, .012, .05, .02, .09, .02, '#7fa86b', 0, .4), box(.1, .012, .05, -.03, .095, -.02, '#7fa86b', 0, -.7)],
+    teeth: () => [tint(new T.TorusGeometry(.045, .016, 8, 14, PI).rotateX(PI / 2), '#f2a0a0'), tint(new T.TorusGeometry(.045, .011, 8, 14, PI).rotateX(PI / 2).translate(0, .014, 0), '#ffffff'), tint(new T.TorusGeometry(.042, .011, 8, 14, PI).rotateX(PI / 2).translate(0, -.012, 0), '#ffffff')],
+    ticket: () => [box(.16, .004, .07, -.02, 0, 0, '#f1ead8', 0, .2), box(.16, .004, .07, .02, .006, .01, '#d8e6f1', 0, -.15)],
+    crumple: () => [box(1.0, .34, .85, -.62, .3, 0, '#8d3f5d', 0, .3), box(1.0, .5, .22, -.62, .6, .3, '#7d3450', 0, .3), box(1.0, .34, .85, .68, .3, .1, '#8d3f5d', 0, -.4), box(1.0, .5, .22, .68, .6, .42, '#7d3450', 0, -.4)],
     cup: () => [tube(.05, .038, .13, 0, .065, 0, '#e6f3ff')],
     barrel: () => [tint(new T.LatheGeometry([[0, 0], [.25, 0], [.29, .16], [.315, .33], [.29, .5], [.25, .66], [.25, .62], [0, .62]].map(q => new T.Vector2(...q)), 14), '#7a4a24'), ...[.1, .24, .42, .56].map((y, i) => hoop(i % 3 ? .308 : .278, .014, 0, y, 0, '#3a3d3f', PI / 2))],
     musket: () => [limb(.022, [0, -.55, .06], [0, .85, 0], '#8d9498', .016), limb(.035, [0, -.62, .09], [0, .35, .02], '#6b3a1d', .024), limb(.008, [0, .85, 0], [0, 1.18, -.01], '#dfe5e8', .003)],
@@ -62,7 +75,7 @@ export function createProps(G) {
     g = mergeGeometries(parts, false); for (const p of parts) p.dispose(); geos.set(name, g); return g;
   }
   function mesh(name) {
-    const m = idle.get(name)?.pop() || new T.Mesh(geo(name), SHINY.has(name) ? metal : name === 'spout' ? water : paint); m.name = 'Chaos ' + name; m.userData.kind = name; m.castShadow = !G.mobile && name !== 'spout'; m.visible = true; m.scale.setScalar(1); m.rotation.set(0, 0, 0, 'YXZ'); G.light.wire?.(m); return m;
+    const m = idle.get(name)?.pop() || new T.Mesh(geo(name), SHINY.has(name) ? metal : LIT.has(name) ? glow : name === 'spout' ? water : paint); m.name = 'Chaos ' + name; m.userData.kind = name; m.castShadow = !G.mobile && name !== 'spout'; m.visible = true; m.scale.setScalar(1); m.rotation.set(0, 0, 0, 'YXZ'); G.light.wire?.(m); return m;
   }
   const todo = Object.keys(make);
   function heat() {

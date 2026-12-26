@@ -9,7 +9,7 @@ import { lawnCuts } from '../lawns.js';
 //   shelter    three glass bus shelters
 //   fountain   the long granite wall of chutes with its two obelisks, behind the pool the map already draws
 // Plan positions: OpenStreetMap footprints and the MassGIS 2025 overhead photo. Looks: Commons photographs, used as reference only.
-// Everything is `ghost`: trees, lamps and parked cars keep their places.
+// Everything is `ghost`: trees and lamps keep their places.
 export const metre = (c, t) => ({ c, u: [Math.cos(t), Math.sin(t)], n: [-Math.sin(t), Math.cos(t)], t });
 export const at = (f, s, d) => [f.c[0] + f.u[0] * s + f.n[0] * d, f.c[1] + f.u[1] * s + f.n[1] * d];
 export const xyz = (f, s, d, y) => { const p = at(f, s, d); return [p[0], y, p[1]]; };

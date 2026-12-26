@@ -60,21 +60,22 @@ export function build(rest, extra) {
 }
 
 // ---------- footprints ----------
-export const strideOf = (B, v) => (v < 2.2 ? .70 + .54 * v : 1.888 + .52 * (v - 2.2)) * B.leg / .86;
-const runAt = v => smooth((v - 1.95) / .75), downFor = v => shape(v).down;   // the part of a stride one foot is on the ground
+export const strideOf = (B, v, fine) => (v < 2.2 ? .70 + .54 * v : 1.888 + (fine ? .44 : .52) * (v - 2.2)) * B.leg / .86;
+const runAt = v => smooth((v - 1.95) / .75), downFor = (v, fine) => shape(v, fine).down;
 // The shape of the walk, fitted so that hip and knee follow the angles measured on real walkers (level ground, about 1.3 m/s):
 // land: how far short of the middle a foot comes down; top, bob, dip: height, fall and timing of the hips; roll, push: when the heel
 // starts to rise and how far; go, slow: how fast a foot sets off and arrives; hold: how long it hangs; lift: how high; turn: the pelvis
 export const GAIT = { land: .041, top: 1.02, bob: .765, dip: .122, roll: .728, push: -1.255, go: 1.05, slow: .023, hold: 4.13, lift: .031, turn: .07 };
 export const BRISK = { land: .0411, top: .9811, bob: .5751, dip: .0616, roll: .7496, push: -1.3205, go: .764, slow: .2915, hold: 4.3456, lift: .0188, turn: .07 };
 export const RUN = { down: .32, land: .045, top: .992, bob: .074, dip: .15, roll: .5, push: -1.08, pitch: .17, flat: .16, lean: .20, back: -.26, arm: .62, bend: 1.42 };
+export const FINE = { down: .315, land: .052, top: .980, bob: .062, dip: .165, roll: .46, push: -1.10, pitch: .14, flat: .18, lean: .235, back: -.24, arm: .66, bend: 1.38, turn: .085 };
 const THIGH = [-24, -25, -12, 11, 32, 45, 43, 30], KNEE = [20, 40, 75, 102, 103, 80, 40, 16], SOLE = [-62, -80, -98, -100, -78, -42, -8, 10], RAD = Math.PI / 180;
 const curve = (T, u) => { const x = sat(u) * 7, i = min(6, Math.floor(x)), f = x - i, a = T[i], b = T[i + 1], m = i ? (b - T[i - 1]) / 2 : b - a, n = i < 6 ? (T[i + 2] - a) / 2 : b - a, g = f * f, h = g * f; return (a * (2 * h - 3 * g + 1) + b * (3 * g - 2 * h) + m * (h - 2 * g + f) + n * (h - g)) * RAD; };
-const S = { ...GAIT, pitch: .3, flat: .11 / .62, run: 0, brisk: 0, down: .62 }; let shaped = -1;
-const shape = v => {
-  if (v === shaped) return S;
-  shaped = v; const k = smooth((v - 1.3) / .5), r = runAt(v), G = GAIT, B = BRISK, R = RUN;
-  S.land = mix(mix(G.land, B.land, k), R.land, r); S.top = mix(mix(G.top, B.top, k), R.top, r); S.bob = mix(mix(G.bob, B.bob, k), R.bob, r); S.dip = mix(mix(G.dip, B.dip, k), R.dip, r); S.roll = mix(mix(G.roll, B.roll, k), R.roll, r); S.push = mix(mix(G.push, B.push, k), R.push, r); S.go = mix(G.go, B.go, k); S.slow = mix(G.slow, B.slow, k); S.hold = mix(G.hold, B.hold, k); S.lift = mix(G.lift, B.lift, k); S.turn = mix(G.turn, B.turn, k);
+const S = { ...GAIT, pitch: .3, flat: .11 / .62, run: 0, brisk: 0, down: .62 }; let shaped = -1, tuned = false;
+const shape = (v, fine = false) => {
+  if (v === shaped && fine === tuned) return S;
+  shaped = v; tuned = fine; const k = smooth((v - 1.3) / .5), r = runAt(v), G = GAIT, B = BRISK, R = fine ? FINE : RUN;
+  S.land = mix(mix(G.land, B.land, k), R.land, r); S.top = mix(mix(G.top, B.top, k), R.top, r); S.bob = mix(mix(G.bob, B.bob, k), R.bob, r); S.dip = mix(mix(G.dip, B.dip, k), R.dip, r); S.roll = mix(mix(G.roll, B.roll, k), R.roll, r); S.push = mix(mix(G.push, B.push, k), R.push, r); S.go = mix(G.go, B.go, k); S.slow = mix(G.slow, B.slow, k); S.hold = mix(G.hold, B.hold, k); S.lift = mix(G.lift, B.lift, k); S.turn = mix(mix(G.turn, B.turn, k), R.turn ?? B.turn, r);
   S.run = r; S.brisk = k; S.down = mix(mix(.62, .59, k), R.down, r); S.pitch = mix(.3, R.pitch, r); S.flat = mix(.11 / .62, R.flat, r); return S;
 };
 const CATCH = .3;                              // how much quicker a step may go when the body has got ahead of the stride
@@ -83,13 +84,13 @@ const CATCH = .3;                              // how much quicker a step may go
 // fx fz fh fy (where it stands), nx nz nh ny (where it lands next), up (in the air).
 // Someone already walking gets their feet where the stride has them, not side by side.
 export function feet(a, B, ground) {
-  const down = downFor(a.v), stride = a.v < .1 ? 0 : strideOf(B, a.v) * (a.size || 1) * a.stride, c = cos(a.h), n = sin(a.h);
+  const down = downFor(a.v, a.fine), stride = a.v < .1 ? 0 : strideOf(B, a.v, a.fine) * (a.size || 1) * a.stride, c = cos(a.h), n = sin(a.h);
   for (let s = 0; s < 2; s++) {
     const o = (s ? 1 : -1) * B.half * (a.size || 1) * a.foot * 1.1, p = wrap(a.ph - s * .5), air = stride > 0 && p >= down, l = (down * .5 - GAIT.land - (air ? down : p)) * stride, to = air ? (1 - p + down * .5 - GAIT.land) * stride : l;
     a.fx[s] = a.x + c * o + n * l; a.fz[s] = a.z + n * o - c * l; a.nx[s] = a.x + c * o + n * to; a.nz[s] = a.z + n * o - c * to;
     a.fh[s] = a.nh[s] = a.h + (s ? a.toe : -a.toe); a.fy[s] = ground(a.fx[s], a.fz[s]); a.ny[s] = air ? ground(a.nx[s], a.nz[s]) : a.fy[s]; a.up[s] = air ? 1 : 0;
   }
-  a.gv = a.v; a.push = a.bank = a.sag = 0; a.velX = undefined; a.lb = null; a.rush = 0;
+  a.gv = a.v; a.push = a.bank = a.sag = 0; a.velX = undefined; a.lb = null; a.rush = 0; a.leg = a.aim = null; a.sagV = 0; a.fit = undefined;
 }
 export function haste(o, wx, wz, dt, h = null, cap = 9) {
   const wish = hypot(wx, wz), now = hypot(o.vx, o.vz); cap *= wish < now - .5 ? .8 : mix(.5, 1, smooth((wish - 1.8) / 1.4));
@@ -106,7 +107,7 @@ export function step(a, B, dt, vx, vz, ground) {
   a.gv += (min(fast, most) - a.gv) * min(1, dt * 12);
   if (a.velX === undefined) { a.push = a.bank = 0; a.velX = vx; a.velZ = vz; }
   if (dt > 0) { const g = max(-1.6, min(1.6, ((vx - a.velX) * sin(a.h) - (vz - a.velZ) * cos(a.h)) / dt / 9.8)); a.velX = vx; a.velZ = vz; a.acc = g * 9.8; a.push += (max(-.15, min(.2, g * .5)) - a.push) * min(1, dt * 7); a.bank += (max(-.24, min(.24, a.v * a.wh / 9.8 * .5)) - a.bank) * min(1, dt * 7); }
-  const v = a.gv, down = downFor(v), rx = cos(a.h), rz = sin(a.h), half = B.half * (a.size || 1) * a.foot, stride = strideOf(B, v) * (a.size || 1) * a.stride;
+  const v = a.gv, down = downFor(v, a.fine), rx = cos(a.h), rz = sin(a.h), half = B.half * (a.size || 1) * a.foot, stride = strideOf(B, v, a.fine) * (a.size || 1) * a.stride;
   let twist = 0; for (let s = 0; s < 2; s++) if (!a.up[s]) { const o = s ? a.toe : -a.toe, w = ang(a.fh[s] - a.h - o), d = abs(w); twist = max(twist, d); if (d > .7) { const e = min(d - .7, dt * 6) * (w < 0 ? 1 : -1), r = B.side[s].fore * (a.size || 1), h = a.fh[s]; a.fh[s] = h + e; a.fx[s] += (sin(h) - sin(h + e)) * r; a.fz[s] -= (cos(h) - cos(h + e)) * r; } }
   let off = 0;                                 // how badly the feet fit the body if it stopped here
   for (let s = 0; s < 2; s++) { const o = (s ? 1 : -1) * half * 1.1; off = max(off, hypot(a.fx[s] - a.x - rx * o, a.fz[s] - a.z - rz * o), abs(ang(a.fh[s] - a.h)) * .28); }
@@ -117,12 +118,12 @@ export function step(a, B, dt, vx, vz, ground) {
     const back = s => (a.fx[s] - a.x) * sin(a.h) - (a.fz[s] - a.z) * cos(a.h) - abs(ang(a.fh[s] - a.h)) * .2;
     a.ph = back(0) < back(1) ? down - .03 : wrap(.5 + down - .03); a.held = 0;
   }
-  let rate = max(v / stride, v < .5 ? mix(.62, 1.1, sat((off - .12) / .25)) : .5, mix(.5, 1.5, sat((twist - .3) / .5)));
+  let rate = max(v / stride, v < .5 ? mix(.62, 1.1, sat((off - .12) / .25)) : .5, mix(.5, a.fine ? 2.4 : 1.5, sat((twist - .3) / (a.fine ? .9 : .5))));
   let rush = 0; for (let s = 0; s < 2; s++) if (!a.up[s]) {   // a leg left too far behind is picked up sooner
-    const lag = hypot(a.fx[s] - a.x, a.fz[s] - a.z) - (.5 * down * stride + max(.06, shape(v).land * stride + .03)); if (lag > 0) rush = max(rush, min(2, lag * 22));
+    const lag = hypot(a.fx[s] - a.x, a.fz[s] - a.z) - (.5 * down * stride + max(.06, shape(v, a.fine).land * stride + .03)); if (lag > 0) rush = max(rush, min(2, lag * 22));
   }
   if (bothDown || a.up[0] !== a.up[1]) {       // the body is further on than the stride is (setting off): the stride catches up, with a short quick step
-    const s = a.up[0] ? 1 : a.up[1] ? 0 : wrap(a.ph) < wrap(a.ph - .5) ? 0 : 1, p = wrap(a.ph - s * .5), late = (a.x - a.fx[s]) * sin(a.h) - (a.z - a.fz[s]) * cos(a.h) - (p - down * .5 + shape(v).land) * stride;
+    const s = a.up[0] ? 1 : a.up[1] ? 0 : wrap(a.ph) < wrap(a.ph - .5) ? 0 : 1, p = wrap(a.ph - s * .5), late = (a.x - a.fx[s]) * sin(a.h) - (a.z - a.fz[s]) * cos(a.h) - (p - down * .5 + shape(v, a.fine).land) * stride;
     if (p < down && late > .06) rush = max(rush, min(CATCH, (late - .06) * 5));
   }
   a.rush = mix(a.rush || 0, rush, min(1, dt * 14)); rate *= 1 + a.rush;
@@ -130,11 +131,11 @@ export function step(a, B, dt, vx, vz, ground) {
   a.ph = wrap(a.ph + dt * rate);
   for (let s = 0; s < 2; s++) {
     const p = wrap(a.ph - s * .5);
-    if (p >= down) {                           // in the air: aim for where the hips will be half a stance after landing
+    if (p >= down || (a.fine && a.up[s] && p > down * .5)) {
       if (!a.up[s]) { a.up[s] = 1; a.nh[s] = a.fh[s]; (a.lb ||= [0, 0])[s] = (a.fx[s] - a.x) * sin(a.h) - (a.fz[s] - a.z) * cos(a.h); }
       const u = (p - down) / (1 - down);
       if (u < .8 || a.nx[s] === a.fx[s]) {
-        const t = (1 - p + down * .5 - shape(v).land) / rate, o = (s ? 1 : -1) * half * (1 - .35 * smooth((v - 2) / 1.5)) - sin(a.bank) * B.hipY * .3 * (a.size || 1), k = u < .25 ? 1 : min(1, dt * (a.acc < -2 ? 30 : 14)), lead = t * max(.3, min(1.15, 1 + .5 * (a.acc || 0) * t / max(.3, v)));
+        const t = (1 - p + down * .5 - shape(v, a.fine).land) / rate, o = (s ? 1 : -1) * half * (1 - .35 * smooth((v - 2) / 1.5)) - sin(a.bank) * B.hipY * .3 * (a.size || 1), k = u < .25 ? 1 : min(1, dt * (a.acc < -2 ? 30 : 14)), lead = t * max(.3, min(1.15, 1 + .5 * (a.acc || 0) * t / max(.3, v)));
         const w = max(-.7, min(.7, a.wh * t * .5)), cw = cos(w), sw = sin(w), c2 = cos(w * 2), s2 = sin(w * 2), tx = a.x + (vx * cw - vz * sw) * lead + (rx * c2 - rz * s2) * o, tz = a.z + (vz * cw + vx * sw) * lead + (rz * c2 + rx * s2) * o;
         a.nx[s] += (tx - a.nx[s]) * k; a.nz[s] += (tz - a.nz[s]) * k; a.nh[s] += ang(a.h + a.wh * min(t, .3) + (s ? a.toe : -a.toe) - a.nh[s]); a.ny[s] = ground(a.nx[s], a.nz[s]);
       }
@@ -162,9 +163,25 @@ function roll(g, p, down, still, soft, size) {
 // out: Float32Array, o: where the 19 x 8 floats go.
 const air = new Float64Array(10), land = new Float64Array(2), N = new Float64Array(2);
 const bend = (g, on, down) => { const d = min(hypot(on, down), (g.th + g.sn) * .9985); N[0] = Math.atan2(on, down) + Math.acos(sat((g.th * g.th + d * d - g.sn * g.sn) / (2 * g.th * d))); N[1] = Math.PI - Math.acos(max(-1, min(1, (g.th * g.th + g.sn * g.sn - d * d) / (2 * g.th * g.sn)))); };
+const aimed = (a, s, to) => { const y = (a.aim ||= [to, to]), most = 14 * (a.dt || 1), want = max(-1.25, min(1.25, y[s] + ang(to - y[s]))); return y[s] += max(-most, min(most, want - y[s])); };
+const settled = (a, to) => { const dt = min(.05, a.dt ?? 1), k = to > (a.sag || 0) ? 130 : 15, x = (a.sag || 0) - to, e = Math.exp(-k * dt), c = (a.sagV || 0) + k * x; a.sagV = (c - k * (x + c * dt)) * e; return max(0, to + (x + c * dt) * e); };
+const note = () => ({ q: 0, n: 0, f: 0, dq: 0, dn: 0, df: 0, t: 0, on: false });
+function keepLeg(m, g, on, down, f, dt) {
+  bend(g, on, down); const q = N[0], n = N[1];
+  if (dt > 0) { if (m.on) { const k = .6; m.dq += (max(-14, min(14, (q - m.q) / dt)) - m.dq) * k; m.dn += (max(-14, min(14, (n - m.n) / dt)) - m.dn) * k; m.df += (max(-16, min(16, (f - m.f) / dt)) - m.df) * k; } else m.dq = m.dn = m.df = 0; m.on = true; }
+  m.q = q; m.n = n; m.f = f; m.t = 0;
+}
+function swing(a, B, s, g, hz, hy, low, p, down, run, v, bob, size) {
+  const A = pose.A, k = s * 6, i = s * 5, m = (a.leg ||= [note(), note()])[s], u = sat((p - down) / (1 - down)), z = mix(.7, 1, sat((v - 2.1) / 1.7)); m.t += a.dt || 0; m.on = false;
+  const w0 = 1 - smooth(u / .5), w1 = smooth((u - .5) / .5), w = 1 - w0 - w1, far = .07 * (1 - Math.exp(-m.t / .07)), rise = hy - low;
+  bend(g, hz - land[s], rise - bob * (.5 + .5 * cos((s * .5 - S.dip) * 2 * TAU)) - air[i + 2]); const q1 = N[0], n1 = N[1], lift = x => x * z + (1 - z) * 16 * RAD;
+  const q = curve(THIGH, u) * z * w + (m.q + m.dq * far) * w0 + q1 * w1, bent = max(.06, lift(curve(KNEE, u)) * w + (m.n + m.dn * far) * w0 + n1 * w1), n = q - bent, f = curve(SOLE, u) * z * w + (m.f + m.df * far) * w0 + air[i + 4] * w1;
+  const e1 = smooth((u - .3) / .7), sole = (mix(a.fy[s], a.ny[s], e1) - a.y) / size + (f < 0 ? g.ballY - (g.fore + g.tip * .7 * min(1, u * 4)) * sin(f) + (g.ank - g.ballY) * cos(f) : g.back * sin(f) + g.ank * cos(f)), y = hy - g.th * cos(q) - g.sn * cos(n), d = y - sole, up = sole + .5 * (d + sqrt(d * d + .0001));
+  A[k + 1] = mix(A[k + 1], up, run); A[k + 2] = mix(A[k + 2], hz - g.th * sin(q) - g.sn * sin(n), run); A[k + 4] = mix(A[k + 4], f, run); A[k + 5] = mix(A[k + 5], f < 0 ? f * min(1, u * 4) : f, run);
+}
 export function pose(a, B, out, o) {
   const size = a.size || 1;
-  const v = a.gv, w = 1 - a.still, ph = a.ph; shape(v); const run = S.run, down = S.down, pathed = strideOf(B, v) * a.stride, c1 = cos(ph * TAU), J = B.J, pace = sat(v / 1.4);
+  const v = a.gv, w = 1 - a.still, ph = a.ph, fine = a.fine; shape(v, fine); const R = fine ? FINE : RUN, run = S.run, down = S.down, pathed = strideOf(B, v, fine) * a.stride, c1 = cos(ph * TAU), J = B.J, pace = sat(v / 1.4);
   const ch = cos(a.h), shh = sin(a.h), sitting = a.sit;
   // feet, in body space
   const A = pose.A, soft = mix(.62, 1, pace), push = a.push || 0, bank = a.bank || 0, tw = max(-2.6, min(2.6, a.wh));
@@ -187,7 +204,7 @@ export function pose(a, B, out, o) {
     const dx = (wx - a.x) / size, dz = (wz - a.z) / size; A[k] = dx * ch + dz * shh; A[k + 2] = -dx * shh + dz * ch; A[k + 1] = (wy - a.y) / size; A[k + 3] = ang(yaw - a.h); A[k + 4] = pitch; A[k + 5] = toe;
   }
   // hips: over the feet, dipping when both are down and rising over the straight leg
-  const reach = .232 * pathed, top = B.hipY * S.top - .003, bob = mix(mix(GAIT.bob, BRISK.bob, S.brisk) * max(.004, top - B.ank - .017 * soft - sqrt(max(.01, B.leg * B.leg - reach * reach)) + .004), RUN.bob * B.hipY, run) * w;
+  const reach = .232 * pathed, top = B.hipY * S.top - .003, bob = mix(mix(GAIT.bob, BRISK.bob, S.brisk) * max(.004, top - B.ank - .017 * soft - sqrt(max(.01, B.leg * B.leg - reach * reach)) + .004), R.bob * B.hipY, run) * w;
   let hip = top - bob * (.5 + .5 * cos((ph - S.dip) * 2 * TAU)) + sin(a.t * 1.7 + a.seed) * .0015;
   const side = sin((ph - .06) * TAU), hy = B.hipY * .55, pz = -sin(push) * hy, px = sin(bank) * hy - side * .021 * a.sway * w * (1 - run * .5) + sin(a.t * .43 + a.seed) * .012 * a.still * (1 - sitting);
   const py = -S.turn * c1 * w * mix(.75, 1.2, pace) * (1 + .5 * run), bad = a.hurt * max(0, side) * w, list = -.062 * side * w * a.sway - .09 * bad;
@@ -196,12 +213,13 @@ export function pose(a, B, out, o) {
   for (let s = 0; s < 2; s++) {   // never higher than a planted leg can reach, and already on the way down to the one about to land
     const hx = px + J[LEG[s] * 3] - A[s * 6], hz = pz - A[s * 6 + 2], L = B.leg * mix(.9985, .996, w), K = mix(.004, .05, w), p = wrap(ph - s * .5), soon = a.up[s] ? (1 - p) * (.22 + .5 * run) + 2 * (1 - p) ** 2 : 0, lim = A[s * 6 + 1] + sqrt(max(.01, L * L - hx * hx - hz * hz)) + soon, k = sat(.5 + (lim - hip) / K); hip = mix(lim, hip, k) - K * .5 * k * (1 - k);   // the lower of the two, without a corner
   }
-  const sag = high - hip, held = (a.sag || 0) - .8 * (a.dt ?? 1); a.sag = max(sag, held, 0); hip = high - a.sag;
-  const lean = a.lean + .03 * pace + RUN.lean * run * mix(.6, 1, sat((v - 2) / 1.8)) + .05 * a.hurt + push * 1.1;   // forward
+  const sag = high - hip, held = (a.sag || 0) - .8 * (a.dt ?? 1); a.sag = fine ? settled(a, max(sag, 0)) : max(sag, held, 0); hip = high - a.sag;
+  const fit = fine ? (a.fit = mix(a.fit ?? run, run, 1 - Math.exp(-(a.dt ?? 1) * 6.5))) : run;
+  const lean = a.lean + .03 * pace + R.lean * fit * mix(.6, 1, sat((v - 2) / 1.8)) + .05 * a.hurt + push * (fine ? 1.35 : 1.1) + (fine ? .045 * pace * (1 - run) : 0);
   turn(Q, PELVIS * 4, -lean * .5 - a.crouch * .5, py, list - bank * .8);
   P[0] = px; P[1] = hip + B.drop; P[2] = pz;
   turn(Q, SPINE * 4, -lean * .8 - a.crouch * .9 + .02 * a.still, py * .1 - tw * .05, list * .2 - bank);
-  turn(Q, CHEST * 4, -lean - a.crouch * 1.1 + sin(a.t * 1.7 + a.seed) * .006, -py * mix(.75, 1.5, run) - tw * .09 + a.chest, -list * .35 - bank * 1.05);
+  turn(Q, CHEST * 4, -lean - a.crouch * 1.1 + sin(a.t * 1.7 + a.seed) * .006, -py * mix(fine ? 1.1 : .75, fine ? 1.9 : 1.5, run) - tw * .09 + a.chest, -list * .35 - bank * 1.05);
   const look = a.look;
   turn(Q, NECK * 4, -lean * .5 - a.crouch * .4 + a.nod * .4, a.chest * .6 + look * .45 - tw * .06, -bank * .5);
   turn(Q, HEAD * 4, -lean * .15 - a.crouch * .2 + a.nod + .012 * cos(ph * 2 * TAU) * w, a.chest * .4 + look - tw * .06, look * .06 - bank * .25);
@@ -210,8 +228,9 @@ export function pose(a, B, out, o) {
   // legs
   for (let s = 0; s < 2; s++) {
     const b = LEG[s], g = B.side[s], k = s * 6; hang(b, PELVIS);
-    const hx = P[b * 3], hy = P[b * 3 + 1], hz = P[b * 3 + 2], yaw = A[k + 3];
-    if (run > 0 && a.up[s]) {
+    const hx = P[b * 3], hy = P[b * 3 + 1], hz = P[b * 3 + 2], yaw = A[k + 3], aim = fine ? aimed(a, s, yaw) : yaw;
+    if (run > 0 && a.up[s] && fine) swing(a, B, s, g, hz, hy, hip - top, wrap(ph - s * .5), down, run, v, bob, size);
+    else if (run > 0 && a.up[s]) {
       const u = sat((wrap(ph - s * .5) - down) / (1 - down)), i = s * 5, z = mix(.7, 1, sat((v - 2.1) / 1.7)), rise = hy - hip + top, e0 = 1 - smooth(u / .75), e1 = smooth((u - .3) / .7);
       bend(g, hz - air[i], rise - bob * (.5 + .5 * cos((down + s * .5 - S.dip) * 2 * TAU)) - air[i + 1]); const q0 = N[0], n0 = N[1];
       bend(g, hz - land[s], rise - bob * (.5 + .5 * cos((s * .5 - S.dip) * 2 * TAU)) - air[i + 2]); const q1 = N[0], n1 = N[1];
@@ -221,9 +240,10 @@ export function pose(a, B, out, o) {
     }
     let dx = A[k] - hx, dy = A[k + 1] - hy, dz = A[k + 2] - hz;
     let d = sqrt(dx * dx + dy * dy + dz * dz); const far = (g.th + g.sn) * .9985; if (d > far) { const f = far / d; dx *= f; dy *= f; dz *= f; d = far; }
+    if (fine) { const m = ((a.leg ||= [note(), note()])[s]); if (!a.up[s]) keepLeg(m, g, hz - A[k + 2], hy - A[k + 1], A[k + 4], a.dt); }
     const c = sat((g.th * g.th + d * d - g.sn * g.sn) / (2 * g.th * d)), x = g.th * c, y = g.th * sqrt(1 - c * c), ux = dx / d, uy = dy / d, uz = dz / d;
-    let fx = sin(yaw * .7) + (s ? .04 : -.04), fy = 0, fz = -cos(yaw * .7); const f = fx * ux + fy * uy + fz * uz; fx -= f * ux; fy -= f * uy; fz -= f * uz; const l = 1 / (hypot(fx, fy, fz) || 1);
-    const kx = hx + ux * x + fx * l * y, ky = hy + uy * x + fy * l * y, kz = hz + uz * x + fz * l * y, bx = -sin(yaw * .7), bz = cos(yaw * .7);
+    let fx = sin(aim * .7) + (s ? .04 : -.04), fy = 0, fz = -cos(aim * .7); const f = fx * ux + fy * uy + fz * uz; fx -= f * ux; fy -= f * uy; fz -= f * uz; const l = 1 / (hypot(fx, fy, fz) || 1);
+    const kx = hx + ux * x + fx * l * y, ky = hy + uy * x + fy * l * y, kz = hz + uz * x + fz * l * y, bx = -sin(aim * .7), bz = cos(aim * .7);
     limb(b, B, kx - hx, ky - hy, kz - hz, bx, .0, bz); P[b * 3 + 3] = kx; P[b * 3 + 4] = ky; P[b * 3 + 5] = kz;
     limb(b + 1, B, hx + dx - kx, hy + dy - ky, hz + dz - kz, bx, .0, bz); P[b * 3 + 6] = hx + dx; P[b * 3 + 7] = hy + dy; P[b * 3 + 8] = hz + dz;
     turnAbout(b + 2, -yaw, A[k + 4], g.yaw); hang(b + 3, b + 2); turnAbout(b + 3, -yaw, A[k + 5], g.yaw);
@@ -231,20 +251,20 @@ export function pose(a, B, out, o) {
   // arms: swing against the legs, or reach for something
   for (let s = 0; s < 2; s++) {
     const b = ARM[s], g = B.side[s], sx = s ? 1 : -1, t = s ? a.armR : a.armL, q = CHEST * 4; hang(b, CHEST);
-    const beat = cos((ph - s * .5 - .02) * TAU), amp = mix(.30, RUN.arm, run) * pace * w * a.swing, flex = -beat * amp + mix(-.02, -.10, pace * w) + run * (.10 + RUN.back), fold = .13 + a.bend + (.14 - .16 * beat) * pace * w * (1 + run * .3) + run * (RUN.bend - .13), ab = g.hang + a.wide;
-    let ux = sx * sin(ab), uy = -cos(ab) * cos(flex), uz = -cos(ab) * sin(flex), e = flex + fold, fx = sx * (sin(ab) * .55 - run * .25), fy = -cos(e), fz = -sin(e), bx = 0, by = -sin(flex), bz = cos(flex), cy = -sin(e), cz = cos(e);   // b, c: the back of the upper arm and of the forearm
+    const beat = cos((ph - s * .5 - .02) * TAU), amp = mix(.30, R.arm, fit) * pace * w * a.swing, flex = -beat * amp + mix(-.02, -.10, pace * w) + fit * (.10 + R.back), fold = .13 + a.bend + (.14 - .16 * beat) * pace * w * (1 + fit * .3) + fit * (R.bend - .13), ab = g.hang + a.wide;
+    let ux = sx * sin(ab), uy = -cos(ab) * cos(flex), uz = -cos(ab) * sin(flex), e = flex + fold, fx = sx * (sin(ab) * .55 - fit * .25), fy = -cos(e), fz = -sin(e), bx = 0, by = -sin(flex), bz = cos(flex), cy = -sin(e), cz = cos(e);
     { const l = hypot(Q[q + 1], Q[q + 3]) || 1, qy = Q[q + 1] / l, qw = Q[q + 3] / l; spin(v1, 0, qy, 0, qw, ux, uy, uz); ux = v1[0]; uz = v1[2]; spin(v1, 0, qy, 0, qw, fx, fy, fz); fx = v1[0]; fz = v1[2]; }
     if (t.k > .001) {                          // two-bone reach towards a point in chest space
       spin(v1, Q[q], Q[q + 1], Q[q + 2], Q[q + 3], t.x * sx - J[b * 3], t.y + J[CHEST * 3 + 1] - J[b * 3 + 1], t.z - J[b * 3 + 2]);
       let dx = v1[0], dy = v1[1], dz = v1[2], d = hypot(dx, dy, dz); const far = (g.ua + g.fa) * .995; if (d > far) { dx *= far / d; dy *= far / d; dz *= far / d; d = far; }
       const c = max(-1, min(1, (g.ua * g.ua + d * d - g.fa * g.fa) / (2 * g.ua * d))), x = g.ua * c, y = g.ua * sqrt(1 - c * c);
-      let ex = sx * t.out, ey = -1, ez = .35; const f = (ex * dx + ey * dy + ez * dz) / d; ex -= f * dx / d; ey -= f * dy / d; ez -= f * dz / d; const l = 1 / (hypot(ex, ey, ez) || 1);
+      let ex = sx * t.out, ey = -1, ez = a.fine ? mix(.35, 2.6, smooth(sat((t.z + .1) / .25))) : .35; const f = (ex * dx + ey * dy + ez * dz) / d; ex -= f * dx / d; ey -= f * dy / d; ez -= f * dz / d; const l = 1 / (hypot(ex, ey, ez) || 1);
       const kx = dx / d * x + ex * l * y, ky = dy / d * x + ey * l * y, kz = dz / d * x + ez * l * y, k = t.k;
       ux = mix(ux, kx / g.ua, k); uy = mix(uy, ky / g.ua, k); uz = mix(uz, kz / g.ua, k); fx = mix(fx, (dx - kx) / g.fa, k); fy = mix(fy, (dy - ky) / g.fa, k); fz = mix(fz, (dz - kz) / g.fa, k); bx = mix(bx, ex * l, k); by = mix(by, ey * l, k); bz = mix(bz, ez * l, k); cy = mix(cy, ey * l, k); cz = mix(cz, ez * l, k);
     }
     limb(b, B, ux, uy, uz, bx, by, bz); let l = g.ua / (hypot(ux, uy, uz) || 1); P[b * 3 + 3] = P[b * 3] + ux * l; P[b * 3 + 4] = P[b * 3 + 1] + uy * l; P[b * 3 + 5] = P[b * 3 + 2] + uz * l;
     limb(b + 1, B, fx, fy, fz, bx, cy, cz); l = g.fa / (hypot(fx, fy, fz) || 1); P[b * 3 + 6] = P[b * 3 + 3] + fx * l; P[b * 3 + 7] = P[b * 3 + 4] + fy * l; P[b * 3 + 8] = P[b * 3 + 5] + fz * l;
-    { const i = (b + 1) * 4, r = (b + 2) * 3, t2 = sx * -.5 * B.palm * (1 - t.k) * (1 - run), k = sin(t2) / g.fa;   // the palm turned to the back of it, about the line of the forearm
+    { const i = (b + 1) * 4, r = (b + 2) * 3, t2 = sx * -.5 * B.palm * (1 - t.k) * (1 - fit), k = sin(t2) / g.fa;
       mul(Q, i + 4, Q[i], Q[i + 1], Q[i + 2], Q[i + 3], (J[r] - J[r - 3]) * k, (J[r + 1] - J[r - 2]) * k, (J[r + 2] - J[r - 1]) * k, cos(t2)); }
   }
   if (a.move && a.move.k > .001) pose.clip(a, B, Q, P);

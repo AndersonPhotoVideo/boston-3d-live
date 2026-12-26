@@ -410,7 +410,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     const away = 1 - smooth(margin(MAPS[current], p.x, p.z), 0, 80);
     u.sea.value = smooth(y, 2.6, 5); u.lift.value = Math.max(smooth(y, 5, 36), away * u.sea.value);    // as world.js flightContext()
     // Near the eye the district draws its own low buildings (walk.js hides its far tiles past about the same distance).
-    u.ownFrom.value = high ? 1e6 : driving ? 700 : mobile ? 230 : 400;
+    u.ownFrom.value = high ? 1e6 : mobile ? driving ? 330 : 230 : driving ? 600 : 400;
     u.ownFrom2.value = trees ?? (high ? (mobile ? 500 : 880) : (mobile ? 255 : 460) * (driving ? 1.7 : 1));   // where the district's own trees start to dissolve
     parts.lamps.visible = n > .05;
     for (const o of parts.flats) o.visible = p.y > 0;

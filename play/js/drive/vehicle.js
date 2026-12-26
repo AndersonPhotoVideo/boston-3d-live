@@ -262,7 +262,7 @@ export function createVehicle(env, tuning) {
     return impact * (impactScale || 1);
   }
 
-  // A wall or parked car touched at d metres ahead of the centre (negative: behind). Impulse with a
+  // A wall touched at d metres ahead of the centre (negative: behind). Impulse with a
   // little bounce and scraping friction, so a glancing hit slides and turns the car along the wall
   // instead of sticking to it, and a hit on one corner swings the car round.
   function contact(nx, nz, d, rad) {

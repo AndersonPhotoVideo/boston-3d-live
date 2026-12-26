@@ -1,6 +1,6 @@
-// Back Bay streetscape: street trees (OSM positions), Boston gas lamps (OSM positions), parked cars along kerbs.
-// createStreetscape(THREE, BGU, world, B, opts) -> { group, update(x, z, force, overview, camera), stats, parked, setCarsVisible(on) }
-// opts.keepClear: [{x, z, r}] areas with no parked cars (spawn). Trees and lamps are instanced with a near/far LOD.
+// Back Bay streetscape: street trees (OSM positions), Boston gas lamps (OSM positions).
+// createStreetscape(THREE, BGU, world, B, opts) -> { group, update(x, z, force, overview, camera), stats, trees, lamps }
+// opts.keepClear: [{x, z, r}] areas with no trees or lamps (spawn). Trees and lamps are instanced with a near/far LOD.
 import { lotLines } from './lots.js';
 import { streetView, uploadInstances } from './furniture.js';
 import { LINE_TREES } from './aerial/line-trees.js';
@@ -20,7 +20,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const mobile = !!opts.mobile;
   const SY = 0.15;
   let NEAR_TREE = opts.nearTree ?? (mobile ? 52 : 83), FAR_TREE = opts.farTree ?? (mobile ? 275 : 480);
-  let NEAR_LAMP = mobile ? 110 : 170, NEAR_CAR = mobile ? 104 : 165;
+  let NEAR_LAMP = mobile ? 110 : 170;
   const view = streetView(THREE, mobile);
   const rng = seed => { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const group = new THREE.Group(); group.name = 'BackBayStreetscape';
@@ -55,16 +55,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     leaves: new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: opts.district ? .245 : .33, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }),
     iron: new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.45, metalness: 0.6 }),
     lampGlass: new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffc982, emissiveIntensity: opts.lampGlow ?? 0.6, roughness: 0.2 }),
-    paint: new THREE.MeshStandardMaterial({ roughness: 0.19, metalness: 0.36 }),
-    carTrim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.24 }),
   }, opts.materials || {});
-  // Parked cars' red tail lamps glow by night (the trim's brake colour is the only strong red in the model).
-  if (!opts.materials?.carTrim) M.carTrim.onBeforeCompile = sh => {
-    sh.uniforms.uNight = SURF_U.uNight;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += vec3(1., .035, .02) * uNight * 2.4 * step(.3, vColor.r) * step(vColor.g * 4., vColor.r) * step(vColor.b * 4., vColor.r);`);
-  };
   // backlit leaves glow when the camera looks toward the sun through the canopy
   const sunDir = opts.sunDir || new THREE.Vector3(0.5, 0.3, 0.8).normalize();
   M.leaves.onBeforeCompile = sh => {
@@ -211,79 +202,6 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     return { iron: BGU.mergeGeometries(parts.map(strip)), glass: BGU.mergeGeometries(glass.map(strip)) };
   }
 
-  // ---------- parked car (sedan / SUV / hatch) ----------
-  function makeCar(kind) {
-    const suv = kind === 'suv', hatch = kind === 'hatch';
-    const l = suv ? 2.39 : hatch ? 2.04 : 2.3, w = suv ? 0.96 : 0.9;
-    const belt = suv ? 1.09 : 0.94, roof = suv ? 1.72 : 1.45;
-    const front = -l + 1.32, rear = l - (suv || hatch ? 0.18 : 0.74);
-    const roofF = front + 0.7, roofR = rear - (suv || hatch ? 0.27 : 0.57);
-    const upperW = w * 0.78;
-    const shell = [], trim = [];
-    const white = [1, 1, 1], glass = [0.022, 0.039, 0.054], black = [0.009, 0.01, 0.012];
-    const chrome = [0.38, 0.39, 0.4], brake = [0.42, 0.007, 0.006];
-    function part(g, c, out = trim) {
-      const n = g.index ? g.toNonIndexed() : g;
-      const attr = new Float32Array(n.attributes.position.count * 3);
-      for (let i = 0; i < attr.length; i += 3) attr.set(c, i);
-      n.setAttribute('color', new THREE.BufferAttribute(attr, 3));
-      out.push(n);
-    }
-    const box = (dx, dy, dz, x, y, z, c, out) => part(new THREE.BoxGeometry(dx, dy, dz).translate(x, y, z), c, out);
-    function strip(a, b, c, d, color, out) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2));
-      g.computeVertexNormals();
-      part(g, color, out);
-    }
-    // Rings run from the nose around the passenger side. Narrowed roof, recessed
-    // glass and explicit fascias keep the glass and lights clear of the paint.
-    const ring = (x, y, f, b, k) => [[x-k,y,f],[x,y,f+k],[x,y,b-k],[x-k,y,b],[-x+k,y,b],[-x,y,b-k],[-x,y,f+k],[-x+k,y,f]];
-    const layers = [ring(w-0.07, 0.21, -l+0.05, l-0.05, 0.18), ring(w, 0.45, -l, l, 0.16),
-      ring(w, belt-0.16, -l, l, 0.16), ring(w-0.04, belt, -l+0.2, l-0.14, 0.18),
-      ring(w-0.06, belt+0.018, front, rear, 0.1), ring(upperW, roof-0.064, roofF, roofR, 0.10),
-      ring(upperW-0.09, roof, roofF+0.09, roofR-0.09, 0.11)];
-    for (let k = 1; k < layers.length; k++) {
-      const a = layers[k-1], b = layers[k];
-      for (let i = 0; i < a.length; i++) {
-        const j = (i+1) % a.length, gl = k === 5 && i % 2;
-        strip(a[i], b[i], b[j], a[j], gl ? glass : white, gl ? trim : shell);
-      }
-    }
-    const top = layers[6];
-    for (let i = 1; i < 7; i += 2) strip(top[0], top[i+2], top[i+1], top[i], white, shell);
-    for (const s of [-1, 1]) {
-      const pillar = (roofF + roofR) / 2;
-      strip([s*(w-0.056),belt,pillar-s*0.06], [s*upperW,roof-0.05,pillar-s*0.06],
-        [s*upperW,roof-0.05,pillar+s*0.06], [s*(w-0.056),belt,pillar+s*0.06], black);
-      box(0.23, 0.115, 0.16, s * (w + 0.032), belt + 0.098, front + 0.28, white, shell);
-      box(0.1, 0.12, 0.075, s*(w-0.069), belt+0.041, front+0.28, black);
-      box(0.03, 0.13, 2*l-1.1, s*(w - 0.025), 0.29, 0, black);
-      for (const z of [pillar-0.14, roofR-0.04]) box(0.026, 0.03, 0.18, s*(w+0.005), belt-0.195, z, chrome);
-      for (const z of [-l+0.83, l-0.81]) {
-        const tyre = new THREE.CylinderGeometry(0.33, 0.33, 0.23, 14).rotateZ(Math.PI / 2).translate(s*(w-0.089), 0.33, z);
-        part(tyre, black);
-        part(new THREE.CircleGeometry(0.225, 12).rotateY(s*Math.PI/2).translate(s*(w+0.028), 0.33, z), chrome);
-        part(new THREE.CircleGeometry(0.18, 10).rotateY(s*Math.PI/2).translate(s*(w+0.03), 0.33, z), [0.044,0.046,0.048]);
-        for (let i = 0; i < 3; i++) {
-          part(new THREE.PlaneGeometry(0.36,0.033).rotateZ(i*Math.PI/3).rotateY(s*Math.PI/2).translate(s*(w+0.032), 0.33, z), chrome);
-        }
-      }
-      box(0.37, 0.128, 0.046, s*(w-0.35), belt-0.22, -l, [0.6,0.66,0.68]);
-      box(0.39, 0.145, 0.04, s*(w-0.36), belt-0.225, l, brake);
-      box(0.27, 0.022, 0.045, s*(w-0.36), belt-0.24, l, [0.58,0.27,0.12]);
-    }
-    box(0.74, 0.21, 0.035, 0, belt-0.28, -l, black);
-    box(1.12, 0.106, 0.08, 0, 0.365, -l, black);
-    for (const s of [-1, 1]) {
-      box(0.32, 0.15, 0.023, 0, 0.505, s*(l+0.011), [0.65,0.61,0.52]);
-      box(0.21, 0.03, 0.024, 0, 0.51, s*(l+0.012), [0.15,0.046,0.035]);
-    }
-    const paint = BGU.mergeGeometries(shell); paint.deleteAttribute('color');
-    return { paint, trim: BGU.mergeGeometries(trim), len: 2*l, width: 2*w };
-  }
-
   // ---------- placement ----------
   const r = rng(opts.seed ?? 4242);
   const treeVariants = ['elm', 'maple', 'locust'].map((sp, i) => opts.district ? {
@@ -369,87 +287,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   }
   // Lamp posts standing on bridge decks (overpasses.js): no obstacle, they are far above any street below
   for (const d of world.overpass?.lamps?.() ?? []) lamps.push({ x: d.x, z: d.z, y: elevation(d.x, d.z) + d.h, generated: false, rot: d.rot });
-  // parked cars: both kerbs where the carriageway leaves room for the travel lanes
-  const NO_PARK_TYPES = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
-  const NO_PARK_NAMES = /Storrow|Turnpike|Charlesgate|Mugar|Leverett|Fiedler/;
-  const carKinds = ['sedan', 'suv', 'hatch'].map(makeCar);
-  const PALETTE = [[0.6, 0.6, 0.59], [0.6, 0.6, 0.59], [0.03, 0.03, 0.035], [0.03, 0.03, 0.035], [0.3, 0.31, 0.33], [0.3, 0.31, 0.33], [0.12, 0.13, 0.14],
-    [0.04, 0.07, 0.16], [0.3, 0.025, 0.025], [0.42, 0.41, 0.37], [0.07, 0.1, 0.07], [0.36, 0.26, 0.16]];
-  const parked = [], carObstacles = [];   // obstacles kept so setCarsVisible(false) can lift them
-  const lean = (x, z) => opts.elevation && new V3(elevation(x - 0.5, z) - elevation(x + 0.5, z), 1, elevation(x, z - 0.5) - elevation(x, z + 0.5)).normalize();
-  function block(car) {
-    if (!world.addObstacle) return;
-    const { x, z, h } = car, K = carKinds[car.kind], fx = Math.sin(h), fz = -Math.cos(h), hx = Math.cos(h), hz = Math.sin(h), hl = K.len / 2, hw = K.width / 2;
-    carObstacles.push(car.solid = world.addObstacle([[x + fx * hl + hx * hw, z + fz * hl + hz * hw], [x + fx * hl - hx * hw, z + fz * hl - hz * hw], [x - fx * hl - hx * hw, z - fz * hl - hz * hw], [x - fx * hl + hx * hw, z - fz * hl + hz * hw]]));
-  }
-  function moveCar(car, x, z) {
-    const was = car.solid, up = was?.minH;
-    if (was) { was.minH = 99; was.gone = true; }
-    Object.assign(car, { x, z, y: elevation(x, z), slope: lean(x, z) });
-    block(car);
-    if (was) car.solid.minH = up;
-  }
-  // A parking slot belongs to its own street's kerb lane. Where it falls inside a different street's carriageway
-  // (a cross street's lanes, an alley mouth, a junction) the car would sit across traffic, so the slot stays empty.
-  const CC = 25, laneIndex = new Map();
-  if (opts.district === 'backbay') for (const pc of world.pieces) {
-    const line = pc.drawn || pc.line, h = pc.w / 2 + 0.9;
-    for (let i = 0; i < line.length - 1; i++) {
-      const a = line[i], b = line[i + 1];
-      for (let cx = Math.floor((Math.min(a[0], b[0]) - h) / CC); cx <= Math.floor((Math.max(a[0], b[0]) + h) / CC); cx++)
-        for (let cz = Math.floor((Math.min(a[1], b[1]) - h) / CC); cz <= Math.floor((Math.max(a[1], b[1]) + h) / CC); cz++) {
-          const k = cx * 65536 + cz; (laneIndex.get(k) || laneIndex.set(k, []).get(k)).push([pc, a, b, h]);
-        }
-    }
-  }
-  const acrossOtherStreet = (x, z, pc) => (laneIndex.get(Math.floor(x / CC) * 65536 + Math.floor(z / CC)) || []).some(([o, a, b, h]) => {
-    if (o === pc || (o.name && o.name === pc.name)) return false;
-    const abx = b[0] - a[0], abz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * abx + (z - a[1]) * abz) / (abx * abx + abz * abz || 1)));
-    return Math.hypot(x - a[0] - abx * t, z - a[1] - abz * t) < h;
-  });
-  for (const pc of world.pieces) {
-    yield;
-    if (pc.service || pc.bridge || !pc.name || NO_PARK_TYPES.has(pc.type) || NO_PARK_NAMES.test(pc.name)) continue;
-    const lanes = pc.oneway ? 3.4 : 6.4, sides = Math.min(2, Math.floor((pc.w - lanes) / 2.2));
-    if (sides <= 0) continue;
-    const line = pc.drawn || pc.line;
-    let total = 0; const segL = []; for (let i = 0; i < line.length - 1; i++) { const l = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]); segL.push(l); total += l; }
-    if (total < 19) continue;
-    const sideList = sides === 2 ? [1, -1] : [1];
-    const lifted = pc.ri !== undefined ? world.overpass?.lift(pc.ri, true) : null;   // stretch of this street now on a bridge deck
-    for (const side of sideList) {
-      let s = 8 + r() * 3;
-      while (s < total - 8) {
-        let i = 0, acc = 0; while (i < segL.length - 1 && acc + segL[i] < s) { acc += segL[i]; i++; }
-        const t = (s - acc) / (segL[i] || 1), a = line[i], b = line[i + 1];
-        const dx = (b[0] - a[0]) / (segL[i] || 1), dz = (b[1] - a[1]) / (segL[i] || 1);
-        const rx = -dz, rz = dx, off = side * (pc.w / 2 - 1.12);
-        const x = a[0] + (b[0] - a[0]) * t + rx * off, z = a[1] + (b[1] - a[1]) * t + rz * off;
-        const kind = Math.floor(r() * carKinds.length), K = carKinds[kind];
-        const gap = r() < 0.32;
-        if (!gap && clear(x, z, 2.4) && !world.collide?.(x, z, 1.05).hit) {
-          const faceFwd = pc.oneway || side === 1;
-          const hd = Math.atan2(dx, -dz) + (faceFwd ? 0 : Math.PI);
-          const col = PALETTE[Math.floor(r() * PALETTE.length)];
-          if ((lifted && lifted(x, z) > world.overpass.ground) || (laneIndex.size && acrossOtherStreet(x, z, pc))) { s += K.len + 1.0 + r() * 1.8; continue; }   // no parking on the deck or across another street (same random draws as before)
-          parked.push({ x, z, y: elevation(x, z), slope: lean(x, z), h: hd, kind, col });
-          block(parked.at(-1));
-        }
-        s += K.len + 1.0 + r() * 1.8;
-      }
-    }
-  }
-
-  if (B.lots) {
-    const own = rng(4177);
-    for (const [x, z, turn, full] of B.lots) {
-      const kind = Math.floor(own() * carKinds.length), col = PALETTE[Math.floor(own() * PALETTE.length)], back = own() < .3 ? Math.PI : 0;
-      if (!full || (opts.keepClear || []).some(k => Math.hypot(k.x - x, k.z - z) < k.r + 3) || world.collide?.(x, z, 1.05).hit) continue;
-      parked.push({ x, z, y: elevation(x, z), slope: lean(x, z), h: turn * Math.PI / 180 + back, kind, col });
-      block(parked.at(-1));
-    }
-    group.add(lotLines(THREE, B.lots));
-  }
+  if (B.lots) group.add(lotLines(THREE, B.lots));
 
   yield;
   for (const o of ghosts) o.minH = 99;
@@ -513,24 +351,19 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), haloMat, Math.max(1, lamps.length));
   halos.frustumCulled = false; halos.count = 0; halos.renderOrder = 4; halos.name = 'Lamp glow'; group.add(halos);
   let night = 0;
-  const carMesh = carKinds.map((K, k) => {
-    const n = parked.filter(p => p.kind === k).length;
-    return { paint: mk(K.paint, M.paint, n, true, true), trim: mk(K.trim, M.carTrim, n, !mobile) };
-  });
-  for (const cm of carMesh) cm.paint.name = cm.trim.name = 'Parked cars';
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new V3(), pos = new V3(), UPV = new V3(0, 1, 0), colr = new THREE.Color();
 
   const tilt = new THREE.Quaternion();
-  const stats = { trees: trees.length, lamps: lamps.length, parked: parked.length,
+  const stats = { trees: trees.length, lamps: lamps.length,
     generatedTrees: trees.filter(t => t.generated).length, generatedLamps: lamps.filter(t => t.generated).length,
-    nearTrees: 0, farTrees: 0, cars: 0, lampsShown: 0 };
-  let carsVisible = true, lastView = null;
+    nearTrees: 0, farTrees: 0, lampsShown: 0 };
+  let lastView = null;
   yield;
   const lawns=opts.district ? plantLawns(world,mobile) : null;
   yield;
-  const base = [NEAR_TREE, FAR_TREE, NEAR_LAMP, NEAR_CAR];
+  const base = [NEAR_TREE, FAR_TREE, NEAR_LAMP];
   let reachNow = 1, reachTo = 1, treeEnd = FAR_TREE, bandsFor = '';
-  const spread = k => { reachNow = k; [NEAR_TREE, FAR_TREE, NEAR_LAMP, NEAR_CAR] = base.map((d, i) => d*(i ? k : Math.min(k, 1.15))); };
+  const spread = k => { reachNow = k; [NEAR_TREE, FAR_TREE, NEAR_LAMP] = base.map((d, i) => d*(i ? k : Math.min(k, 1.15))); };
   // `now`: at once (a district built aside). Otherwise the reach grows over about half a second, so nothing jumps as you get in the car.
   const setReach = (k, now) => { reachTo = k; if (now) spread(k); };
   function bands() {
@@ -542,7 +375,6 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
       for (const m of [tm.farWood, tm.farLeaf]) reach(m.geometry, NEAR_TREE, SWAP, treeEnd, treeEnd*.2);
     }
     for (const m of [lampIron, lampGlass, halos]) reach(m.geometry, 0, 1, NEAR_LAMP, NEAR_LAMP*.28);
-    for (const c of carMesh) for (const m of [c.paint, c.trim]) reach(m.geometry, 0, 1, NEAR_CAR, NEAR_CAR*.25);
   }
   const SWAP = mobile ? 11 : 16;   // metres over which the near and far tree trade places
   // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
@@ -558,9 +390,9 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     if (!view.refresh(x, z, force, overview, camera)) return false;
     const batches = group.children.filter(m => m.isInstancedMesh);
     for (let i = 0; i < batches.length; i++) batches[i].count = 0;
-    stats.nearTrees = stats.farTrees = stats.cars = 0;
+    stats.nearTrees = stats.farTrees = 0;
     const far = treeEnd, up2 = above*above, slack = overview ? 13 : 4;   // the lists are made again every few metres, so they reach a little past the bands
-    const nearTo = (NEAR_TREE + slack)**2, farFrom = Math.max(0, NEAR_TREE - SWAP - slack)**2, lampTo = (NEAR_LAMP + slack)**2, carTo = (NEAR_CAR + slack)**2;
+    const nearTo = (NEAR_TREE + slack)**2, farFrom = Math.max(0, NEAR_TREE - SWAP - slack)**2, lampTo = (NEAR_LAMP + slack)**2;
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i], d2 = (t.x-x)**2 + (t.z-z)**2;
       if (d2 + up2 > (far + slack)**2 || !view.visible(t, d2, 21)) continue;
@@ -579,26 +411,8 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
       if (night > .02) halos.setMatrixAt(halos.count++, mtx);
     }
     stats.lampsShown = lampIron.count;
-    if (up2 < carTo && carsVisible) for (let i = 0; i < parked.length; i++) {
-      const p = parked[i], d2 = p.gone ? Infinity : (p.x-x)**2 + (p.z-z)**2;
-      if (d2 + up2 > carTo || !view.visible(p, d2, 3)) continue;
-      const cm = carMesh[p.kind];
-      q.setFromAxisAngle(UPV, -p.h);
-      if (p.slope) q.premultiply(tilt.setFromUnitVectors(UPV, p.slope));
-      sc.set(1, p.flat || 1, 1); pos.set(p.x, p.y, p.z); mtx.compose(pos, q, sc);
-      cm.paint.setMatrixAt(cm.paint.count, mtx); cm.paint.setColorAt(cm.paint.count++, colr.setRGB(p.col[0], p.col[1], p.col[2]));
-      cm.trim.setMatrixAt(cm.trim.count++, mtx);
-      stats.cars++;
-    }
     for (let i = 0; i < batches.length; i++) uploadInstances(batches[i]);
     return true;
-  }
-  // Street cars on / off: hide the parked cars and lift their collision above both the car and the walker
-  // (world.collide and world.moveWalker skip obstacles that start overhead).
-  function setCarsVisible(on) {
-    carsVisible = on;
-    for (const o of carObstacles) o.minH = on && !o.gone ? 0 : 99;
-    if (lastView) update(...lastView);
   }
   onTod('lamps:' + (opts.district || 'sim'), cur => {
     night = cur.night;
@@ -606,9 +420,9 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     haloMat.uniforms.uGain.value = .75 * cur.night;
     if (lastView) update(...lastView);
   });
-  // Original stoops kept their places in the collision grid through the last tree, lamp and car.
+  // Original stoops kept their places in the collision grid through the last tree and lamp.
   for (const o of world.shopObstacles || []) o.minH = 99;
   for (const o of world.shopBays || []) world.addObstacle(o);
   const narrow = opts.district ? yield* narrowSteps(THREE, BGU, world, B, opts) : null;
-  return { settle, group, update, setReach, get reach() { return reachNow; }, stats, parked, trees, lamps, materials: M, setCarsVisible, moveCar, narrow };
+  return { settle, group, update, setReach, get reach() { return reachNow; }, stats, trees, lamps, materials: M, narrow };
 }

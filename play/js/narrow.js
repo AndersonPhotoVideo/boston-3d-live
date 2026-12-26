@@ -37,17 +37,5 @@ export function* narrowSteps(T, BGU, world, B, opts) {
       if (t.solid) { t.solid.minH = 99; t.solid.gone = true; }
       streets.trees.splice(i, 1);
     }
-    for (let i = streets.parked.length - 1; i >= 0; i--) {
-      if (i % 30 === 0) yield;
-      const car = streets.parked[i];
-      if (was(car.x, car.z) !== 0) continue;
-      const q = world.nearestRoadPoint(car.x, car.z), out = q.dist ? .9 / q.dist : 0;
-      if (world.street.level(car.x, car.z) === 0 && world.street.level(car.x + (car.x - q.x) * out, car.z + (car.z - q.z) * out) === 0) continue;
-      const side = Math.sign((car.z - q.z) * q.dir[0] - (car.x - q.x) * q.dir[1]), sides = Math.floor((q.width - (q.oneway ? 3.4 : 6)) / 2.1), off = side * (q.width / 2 - 1.12);
-      const x = q.x - q.dir[1] * off, z = q.z + q.dir[0] * off;
-      if (q.dist < 13 && (sides > 1 || sides > 0 && side > 0) && world.street.level(x, z) === 0) { streets.moveCar(car, x, z); continue; }
-      if (car.solid) { car.solid.minH = 99; car.solid.gone = true; }
-      streets.parked.splice(i, 1);
-    }
   };
 }

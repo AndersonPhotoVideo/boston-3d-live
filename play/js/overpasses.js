@@ -41,7 +41,7 @@ function segDist(px, pz, a, b) {
 }
 
 // held(x, z): height of a deck built elsewhere (aerial/decks.js) or null; a structure that runs on to it stays up and stops there.
-export function planOverpasses(B, held = null) {
+export function planOverpasses(B, held = null, rim = null) {
   const T = B.meta.roadTypes, under = [], ways = [], ground = [];
   B.roads.forEach(([t, w, ni, fl, flat], index) => {
     const type = T[t], name = B.names[ni], line = pts(flat);
@@ -288,10 +288,33 @@ export function planOverpasses(B, held = null) {
       n.h = best.h; n.dz = best.dz; n.R = best.R;
     }
   }
-  if (held) for (const comp of crossing) for (const id of comp.nodes) { const n = nodes[id], h = held(n.x, n.z, comp.road || !!comp.ways[0].absorbed); if (h !== null) { n.was = n.h; n.h = h; n.own = true; } }
+  if (held) for (const comp of crossing) for (const id of comp.nodes) { const n = nodes[id], h = held(n.x, n.z, comp.road || !!comp.ways[0].absorbed); if (h !== null && !(rim && !comp.road && !comp.ways[0].absorbed && h - n.h > 2.5 && rim(n.x, n.z) !== null)) { n.was = n.h; n.h = h; n.own = true; } }
+  if (rim) for (const comp of crossing) {
+    const on = n => rim(n.x, n.z) !== null, spur = !!comp.ways[0].absorbed;
+    if (![...comp.nodes].some(id => on(nodes[id]))) continue;
+    for (const way of comp.ways) for (let i = 1; i < way.ids.length; i++) {
+      const p = way.ids[i - 1], q = way.ids[i], a = nodes[p], b = nodes[q];
+      if (on(a) === on(b)) continue;
+      const [o, n] = on(a) ? [b, a] : [a, b]; if (o.h <= GROUND || !n.own) continue;
+      let lo = 0, hi = 1; for (let k = 0; k < 24; k++) { const t = (lo + hi) / 2; if (rim(o.x + (n.x - o.x) * t, o.z + (n.z - o.z) * t) !== null) hi = t; else lo = t; }
+      const x = o.x + (n.x - o.x) * hi, z = o.z + (n.z - o.z) * hi, id = nodes.length, d = Math.hypot(n.x - o.x, n.z - o.z), was = o.h + ((n.was ?? n.h) - o.h) * hi, h = rim(x, z);
+      const link = (from, to, at) => { from.adj = from.adj.filter(([j]) => j !== to); from.adj.push([id, at]); };
+      nodes.push({ x, z, adj: [[p, d * (o === a ? hi : 1 - hi)], [q, d * (o === a ? 1 - hi : hi)]], hw: o.hw, dz: o.dz, de: o.de, R: o.R, h, was, own: true, edge: true });
+      link(a, q, d * (o === a ? hi : 1 - hi)); link(b, p, d * (o === a ? 1 - hi : hi)); comp.nodes.add(id); way.ids.splice(i, 0, id);
+      const step = o === a ? -1 : 1; let run = 0, last = nodes[id];
+      if (!spur) for (let k = i + step; k >= 0 && k < way.ids.length; k += step) { const c = nodes[way.ids[k]]; if (c.own) break; run += Math.hypot(c.x - last.x, c.z - last.z); last = c; if (run > 25) break; c.h = Math.max(0, Math.min(Math.max(c.h, h), c.h + (h - was) * (1 - run / 25))); }
+      i++;
+    }
+    if (!spur) continue;
+    spread(comp, n => n.edge, 'up', Infinity, n => n.own); spread(comp, n => !n.own && n.adj.length === 1, 'dn', Infinity, n => n.own);
+    for (const way of comp.ways) if (way.ids.some(id => !nodes[id].own && nodes[id].up < 200 && nodes[id].dn < 200)) {
+      way.absorbed = false;
+      for (const id of way.ids) { const n = nodes[id]; if (!n.own) { n.h = nodes[n.upSrc].h * n.dn / (n.up + n.dn); n.dz = n.up; n.R = n.up + n.dn; } }
+    }
+  }
   const planned = crossing.flatMap(c => c.ways.map(w => (w.pts = w.ids.map(id => nodes[id]), w.absorbed = !!w.absorbed, w)));
   // widths: a road deck reaches out to the sidewalks beside it
-  const absorbedNodes = planned.filter(w => w.absorbed).flatMap(w => w.pts);
+  const absorbedNodes = planned.filter(w => w.absorbed).flatMap(w => w.pts).filter(p => !rim || rim(p.x, p.z) === null);
   for (const way of planned) {
     const P = way.pts;
     way.dir = P.map((p, i) => {
@@ -331,14 +354,12 @@ export function planOverpasses(B, held = null) {
     return parts;
   }
   // Is this way's own surface lifted off the ground at (x, z)? Returns null for a way that was never lifted.
-  // The ground network keeps every way (so junctions, parking and trees are exactly as before) and only
-  // asks this to leave out the road, kerb, markings and cars where a deck now stands over them.
-  // before: as it was without the decks built elsewhere, for the parked cars, whose dice must not change (streetscape.js).
+  // The ground network keeps every way (so junctions and trees are exactly as before) and only
+  // asks this to leave out the road, kerb and markings where a deck now stands over them.
   const lifts = new Map();
-  function lift(index, before = false) {
-    const name = before ? ~index : index, tall = p => before ? p.was ?? p.h : p.h;
-    if (lifts.has(name)) return lifts.get(name);
-    const way = byIndex.get(index), raised = way?.pts.filter(p => tall(p) > GROUND);
+  function lift(index) {
+    if (lifts.has(index)) return lifts.get(index);
+    const way = byIndex.get(index), raised = way?.pts.filter(p => p.h > GROUND);
     let fn = null;
     if (raised?.length) {
       const C = 8, cells = new Map();
@@ -347,11 +368,11 @@ export function planOverpasses(B, held = null) {
         let best = 0;
         for (let i = Math.floor(x / C) - 1; i <= Math.floor(x / C) + 1; i++)
           for (let j = Math.floor(z / C) - 1; j <= Math.floor(z / C) + 1; j++)
-            for (const p of cells.get(i * 65536 + j) || []) if (Math.hypot(p.x - x, p.z - z) <= 1.6) best = Math.max(best, tall(p));
+            for (const p of cells.get(i * 65536 + j) || []) if (Math.hypot(p.x - x, p.z - z) <= 1.6) best = Math.max(best, p.h);
         return best;
       };
     }
-    lifts.set(name, fn);
+    lifts.set(index, fn);
     return fn;
   }
   const report = () => crossing.map(c => {
@@ -386,7 +407,7 @@ export function planOverpasses(B, held = null) {
     }
     return out;
   }
-  return { ways: planned, under, nodes, groundParts, lift, lamps, report, spec: SPEC, ground: GROUND };
+  return { ways: planned, under, nodes, rim, groundParts, lift, lamps, report, spec: SPEC, ground: GROUND };
 }
 
 // ---------------------------------------------------------------- meshes
@@ -410,7 +431,7 @@ class Acc {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d);
     if (l < 1e-6) return;
     const f = d.map(v => v / l);
-    let lat = [-f[2], 0, f[0]]; const ll = Math.hypot(lat[0], lat[2]) || 1; lat = [lat[0] / ll, 0, lat[2] / ll];
+    let lat = Math.abs(f[1]) > .999 ? [1, 0, 0] : [-f[2], 0, f[0]]; const ll = Math.hypot(lat[0], lat[2]) || 1; lat = [lat[0] / ll, 0, lat[2] / ll];
     const up = [f[1] * lat[2] - f[2] * lat[1], f[2] * lat[0] - f[0] * lat[2], f[0] * lat[1] - f[1] * lat[0]];
     const c = (P, s, t) => [P[0] + lat[0] * wide / 2 * s + up[0] * high / 2 * t, P[1] + up[1] * high / 2 * t, P[2] + lat[2] * wide / 2 * s + up[2] * high / 2 * t];
     const A = [c(a, -1, -1), c(a, 1, -1), c(a, 1, 1), c(a, -1, 1)], Bq = [c(b, -1, -1), c(b, 1, -1), c(b, 1, 1), c(b, -1, 1)];
@@ -484,7 +505,14 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
       const yb = Math.max(0, (hP - T) * smooth(Math.min(1, Math.max(0, (hP - T - 0.2) / 2.2))));
       return { m, k, yb };
     });
-    const at = (i, side, o) => [P[i].x + info[i].m[0] * info[i].k * o * side, P[i].z + info[i].m[1] * info[i].k * o * side]; // side +1 left
+    const at = (i, side, o) => {
+      const p = [P[i].x + info[i].m[0] * info[i].k * o * side, P[i].z + info[i].m[1] * info[i].k * o * side], q = P[i].edge && [P[i - 1], P[i + 1]].find(n => n && !n.own);
+      if (!q) return p;
+      const l = Math.hypot(P[i].x - q.x, P[i].z - q.z) || 1, u = [(P[i].x - q.x) / l, (P[i].z - q.z) / l], on = t => plan.rim(p[0] + u[0] * t, p[1] + u[1] * t) !== null;
+      let hi = -8; while (hi < 8 && !on(hi)) hi += .25;
+      let lo = hi - .25; for (let k = 0; k < 16; k++) { const t = (lo + hi) / 2; if (on(t)) hi = t; else lo = t; }
+      return [p[0] + u[0] * hi, p[1] + u[1] * hi];
+    };
     let lastPier = -1e9;
     for (let i = 0; i < n - 1; i++) {
       const a = P[i], b = P[i + 1];
@@ -546,8 +574,8 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
           // iron railing: top rail, mid rail, toe rail, square balusters every 0.14 m, posts with caps every 2.4 m
           for (const [yy, ww, hh] of [[1.1, 0.09, 0.06], [0.62, 0.04, 0.04], [0.08, 0.05, 0.12]]) A.iron.beam([r0[0], ya + yy, r0[2]], [r1[0], yb2 + yy, r1[2]], ww, hh);
           const at2 = t => [e0[0] + (e1[0] - e0[0]) * t, ya + (yb2 - ya) * t, e0[1] + (e1[1] - e0[1]) * t];
-          const nb = Math.max(1, Math.round(segLen / 0.14));
-          for (let q = 0; q < nb; q++) { const P0 = at2((q + 0.5) / nb); A.iron.beam([P0[0], P0[1] + 0.12, P0[2]], [P0[0], P0[1] + 1.07, P0[2]], 0.022, 0.022); }
+          const nb = Math.max(1, Math.round(segLen / (opts.mobile ? 0.4 : 0.2))), thick = opts.mobile ? 0.03 : 0.018, ux = (e1[0] - e0[0]) / segLen * thick, uz = (e1[1] - e0[1]) / segLen * thick;
+          for (let q = 0; q < nb; q++) { const P0 = at2((q + 0.5) / nb); for (const f of [left, right]) A.iron.quad([P0[0] - ux, P0[1] + 0.12, P0[2] - uz], [P0[0] + ux, P0[1] + 0.12, P0[2] + uz], [P0[0] + ux, P0[1] + 1.07, P0[2] + uz], [P0[0] - ux, P0[1] + 1.07, P0[2] - uz], f, [[0, 0], [0, 0], [0, 1], [0, 1]]); }
           const first = Math.ceil(s0 / 2.4) * 2.4;
           for (let s = first; s < s1 + 1e-6; s += 2.4) {
             const P0 = at2(Math.min(1, Math.max(0, (s - s0) / segLen)));

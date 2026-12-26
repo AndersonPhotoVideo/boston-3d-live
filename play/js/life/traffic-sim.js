@@ -15,13 +15,13 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export function dice(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 // kinds: [{ name, share, hl, hw, base (wheelbase), nose (bumper to front axle), pace, pull (m/s2), wide (bends no tighter than this many metres) }]
-// opts: { kinds, max, reach, metres (of weighted lane per car), seed, collide(x, z, r), hides(ax, az, bx, bz), parkedSolid(), rules }
+// opts: { kinds, max, reach, metres (of weighted lane per car), seed, collide(x, z, r), hides(ax, az, bx, bz), rules }
 export function createSim(graph, opts) {
   const r = dice(opts.seed ?? 7719), { kinds, max, reach } = opts, rules = { lamps: true, yield: true, gates: true, hide: true, tidy: true, guard: true, lean: true, shove: true, back: true, ...opts.rules };
-  const lanes = graph.links.filter(l => l.edge), near = [], list = [], guests = [], pool = [], none = [];
+  const lanes = graph.links.filter(l => l.edge), near = [], list = [], guests = [], kin = [], pool = [], none = [];
   const stat = { spawned: 0, recycled: 0, hard: 0, late: 0, knocks: 0, passes: 0, popped: 0, want: 0 };
   const fadeFrom = 165;   // beyond this a car may fade in or out in plain view
-  let parked = false, now = 0, nearX = Infinity, nearZ = Infinity, span = reach, midX = 0, midZ = 0, pace = 0, frameNo = 0, wide = true, share = 0, mass = 0, folk = none, eye = null;
+  let now = 0, nearX = Infinity, nearZ = Infinity, span = reach, midX = 0, midZ = 0, pace = 0, frameNo = 0, wide = true, share = 0, mass = 0, folk = none, eye = null;
   for (const k of kinds) share += k.share;
   // Tightest bend of each junction path, for long vehicles.
   for (const l of graph.links) if (l.node) { let v = Infinity; for (let i = 0; i < l.n; i++) v = Math.min(v, l.v[i]); l.radius = v * v / 2.5; }
@@ -60,7 +60,7 @@ export function createSim(graph, opts) {
 
   // ---------- route ----------
   function worth(o, k, avoid) {
-    if (o === avoid || parked && (o.shut || o.to.shut)) return 0;
+    if (o === avoid) return 0;
     let w = (o.turn === 0 ? 3 : .8) * (.35 + o.to.edge.weight);
     if (k.wide && !o.wide) w *= .001;
     return w;
@@ -227,6 +227,11 @@ export function createSim(graph, opts) {
       const o = guests[i], dx = o.x - c.fx, dz = o.z - c.fz, m = far + o.hl + 3;
       if (dx * dx + dz * dz < m * m && Math.abs(o.y - c.y) < 2.5) close[nears++] = o;
     }
+    for (let i = 0; i < kin.length && nears < 22; i++) {
+      const o = kin[i]; if (!o.on || o.of === c.twin) continue;
+      const dx = o.x - c.fx, dz = o.z - c.fz, m = far + o.hl + 3;
+      if (dx * dx + dz * dz < m * m && Math.abs(o.y - c.y) < 2.5) close[nears++] = o;
+    }
     if (still.on && Math.abs(still.x - c.fx) + Math.abs(still.z - c.fz) < far * 1.4 + 6) close[nears++] = still;
     if (you.on && level(c) && Math.abs(you.x - c.fx) + Math.abs(you.z - c.fz) < far * 1.4 + 12) { if (you.car) close[nears++] = you; else people[crowd++] = you; }
     for (let i = 0; i < folk.length && crowd < 48; i++) { const o = folk[i], dx = o.x - c.fx, dz = o.z - c.fz; if (dx * dx + dz * dz < (far + 3) * (far + 3)) people[crowd++] = o; }
@@ -278,7 +283,7 @@ export function createSim(graph, opts) {
     let cap = scan(c, far, false, 0);
     const gap = seen.gap, hard = seen.hard, kind = seen.kind, theirs = seen.v, who = seen.who;
     cap = Math.min(cap, (c.link.edge || c.link.to.edge).limit * c.temper * k.pace);
-    if (c.odo < c.passTill) cap = Math.min(cap, 3.6); else { if (c.passTill > 0) c.passTill = -1; c.latTo = parked && c.link.dodge || 0; }
+    if (c.odo < c.passTill) cap = Math.min(cap, 3.6); else { if (c.passTill > 0) c.passTill = -1; c.latTo = 0; }
     const line = gates(c, look);
 
     const A = k.pull, B = 2.4;
@@ -375,7 +380,7 @@ export function createSim(graph, opts) {
   // Into the next lane now and then, or to the shorter queue.
   function change(c) {
     const l = c.link;
-    if (c.v < 3 || l.L - c.s < 34 || c.lat !== c.latTo || c.s < 12 || c.passTill >= 0 || parked) return;
+    if (c.v < 3 || l.L - c.s < 34 || c.lat !== c.latTo || c.s < 12 || c.passTill >= 0) return;
     const o = r() < .5 ? l.side[0] : l.side[1]; if (!o || !o.out.length || o.gates.length) return;
     const s = c.s / l.L * o.L; let ours = 999, theirs = 999;
     for (let i = 0; i < l.cars.length; i++) if (l.cars[i].s > c.s) ours = Math.min(ours, l.cars[i].s - c.s);
@@ -387,7 +392,7 @@ export function createSim(graph, opts) {
   // Something stands in the lane and does not move: find a way past it.
   // `wild`: nothing else has worked, so a wheel may go up on the pavement, where there is no wall, post or person.
   function pass(c, gap, who, wild) {
-    const l = c.link, e = l.edge, strip = e => parked || !e ? 0 : 1.7;   // parked cars hidden: their lane is free
+    const l = c.link, e = l.edge, strip = e => e ? 1.7 : 0;
     let right = 2.4, left = -2.4;
     if (e) { right = e.right + strip(e.parkR) - l.off - c.hw - .15; left = -(e.left + strip(e.parkL)) - l.off + c.hw + .15; }
     c.side = right > -left ? 1 : -1;
@@ -530,8 +535,8 @@ export function createSim(graph, opts) {
     };
     for (let i = 0; i < near.length; i++) {
       const l = near[i]; if (fx < l.x0 - 35 || fx > l.x1 + 35 || fz < l.z0 - 35 || fz > l.z1 + 35) continue;
-      if (!(parked && l.shut)) fits(l);
-      for (let n = 0; n < l.out.length; n++) { const o = l.out[n]; if (o.node && !(k.wide && !o.wide) && !(parked && (o.shut || o.to.shut))) fits(o); }
+      fits(l);
+      for (let n = 0; n < l.out.length; n++) { const o = l.out[n]; if (o.node && !(k.wide && !o.wide)) fits(o); }
     }
     if (!best) return;
     for (let i = 0; i < best.cars.length; i++) { const o = best.cars[i]; if (o.s < bs && bs - o.s < 5 + o.v * 2 && o.v > .5) return; }
@@ -560,14 +565,15 @@ export function createSim(graph, opts) {
     for (let i = 0; i < near.length; i++) if (near[i].halt > 9) { l = near[i]; t -= l.mass; if (t <= 0) break; }
     let kt = r() * share, kind = 0; for (; kind < kinds.length - 1; kind++) { kt -= kinds[kind].share; if (kt <= 0) break; }
     const k = kinds[kind], s = 2 * k.hl + r() * (l ? l.halt - 2 * k.hl - 1 : 0);
-    if (!l || k.wide && !l.wide || s > l.halt - 2 || parked && l.shut) return;
+    if (!l || k.wide && !l.wide || s > l.halt - 2) return;
     for (let i = 0; i < l.gates.length; i++) if (s + 4 > l.gates[i].at && s - 2 * k.hl - 2 < l.gates[i].end) return;
     for (let i = 0; i < l.out.length; i++) if (l.halt < l.L - 12 && s > l.halt - 4) return;
-    at(l, s, parked && l.dodge || 0);
+    at(l, s, 0);
     const x = P.x, z = P.z, dx = P.dx, dz = P.dz, y = P.y, d = Math.hypot(x - eye.x, z - eye.z), dp = Math.hypot(x - you.x, z - you.z);
     if (Math.hypot(x - midX, z - midZ) > span || dp < (fresh ? 14 : 38 + pace * 1.5) && you.on) return;
     for (let i = 0; i < list.length; i++) { const o = list[i]; if (Math.hypot(o.x - x, o.z - z) < k.hl + o.hl + 5 && Math.abs(o.y - y) < 3) return; }
-    if (still.on && Math.hypot(still.x - x, still.z - z) < 12) return;
+    if (still.on && Math.hypot(still.x - x, still.z - z) < 12 || sim.mine && !sim.mine(x, z)) return;
+    for (let i = 0; i < kin.length; i++) if (kin[i].on && Math.hypot(kin[i].x - x, kin[i].z - z) < k.hl + kin[i].hl + 5) return;
     for (let i = 0; i < guests.length; i++) if (Math.hypot(guests[i].x - x, guests[i].z - z) < 14) return;
     for (let i = 0; i < folk.length; i++) if (Math.abs(folk[i].x - x) + Math.abs(folk[i].z - z) < 6 + k.hl) return;
     // Never out of thin air in front of you: out of sight, or so far off that it can fade in.
@@ -576,7 +582,7 @@ export function createSim(graph, opts) {
     const c = pool.pop(); if (!c) return;
     c.front = null; c.kind = kind; c.hl = k.hl; c.hw = k.hw; c.nose = k.nose; c.link = l; c.s = s; c.live = true; c.fade = shown ? 0 : 1; c.fadeTo = 1; c.tint = r(); c.temper = .9 + r() * .2; c.spin = r() * 6;
     c.mode = c.held = c.still = c.blocked = c.hold = c.a = c.w = c.steer = c.roll = c.dive = c.blink = c.odo = c.tryAt = c.look = 0;
-    c.lat = c.latTo = parked && l.dodge || 0; c.passTill = -1; c.hazard = c.brake = false; c.changeAt = now + 2 + r() * 6; c.born = now; c.route.length = 0; l.cars.push(c);
+    c.lat = c.latTo = 0; c.passTill = -1; c.hazard = c.brake = false; c.changeAt = now + 2 + r() * 6; c.born = now; c.route.length = 0; l.cars.push(c);
     c.rx = x - dx * k.base; c.rz = z - dz * k.base; pose(c, 0, 0); c.pitch = P.up;
     c.v = Math.min(l.edge.limit * .75, Math.sqrt(Math.max(0, 2 * 1.8 * (l.halt - s - 3))));
     for (let i = 0; i < l.cars.length; i++) { const o = l.cars[i]; if (o !== c && o.s > s) c.v = Math.min(c.v, o.v + Math.sqrt(Math.max(0, 2 * 1.5 * (o.s - s - 2 * o.hl - 3)))); }
@@ -585,7 +591,7 @@ export function createSim(graph, opts) {
     if (!fresh && c.fade && d < fadeFrom && inSight(x, z)) stat.popped++;
   }
   function drop(i) {
-    const c = list[i]; if (c.toss || c.over) tosser.drop(c); c.rock = c.rockV = 0; releaseAll(c); if (!c.mode) leave(c); c.live = false; c.link = null;
+    const c = list[i]; if (c.twin) { c.twin.twin = null; c.twin = null; } if (c.toss || c.over) tosser.drop(c); c.rock = c.rockV = 0; releaseAll(c); if (!c.mode) leave(c); c.live = false; c.link = null;
     list[i] = list[list.length - 1]; list.pop(); pool.push(c); stat.recycled++;
   }
 
@@ -619,12 +625,8 @@ export function createSim(graph, opts) {
       }
     }
     wide = false;
-    // The cars at the kerb have just been shown: some stand in a lane. Whoever is in such a lane, or about to be, makes way.
-    const solid = !!(opts.parkedSolid && opts.parkedSolid());
-    if (solid && !parked) for (let i = list.length - 1; i >= 0; i--) { const c = list[i]; if (c.mode) continue; let bad = c.link.shut; for (let j = 0; j < c.route.length; j++) bad = bad || c.route[j].shut; if (bad) drop(i); else c.lat = c.latTo = c.link.dodge || 0; }
-    parked = solid;
     if (mass > 0) {
-      if (jump && pace < 8) for (let n = 0; n < stat.want * 12 && list.length < stat.want; n++) spawn(true);
+      if (jump && pace < 8 && !sim.calm) for (let n = 0; n < stat.want * 12 && list.length < stat.want; n++) spawn(true);
       else for (let n = 0; n < (jump ? 60 : 3 + pace / 6) && list.length < stat.want; n++) spawn(false);
     }
     for (let i = 0; i < list.length; i++) {
@@ -635,7 +637,21 @@ export function createSim(graph, opts) {
   }
   function setStill(b) { still.on = !!b; if (b) { still.x = b.x; still.z = b.z; still.h = b.h; still.hl = b.hl; still.hw = b.hw; } }
   function hit(x, z, rad) { for (let i = 0; i < list.length; i++) { const c = list[i]; if (Math.abs(c.x - x) + Math.abs(c.z - z) < 12 + rad && gapTo(c, x, z) < rad) return c; } return null; }
+  function adopt(o, x, z, h) {
+    if (!pool.length) {
+      let i = list.length - 1; while (i >= 0 && (list[i].twin || shows(list[i]))) i--;
+      if (i < 0) return null; drop(i);
+    }
+    const c = pool.pop(), k = kinds[o.kind];
+    c.kind = o.kind; c.hl = k.hl; c.hw = k.hw; c.nose = k.nose; c.live = true; c.link = null; c.fade = o.fade; c.fadeTo = o.fadeTo; c.tint = o.tint; c.temper = o.temper; c.spin = o.spin; c.paint = o.paint; c.livery = o.livery;
+    c.held = c.blocked = c.hold = c.w = c.odo = c.tryAt = c.look = c.lat = c.latTo = c.push = c.jam = c.gone = c.misses = 0; c.still = o.still; c.passTill = -1; c.front = null; c.hazard = false; c.born = now + c.id * 1e-6; c.changeAt = now + 4 + r() * 6; c.route.length = 0;
+    c.x = x; c.z = z; c.y = opts.height ? opts.height(x, z) : o.y; c.h = h; c.mode = 2;
+    recover(c);
+    if (c.mode) { c.live = false; pool.push(c); return null; }
+    c.v = o.v; c.a = o.a; c.vx = Math.sin(h) * o.v; c.vz = -Math.cos(h) * o.v; c.steer = o.steer; c.roll = o.roll; c.dive = o.dive; c.pitch = o.pitch; c.brake = o.brake; c.blink = o.blink; c.changeAt = now + 4 + r() * 6;
+    list.push(c); return c;
+  }
   const take = c => { const i = list.indexOf(c); if (i >= 0) drop(i); return i >= 0; };
-  const sim = { step, list, guests, take, hit, setStill, stat, graph, rules, you, onHit: null };
+  const sim = { step, list, guests, kin, adopt, mine: null, calm: false, take, hit, setStill, stat, graph, rules, you, onHit: null };
   return sim;
 }

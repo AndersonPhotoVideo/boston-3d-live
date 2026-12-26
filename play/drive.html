@@ -47,12 +47,6 @@
   #locale{ margin-top:6px; font-size:13px; letter-spacing:3.5px; font-weight:600;
     color:var(--txt); text-shadow:0 1px 4px rgba(0,0,0,0.7); }
 
-  /* ---- Top-left: street cars on / off (CLAUDE 2026-12-16, ported from the ORCA build) ---- */
-  #carsToggle{ top:16px; left:18px; pointer-events:auto; cursor:pointer; font-family:inherit;
-    padding:8px 14px; font-size:12px; font-weight:700; letter-spacing:2px; color:var(--txt); }
-  #carsToggle:hover{ border-color:rgba(111,216,255,0.65); }
-  #carsToggle.off{ color:var(--txt-dim); }
-  #carsToggle .k{ color:var(--cyan-dim); font-weight:600; margin-left:8px; letter-spacing:1px; }
   #carPick{ top:62px; left:18px; pointer-events:auto; display:flex; gap:6px; padding:6px; max-width:440px; flex-wrap:wrap; z-index:12; }
   #carPick button{
     pointer-events:auto; cursor:pointer; font-family:inherit;
@@ -232,9 +226,8 @@
   <div class="closeHint">[P] OR [ESC] CLOSE &bull; [T] TELEMETRY &bull; [H] HELP</div>
 </div>
 
-<div class="hud" id="hints">W/S THROTTLE-BRAKE &nbsp;&bull;&nbsp; A/D STEER &nbsp;&bull;&nbsp; SPACE HANDBRAKE &nbsp;&bull;&nbsp; E/. UP &nbsp;&bull;&nbsp; Q/, DOWN &nbsp;&bull;&nbsp; C CAMERA &nbsp;&bull;&nbsp; V CARS &nbsp;&bull;&nbsp; R RESET &nbsp;&bull;&nbsp; N/B RADIO &nbsp;&bull;&nbsp; -/+ VOL &nbsp;&bull;&nbsp; U MY MUSIC &nbsp;&bull;&nbsp; H HORN &nbsp;&bull;&nbsp; L TIME OF DAY &nbsp;&bull;&nbsp; M MUTE &nbsp;&bull;&nbsp; PS5 / XBOX PAD READY</div>
+<div class="hud" id="hints">W/S THROTTLE-BRAKE &nbsp;&bull;&nbsp; A/D STEER &nbsp;&bull;&nbsp; SPACE HANDBRAKE &nbsp;&bull;&nbsp; E/. UP &nbsp;&bull;&nbsp; Q/, DOWN &nbsp;&bull;&nbsp; C CAMERA &nbsp;&bull;&nbsp; R RESET &nbsp;&bull;&nbsp; N/B RADIO &nbsp;&bull;&nbsp; -/+ VOL &nbsp;&bull;&nbsp; U MY MUSIC &nbsp;&bull;&nbsp; H HORN &nbsp;&bull;&nbsp; L TIME OF DAY &nbsp;&bull;&nbsp; M MUTE &nbsp;&bull;&nbsp; PS5 / XBOX PAD READY</div>
 <div class="hud" id="toast"></div>
-<button class="hud panel" id="carsToggle" title="Show or hide the parked street cars (V)">CARS: ON<span class="k">V</span></button>
 <div class="hud panel" id="carPick" role="group" aria-label="Choose a car"></div>
 
 <div id="boot">
@@ -621,7 +614,7 @@ function placeSpawn() { // Dartmouth St, 35 m north of Marlborough, southbound
   const j = world.junctionOf('Dartmouth Street', 'Marlborough Street');
   const p = world.streetPoint('Dartmouth Street', j ? j.z - 35 : -309);
   const h = Math.PI, rx = Math.cos(h), rz = Math.sin(h);   // right of heading = (cos h, sin h)
-  // S2 : Dartmouth is one-way with parked cars on both kerbs -> start in the middle
+  // S2 : Dartmouth is one-way with parking lanes on both kerbs -> start in the middle
   const rp = world.nearestRoadPoint(p.x, p.z, 'Dartmouth Street');
   const off = rp && rp.oneway ? 0 : 1.8;
   SPAWN.x = p.x + rx * off; SPAWN.z = p.z + rz * off; SPAWN.heading = h;
@@ -1252,16 +1245,16 @@ async function initRenderer() {
   window.__landmarks = { strip: { before: lmStrip.before, removed: lmStrip.removed }, stats: landmarks.stats };
   world.buildingGroup.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   placeSpawn();
-  // S2 : detailed buildings + streetscape (bays, stoops, trees, lamps, parked cars)
+  // S2 : detailed buildings + streetscape (bays, stoops, trees, lamps)
   buildings = createBuildings(THREE, world);
   scene.add(buildings.group);
   streetscape = createStreetscape(THREE, BufferGeometryUtils, world, window.BACKBAY, { keepClear: [{ x: SPAWN.x, z: SPAWN.z, r: 14 }], sunDir });
   scene.add(streetscape.group);
-  props = createProps(THREE, BufferGeometryUtils, world, { parked: streetscape.parked });
+  props = createProps(THREE, BufferGeometryUtils, world, { meters: await fetch('data/meters/backbay.json').then(r => r.ok ? r.json() : []) });
   scene.add(props.group);
   buildings.update(SPAWN.x, SPAWN.z, true); streetscape.update(SPAWN.x, SPAWN.z, true);
   createGroundAO(THREE, { bounds: world.bounds, buildings: world.buildings, trees: streetscape.trees,
-    parked: streetscape.parked, lamps: streetscape.lamps, size: Q.aoSize });
+    lamps: streetscape.lamps, size: Q.aoSize });
   for (const [ra, rb] of ROUTE_CORNERS) {
     if (!world.junctionOf(ra, rb)) console.warn('S1 route: junction not found:', ra, rb);
   }
@@ -3506,21 +3499,6 @@ function handleKeyPress(code) {
   else if (code === 'KeyU') { if (radio) radio.pick(); }
   else if (code === 'KeyH') horn(true);
   else if (code === 'KeyL') cycleTimeOfDay();
-  else if (code === 'KeyV') setStreetCars(!streetCarsOn);
-}
-
-/* ---------------- Street cars on / off (CLAUDE 2026-12-16, ported from the ORCA build) ----------------
-   Hides the parked cars from js/streetscape.js and drops their collision. The choice is remembered, and
-   walk mode (js/walk.js) uses the same saved setting. */
-let streetCarsOn = localStorage.getItem('gt3cars') !== 'off';
-function setStreetCars(on, quiet) {
-  streetCarsOn = on;
-  localStorage.setItem('gt3cars', on ? 'on' : 'off');
-  streetscape.setCarsVisible(on);
-  const b = $('carsToggle');
-  b.firstChild.textContent = on ? 'CARS: ON' : 'CARS: OFF';
-  b.classList.toggle('off', !on);
-  if (!quiet) toast(on ? 'STREET CARS ON' : 'STREET CARS OFF');
 }
 
 /* ---------------- Radio + horn ---------------- */
@@ -3648,8 +3626,6 @@ async function boot() {
   await initRenderer();                           // builds city, car and post chain
   initSkidVisuals();
   wireSetupUI();
-  $('carsToggle').addEventListener('click', (e) => { e.currentTarget.blur(); setStreetCars(!streetCarsOn); });
-  setStreetCars(streetCarsOn, true);
   radio = createRadio({ getCtx: () => { audioUnlock(); return audio.ctx; }, toast });
   if (new URLSearchParams(location.search).get('tod')) setTimeOfDay(+new URLSearchParams(location.search).get('tod'));
   // debug / screenshot hooks (window.__sim, read by _tools/shot.py)
@@ -3708,7 +3684,7 @@ async function boot() {
     const locale = $('locale');
     if (locale) locale.textContent = SPEC.name.toUpperCase() + ' · BOSTON';
   }
-  const noHud = ['carsToggle', 'carPick', 'compassWrap', 'skillChain', 'radarWrap', 'gaugeWrap', 'telemetry', 'hints', 'toast'];
+  const noHud = ['carPick', 'compassWrap', 'skillChain', 'radarWrap', 'gaugeWrap', 'telemetry', 'hints', 'toast'];
   // S1b : every shot view except 'ref' hides the HUD and gets a frozen camera
   // (updateCamera is skipped for these in frame(), same as 'street' used to be)
   if (SHOT && SHOT !== 'ref') {

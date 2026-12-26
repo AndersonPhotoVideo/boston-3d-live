@@ -5,19 +5,19 @@ const TUNE = { joes: 'shop', joes2: 'shop', sullys: 'bar', lou: 'heist', threads
 const pick = l => l[Math.floor(Math.random() * l.length)], zzz = ms => new Promise(r => setTimeout(r, ms));
 
 const HELLO = {
-  joes: ['joe', ["Mug o' Joe's. What do you want and why is it a Boston cream?", 'We got hot, we got iced, we got attitude.', 'Next! You. The one who looks like that.']],
+  joes: ['joe', ["Mug o' Joe's. What do you want and why is it a Boston cream?", 'We got hot, we got iced, we got attitude.', 'Next! No, you. The one who looks like that.']],
   joes2: ['joe', ["Same menu as the other one. Don't ask me why it's better.", 'You want fresh? Come back in 1998.']],
-  sullys: ['sully', ['Sit down. Not there. Fine, there.', 'Beer is cold. I am not.', 'If Kevin asks, we are closed.']],
-  lou: ['lou', ['Everything in here has a story. Do not ask for the story.', 'Buying, selling, or hiding?', 'No receipts, no refunds, no eye contact.']],
-  threads: ['margaux', ['Welcome to Threads. Oh. Oh no. We can help you.', 'Is that flannel ironic? Please say it is ironic.']],
+  sullys: ['sully', ['Sit down. Not there. Fine, there.', 'Beer\'s cold. I\'m not.', 'If Kevin asks, we\'re closed.']],
+  lou: ['lou', ['Everything in here\'s got a story. Don\'t ask me for the story.', 'Buying, selling, or hiding?', 'No receipts, no refunds, no eye contact.']],
+  threads: ['margaux', ['Welcome to Threads. Oh. Oh no. We can help you.', 'Is the flannel a joke? Please say it\'s a joke. I\'ll laugh.']],
   nana: ['dot', ['There you are! You look terrible. Sit. Eat.', 'Wipe your feet, I just did the floor in 1974.', 'Sauce is on. So is the horse racing.']],
-  prof: ['prof', ['Do not touch the coil. Do not look at the coil. Hello!', 'Perfect timing. I need someone with two arms.']],
-  club: ['tiffany', ['Welcome to the Sticky Floor! That is not a brand, it is a warning!', 'Drinks left, dignity right!']],
-  barber: ['vinny', ['Siddown. Who did this to you? You did this to you?', 'I cut hair, I fix lives. Hair is twelve bucks.']],
+  prof: ['prof', ['Do not touch the coil. Do not look at the coil. Hello, Mack!', 'Perfect timing. I need someone with two arms.']],
+  club: ['tiffany', ['Welcome to the Sticky Floor! That\'s not a brand, that\'s a warning!', 'Drinks left, dignity right!']],
+  barber: ['vinny', ['Sit down. Who did this to you? ...YOU did this to you?', 'Haircut\'s twelve bucks. The advice, you can\'t stop me.']],
 };
-const KEVIN = ['I am not wearing a cone. The cone is wearing me.', 'They banned my face, not my heart.', 'I won a dart here once. Not a game. A dart.', 'You ever look at a rotary and think, same?', 'I could have gone pro. In what, I never found out.', 'My lawyer is also banned.'];
+const KEVIN = ['They said I can\'t come in without a hat. So.', 'They banned me from the bar. I\'m not IN the bar. I\'m beside the bar.', 'I won a dart here once. Not a game. A dart.', 'You ever go around a rotary, like, nine times? And think, yeah. That\'s me.', 'I could\'ve gone pro. I just never found out in what.', 'My lawyer\'s banned too. That\'s where I met him.'];
 const SONGS = ['Wicked Lonely', 'Pahk My Heart', 'Dumpster Rain', 'Bridge Toll Blues', 'My Ex Drives a Zamboni', 'Storrowed'];
-const GOSSIP = ['Duggan is saving up for a second horse. For the first horse.', 'Chip pays a guy to laugh at his jokes. I cut that guy.', 'Lou sold the same guitar eleven times. To the same guy.', 'They say there are sixty flamingos out there. Somebody counted. I worry about them.', 'If a truck goes on Storrow, stay behind it. Free roof.', 'Nana Dot once made a loan shark cry. With coupons.'];
+const GOSSIP = ['Duggan\'s saving up for a second horse. She thinks the first one\'s lonely.', 'Chip pays a guy to laugh at his jokes. I do that guy\'s hair. He\'s miserable.', 'Lou sold the same guitar eleven times. To the same guy.', 'There\'s sixty flamingos out there. Guy sat right there and told me he counted. Nice guy. No family.', 'You see a truck go down Storrow, stay behind it. Good furniture, some of it.', 'A loan shark went to see Nana Dot once. Came out with leftovers. Changed careers.'];
 export const GADGETS = [
   { id: 'shush', name: 'The Shusher', sub: 'Fries every police radio. All stars gone', price: 900, say: 'Radios: toast. Cops: confused.' },
   { id: 'shrink', name: 'Shrink Ray', sub: 'Tiny pedestrians for a minute', price: 350, say: 'Everybody nearby is now pocket size.' },
@@ -66,7 +66,7 @@ export function createShops(G, P) {
   async function darts() {
     const w = await wager('Darts for money', 'sully', [['Kevin', 'Cannot find the board', 20, 'kevin'], ['Fitzy', 'Cheats, badly', 100, 'fitzy'], ['Sully himself', 'He owns the board', 500, 'sully']], 'Two rounds, three darts each. High score takes it all.');
     if (!w || !G.spend(w[2], 'Darts bet')) return; const r = await (await games()).darts(G, { rival: w[3], drunk: Math.min(1, drunk / 40), sound });
-    if (r.win) { G.pay(w[2] * 2, `Beat ${w[0]} at darts`); sound('coin'); crowd()?.cheer(3); toast(`+$${w[2]} from ${w[0]}`, 'cash', 'good'); } else if (r.tie) { G.pay(w[2], 'Darts tie'); toast('Tie. Bets back.', 'cash'); } else if (!r.quit) say('sully', 'Wall is undefeated.');
+    if (r.win) { G.pay(w[2] * 2, `Beat ${w[0]} at darts`); sound('coin'); crowd()?.cheer(3); toast(`+$${w[2]} from ${w[0]}`, 'cash', 'good'); } else if (r.tie) { G.pay(w[2], 'Darts tie'); toast('Tie. Bets back.', 'cash'); } else if (!r.quit) say('sully', 'The wall\'s undefeated.');
     G.emit('game', { id: 'darts', win: !!r.win, score: r.you, rival: w[3] });
   }
   async function bell() { if (!G.spend(40, 'Rang the bell')) return; sound('star', { rate: 1.6 }); await zzz(160); sound('star', { rate: 1.6 }); crowd()?.cheer(5); sound('cheer'); toast("Ring the bell, buy the bar. That's the law.", 'heart', 'good'); mem.round++; }
@@ -79,7 +79,7 @@ export function createShops(G, P) {
   const GUNS = [['The Little Guy', 'Pistol. Fits in a chowder bowl', 450, 1, 45, 'Pistol rounds', 40, 30], ['Uncle Pump', 'Shotgun. Loud at weddings', 1200, 2, 18, 'Shotgun shells', 60, 12], ['The Stapler', 'MAC-10. Staples everything', 2400, 0, 96, 'MAC-10 rounds', 90, 64]];
   async function guns() {
     for (;;) {
-      const list = GUNS.map(([n, s, price, i, rounds, an, ap, ar]) => P.arms.own[i] ? { label: an, sub: `${ar} more. You have ${P.arms.spare[i]} spare`, price: ap, icon: 'gun', go: () => { P.arm(i, ar); bought('ammo' + i, 'ammo'); } } : { label: n, sub: s, price, icon: 'gun', go: () => { P.arm(i, rounds); bought('gun' + i, 'gun'); say('lou', pick(['You did not get this from me. You got it from Kevin.', 'Safety is that thing. Or that thing.', 'Lovely choice. My mother has one.'])); } });
+      const list = GUNS.map(([n, s, price, i, rounds, an, ap, ar]) => P.arms.own[i] ? { label: an, sub: `${ar} more. You have ${P.arms.spare[i]} spare`, price: ap, icon: 'gun', go: () => { P.arm(i, ar); bought('ammo' + i, 'ammo'); } } : { label: n, sub: s, price, icon: 'gun', go: () => { P.arm(i, rounds); bought('gun' + i, 'gun'); say('lou', pick(['You didn\'t get this from me. You got it from Kevin.', 'The safety\'s that thing. Or that thing. One of them.', 'Nice choice. My mother keeps one by the bed.'])); } });
       const i = await ask('Under the counter', list, { who: 'lou', sub: 'You are not a cop. You would have to tell me.', close: 'I saw nothing' }); if (i < 0) return; if (!G.spend(list[i].price, list[i].label)) continue; list[i].go();
     }
   }
@@ -88,7 +88,7 @@ export function createShops(G, P) {
     const things = [['A watch. Still ticking', 80], ['Half a trombone', 45], ["Somebody's left ski", 30], ['A signed baseball (you signed it)', 25], ['A haunted toaster', 60], ['Your good name', 5], ['A box of VHS weddings', 35], ['One roller skate', 28]], t = things[(day * 3 + mem.junk + left) % things.length], fair = t[1];
     const i = await ask(`You find in your coat: ${t[0].toLowerCase()}`, [{ label: `Ask for $${fair}`, sub: 'He will grumble', icon: 'cash' }, { label: `Ask for $${fair * 2}`, sub: 'He might laugh', icon: 'cash' }, { label: `Ask for $${fair * 5}`, sub: 'He might throw the shark at you', icon: 'cash' }], { who: 'lou', sub: `Lou squints. ${left} deal${left > 1 ? 's' : ''} left today.`, close: 'Keep it' });
     if (i < 0) return; if (mem.day !== day) { mem.day = day; mem.junk = 0; } mem.junk++; G.dirty(); const odds = [1, .5, .16][i], got = fair * [1, 2, 5][i];
-    if (Math.random() < odds) { G.pay(got, 'Sold junk to Lou'); sound('coin'); say('lou', i === 2 ? 'I hate you. Take it. Get out. Come back.' : 'Fine. You are robbing me. Usually it is the other way.'); } else { sound('boo', { vol: .4 }); G.pay(2, 'Pity from Lou'); say('lou', 'Ha! No. Here is two bucks for making me laugh.'); }
+    if (Math.random() < odds) { G.pay(got, 'Sold junk to Lou'); sound('coin'); say('lou', i === 2 ? 'I hate you. Take it. Get out. See you tomorrow.' : 'Fine. You\'re robbing me. Usually it\'s the other way around.'); } else { sound('boo', { vol: .4 }); G.pay(2, 'Pity from Lou'); say('lou', 'Ha! No. Here\'s two bucks for making me laugh.'); }
   }
   async function shark() { sound('whoosh', { vol: .7 }); jab('#ff3b2f'); sound('punch'); await zzz(420); G.emit('hurt', { by: 'shark', amount: 3 }); if (!P.closet.win('shark')) toast(pick(['Still got it. The shark, I mean.', 'He remembers you.', 'You lost an eyebrow. The left one.']), 'question'); say('lou', "That's Duane. He's been dead since '86 and he's still the best salesman here."); }
 
@@ -100,9 +100,9 @@ export function createShops(G, P) {
     const i = await ask("Nana Dot's kitchen", [{ label: 'Eat something', sub: 'Not a question. Full health', price: 0, icon: 'heart' }, { label: 'Save and take a nap', sub: 'Everything kept. Plastic on the couch', price: 0, icon: 'flag' }, { label: 'Ask Nana for advice', sub: 'You will regret the volume', price: 0, icon: 'speech' }, { label: "Slip a twenty in Nana's purse", sub: 'She will know', price: 20, icon: 'cash' }], { who: 'dot', close: 'Love you, bye' });
     if (i === 0) await sauce(); else if (i === 1) { await ui()?.fade?.(true, .5); heal(100); drunk = 0; G.dirty(); G.emit('save', {}); await zzz(700); await ui()?.fade?.(false, .5); toast('Saved. You smell like garlic.', 'flag', 'good'); }
     else if (i === 2) await say('dot', pick(['Never trust a man in a clean truck.', 'If a cop asks, you were here. Eating. You had seconds.', 'Loan sharks are like pasta. Hot water, ten minutes, they go soft.', 'Buy low, sell high, and hide it in the freezer behind the peas.', 'That Chip? I changed his father. Ugly then too.', 'You want respect in this town? Double-park with confidence.']));
-    else if (i === 3 && G.spend(20, "Nana's purse")) { sound('coin'); mem.gift = (mem.gift || 0) + 1; say('dot', mem.gift % 3 ? 'I saw that. You are my favorite. Do not tell Fitzy.' : 'Again with the twenties? Fine. I will leave you the good lamp.'); }
+    else if (i === 3 && G.spend(20, "Nana's purse")) { sound('coin'); mem.gift = (mem.gift || 0) + 1; say('dot', mem.gift % 3 ? 'I saw that. You\'re my favorite. Don\'t tell Fitzy.' : 'Again with the twenties? Fine. When I go, you get the good lamp.'); }
   }
-  async function sauce() { sound('splash', { vol: .4 }); await zzz(300); heal(100); drunk = 0; toast('Full health. Full everything.', 'heart', 'good'); say('dot', pick(['Too much? There is no too much.', 'You are skin and bones and bad decisions.', 'Secret ingredient is spite. And basil.'])); }
+  async function sauce() { sound('splash', { vol: .4 }); await zzz(300); heal(100); drunk = 0; toast('Full health. Full everything.', 'heart', 'good'); say('dot', pick(['Too much? What\'s too much? Hold the plate up.', 'You\'re skin and bones and bad decisions.', 'You want the secret? I was angry at your grandfather when I made it.'])); }
   const stash = () => { const d = today(); mem.last ||= d; const n = Math.min(14, d - mem.last); if (n > 0 && mem.safe) { const got = Math.round(mem.safe * (1.02 ** n - 1)); mem.safe += got; mem.last = d; G.dirty(); return got; } mem.last = d; return 0; };
   async function safe() {
     const grew = stash();
@@ -111,7 +111,7 @@ export function createShops(G, P) {
       if (i < 0) return; if (i < 2) { const n = i ? G.cash : Math.floor(G.cash / 2); if (G.spend(n, 'Into the safe')) mem.safe += n; } else { const n = i === 2 ? Math.min(500, mem.safe) : mem.safe; mem.safe -= n; G.pay(n, 'Out of the safe'); } sound('coin'); G.dirty();
     }
   }
-  async function cards() { const w = await wager('Blackjack with Nana', 'dot', [['Friendly', 'Nana is never friendly', 25], ['Serious', 'She takes her teeth out', 100], ['Mortgage', 'She puts them back in', 500]], 'Beat her to 21. Dealer stands on 17. Dealer also cheats.'); if (!w) return; const r = await (await games()).blackjack(G, { bet: w[2], sound }); G.emit('game', { id: 'blackjack', win: r.net > 0, score: r.net }); say('dot', r.net > 0 ? 'Go. Take it. Buy a vegetable.' : r.net < 0 ? 'Thank you for the donation, sweetheart.' : 'Nobody won. Nobody ate either. Sit.'); }
+  async function cards() { const w = await wager('Blackjack with Nana', 'dot', [['Friendly', 'Nana is never friendly', 25], ['Serious', 'She takes her teeth out', 100], ['Mortgage', 'She puts them back in', 500]], 'Beat her to 21. Dealer stands on 17. Dealer also cheats.'); if (!w) return; const r = await (await games()).blackjack(G, { bet: w[2], sound }); G.emit('game', { id: 'blackjack', win: r.net > 0, score: r.net }); say('dot', r.net > 0 ? 'Go on. Take it. Buy a vegetable.' : r.net < 0 ? 'Thank you for the donation, sweetheart.' : 'Nobody won. Nobody ate either. Sit.'); }
   async function candle() { if (!G.spend(1, 'Candle')) return; sound('tick'); mem.candles = (mem.candles || 0) + 1; toast(pick(['One for a parking space.', "One for Nana's knees.", 'One for the bullpen. It will need more.']), 'heart', 'good'); }
 
   async function lab() {
@@ -125,7 +125,7 @@ export function createShops(G, P) {
     if (id === 'shush') G.mods.law?.clear?.(); else if (id === 'pill') heal(100); else { ray = 60; hush = id === 'shrink' ? .42 : 1.75; }
     G.emit('gadget', { id }); toast(g.say, 'nitro', 'good'); return true;
   }
-  async function coil() { sound('glass', { vol: .5 }); for (let i = 0; i < 4; i++) { jab(i % 2 ? '#b8f4ff' : '#ffffff'); sound('shot', { rate: 1.8, vol: .4 }); await zzz(110); } G.emit('hurt', { by: 'coil', amount: 8 }); P.closet.win('goggles'); say('prof', pick(['Fascinating. You can taste purple now, yes?', 'I said do not touch it. I said it out loud this time.', 'Good news! You are a conductor.'])); }
+  async function coil() { sound('glass', { vol: .5 }); for (let i = 0; i < 4; i++) { jab(i % 2 ? '#b8f4ff' : '#ffffff'); sound('shot', { rate: 1.8, vol: .4 }); await zzz(110); } G.emit('hurt', { by: 'coil', amount: 8 }); P.closet.win('goggles'); say('prof', pick(['Fascinating. You can taste purple now, yes?', 'I said do not touch it. I even said it out loud this time.', 'Good news! You are a conductor.'])); }
   async function robot() { sound('whoosh'); await zzz(330); sound('punch'); jab('#ffffff'); const r = Math.random(); if (r < .45) { toast('High five. Real one. You feel seen.', 'heart', 'good'); sound('cheer', { vol: .4 }); } else if (r < .8) { G.emit('hurt', { by: 'robot', amount: 5 }); toast('It slapped you. It is learning.', 'question', 'bad'); } else { const n = Math.min(10, G.cash); if (n) G.spend(n, 'Robot pickpocket'); toast('It took ten bucks. It has rent.', 'cash', 'bad'); } }
 
   async function clubbar() {

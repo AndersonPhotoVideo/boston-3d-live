@@ -19,13 +19,13 @@ export function createBubbles(G, cfg) {
     for (const o of pool) hide(o); const b = pool.find(o => !o.bye) || pool[0]; clearTimeout(b.bye); b.bye = 0; let n = lines(b, text); b.parts = [text];
     if (n > 2) { b.parts = halves(text); n = lines(b, b.parts[0]); } b.secs = b.parts.length > 1 ? 4.6 : n > 1 ? 3.5 : 2.5; size(b); b.on = true; b.born = G.time; b.el.style.transform = 'translate3d(-900px,-900px,0)'; return b;
   }
-  function move(b, x, y, z) {
+  function move(b, x, y, z, pin = false) {
     if (!b?.on) return;
     if (b.parts.length > 1 && G.time - b.born > b.secs / 2) { b.parts.shift(); lines(b, b.parts[0]); size(b); }
     at.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); const back = at.z > -.3; at.applyMatrix4(camera.projectionMatrix);
-    const px = (at.x * .5 + .5) * W, py = (.5 - at.y * .5) * H, s = G.mods.ui?.safe, free = s?.on, L = free ? s.l : 0, R = free ? s.r : W, top = free ? s.t : 50, half = b.w / 2 + 6, seen = !back && px > 4 && px < W - 4 && py > 0 && py < H * .84 && !(free && (R - L < b.w + 12 || s.b - top < b.h + 10));
+    const px = back && pin ? W / 2 : (at.x * .5 + .5) * W, py = back && pin ? 0 : (.5 - at.y * .5) * H, s = G.mods.ui?.safe, free = s?.on, L = free ? s.l : 0, R = free ? s.r : W, top = free ? s.t : 50, foot = Math.min(free ? s.b : H * .84, G.mods.ui?.replyTop || H), half = b.w / 2 + 6, seen = (pin || !back && px > 4 && px < W - 4 && py > 0 && py < H * .84) && !(free && (R - L < b.w + 12 || foot - top < b.h + 10));
     b.el.classList.toggle('on', seen); if (!seen) return;
-    const mid = Math.max(L + half, Math.min(R - half, px)), low = Math.max(top + b.h + 6, Math.min(free ? s.b - 6 : H * .8, py - 5)); b.el.style.transform = `translate3d(${mid.toFixed(1)}px,${low.toFixed(1)}px,0)`;
+    const mid = Math.max(L + half, Math.min(R - half, px)), low = Math.max(top + b.h + 6, Math.min(free ? foot - 6 : Math.min(H * .8, foot - 6), py - 5)); b.el.style.transform = `translate3d(${mid.toFixed(1)}px,${low.toFixed(1)}px,0)`;
   }
   function hide(b) { if (!b?.on) return; b.on = false; b.el.classList.remove('on'); b.bye = setTimeout(() => { b.bye = 0; }, 180); }
   return { show, move, hide, get count() { return pool.filter(b => b.on).length; } };
