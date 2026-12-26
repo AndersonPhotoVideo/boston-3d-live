@@ -1650,8 +1650,9 @@ export function* buildingSteps(THREE, world, opts = {}) {
     for (let i = 0; i < all.length; i++) {
       const t = all[i], flat = going ? along(t, x, z, ox, oz) : tileDist(t, x, z), d = overview ? Math.hypot(flat, height) : flat;
       const far = Math.max(overview ? FLIGHT : MID, t.reach);
-      let want = d < NEAR ? 0 : d < far ? 1 : 2;
-      if (t.lod === 0 && want === 1 && d < NEAR + HOLD) want = 0;
+      const back = going && ((t.i + .5) * TILE - ox) * wx + ((t.j + .5) * TILE - oz) * wz < -.5 * Math.hypot(wx, wz) * Math.hypot((t.i + .5) * TILE - ox, (t.j + .5) * TILE - oz), close = back ? NEAR * .75 : NEAR;
+      let want = d < close ? 0 : d < far ? 1 : 2;
+      if (t.lod === 0 && want === 1 && d < close + HOLD) want = 0;
       if (t.lod === 1 && want === 2 && d < far + 20) want = 1;
       t.want = want;
       t.dist = d + (t.lod === 1 && want === 0 ? late : 0);

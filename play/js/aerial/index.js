@@ -221,13 +221,14 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     finish();
     if (soft && from && from !== to) { from.visible = true; e.settle = crossfade(from, to, finish); }
   }
-  const local = new T.Vector3();
+  const local = new T.Vector3(), front = new T.Vector3(), inward = new T.Matrix4();
   // Returns true when something changed, so shadows can refresh. `all` makes every swap at once.
   function update(camera, pixels, all = false, soft = false) {
     local.copy(camera.position);
     group.worldToLocal(local);
     const scale = pixels / (2 * Math.tan(camera.fov * Math.PI / 360)), limit = mobile ? 2 : 1.1;
-    let changed = false;
+    camera.getWorldDirection(front).transformDirection(inward.copy(group.matrixWorld).invert());
+    let changed = false, first = null, best = Infinity;
     for (const e of list) {
       const flat = Math.max(0, Math.hypot(local.x - e.x, local.z - e.z) - e.half);
       const d = Math.max(1, Math.hypot(flat, Math.max(0, local.y - e.h.height)));
@@ -235,10 +236,11 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
       while (want > 0 && e.error[want] * scale / d > limit * (want === e.lod ? 1.15 : 1)) want--;
       if (mobile && want === 0 && d > 45) want = 1;
       if (want === e.lod) continue;
-      show(e, want, soft);
-      changed = true;
-      if (!all) break;      // one build a frame keeps flight smooth
+      if (all) { show(e, want, soft); changed = true; continue; }
+      const seen = (e.x - local.x) * front.x + (e.z - local.z) * front.z > -e.half, rank = (e.lod < 0 ? 0 : 1) * 1e4 + (want > e.lod && e.lod >= 0 ? 1e5 : 0) + d * (seen ? 1 : 4);
+      if (rank < best) { best = rank; first = [e, want]; }
     }
+    if (first) { show(...first, soft); changed = true; }
     return changed;
   }
   // A hero's `after(world, streets, to)` runs here too: the lamps and trees are planted, so it may take one out without moving the others.

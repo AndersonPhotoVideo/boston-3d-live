@@ -317,7 +317,7 @@ export function createMap(G, ui) {
   tools.addEventListener('click', e => { const p = e.target.closest('button')?.dataset.p; if (!p) return; ui.tick(); if (p === 'full') { unpeek(); open(); } else zoomBy(p === 'in' ? 1 / 1.6 : 1.6); });
   let beat = 0, shownPins = true;
   return {
-    miles, el: box, mark, route: spot => route(spot), open, close, unpeek, step() { if (peek) { unpeek(); open(); } else openPeek(); }, get peeking() { return !!peek; }, get bearing() { return goal ? atan2(goal[0] - me.e, me.s - goal[1]) - me.h : null; }, get target() { return target; }, get left() { return road ? max(0, road.run.at(-1) - road.at) : null; }, marks, spotAt, stamp, get ready() { return !!data; }, get road() { return road; }, load, cam, redraw() { stale = true; },
+    miles, el: box, mark, route: spot => route(spot), open, close, unpeek, step() { if (peek) { unpeek(); open(); } else openPeek(); }, ahead: d => road && !road.direct && road.off < 30 && G.me.car ? pointAt(min(road.at + d, road.run.at(-1) - .1)).slice(0, 2) : null, get rest() { return road ? max(0, road.run.at(-1) - road.at - .1) : 0; }, get peeking() { return !!peek; }, get bearing() { return goal ? atan2(goal[0] - me.e, me.s - goal[1]) - me.h : null; }, get target() { return target; }, get left() { return road ? max(0, road.run.at(-1) - road.at) : null; }, marks, spotAt, stamp, get ready() { return !!data; }, get road() { return road; }, load, cam, redraw() { stale = true; },
     update(dt, paused) {
       if (sheet) { big(); return; }
       if ((ui.screen === 'play') !== shownPins) { shownPins = !shownPins; for (const m of marks.values()) if (m.body) m.body.visible = shownPins; if (!shownPins) arrows.clear(); }

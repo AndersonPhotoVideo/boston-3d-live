@@ -389,7 +389,7 @@ function* districtSteps(key,data,seam=null){
 // Everything the first frames in a built district would otherwise do at once, done beforehand: the detailed buildings,
 // heroes, trees and props around the spot you will arrive at, the shader programs, and the buffers on the graphics card.
 // The detail is centred where you will be in about three seconds, as long as it still covers where you are.
-const lookAhead=v=>T.MathUtils.clamp(v*3,0,mobile?55:125);
+const lookAhead=v=>T.MathUtils.clamp(v*4,0,mobile?95:140);
 function* readySteps(c,x,z,yaw,budget){
   const eye=camera.clone();
   eye.position.set(x,c.height(x,z)+c.world.pavementY(x,z)+1.68,z);
@@ -665,6 +665,33 @@ function beyond(x,z,gap=60,early=false){
   if(held&&(!early||own===city.key||seamOf(next.key,own)&&seamGap(next.key,own,held.x,held.z)<80))return held;
   return own!==city.key&&into(own)||crossing(city.key,x,z,gap,early);
 }
+const onward=d=>{
+  const map=state.drive&&session?game?.mods?.ui?.map:null, near=map?.ahead?.(35);
+  if(!near)return null;
+  const {x,z,heading}=session.car, [a,b]=convert('common',city.key,...near), l=Math.hypot(a-x,b-z)||1;
+  if(((a-x)*Math.sin(heading)-(b-z)*Math.cos(heading))/l<-.35)return null;
+  return convert('common',city.key,...map.ahead(d));
+};
+let bent={key:'',far:0},bentAt=0,bentFor='';
+function bending(now){
+  if(bentFor===city.key&&now-bentAt<400)return bent;
+  bentAt=now;bentFor=city.key;bent={key:'',far:0};
+  if(!onward(0))return bent;
+  const rest=game.mods.ui.map.rest, end=ownerAt(city.key,...onward(rest)), seen=new Map();
+  for(let d=0;d<=Math.min(rest,1600);d+=25){
+    const [a,b]=onward(d), own=ownerAt(city.key,a,b);
+    if(own===city.key||mobile&&seamOf(city.key,own).phone==='fade')continue;
+    const s=seen.get(own)||seen.set(own,{far:d,long:0,off:false}).get(own);
+    s.long+=25;s.off||=!within(MAPS[city.key],a,b,40)&&!(end!==city.key&&within(MAPS[end],...convert(city.key,end,a,b),-25));
+  }
+  for(const [own,s] of seen)if(!bent.key&&s.far<=1000&&(own===end||s.long>=350||s.off))bent={key:own,far:s.far};
+  return bent;
+}
+function covered(key,p){
+  if(!mates.some(m=>m.city.key===key&&mixOf(key)>=1))return null;
+  const [x,z]=convert(city.key,key,p.x,p.z);
+  return within(MAPS[key],x,z,-10)?{key,x,z,turn:MAPS[key].angle-MAPS[city.key].angle}:null;
+}
 function heading(dt){
   const {x,z}=player();
   const moved=Math.hypot(x-lastX,z-lastZ);
@@ -859,7 +886,7 @@ function update(dt,force=false,soft=false){
   buildings.setReach(closeUp(racing));streets.setReach(driving?1.7:1);props.setReach(driving?(mobile?1.2:1.5):1);
   // On foot or flying you may move sideways: look along the way you are really going.
   const way=Math.hypot(x-goX,z-goZ)||1, ux=driving?Math.sin(yaw):(x-goX)/way, uz=driving?-Math.cos(yaw):(z-goZ)/way;
-  const ahead=lookAhead(driving?session.car.vx:state.fly?speed:0), lx=x+ux*ahead, lz=z+uz*ahead;
+  const ahead=lookAhead(driving?session.car.vx:state.fly?speed:0), curve=ahead>8?onward(ahead):null, [lx,lz]=curve||[x+ux*ahead,z+uz*ahead];
   goX=x;goZ=z;
   const above=Math.max(0,(inside.aloft?camera.position.y-height(x,z):camera.position.y-y)-1.7);
   const aloft=inside.aloft, lift=aloft?camera.position.y-height(x,z):camera.position.y-y;
@@ -951,19 +978,20 @@ function frame(now){
   if(!inside.on&&(state.fly||!state.drive&&!state.overview||state.drive&&session)){
     const p=player();
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
-    for(const m of [...mates])if(!m.entering&&seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
-    const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap-(next?.key===a.key?120:0)+(next?.key===b.key?120:0));
+    const into=bending(now), score=n=>n.gap-(next?.key===n.key?120:0)-(n.key===into.key?2000:0);
+    for(const m of [...mates])if(!m.entering&&m.city.key!==into.key&&seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
+    const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()||n.key===into.key).sort((a,b)=>score(a)-score(b));
     if(mates.length>room)part(mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0][0]);
     const line=round.slice(0,room);
     let want=line.find(n=>!mates.some(m=>m.city.key===n.key));
     if(want&&mates.length>=room){
       const far=mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0];
-      if(!far[0].entering&&far[1]>want.gap+120)part(far[0]);
+      if(!far[0].entering&&(want.key===into.key?far[1]>60:far[0].city.key!==into.key&&far[1]>want.gap+120))part(far[0]);
     }
     if(want&&mates.length<room&&next?.key===want.key&&next.city&&(!(mobile&&seamOf(city.key,want.key).phone==='fade')||want.gap<15)){const c=next.city;next=null;join(c);want=null;}
     const own=mates.length?ownerAt(city.key,p.x,p.z):city.key, over=own!==city.key&&mates.some(m=>m.city.key===own&&mixOf(own)>=1)&&seamGap(city.key,own,p.x,p.z)>5;
     const [mx,mz]=over?convert(city.key,own,p.x,p.z):[0,0];
-    const to=over&&within(MAPS[own],mx,mz,45)?{key:own,x:mx,z:mz,turn:MAPS[own].angle-MAPS[city.key].angle}:!within(MAPS[city.key],p.x,p.z,40)?beyond(p.x,p.z):null;
+    const to=over&&within(MAPS[own],mx,mz,45)?{key:own,x:mx,z:mz,turn:MAPS[own].angle-MAPS[city.key].angle}:!within(MAPS[city.key],p.x,p.z,40)?covered(into.key,p)||beyond(p.x,p.z):null;
     if(to){if(state.drive)state.yaw=p.heading;cross(to);}
     else{
       for(const m of mates)m.entering=false;
@@ -973,14 +1001,15 @@ function frame(now){
       if(next&&!next.city)next.hurry=!!ahead&&ahead.far<speed*(state.drive?20:14);
       const rushing=state.drive&&ahead&&own===city.key&&(now<bound||ahead.far<speed*(line[0]?.gap<80?12:21));
       const heading_=ahead&&!mates.some(m=>m.city.key===ahead.key)&&!(!rushing&&line[0]?.gap<200&&margin(MAPS[city.key],p.x,p.z)>110)?ahead:null;
-      if(want&&mates.length<room&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.gap<200&&!rushing)){
+      if(want&&mates.length<room&&next?.key!==want.key&&(!heading_||heading_.key===want.key||want.key===into.key||want.gap<200&&!rushing)){
+        if(want.key===into.key&&next&&!next.city)next.stale=true;
         const [x,z]=convert(city.key,want.key,p.x,p.z);
         prepare(want.key,x,z,(state.drive?p.heading:state.yaw)+MAPS[want.key].angle-MAPS[city.key].angle);
-      }else if(heading_&&(steady||!next&&!(mobile&&mates.length))&&!(next&&!next.city&&!next.failed||releasing)&&!(want&&next?.key===want.key&&want.gap<200)&&(next?.key!==heading_.key||next.city&&next.byCar!==byCar())){
+      }else if(heading_&&(!into.key||into.key===heading_.key)&&(steady||!next&&!(mobile&&mates.length))&&!(next&&!next.city&&!next.failed||releasing)&&!(want&&next?.key===want.key&&want.gap<200)&&(next?.key!==heading_.key||next.city&&next.byCar!==byCar())){
         if(mobile&&mates.length){part(mates[0]);bound=now+4000;}
         prepare(heading_.key,heading_.x,heading_.z,(state.drive?p.heading:state.yaw)+heading_.turn);
       }
-      if(next?.city&&!ahead&&steady&&!(matesOf(city.key).includes(next.key)&&seamGap(city.key,next.key,p.x,p.z)<joinAt()+180)&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
+      if(next?.city&&!ahead&&steady&&next.key!==into.key&&!(matesOf(city.key).includes(next.key)&&seamGap(city.key,next.key,p.x,p.z)<joinAt()+180)&&margin(MAPS[city.key],p.x,p.z)>(mobile?260:500)){const c=next.city;next=null;drop(c);}
     }
   }
   showCoords(now);rename(now);remember(now);
