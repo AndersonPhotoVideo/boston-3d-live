@@ -12,6 +12,19 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 export function create(G) {
   const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS], book = new Map(list.map(m => [m.id, m]));
   const save = G.keep('story', { done: {}, best: {}, flags: {}, last: '', over: false, calls: {} });
+  const plain = (o, deep = 0) => {
+    if (o === null || typeof o === 'string' || typeof o === 'boolean' || Number.isFinite(o)) return o;
+    if (typeof o !== 'object' || deep > 5) return undefined;
+    if (Array.isArray(o)) { const l = o.map(x => plain(x, deep + 1)); return l.includes(undefined) ? undefined : l; }
+    if (Object.getPrototypeOf(o) !== Object.prototype) return undefined;
+    const c = {}; for (const [k, v] of Object.entries(o)) { const q = plain(v, deep + 1); if (q === undefined) { if (deep) return undefined; continue; } c[k] = q; } return c;
+  };
+  let noted = 0;
+  function note(m) {
+    if (!m.markAt || m.closed) return; noted = G.time; const h = kit.hint, at = m.markAt, rolling = G.me.car && h?.kind === 'go' && !h.foot && (h.keep || h.first) && !G.me.inside, p = rolling ? G.here(kit.mine()) : null;
+    const spot = p ? kit.mine() : at.spot, yaw = p ? G.me.yaw - p.turn : at.yaw;
+    save.live = { id: m.id, stage: m.stage, time: m.time, hits: m.hits, tries: m.tries, style: plain(m.style) || null, v: plain(m.v) || {}, spot: { ...spot }, yaw, car: rolling || at.car, ride: rolling ? kit.rideNow() || m.rode?.id || null : m.rode?.id || null, was: m.was || null, tod: G.host.tod.mode, coat: kit.coat || null, falls: m.falls || 0 }; G.dirty();
+  }
   let current = null, marks = new Map(), stale = true, idle = 0, nag = 90, calling = false, started = false, freeAt = 0;
 
   const open = m => !save.done[m.id] && (m.after || []).every(id => save.done[id]);
@@ -37,19 +50,29 @@ export function create(G) {
     return start(m.id);
   }
 
-  async function start(id, from = 0) {
+  async function resume() {
+    const l = save.live; if (!l || current || !book.has(l.id) || l.stage >= book.get(l.id).stages.length) { save.live = null; return false; }
+    kit.toast('Right where you left off', { icon: 'reload', ms: 2600 }); return start(l.id, l.stage, l);
+  }
+  async function start(id, from = 0, kept = null) {
     const M = book.get(id); if (!M || current || !G.claim('story')) return false;
     offered = null; G.mods.ui?.prompt?.('story', null); G.emit('story', { id, state: 'start' });
     const m = Object.create(kit); Object.assign(m, { M, id, stage: from, tries: 0, time: 0, hits: 0, style: null, v: {}, flags: save.flags, again: false, mount: async ids => { const r = await kit.ride(ids); if (r) m.rode ||= r; return r; }, was: kit.rideNow(), first: !save.done[id] });
+    if (kept) { const { v, style, time, hits, tries, was } = kept; Object.assign(m, { v: v || {}, style, time, hits, tries, was: was || m.was, again: true, falls: (kept.falls || 0) + 1 }); }
     current = m; board(); kit.law?.hold?.(true); let passed = false;
     try {
+      if (kept) {
+        kit.begin(); if (kept.tod && kept.tod !== G.host.tod.mode) G.host.tod.set(kept.tod, true, false); if (kept.coat) kit.costume(...kept.coat);
+        if (kept.ride) m.rode = await kit.ride([kept.ride]); await back(M, m, kept);
+      }
       while (m.stage < M.stages.length) {
-        kit.begin(); await new Promise(ok => G.after(.05, ok)); const mark = { spot: kit.mine(), yaw: G.me.yaw - G.here(kit.mine()).turn, car: !!G.state.drive, time: m.time }; m.markAt = mark;
+        kit.begin(); await new Promise(ok => G.after(.05, ok)); const mark = { spot: kit.mine(), yaw: G.me.yaw - G.here(kit.mine()).turn, car: !!G.state.drive, time: m.time }; m.markAt = mark; note(m);
         kit.onHit(v => { if (!kit.cut.on) { m.hits++; m.onBump?.(v); } });
-        kit.skipCuts = m.again; kit.ease = 1 / (1 + m.tries * .5); try { await M.stages[m.stage](m); kit.clearHits(); kit.stop(new Quit('next')); m.stage++; m.again = false; }
+        kit.skipCuts = m.again; kit.ease = 1 / (1 + m.tries * .5); try { await M.stages[m.stage](m); kit.clearHits(); kit.stop(new Quit('next')); m.stage++; m.again = false; m.falls = 0; kept = null; }
         catch (e) {
           kit.clearHits(); kit.cut.stop(); m.onBump = null;
           if (e?.quit) break;
+          if (kept && !e?.fail && m.stage > 0) { console.warn('story ' + id + ' could not pick up at stage ' + m.stage, e); m.stage--; kit.scrub(); continue; }
           if (!e?.fail) { console.error('story ' + id, e); if (++m.tries > 3) break; }
           kit.scrub(); kit.music(null); kit.sfx('fail'); G.emit('story', { id, state: 'fail' }); m.tries++;
           const i = await failed(M, e?.fail ? e.message : 'The city had a small stroke. Try that again.', e?.who);
@@ -59,6 +82,7 @@ export function create(G) {
       }
       passed = m.stage >= M.stages.length;
     } finally {
+      m.closed = true; save.live = null; G.dirty();
       kit.stop(new Quit()); kit.scrub(); kit.music(null); G.held = false; m.onBump = null; kit.costume(null); if (M.end) try { M.end(m); } catch (e) { console.warn(e); }
       kit.skipCuts = false; if (m.rode && kit.motors?.swap) try { const back = m.was ?? m.rode.was; if (back) await kit.motors.swap(back); else { await kit.walk(null); await kit.motors.none(); } } catch (e) { console.warn(e); }
       kit.law?.hold?.(false); kit.law?.clear?.(); if (G.host.tod.mode === 'night' && !M.stayDark) G.host.tod.set('golden', false, false);
@@ -139,18 +163,18 @@ export function create(G) {
 
   const news = () => { G.mods.ui?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }) ?? G.mods.ui?.phone?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }); };
   G.on('ready', news);
-  G.on('play', () => { if (started) return; started = true; stale = true; if (!save.done.prologue && !G.params.has('nostory')) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
+  G.on('play', e => { if (started) return; started = true; stale = true; if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (!save.done.prologue && !G.params.has('nostory')) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
   const lost = why => () => { if (current && !kit.cut.on) kit.fail(why); };
   G.on('busted', lost('Busted. Sergeant Duggan says hi. And that you smell like crullers.')); G.on('wasted', lost('Wicked hurt. The ambulance ride cost more than the car.'));
   G.on('wreck', e => { if (current && !kit.cut.on && (!e || e.mine !== false && !e.car)) kit.fail(pick(['You broke it. The car, and also the plan.', 'That car is now modern art.'])); });
 
   return {
-    start, ask, book, list, save, kit, next, get current() { return current && { id: current.id, stage: current.stage, title: current.M.title, hint: kit.hint, time: current.time, hits: current.hits }; },
+    start, resume, get live() { return save.live && book.has(save.live.id) ? { ...save.live, title: book.get(save.live.id).title } : null; }, ask, book, list, save, kit, next, get current() { return current && { id: current.id, stage: current.stage, title: current.M.title, hint: kit.hint, time: current.time, hits: current.hits }; },
     get medals() { return Object.values(save.best).reduce((n, b) => n + (b.medal === 3), 0); }, retry() { if (current) kit.fail('Take two.'); }, abort() { if (current) kit.quit(); }, call: ring, app, refresh() { stale = true; },
     begin() { started = true; stale = true; },
     update(dt) {
       kit.update(dt); if (stale) board(); offer(); wonder(dt);
-      if (current && !kit.cut.on) current.time += dt;
+      if (current && !kit.cut.on) { current.time += dt; if (G.time - noted > 2) note(current); }
       if (offered && !G.mods.ui?.prompt && freeAt < G.time - 2 && G.dist(spotOf(book.get(offered))) < 3) start(offered);
     },
   };

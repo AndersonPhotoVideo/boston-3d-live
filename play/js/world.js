@@ -75,9 +75,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
 
   // ---------- small geometry builder ----------
   class GB {
-    constructor(colors = false) { this.p = []; this.n = []; this.u = []; this.i = []; this.c = colors ? [] : null; }
+    constructor(colors = false, lit = true) { this.p = []; this.n = lit ? [] : null; this.u = lit ? [] : null; this.i = []; this.c = colors ? [] : null; }
     v(x, y, z, nx, ny, nz, u, v, col) {
-      this.p.push(x, y, z); this.n.push(nx, ny, nz); this.u.push(u, v);
+      this.p.push(x, y, z); this.n?.push(nx, ny, nz); this.u?.push(u, v);
       if (this.c) this.c.push(col[0], col[1], col[2]);
       return this.p.length / 3 - 1;
     }
@@ -92,10 +92,11 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     geo() {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+      if (this.n) g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+      if (this.u) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
       if (this.c) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
       g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
+      this.p = this.n = this.u = this.c = this.i = null;
       g.computeBoundingSphere();
       return g;
     }
@@ -296,7 +297,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     trimAt.set(e.pc, tr);
   }
 
-  const gRoad = new GB(), gKerb = new GB(true), gCut = new GB(), gGutter = new GB(true), road = paving(), wants = [], gWhite = new GB(), gYellow = new GB(), gPath = new GB();
+  const gRoad = new GB(), gKerb = new GB(true), gCut = new GB(false, false), gGutter = new GB(true, false), road = paving(), wants = [], gWhite = new GB(), gYellow = new GB(), gPath = new GB();
   const later = !opts.narrowed && isNarrow(opts.district);
   const fine = line => { if (!opts.elevation) return line; const r = [line[0]]; for (let i = 1; i < line.length; i++) for (let n = Math.ceil(len(sub(line[i], line[i - 1])) / 4) || 1, k = 1; k <= n; k++) r.push(add(line[i - 1], mul(sub(line[i], line[i - 1]), k / n))); return r; };
   const trimmed = pc => {
@@ -587,9 +588,21 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   if (!gWater.empty) add3(gWater.geo(), layerMat(M.water), 'ponds', -3);
   if (!gPath.empty) add3(gPath.geo(), layerMat(M.path), 'paths', -2);
   yield;
-  const opening = gCut.geo();
-  { const p = [...gCut.p], i = [...gCut.i], n = p.length / 3; for (let k = 0; k < gRoad.p.length; k += 3) p.push(gRoad.p[k], SIDEWALK_Y, gRoad.p[k + 2]); for (const k of gRoad.i) i.push(k + n);
-    opening.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); opening.setIndex(i); pack(THREE, opening, ['position']); opening.computeBoundingSphere(); }
+  const opening = new THREE.BufferGeometry();
+  {
+    const n = gCut.p.length / 3, p = new Float32Array(gCut.p.length + gRoad.p.length);
+    const Index = p.length / 3 > 65535 ? Uint32Array : Uint16Array;
+    const i = new Index(gCut.i.length + gRoad.i.length);
+    p.set(gCut.p);
+    p.set(gRoad.p, gCut.p.length);
+    for (let k = gCut.p.length + 1; k < p.length; k += 3) p[k] = SIDEWALK_Y;
+    i.set(gCut.i);
+    for (let k = 0; k < gRoad.i.length; k++) i[gCut.i.length + k] = gRoad.i[k] + n;
+    gCut.p = gCut.i = null;
+    opening.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    opening.setIndex(new THREE.BufferAttribute(i, 1));
+    opening.computeBoundingSphere();
+  }
   const cutter = add3(opening, new THREE.ShaderMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth,
     vertexShader: 'void main(){ vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=(projectionMatrix*mvPosition).xyww; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' }), 'street opening', -1.5);
   cutter.receiveShadow = false;

@@ -5,7 +5,7 @@ const HAND = '<svg class="hand" viewBox="0 0 120 150" aria-hidden="true"><g stro
 
 export function createMenus(G, ui, { restore }) {
   const { make, cfg, root } = ui, html = document.documentElement, { host } = G;
-  let title = null, spin = 0, centre = null, wheel = false, pauseEl = null, chip = null, leaving = false, path = null;
+  let title = null, spin = 0, centre = null, wheel = false, pauseEl = null, chip = null, leaving = false, path = null, told = false;
   function line(into, stops) {
     const l = make('div', 'tline', '', into);
     stops.forEach(([word, sub, run, first], i) => {
@@ -19,6 +19,8 @@ export function createMenus(G, ui, { restore }) {
   function arrive() {
     const s = G.state; wheel = s.drive; if (wheel) host.exitDrive();
     centre = { k: G.key, x: s.x, z: s.z, yaw: s.yaw, car: wheel }; spin = s.yaw + 2.4;
+    const live = G.mods.story?.live;
+    if (host.crashed && cfg.started && (live?.falls || 0) < 3) { start(true, true, centre).then(() => ui.fade(false, .6)); html.classList.add('up'); return; }
     if (G.params.get('title') === '0' || G.params.has('mods') && G.params.get('title') !== '1') { start(false, true); html.classList.add('up'); return; }
     show();
   }
@@ -28,7 +30,7 @@ export function createMenus(G, ui, { restore }) {
     const old = cfg.started; title?.remove();
     title = make('div', '', `<div class="pub"><div class="iron"></div><div class="sign">${HAND}<h1>Masshole</h1><p>A Boston driving comedy</p></div></div><div class="stopsign"><header>Outbound<em>to trouble</em></header></div><p class="credit">Map data © OpenStreetMap contributors</p>`); title.id = 'g-title';
     line(title.querySelector('.stopsign'), [
-      old ? ['Continue', `${ui.dollars(G.cash)} and a bad attitude`, () => start(true), true] : ['Play', 'Forty bucks, no car, no parking', () => start(false), true],
+      old ? ['Continue', G.mods.story?.live ? `Back into ${G.mods.story.live.title}` : `${ui.dollars(G.cash)} and a bad attitude`, () => start(true), true] : ['Play', 'Forty bucks, no car, no parking', () => start(false), true],
       ['Just explore', 'Only the city, no game', explore],
       ...(old ? [['New game', 'Forget everything you did', fresh]] : []),
       ...(G.mods.hustle?.titles?.() || []),
@@ -57,9 +59,9 @@ export function createMenus(G, ui, { restore }) {
     try { sessionStorage.setItem('masshole.fresh', '1'); } catch {}
     G.wipe();
   }
-  async function start(again, instant = false) {
+  async function start(again, instant = false, here = null) {
     if (leaving) return; leaving = true;
-    const first = !cfg.started, spot = again && cfg.spot || centre;
+    const first = !cfg.started, spot = here || again && (G.mods.story?.live?.spot || cfg.spot) || centre;
     if (title) title.inert = true;
     if (!instant) { title?.classList.add('gone'); await ui.fade(true, .45); }
     title?.remove(); title = null; html.classList.remove('titled'); document.body.classList.remove('clean');
@@ -68,8 +70,8 @@ export function createMenus(G, ui, { restore }) {
     try { await G.teleport({ k: spot.k, x: spot.x, z: spot.z }, spot.yaw || 0); } catch (e) { console.error(e); }
     if (G.state.fly) { G.state.fly = false; host.modes(); }
     ui.screen = 'play'; cfg.started = true; G.dirty(); leaving = false;
-    const car = again && cfg.spot?.car;
-    G.emit('play', { again, first });
+    const car = here ? here.car : again && !G.mods.story?.live && cfg.spot?.car;
+    G.emit('play', { again, first }); if (window.blackbox?.fell && !told) { told = true; G.after(2, window.blackbox.offer); }
     if (car && !G.busy) try { await host.enterDrive(); } catch (e) { console.error(e); }
     if (!instant && !ui.quiet) await ui.fade(false, .6);
   }
@@ -136,6 +138,11 @@ export function createMenus(G, ui, { restore }) {
     if (ui.touch) flip('Buzz', () => cfg.haptics, v => { cfg.haptics = v; }, 'Shakes the phone on hits, where it can');
     if (document.fullscreenEnabled && !navigator.standalone) flip('Full screen', () => !!document.fullscreenElement, v => v ? document.documentElement.requestFullscreen().catch(() => {}) : document.exitFullscreen());
     if (!ui.touch) make('div', 'keylist', [['W A S D', 'Move or drive'], ['Shift', 'Run, or boost'], ['E', 'Do the thing, or get out'], ['Space', 'Hand brake or fire'], ['T', 'Next gun'], ['H', 'Horn'], ['C', 'Camera'], ['R', 'Reload, or back on the road'], ['G', 'In or out of the car'], ['N', 'Radio'], ['M', 'Map, twice for all of it'], ['Tab', 'What am I doing?'], ['I', 'Phone'], ['P', 'Pause']].map(([k, t]) => `<div><kbd>${k}</kbd><span>${t}</span></div>`).join(''), into);
+    const bb = window.blackbox;
+    if (bb) {
+      flip('Show phone stats', () => bb.shown, v => bb.show(v), 'Speed, memory and errors along the bottom');
+      const c = make('button', 'btn', bb.crashes ? 'Copy crash report' : 'Copy phone report', into); c.onclick = async () => { ui.tick(); c.textContent = await bb.copy() ? 'Copied. Paste it to Claude' : 'Could not copy'; };
+    }
     const z = make('button', 'btn danger', 'Reset save', into); z.onclick = fresh;
   }
   function settingsSheet() {

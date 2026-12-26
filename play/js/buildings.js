@@ -876,6 +876,11 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
     if (!F?.mods || F.nb || !shopFront(e, F) || F.mods.some(m => m.bay)) return;
     if (shopWalls.some(wall => {
+      const a = wall[0], b = wall[1], pad = wall.slim ? 1.7 : .8;
+      if (wall.length === 2 && (Math.min(a[0], b[0]) > Math.max(e.p0[0], e.p1[0]) + pad ||
+          Math.max(a[0], b[0]) < Math.min(e.p0[0], e.p1[0]) - pad ||
+          Math.min(a[1], b[1]) > Math.max(e.p0[1], e.p1[1]) + pad ||
+          Math.max(a[1], b[1]) < Math.min(e.p0[1], e.p1[1]) - pad)) return false;
       const inset = wall.slim ? .9 : 0, ends = [e.p0.map((v, i) => v + e.U[i] * inset), e.p1.map((v, i) => v - e.U[i] * inset)];
       return ends.some(p => claimed([wall], ...p)) || wall.some(p => claimed([ends], ...p));
     })) return;

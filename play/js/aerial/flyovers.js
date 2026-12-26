@@ -1,5 +1,6 @@
 import { MAPS, out, convert } from './maps.js';
 import { FLY } from './flyover-data.js';
+import { RAMP, RAMP_AT, at as onRamp, roadY } from '../zakim-ramp.js';
 
 export const LIP = .9, PARAPET = .95, SLAB = .35, GIRDER = 1.25, LID = -1, EDGE = 1.05;
 const CELL = 24, code = (a, b) => (Math.floor(a / CELL) + 4096) * 8192 + Math.floor(b / CELL) + 4096;
@@ -31,6 +32,14 @@ for (const p of PIERS) for (const c of p.cols) {
 }
 for (const [k, ...r] of FLY.walls) for (let i = 3; i < r.length; i += 3) guard([r[i - 3], r[i - 2]], [r[i], r[i + 1]], r[i - 1] - 1, r[i + 2] - 1, k ? LID : EDGE, k ? LID : EDGE);
 for (const r of FLY.lips) for (let i = 2; i < r.length; i += 2) guard([r[i - 2], r[i - 1]], [r[i], r[i + 1]], LID, LID, EDGE, EDGE);
+if (FLY.names.includes('O\'Neill Tunnel')) {
+  const { portal, t0, t1, wall, girder } = RAMP, foot = RAMP_AT.abutment, spot = (s, t) => { const [x, , z] = onRamp(s, t); return convert('zakim', 'common', x, z); };
+  const run = (s0, s1, t, lo, hi) => { const n = Math.ceil(Math.abs(s1 - s0) / 5); for (let i = 0; i < n; i++) { const a = s0 + (s1 - s0) * i / n, b = s0 + (s1 - s0) * (i + 1) / n; guard(spot(a, t), spot(b, t), lo(a), lo(b), hi(a), hi(b)); } };
+  for (const t of [-22.2, -.6, .6, 22.2]) run(portal, -281, t, s => roadY(s) - 1, s => roadY(s) + PARAPET);
+  for (const t of [t0 - wall, t1 + wall]) run(portal - 2.5, foot, t, () => LID, s => Math.max(EDGE, roadY(s) + PARAPET));
+  guard(spot(foot, t0 - wall), spot(foot, t1 + wall), 0, 0, roadY(foot) - girder, roadY(foot) - girder);
+  guard(spot(portal - 2.5, t0 - wall), spot(portal - 2.5, t1 + wall), LID, LID, EDGE, EDGE);
+}
 const shapes = (list, step, skip) => {
   const map = new Map();
   for (let i = 0; i < list.length; i += step) { const t = list.slice(i + skip, i + skip + 6); put(map, Math.min(t[0], t[2], t[4]), Math.min(t[1], t[3], t[5]), Math.max(t[0], t[2], t[4]), Math.max(t[1], t[3], t[5]), 0, t); }
@@ -187,7 +196,7 @@ export function levels(world, key, spot, lawns) {
   world.deckHeights = (x, z) => { const r = decks ? decks(x, z) : [], [e, s] = out(m, x, z); if (near(e, s)) for (const f of surfaces(e, s)) if (Math.abs(f.y) > .2) r.push({ h: f.y, clear: f.y < 3.4 ? 0 : f.y - GIRDER }); return r; };
   world.collide = (x, z, r, smash) => {
     const [e, s] = out(m, x, z);
-    if (!near(e, s)) return collide(x, z, r, smash);
+    if (!near(e, s) && !guards.has(code(e, s))) return collide(x, z, r, smash);
     const me = mine(x, z, 4), high = me && aloft(x, z), c = high ? { x, z, hit: false, nx: 0, nz: 0 } : collide(x, z, r, smash), [e2, s2] = out(m, c.x, c.z);
     if (!push(e2, s2, r, me && level !== null ? level : 0, 1.3, res)) return c;
     const [px, pz] = back(res.e, res.s), n = turn(px, pz, res.nx, res.nz), nx = n[0] + (c.hit ? c.nx : 0), nz = n[1] + (c.hit ? c.nz : 0), l = Math.hypot(nx, nz) || 1;
@@ -195,7 +204,7 @@ export function levels(world, key, spot, lawns) {
   };
   world.moveWalker = (state, dx, dz, radius = .31) => {
     const [e, s] = out(m, state.x, state.z);
-    if (!near(e, s)) return walk(state, dx, dz, radius);
+    if (!near(e, s) && !guards.has(code(e, s))) return walk(state, dx, dz, radius);
     const me = mine(state.x, state.z, .6);
     if (me && aloft(state.x, state.z)) { state.x += dx; state.z += dz; } else walk(state, dx, dz, radius);
     if (push(...out(m, state.x, state.z), radius, me && level !== null ? level : 0, 1.6, res)) [state.x, state.z] = back(res.e, res.s);

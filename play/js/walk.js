@@ -272,7 +272,7 @@ function* releaseSteps(c){
   for(const t of [c.ao.contact,c.ao.bounce,c.ao.probes]) if(SURF_U.uAO.value!==t&&SURF_U.uIrradiance.value!==t&&SURF_U.uProbes.value!==t)t.dispose();
   renderer.renderLists.dispose();
 }
-const release=c=>finish(releaseSteps(c));
+const release=c=>{window.blackbox?.mark('let go '+c?.key);return finish(releaseSteps(c));};
 const CHARLES=new Set(['backbay','beacon','kendall','eastcambridge','zakim','fenway','cambridgeport']);   // districts on the river basin
 // Real floodlit landmarks, as cheap radial lights (js/light.js floodLight). Positions are the district's local metres.
 function floodlit(key,data){
@@ -506,16 +506,19 @@ function* counted(steps,name,typical,from,to,label,ease=1){   // ease < 1: the f
   let usual=typical,n=0,r=steps.next();
   try{usual=+localStorage[id]||typical;}catch{}
   if(!ready)progress(from,label);
+  window.blackbox?.mark('start '+name);
   while(!r.done){
     if(!ready)progress(from+(to-from)*Math.min(1,++n/usual)**ease);else n++;
     r=steps.next(yield r.value);
   }
   try{localStorage[id]=n;}catch{}
+  window.blackbox?.mark('done '+name+' in '+n);
   return r.value;
 }
 // Start building `key` to arrive at (x, z) facing yaw, letting go of whatever was held aside first. One build at a time.
 // If `key` is the one held aside, it is only made ready again.
 function prepare(key,x,z,yaw){
+  window.blackbox?.mark('getting '+key+' ready');
   if(next&&!next.city&&!next.failed||releasing&&ready)return;
   const old=next, job={id:++jobs,key,city:null,rush:false,failed:null,byCar:byCar()};
   next=job;
@@ -1058,7 +1061,7 @@ async function warmUp(){
 async function startGame(){
   if(!wanted||game)return;
   const {createGame}=await import('./game/index.js').catch(e=>{if(!window.startAgain?.())throw e;return new Promise(()=>{});});
-  game=await createGame({T,scene,camera,renderer,state,mobile,light,guns,walker,inside,tod,places,params,visit,go,fly,travel:carry,setDrive,enterDrive,exitDrive,modes,post,city:()=>city,session:()=>session,mates:()=>mates.map(m=>m.city),ready:()=>ready});
+  game=await createGame({T,scene,camera,renderer,state,mobile,light,guns,walker,inside,tod,places,params,visit,go,fly,travel:carry,setDrive,enterDrive,exitDrive,modes,post,city:()=>city,session:()=>session,mates:()=>mates.map(m=>m.city),ready:()=>ready,crashed:!!back});
   window.boston.game=game;
   warmUp().catch(e=>console.warn(e));
   if(!game.mods.ui)document.documentElement.classList.remove('game');

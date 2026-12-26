@@ -7,23 +7,27 @@ export const lawnCuts=new Map();   // key -> {world, inside(x,z)}
 // the blade roots follow Beacon Hill and the exact sides of paths and ponds.
 function lawnSampler(world) {
   const cells=new Map(), key=(x,z)=>Math.floor(x/12)*65536+Math.floor(z/12);
-  for(const name of ['parks','ponds','paths','roads']){
+  const layers=[];
+  for(const [layer,name] of ['parks','ponds','paths','roads'].entries()){
     const geo=world.group.getObjectByName(name)?.geometry;
     if(!geo)continue;
     const p=geo.attributes.position.array,ix=geo.index.array;
+    layers[layer]={p,ix};
     for(let i=0;i<ix.length;i+=3){
       const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
       const x=p[a],z=p[a+2],u=p[b]-x,v=p[b+2]-z,s=p[c]-x,t=p[c+2]-z;
       const det=u*t-v*s;
       if(Math.abs(det)<1e-6)continue;
-      const tri={x,z,u:u/det,v:v/det,s:s/det,t:t/det,y:p[a+1],dy:p[b+1]-p[a+1],
-        ey:p[c+1]-p[a+1],grass:name==='parks'};
       const x0=Math.floor(Math.min(x,p[b],p[c])/12),x1=Math.floor(Math.max(x,p[b],p[c])/12);
       const z0=Math.floor(Math.min(z,p[b+2],p[c+2])/12),z1=Math.floor(Math.max(z,p[b+2],p[c+2])/12);
       for(let j=x0;j<=x1;j++)for(let k=z0;k<=z1;k++){
         const id=j*65536+k;
-        if(!cells.has(id))cells.set(id,[]);
-        cells.get(id).push(tri);
+        let cell=cells.get(id);
+        if(!cell){
+          if(layer!==0)continue;
+          cells.set(id,cell=[]);
+        }
+        cell.push(i*4+layer);
       }
     }
   }
@@ -31,8 +35,12 @@ function lawnSampler(world) {
     const cell=cells.get(key(x,z));
     if(!cell)return;
     for(let i=cell.length-1;i>=0;i--){
-      const a=cell[i],dx=x-a.x,dz=z-a.z,b=dx*a.t-dz*a.s,c=dz*a.u-dx*a.v;
-      if(b>=0&&c>=0&&b+c<=1)return a.grass?a.y+a.dy*b+a.ey*c:undefined;
+      const ref=cell[i],layer=ref&3,j=ref>>>2,{p,ix}=layers[layer];
+      const a=ix[j]*3,b=ix[j+1]*3,c=ix[j+2]*3;
+      const u=p[b]-p[a],v=p[b+2]-p[a+2],s=p[c]-p[a],t=p[c+2]-p[a+2];
+      const det=u*t-v*s,dx=x-p[a],dz=z-p[a+2];
+      const w=dx*(t/det)-dz*(s/det),h=dz*(u/det)-dx*(v/det);
+      if(w>=0&&h>=0&&w+h<=1)return layer===0?p[a+1]+(p[b+1]-p[a+1])*w+(p[c+1]-p[a+1])*h:undefined;
     }
   };
 }

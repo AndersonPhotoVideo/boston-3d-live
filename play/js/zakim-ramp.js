@@ -199,6 +199,7 @@ export function zakimRamp(group, world) {
   if (through) for (const [a, b, c, d, o] of [[p0, bay, -330.7, 18.8, neg(EAST)], [p1, t0 + 1.2, -330.7, -20.9, EAST]])
     for (const [y0, y1, k] of [[floor, floor + 1, skirt], [floor + 1, floor + 3.6, tile], [floor + 3.6, roof, skirt]]) dark.quad(at(a, b, y0), at(c, d, y0), at(c, d, y1), at(a, b, y1), o, k);
 
+  if (through) solid.quad(at(portal + .6, t0, floor - .02), at(portal + .6, t1, floor - .02), at(portal - 16, t1, floor - .02), at(portal - 16, t0, floor - .02), UP, ASPHALT);
   if (through) solid.quad(at(p0, t0 + 1.2, roof), at(p0, t0 + 1.2, floor), at(p1, t0 + 1.2, floor), at(p1, t0 + 1.2, roof), EAST, CONCRETE);
 
   const std = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
@@ -221,8 +222,7 @@ export function zakimRamp(group, world) {
   punch.frustumCulled = punch.children[0].frustumCulled = false;
   group.add(punch, ramp, tunnel);
 
-  // Walkers stay out of the cut and the fill, and off the piers.
   const ring = (a, b) => [at(a, m0), at(a, m1), at(b, m1), at(b, m0)].map(q => [q[0], q[2]]);
-  world.addObstacle(ring(SA, portal));
+  if (!through) world.addObstacle(ring(SA, portal));
   for (const q of piers) world.addObstacle(q);
 }

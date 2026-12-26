@@ -22,8 +22,17 @@ function contactMap(lines) {
       g.beginPath(); g.moveTo(x,z); g.lineTo(u,v); g.stroke();
     }
   }
-  const texture=new T.CanvasTexture(canvas);
-  texture.flipY=false;
+  const {width,height}=canvas, mask=new Uint8Array(width*height);
+  for (let y=0;y<height;y+=128) {
+    const {data}=g.getImageData(0,y,width,Math.min(128,height-y));
+    for (let i=0,j=y*width;i<data.length;i+=4) mask[j++]=data[i];
+  }
+  canvas.width=canvas.height=0;
+  const texture=new T.DataTexture(mask,width,height,T.RedFormat);
+  texture.generateMipmaps=true;
+  texture.minFilter=T.LinearMipmapLinearFilter;
+  texture.magFilter=T.LinearFilter;
+  texture.needsUpdate=true;
   return {texture,box:new T.Vector4(x0,z0,1/(x1-x0),1/(z1-z0))};
 }
 

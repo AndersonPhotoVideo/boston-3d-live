@@ -36,7 +36,8 @@ export function createKit(G) {
   kit.hush = () => { guard(() => kit.ui?.hush?.()); if (caption) caption.hidden = true; };
   kit.cut = createCut(G, kit);
 
-  function begin() { ended = null; broken = new Promise((_, no) => { breakIt = no; }); broken.catch(() => {}); }
+  let goes = 0;
+  function begin() { ended = null; goes = 0; broken = new Promise((_, no) => { breakIt = no; }); broken.catch(() => {}); }
   function stop(why) { if (ended) return; ended = why; breakIt?.(why); for (const w of [...waits]) { waits.delete(w); w.no(why); } ticks.clear(); kit.hint = null; tidy(); }
   const check = () => { if (ended) throw ended; };
   kit.begin = begin; kit.stop = stop; kit.check = check;
@@ -75,6 +76,7 @@ export function createKit(G) {
   const arms = hex => G.host.guns?.hands?.().then(h => h.sleeves?.(hex), () => {});
   kit.costume = (look, { show = 5, sleeve = null } = {}) => {
     const w = G.host.walker; if (!w?.dress || !look && !mine) return;
+    kit.coat = look ? [look, { show: 0, sleeve }] : null;
     if (!look) { w.dress(mine.look); arms(null); if (peek > 0 && shy) w.set(false); mine = null; peek = 0; return; }
     if (!mine) mine = { look: w.look }; w.dress({ ...look, fig: look.fig || mine.look?.fig || 'm1', hair: mine.look?.hair || 0 }); arms(sleeve);
     if (show && !(peek > 0)) { shy = !w.third; if (shy) { w.set(true); localStorage.setItem('boston.third', 'off'); } peek = show; }
@@ -177,12 +179,12 @@ export function createKit(G) {
   kit.rideNow = () => guard(() => kit.motors?.current ?? null);
 
   kit.go = (spot, { r = 9, text, sub, car, foot, slow, keep, leash = 1, ...o } = {}) => {
-    if (text) goals(text, sub); const s = spot.spot || spot; kit.mark(spot, { r: min(r, 7), ...o }); const start = kit.far(spot); let lost = 0, best = start, told = false, kept = start;
+    if (text) goals(text, sub); const s = spot.spot || spot, first = !goes++; kit.mark(spot, { r: min(r, 7), ...o }); const start = kit.far(spot); let lost = 0, best = start, told = false, kept = start;
     return kit.until(dt => {
       const d = kit.far(spot); best = min(best, d); if (keep && d < kept - 200 && d > 60 && G.me.car && abs(G.me.speed) > 5) { const p = G.here(kit.mine()), q = G.city.world.nearestRoadPoint(p.x, p.z); if (q && q.dist < (q.width || 7) / 2 - .5) { kept = d; keep.spot = kit.mine(); keep.yaw = G.me.yaw - p.turn; } } if (foot && text && told !== (G.me.car && d < r + 12)) { told = !told; goals(text, told ? 'Stop and get out of the car' : sub); } if (foot && G.me.car && d < r + 12) kit.ui?.alight?.();
       if (leash && d > best + 420 * leash) { lost += dt; if (lost > 2 && lost < 2.1 + dt) kit.bark('fitzy', ['Wrong way! Unless this is a shortcut. It is not a shortcut.', 'Uh. The thing is BEHIND us, Mack.', 'You know where we are? Because I don\'t.'], 5); if (lost > 40) kit.fail('You wandered off. In Boston we call that "a detour".'); } else lost = max(0, lost - dt);
       if (d < r && (!car || G.me.car) && (!foot || !G.me.car) && (!slow || abs(G.me.speed) < slow)) { unmark(); kit.sfx('coin', { vol: .5 }); return true; }
-    }, { kind: 'go', spot: s, thing: spot, r, car, foot });
+    }, { kind: 'go', spot: s, thing: spot, r, car, foot, first, keep: !!keep });
   };
   kit.use = async (spot, label, { r = 3.2, text, sub, ...o } = {}) => {
     if (text) goals(text, sub); kit.mark(spot, { r: 2, ...o }); let done = false; const b = kit.button('use', { label, run: () => { done = true; }, when: () => kit.far(spot) < r });

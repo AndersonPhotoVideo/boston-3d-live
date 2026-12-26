@@ -84,6 +84,7 @@ export function create(G) {
   function ear(at) {
     if (!at) return [1, 0];
     const p = G.here(at), dx = p.x - G.me.x, dz = p.z - G.me.z, d = hypot(dx, dz), side = d > .5 ? (dx * cos(G.me.yaw) + dz * sin(G.me.yaw)) / d : 0;
+    if (!Number.isFinite(d) || !Number.isFinite(side)) return [0, 0];
     return [min(1, 9 / (9 + max(0, d - 4))) * max(0, 1 - d / 260), max(-.85, min(.85, side * min(1, d / 6)))];
   }
   function seat(at, vol) {

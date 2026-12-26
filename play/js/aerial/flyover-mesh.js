@@ -128,10 +128,26 @@ export function createFlyovers(T, { mobile, light }) {
     if (FLY.lids[i] === 2) bright(t[0], t[1], q(0), q(1), q(2), q(2), [.17, .17, .165]);
     else cell(t[0], t[1]).body.poly([q(0), q(1), q(2)].map(p => [p[0], p[2] - UP, p[1]]), UNDER, 0, [0, -1, 0]);
   }
+  const inHole = (e, s) => { const H = FLY.holes, c = (i, j) => (H[j] - H[i]) * (s - H[i + 1]) - (H[j + 1] - H[i + 1]) * (e - H[i]); for (let i = 0; i < H.length; i += 6) { const a = c(i, i + 2), b = c(i + 2, i + 4), d = c(i + 4, i); if (a >= 0 && b >= 0 && d >= 0 || a <= 0 && b <= 0 && d <= 0) return true; } return false; }, onRamp = (e, s) => { const [d, t] = toST(...convert('common', 'zakim', e, s)); return d > RAMP.portal - 4 && d < -180 && t > RAMP.t0 - 2 && t < RAMP.t1 + 2; }, open = (e, s) => inHole(e, s) || onRoad(e, s) || onRamp(e, s);
+  const rims = new Map(), onRoad = (e, s) => STRANDS.some(S => S.p.some((a, i) => { const b = S.p[i + 1]; if (!b) return false; const x = b.e - a.e, z = b.s - a.s, L = x * x + z * z || 1, k = ((e - a.e) * x + (s - a.s) * z) / L; if (k < 0 || k > 1) return false; const t = ((s - a.s) * x - (e - a.e) * z) / Math.sqrt(L); return t > -(a.l + (b.l - a.l) * k) + .05 && t < a.r + (b.r - a.r) * k - .05; }));
   for (let i = 0; i < FLY.holes.length; i += 6) { const t = FLY.holes.slice(i, i + 6); cell(t[0], t[1]).low.push(t[0], 0, t[1], t[2], 0, t[3], t[4], 0, t[5]); }
+  for (let i = 0; i < FLY.holes.length; i += 6) for (const [a, b] of [[0, 2], [2, 4], [4, 0]]) {
+    const p = [FLY.holes[i + a], FLY.holes[i + a + 1]], q = [FLY.holes[i + b], FLY.holes[i + b + 1]], id = [p, q].map(v => v.map(n => n.toFixed(2)).join()).sort().join('|'); if (rims.has(id)) rims.set(id, null); else rims.set(id, [p, q]);
+  }
+  for (const r of rims.values()) if (r) {
+    const [p, q] = r, L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.ceil(L / 3), u = [(q[1] - p[1]) / L, -(q[0] - p[0]) / L], P = k => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+    if (L > .03) for (let i = 0; i < n; i++) { const a = P(i / n), b = P((i + 1) / n), m = P((i + .5) / n); if (!onRoad(...m) && !onRamp(...m) && !([-1, 1].every(k => open(m[0] + u[0] * k * .5, m[1] + u[1] * k * .5)))) for (const k of [-1, 1]) quad(cell(...m).body, [...a, -7], [...b, -7], [...b, UP], [...a, UP], [u[0] * k, u[1] * k, 0], CUT, SURF.CONCRETE); }
+  }
   for (const S of STRANDS) for (let d = 0; d < S.L; d += 2) {
     const a = spot(S, d), b = spot(S, Math.min(S.L, d + 2)), q = [side(a, -a.l - .35), side(a, a.r + .35), side(b, b.r + .35), side(b, -b.l - .35)];
-    if (Math.max(a.y, b.y) < -.5 && !q.some(p => covered(p[0], p[1])) && !covered((a.e + b.e) / 2, (a.s + b.s) / 2)) for (const k of [0, 1, 2, 0, 2, 3]) cell(a.e, a.s).low.push(q[k][0], UP, q[k][1]);
+    if (Math.max(a.y, b.y) < -.5 && !q.some(p => covered(p[0], p[1])) && !covered((a.e + b.e) / 2, (a.s + b.s) / 2)) {
+      for (const k of [0, 1, 2, 0, 2, 3]) cell(a.e, a.s).low.push(q[k][0], UP, q[k][1]);
+      const K = cell(a.e, a.s).body; for (const k of [-1, 1]) {
+        const ta = k < 0 ? -a.l : a.r, tb = k < 0 ? -b.l : b.r, w = k * .35;
+        quad(K, side(a, ta, a.y - .03), side(a, ta + w, a.y - .03), side(b, tb + w, b.y - .03), side(b, tb, b.y - .03), [0, 0, 1], ROAD, SURF.ASPHALT);
+        if (!open(...side(a, ta + w * 2.4)) && !open(...side(b, tb + w * 2.4))) quad(K, side(a, ta + w, a.y - .03), side(b, tb + w, b.y - .03), side(b, tb + w, UP), side(a, ta + w, UP), [a.u[1] * k, -a.u[0] * k, 0], CUT, SURF.CONCRETE);
+      }
+    }
   }
   for (const [e, s, y, u, v, l, r] of FLY.ends) {
     const K = cell(e, s).body, a = [e + v * l, s - u * l], b = [e - v * r, s + u * r];
