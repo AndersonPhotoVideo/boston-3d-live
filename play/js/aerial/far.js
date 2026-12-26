@@ -78,10 +78,42 @@ vec3 lightOn(vec3 n, vec3 w){
 // Windows as facade.js lays them out (an exact average over the pixel), without the rooms behind them. At night single
 // windows give way to groups of windows as they shrink below a pixel, so a tower a mile off still sparkles.
 const FACE_VARY = `
-flat varying vec4 vCell, vGlaze; flat varying vec3 vMisc, vColour, vNormal0;
+flat varying vec4 vCell, vGlaze; flat varying vec3 vMisc, vColour, vNormal0; flat varying vec2 vMake;
 varying vec2 vAt; varying vec3 vWorld;
 `;
 const FACE = COMMON + FACE_VARY + `
+uniform sampler2D uMineral; varying vec2 vGrain;
+vec3 finish(int k){
+  vec3 c = vColour;
+  if (k == 1) {
+    float age = texture2D(uMineral, vGrain * .0073 + vec2(.31, .79)).r;
+    c = mix(c, vec3(dot(c, vec3(.25, .65, .10))), .3 + age * .27) * mix(vec3(.73, .79, .87), vec3(1.17, 1.23, 1.31), age);
+    vec2 b = vAt / vec2(.2032, .0677); float row = floor(b.y); b.x += .5 * mod(row, 2.);
+    vec2 w = fwidth(vAt / vec2(.2032, .0677)), j = smoothstep(vec2(.47, .42) - w * .5, vec2(.47, .42) + w * .5, abs(fract(b) - .5));
+    float show = 1. - smoothstep(.35, .9, max(w.x, w.y)), tone = hash1(vec2(floor(b.x), row));
+    c = mix(mix(c * .96, vec3(.268, .25, .238), .17), mix(c * mix(vec3(.64, .54, .55), vec3(1.27, 1.4, 1.53), tone), vec3(.26, .22, .18), max(j.x, j.y)), show);
+  } else if (k == 2) {
+    vec2 b = vAt / vec2(1., .43); float row = floor(b.y); b.x += .5 * mod(row, 2.);
+    vec2 w = fwidth(vAt / vec2(1., .43)), j = smoothstep(vec2(.49, .475) - w * .5, vec2(.49, .475) + w * .5, abs(fract(b) - .5));
+    float show = 1. - smoothstep(.35, .9, max(w.x, w.y));
+    c = mix(c, vec3(dot(c, vec3(.25, .65, .10))), .3) * (.62 + .3 * texture2D(uMineral, vGrain * .021).r);
+    c *= mix(1., (.86 + .26 * hash1(vec2(floor(b.x), row))) * (1. - .4 * max(j.x, j.y)), show);
+  } else if (k == 3) c *= .9;
+  return c;
+}
+vec3 shopAt(float fine, vec3 trim, out float lit){
+  lit = 0.;
+  float w = max(3.6, vCell.x * 2.), x = vAt.x / w, id = floor(x), h = hash1(vec2(id, vMisc.x + 3.1)), side = abs(fract(x) - .5) * w;
+  vec3 paint = mix(mix(vec3(.05, .09, .07), vec3(.12, .03, .03), step(.4, h)), vec3(.03, .045, .09), step(.7, h));
+  if (vAt.y > 3.1) return mix(trim, paint, smoothstep(3.1, 3.1 + fine, vAt.y) * (1. - smoothstep(3.7 - fine, 3.7, vAt.y)));
+  float bar = smoothstep(.04 + fine, .04, abs(fract(side / 1.15) - .5) * 1.15) + smoothstep(.05 + fine, .05, abs(vAt.y - 2.45));
+  vec3 room = mix(vec3(.07, .075, .075), vec3(.2, .17, .12), hash1(vec2(id, 7.7))) * mix(.5, 1.25, smoothstep(.4, 2.6, vAt.y)) * (.88 + .24 * hash1(floor(vAt * vec2(2.1, 2.6))));
+  float frame = min(1., bar) * (1. - smoothstep(.1, .5, fine));
+  room = mix(room, paint * 1.3, frame);
+  float pier = smoothstep(w * .5 - .32 - fine, w * .5 - .32 + fine, side), base = 1. - smoothstep(.45 - fine, .45 + fine, vAt.y);
+  lit = (1. - frame) * (1. - max(pier, base));
+  return mix(room, paint, max(pier, base));
+}
 vec3 litWindows(vec2 q, vec2 px){
   float seed = vMisc.x, bs = hash1(vec2(seed, .37)), tall = smoothstep(22., 60., vWorld.y);
   float l = max(0., log2(max(px.x, px.y) * 2.2)), f = fract(l); l -= f;
@@ -99,9 +131,14 @@ vec3 litWindows(vec2 q, vec2 px){
 }
 vec3 face(){
   vec3 n = normalize(vNormal0), v = normalize(cameraPosition - vWorld), e = lightOn(n, vWorld);
-  vec3 c = vColour * e * mix(.74, 1., smoothstep(0., 14., vWorld.y));       // the street shades the lower floors
-  if (vCell.x > 0.) {
-    vec2 q = vAt / vCell.xy, px = max(fwidth(q), vec2(1e-5)), hw = vCell.zw * .5, a = q - px * .5, b = q + px * .5;
+  int make = int(vMake.x + .5), fin = make & 3; bool shop = (make & 4) > 0 && vAt.y < 3.8; float street = make > 0 ? mix(.56, .94, smoothstep(0., 20., vWorld.y)) : mix(.74, 1., smoothstep(0., 14., vWorld.y));
+  vec3 own = finish(fin), trim = vec3(1., .95, .84) * (.2 + .16 * float(make >> 4 & 3));
+  float fine = max(fwidth(vAt.x), fwidth(vAt.y)), close = 1. - smoothstep(.12, .5, fine);
+  if ((make & 8) > 0) { float down = vMake.y - vAt.y; own = mix(own, trim * mix(.45, 1., smoothstep(.62, .5, down)), 1. - smoothstep(.62 - fine, .62 + fine, down)); }
+  vec3 c = own * e * street;
+  if (shop) { float lit; vec3 s = shopAt(fine, trim, lit); c = s * e * street + s * vec3(1.5, 1.27, .95) * uNight * lit; }
+  else if (vCell.x > 0.) {
+    vec2 q = (vAt - vec2(0., float(make >> 6) * .4)) / vCell.xy, px = max(fwidth(q), vec2(1e-5)), hw = vCell.zw * .5, a = q - px * .5, b = q + px * .5;
     vec2 A = floor(a) * 2. * hw + clamp(fract(a) - .5 + hw, vec2(0.), 2. * hw), B = floor(b) * 2. * hw + clamp(fract(b) - .5 + hw, vec2(0.), 2. * hw);
     vec2 cover = clamp((B - A) / px, 0., 1.); float pane = cover.x * cover.y, near = 1. - smoothstep(.1, .42, max(px.x, px.y));
     float refl = vGlaze.a, h = hash1(floor(q) + vMisc.x * 7.31);
@@ -110,6 +147,12 @@ vec3 face(){
     vec3 sky = atmosphere(r, .12) * mix(1., mix(.6, 1., smoothstep(edge - .02, edge + .05, r.y)), .9);
     vec3 glass = tint * (1. - .92 * refl) * e * .8 + sky * mix(vec3(fres), mix(tint, vec3(1.), fres), .92 * refl);
     glass += vec3(1., .83, .61) * pow(clamp(dot(r, sunset), 0., 1.), 260.) * refl * 1.4 * (1. - uNight);
+    if (make > 3) {
+      vec2 l = (fract(q) - .5) * vCell.xy, o = abs(l) - hw * vCell.xy;
+      float over = step(o.x, .1) * step(0., o.y) * (l.y > 0. ? step(o.y, .21) : step(o.y, .12));
+      c = mix(c, trim * e * street, over * close * (1. - pane));
+      glass = mix(glass, trim * e * .8, close * (1. - smoothstep(.03, .03 + fine, abs(l.y))) * .7);
+    }
     c = mix(c, glass, pane);
     if (uNight > 0.) c += litWindows(q, px) * uNight * pane;
   }
@@ -118,7 +161,7 @@ vec3 face(){
 void main(){ gl_FragColor = vec4(hazed(face(), vWorld), 1.); }
 `;
 
-const WALL = VERT + FACE_VARY + `
+const WALL = VERT + FACE_VARY + `varying vec2 vGrain;
 attribute vec4 span; attribute vec2 rise; attribute vec4 look, cell, glaze, deep;
 uniform vec4 show[32]; uniform float ownFrom;
 void main(){
@@ -129,12 +172,12 @@ void main(){
   if (mode > 1.5 || mode > .5 && d < ownFrom || max(L, y1 - y0) < d * .0007 || d > ${END}.) { ${AWAY}; return; }
   vec4 w = modelMatrix * vec4(mix(a.x, b.x, position.x), mix(y0, y1, position.y), mix(a.y, b.y, position.x), 1.);
   vWorld = w.xyz; vNormal0 = mat3(modelMatrix) * vec3(a.y - b.y, 0., b.x - a.x);
-  vAt = vec2(position.x * L, position.y * (y1 - y0));
+  vAt = vec2(position.x * L, position.y * (y1 - y0)); vMake = vec2(deep.w * 255., y1 - y0); vGrain = vec2(mix(a.x + a.y, b.x + b.y, position.x), vWorld.y);
   vCell = vec4(cell.xy * 255. / 20., cell.zw); vGlaze = glaze; vMisc = vec3(deep.y * 255., deep.x * 255., deep.z); vColour = look.rgb;
   gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, 1.);
 }`;
 // Past the maps: plain blocks with the same windows. The corner of a unit box, turned and stretched.
-const BLOCK = VERT + FACE_VARY + `
+const BLOCK = VERT + FACE_VARY + `varying vec2 vGrain;
 attribute vec2 at; attribute vec4 size;
 void main(){
   vec3 m = (modelMatrix * vec4(at.x, 0., at.y, 1.)).xyz; float d = distance(m.xz, cameraPosition.xz), h = size.z * 255.;
@@ -144,9 +187,9 @@ void main(){
   vec4 w = modelMatrix * vec4(at.x + c * p.x - s * p.y, position.y * h, at.y + s * p.x + c * p.y, 1.);
   vWorld = w.xyz; vNormal0 = mat3(modelMatrix) * vec3(c * n.x - s * n.y, normal.y, s * n.x + c * n.y);
   float big = step(26., h), pick = floor(seed * 6.);
-  vColour = normal.y > .5 ? mix(vec3(.09, .085, .08), vec3(.3, .29, .28), fract(seed * 9.1)) : pick < 1. ? vec3(.254, .089, .058) : pick < 2. ? vec3(.366, .332, .279)
-    : pick < 3. ? vec3(.296, .117, .074) : pick < 4. ? vec3(.456, .418, .352) : pick < 5. ? vec3(.275, .254, .223) : vec3(.202, .061, .039);
-  vAt = vec2(dot(p, vec2(abs(n.y), abs(n.x))), vWorld.y);
+  vColour = normal.y > .5 ? mix(vec3(.09, .085, .08), vec3(.3, .29, .28), fract(seed * 9.1)) : pick < 1. ? vec3(.167, .108, .1) : pick < 2. ? vec3(.366, .332, .279)
+    : pick < 3. ? vec3(.19, .128, .116) : pick < 4. ? vec3(.456, .418, .352) : pick < 5. ? vec3(.275, .254, .223) : vec3(.139, .088, .081);
+  vAt = vec2(dot(p, vec2(abs(n.y), abs(n.x))), vWorld.y); vMake = vec2(0.); vGrain = vAt;
   vCell = normal.y > .5 ? vec4(0.) : mix(vec4(2.6, 3.4, .42, .55), vec4(3., 3.6, .6, .55), big);
   vGlaze = vec4(.027, .039, .051, .25); vMisc = vec3(floor(seed * 97.), 0., 0.);
   gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, 1.);
@@ -251,7 +294,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   const FLOODS = [['backbay', 184, 20, 76, 62, [1, .8, .5], 20], ['backbay', 183, 205, 171, 105, [.5, .68, 1], 10], ['backbay', -462, 196, 213, 105, [1, .84, .58], 10], ['backbay', 331, 130, 156, 80, [.5, .65, 1], 7],
     ['zakim', -73, 70, -86, 130, [.12, .4, 1], 22], ['zakim', 73, 64, 86, 130, [.12, .4, 1], 22],
     ['common', 136.9, 26, -312.4, 95, [1, .78, .42], 24]];
-  const u = { ...light.uniforms, uNight: SURF_U.uNight, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
+  const u = { ...light.uniforms, uMineral: SURF_U.uMineral, uNight: SURF_U.uNight, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
     sunCol: { value: new T.Vector3() }, hemiSky: { value: new T.Vector3() }, hemiGround: { value: new T.Vector3() }, farLimit: { value: 2250 }, farHaze: { value: 1 / 9000 },
     farFlood: { value: flood }, farFloodCol: { value: floodCol }, show: { value: Array.from({ length: 32 }, () => new T.Vector4()) }, ownFrom: { value: 400 }, ownFrom2: { value: 450 }, lampFrom: { value: 120 },
     ownRange: { value: new T.Vector2() }, pixels: { value: 900 }, crowns: { value: null }, cutBox: { value: new T.Vector4() }, cutMate: { value: [new T.Vector4(), new T.Vector4()] }, picture: { value: mobile ? 7800 : 21600 }, sea: { value: 0 }, lift: { value: 0 }, level: { value: 0 } };

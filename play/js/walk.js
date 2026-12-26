@@ -966,8 +966,12 @@ function draw(){
   if(!inside.on)reflect(banks);
   post.render();
 }
+const evenly=()=>mobile&&(params.get('fps')==='30'||params.get('fps')!=='60'&&game?.store?.ui?.steady===true);
+let due=0;
 function frame(now){
   requestAnimationFrame(frame);
+  if(ready&&evenly()){if(now<due-5)return;due=Math.max(due+1000/30,now);}
+  window.blackbox?.drew(now);
   const dt=Math.min(.055,(now-last)/1000);
   last=now;
   if(!ready||document.hidden)return;

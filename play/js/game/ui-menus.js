@@ -135,6 +135,7 @@ export function createMenus(G, ui, { restore }) {
       pick('Look speed', [['s', 'Slow'], ['m', 'Medium'], ['f', 'Fast']], () => cfg.look, v => { cfg.look = v; });
       flip('Left-handed', () => cfg.left, v => { cfg.left = v; }, 'Swaps the thumbs around');
     }
+    if (ui.touch) flip('Steady 30', () => cfg.steady === true, v => { cfg.steady = v; }, 'Holds 30 frames a second. Try it if the picture jumps or the phone gets hot');
     if (ui.touch) flip('Buzz', () => cfg.haptics, v => { cfg.haptics = v; }, 'Shakes the phone on hits, where it can');
     if (document.fullscreenEnabled && !navigator.standalone) flip('Full screen', () => !!document.fullscreenElement, v => v ? document.documentElement.requestFullscreen().catch(() => {}) : document.exitFullscreen());
     if (!ui.touch) make('div', 'keylist', [['W A S D', 'Move or drive'], ['Shift', 'Run, or boost'], ['E', 'Do the thing, or get out'], ['Space', 'Hand brake or fire'], ['T', 'Next gun'], ['H', 'Horn'], ['C', 'Camera'], ['R', 'Reload, or back on the road'], ['G', 'In or out of the car'], ['N', 'Radio'], ['M', 'Map, twice for all of it'], ['Tab', 'What am I doing?'], ['I', 'Phone'], ['P', 'Pause']].map(([k, t]) => `<div><kbd>${k}</kbd><span>${t}</span></div>`).join(''), into);

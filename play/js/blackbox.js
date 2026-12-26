@@ -48,7 +48,8 @@
   addEventListener('pagehide', () => { box.closed = true; save(); });
   addEventListener('pageshow', e => { if (e.persisted) { box.closed = false; mark('came back'); } });
   document.addEventListener('visibilitychange', () => { box.hidden = document.hidden; mark(document.hidden ? 'hidden' : 'on screen'); save(); });
-  const tick = t => { requestAnimationFrame(tick); if (last) worst = Math.max(worst, t - last); last = t; frames++; };
+  const tick = t => { requestAnimationFrame(tick); if (last) worst = Math.max(worst, t - last); last = t; if (!drawn) frames++; };
+  let drawn = 0; const drew = t => { if (drawn && !document.hidden) worst = Math.max(worst, t - drawn); drawn = t; frames++; };
   requestAnimationFrame(tick);
 
   const look = () => {
@@ -82,6 +83,6 @@
   const home = new URL('./', location.href);
   window.caches?.open('boston-city:' + home.pathname).then(c => c.match(home.href + '__saved__/now')).then(r => r?.json()).then(j => { box.build = j?.version || 'not saved on this phone yet'; }).catch(() => {});
   setInterval(() => { box.top = `${mb(mem.top)} MB at ${mem.topAt} s`; }, 1000);
-  window.blackbox = { mark, hold, set step(v) { step = v; }, copy, report, show, offer, fell, get shown() { return !!line; }, get crashes() { return crashes.length; }, forget() { crashes.length = 0; keep(OLD, crashes); }, mem };
+  window.blackbox = { mark, hold, drew, set step(v) { step = v; }, copy, report, show, offer, fell, get shown() { return !!line; }, get crashes() { return crashes.length; }, forget() { crashes.length = 0; keep(OLD, crashes); }, mem };
   const ready = () => { if (new URLSearchParams(location.search).get('log') === '1' || localStorage.getItem(SHOW)) show(true); }; document.body ? ready() : addEventListener('DOMContentLoaded', ready);
 })();
