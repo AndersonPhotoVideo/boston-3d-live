@@ -216,10 +216,15 @@ export function createSim(graph, opts) {
 
   // ---------- what is on the path ----------
   const seen = { gap: Infinity, v: 0, hard: Infinity, kind: 0, who: null };   // kind: 1 car, 2 you, 3 wreck or your parked car, 4 person
+  function overlappedFromBehind(c, o) {
+    const dx = o.x - c.x, dz = o.z - c.z, sx = Math.sin(c.h), cz = -Math.cos(c.h), along = dx * sx + dz * cz, across = Math.abs(dx * cz - dz * sx);
+    if (along > 0 || along < -c.hl - o.hl || across > c.hw + o.hw || Math.abs(o.y - c.y) > 2 || Math.cos(o.h - c.h) < .7) return false;
+    return along < 0 || o.born > c.born;
+  }
   function gather(c, far) {
     nears = 0; crowd = 0;
     for (let i = 0; i < list.length && nears < 22; i++) {
-      const o = list[i]; if (o === c) continue;
+      const o = list[i]; if (o === c || overlappedFromBehind(c, o)) continue;
       const dx = o.x - c.fx, dz = o.z - c.fz, m = far + o.hl + 3;
       if (dx * dx + dz * dz < m * m && Math.abs(o.y - c.y) < 2.5) close[nears++] = o;
     }
@@ -228,7 +233,7 @@ export function createSim(graph, opts) {
       if (dx * dx + dz * dz < m * m && Math.abs(o.y - c.y) < 2.5) close[nears++] = o;
     }
     for (let i = 0; i < kin.length && nears < 22; i++) {
-      const o = kin[i]; if (!o.on || o.of === c.twin) continue;
+      const o = kin[i]; if (!o.on || o.of === c.twin || overlappedFromBehind(c, o)) continue;
       const dx = o.x - c.fx, dz = o.z - c.fz, m = far + o.hl + 3;
       if (dx * dx + dz * dz < m * m && Math.abs(o.y - c.y) < 2.5) close[nears++] = o;
     }
