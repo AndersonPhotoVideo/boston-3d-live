@@ -41,6 +41,14 @@ export function southTerrace(key,b,size) {
   const [x,z]=convert(key,'southend',...b.c);
   return x>-910 && x<500 && z<540 && z>Math.max(-490,-395-.29*x);
 }
+export function dormitory(key,b) {
+  if (key !== 'cambridgeport' || b.h < 10 || b.c[0] < 150 || b.c[0] >= 705 || b.material && !['brick','cement','concrete'].includes(b.material)) return null;
+  const cross = b.c[1] + .43 * b.c[0];
+  if (cross <= 488 || cross >= 612) return null;
+  const concrete = b.material === 'cement' || b.material === 'concrete' || b.h > 60;
+  return { style: concrete ? 'concrete' : 'brick', kit: 'block', roof: 0, fam: concrete ? 'precast' : b.c[0] < 430 ? 'brick' : 'brickwall',
+    tint: concrete ? b.colour || '#b9b2a6' : b.c[0] < 430 ? '#a95e48' : b.c[0] < 550 ? '#995541' : '#81503e' };
+}
 export const within = (m, x, z, gap = 0) => { const [e, s] = out(m, x, z), [a, b, c, d] = m.box; return e - m.e > a + gap && e - m.e < c - gap && s - m.s > b + gap && s - m.s < d - Math.min(gap, m.south ?? gap); };
 // Metres from a point to the nearest edge of the mapped area, negative outside it.
 export const margin = (m, x, z) => { const [e, s] = out(m, x, z), [a, b, c, d] = m.box; return Math.min(e - m.e - a, c - e + m.e, s - m.s - b, d - s + m.s); };

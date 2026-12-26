@@ -53,7 +53,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const M = Object.assign({
     bark: applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), SURF.BARK),
     leaves: new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: opts.district ? .245 : .33, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }),
-    iron: new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.45, metalness: 0.6 }),
+    iron: new THREE.MeshStandardMaterial({ color: opts.district === 'cambridgeport' ? 0x253935 : 0x0d0e10, roughness: 0.45, metalness: 0.6 }),
     lampGlass: new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffc982, emissiveIntensity: opts.lampGlow ?? 0.6, roughness: 0.2 }),
   }, opts.materials || {});
   // backlit leaves glow when the camera looks toward the sun through the canopy
@@ -238,6 +238,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     if (!clear(x, z, 0.2) || (rd && rd.dist < rd.width * 0.5 + 0.1)) return;
     const post = { x, z, y: SY + elevation(x, z), generated, rot: rd ? Math.atan2(-rd.dir[1], rd.dir[0]) : r() * Math.PI };
     if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return; // a lamp node inside a building
+    if (opts.district === 'cambridgeport' && rd?.name === 'Memorial Drive') post.tall = true;
     lamps.push(post);
     if (world.addObstacle) post.solid = world.addObstacle([[x - 0.15, z - 0.15], [x + 0.15, z - 0.15], [x + 0.15, z + 0.15], [x - 0.15, z + 0.15]]);
   }
@@ -287,6 +288,24 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   }
   // Lamp posts standing on bridge decks (overpasses.js): no obstacle, they are far above any street below
   for (const d of world.overpass?.lamps?.() ?? []) lamps.push({ x: d.x, z: d.z, y: elevation(d.x, d.z) + d.h, generated: false, rot: d.rot });
+  if (opts.district === 'cambridgeport') for (const pc of world.pieces) {
+    if (pc.name !== 'Memorial Drive' || !pc.drawn || B.roads[pc.ri][3] & 2) continue;
+    for (const side of [-1, 1]) {
+      let s = side < 0 ? 8 : 15;
+      for (let i = 1; i < pc.drawn.length; i++) {
+        const [x, z] = pc.drawn[i - 1], dx = pc.drawn[i][0] - x, dz = pc.drawn[i][1] - z, len = Math.hypot(dx, dz);
+        for (; s < len; s += 14) {
+          const off = side * (pc.w / 2 + 1.45), a = x + (dx * s - dz * off) / len, b = z + (dz * s + dx * off) / len;
+          const rd = world.nearestRoadPoint(a, b);
+          if (rd?.name !== pc.name || rd.dist < rd.width / 2 + .65 || world.collide?.(a, b, 1).hit || world.submerged?.(a, b)) continue;
+          if (!lamps.some(l => Math.hypot(l.x - a, l.z - b) < 29)) lamp(a, b, rd, true);
+          else if (!trees.some(t => Math.hypot(t.x - a, t.z - b) < 9)) plant(a, b, rd, true);
+        }
+        s -= len;
+      }
+    }
+    yield;
+  }
   if (B.lots) group.add(lotLines(THREE, B.lots));
 
   yield;
@@ -406,7 +425,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     if (up2 < lampTo) for (let i = 0; i < lamps.length; i++) {
       const l = lamps[i], d2 = (l.x-x)**2 + (l.z-z)**2;
       if (d2 + up2 > lampTo || !view.visible(l, d2, 4)) continue;
-      q.setFromAxisAngle(UPV, l.rot); sc.setScalar(1); pos.set(l.x, l.y, l.z); mtx.compose(pos, q, sc);
+      q.setFromAxisAngle(UPV, l.rot); sc.set(1, l.tall ? 2.25 : 1, 1); pos.set(l.x, l.y, l.z); mtx.compose(pos, q, sc);
       lampIron.setMatrixAt(lampIron.count++, mtx); lampGlass.setMatrixAt(lampGlass.count++, mtx);
       if (night > .02) halos.setMatrixAt(halos.count++, mtx);
     }

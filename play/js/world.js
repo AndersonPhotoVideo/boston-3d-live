@@ -1,7 +1,7 @@
 // Back Bay world built from window.BACKBAY (OpenStreetMap, see backbay-data.js / SHAPE_SPEC.md section 1).
 // createWorld(THREE, BufferGeometryUtils, BACKBAY, { materials, seed }) -> world (see the return block at the end).
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
-import { owner, corners, within, margin, storeys, southTerrace, MAPS, convert } from './aerial/maps.js';
+import { owner, corners, within, margin, storeys, southTerrace, dormitory, MAPS, convert } from './aerial/maps.js';
 import { builtOf } from './aerial/northend-data.js';
 import { applySurface, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
@@ -18,6 +18,8 @@ export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps
 // The same, a piece at a time (js/steps.js): walk.js builds the next district this way while you walk towards it.
 export function* worldSteps(THREE, BGU, B, opts = {}) {
   const SIDEWALK_Y = 0.15;
+  const port = opts.district === 'cambridgeport';
+  const memorial = pc => port && pc.name === 'Memorial Drive';
   const DRIVE = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary',
     'secondary_link', 'tertiary', 'residential', 'unclassified', 'living_street', 'service']);
   const PATHS = new Set(['footway', 'path', 'pedestrian', 'cycleway']);
@@ -26,11 +28,11 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
 
   // ---------- materials (the game passes its textured ones; UVs are in metres) ----------
   const M = Object.assign({
-    ground: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x7a4535, roughness: 0.88 }), SURF.PAVING),
+    ground: applySurface(THREE, new THREE.MeshStandardMaterial({ color: port ? 0x99958d : 0x7a4535, roughness: 0.88 }), port ? SURF.CONCRETE : SURF.PAVING),
     road: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x4d4c4a, roughness: 0.9 }), SURF.ASPHALT),
     kerb: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x9a978f, roughness: 0.75 }), SURF.GRANITE),
     park: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0x435a2c, roughness: 1 }), SURF.GRASS),
-    path: applySurface(THREE, new THREE.MeshStandardMaterial({ color: 0xa68c68, roughness: 0.95 }), SURF.GRAVEL),
+    path: applySurface(THREE, new THREE.MeshStandardMaterial({ color: port ? 0x555557 : 0xa68c68, roughness: 0.95 }), port ? SURF.ASPHALT : SURF.GRAVEL),
     river: new THREE.MeshStandardMaterial({ color: 0x2c4152, roughness: 0.15, metalness: 0.1 }),
     water: new THREE.MeshStandardMaterial({ color: 0x33484f, roughness: 0.1, metalness: 0.1 }),
     white: new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 }),
@@ -397,11 +399,17 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         if (Lm - ms - me > 2 && pc.w >= 7) {
           for (const ml of outsideRuns(pc,cut(line, ms, Lm - me))) {
             if (lengths(ml).at(-1) < (landing(opts.district, ...ml[0]) ? 4 : 2)) continue;
-            if (!pc.oneway) {
+            if (memorial(pc)) {
+              for (const side of [-1, 1]) {
+                const edge = side * (pc.w / 2 - .32);
+                ribbon(gWhite, fine(ml), edge - .065, edge + .065, .005, ro);
+              }
+            }
+            if (!pc.oneway || memorial(pc) && pc.w >= 13 && pc.line[0][0] < 0) {
               ribbon(gYellow, fine(ml), 0.06, 0.18, 0.005, ro);
               ribbon(gYellow, fine(ml), -0.18, -0.06, 0.005, ro);
-              if (pc.w >= 14) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
-            } else if (pc.w >= 10) dashes(gWhite, ml, 0);
+              if (pc.w >= (memorial(pc) ? 13 : 14)) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
+            } else if (pc.w >= (memorial(pc) ? 7 : 10)) dashes(gWhite, ml, 0);
           }
         }
       }
@@ -524,7 +532,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const lawns = B.parks.map(p => pts(p[2]));
   for (const w of ways) if (w.path) {
     yield;
-    if (opts.district && !lawns.some(r => inside(w.line[Math.floor(w.line.length / 2)], r))) continue;
+    const riverPath = port && (w.type === 'cycleway' || w.name?.includes('Dudley White'));
+    if (!riverPath && opts.district && !lawns.some(r => inside(w.line[Math.floor(w.line.length / 2)], r))) continue;
     const total = lengths(w.line).at(-1), lift = overpass && w.ri !== undefined ? overpass.lift(w.ri) : null; let s0 = null;
     for (let s = 0; ; s = Math.min(total, s + 0.75)) {
       const p = cut(w.line, s, Math.min(total, s + 0.01))[0], road = onRoad(p) || !!(lift && lift(p[0], p[1]) > overpass.ground);
@@ -576,6 +585,21 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     add3(g, ground.material, 'ground far', -7); }
   const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
+  if (port) {
+    for (const pc of pieces) if (memorial(pc) && pc.drawn && !(B.roads[pc.ri][3] & 2)) {
+      const h = pc.w / 2;
+      for (const side of [-1, 1]) {
+        const mid = side * (h + 1.6);
+        ribbon(gPark, pc.drawn, mid - 1.5, mid + 1.5, SIDEWALK_Y, { worldUV: true });
+      }
+    }
+    for (const [x, z, turn] of B.lots || []) {
+      if (z < -65 || z < 425 && x > -400) continue;
+      const a = turn * Math.PI / 180, dx = Math.sin(a) * 4.2, dz = -Math.cos(a) * 4.2;
+      ribbon(gPath, [[x - dx, z - dz], [x + dx, z + dz]], -1.4, 1.4, SIDEWALK_Y, { worldUV: true });
+    }
+    polygon(gPath, [[-726, 76], [-610, 35], [-569, 160], [-593, 176], [-628, 109], [-690, 126], [-705, 148]], SIDEWALK_Y);
+  }
   for (const r of B.river) polygon(gRiver, pts(r), -0.6);
   for (const [, , r] of B.parks) { yield; if (opts.elevation) yield* drapedPolygon(gPark, pts(r), SIDEWALK_Y, 9); else polygon(gPark, pts(r), SIDEWALK_Y); }
   // The Copley Square Fountain (js/aerial/copley-square.js) is a raised basin: its water stands just over the lawn. Sunk like the
@@ -663,6 +687,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         else { Object.assign(b, { style: want.style, kit: want.kit, fam: want.fam, wood: want.wood, tint: want.tint, facadeTag: want.tag, facadeWhy: want.why }); }
       }
     }
+    Object.assign(b, dormitory(opts.district, b));
     if (southTerrace(opts.district,b,Math.abs(area(b.ring))) && !b.wood && !b.kit) {
       b.terrace=true; b.style='brick'; b.roof=3;
     }

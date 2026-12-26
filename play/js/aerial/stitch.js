@@ -13,7 +13,7 @@ import { prepareCivic } from '../civic.js';
 import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
 import { stopAtFar } from './far.js';
-import { MAPS, KEYS, out, within, margin, convert, crossing, storeys, southTerrace } from './maps.js';
+import { MAPS, KEYS, out, within, margin, convert, crossing, storeys, southTerrace, dormitory } from './maps.js';
 import { unruled } from '../seam.js';
 import { narrowed } from '../narrow-rows.js';
 import { surveyed } from './surveyed.js';
@@ -142,6 +142,7 @@ function records(data, key) {
       const want = facadeFrom(rec, key, Math.abs(area(ring)), rec.style);
       if (want && !(KEEP.has(key) && !(FACADES === 'data-all' && want.strong))) Object.assign(rec, { style: want.style, kit: want.kit, fam: want.fam, wood: want.wood, tint: want.tint });
     }
+    Object.assign(rec, dormitory(key, rec));
     if (southTerrace(key,rec,Math.abs(area(ring))) && !rec.wood && !rec.kit) {
       rec.style='brick'; rec.roof=3; rec.terrace=true;
     }
