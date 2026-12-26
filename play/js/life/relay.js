@@ -1,5 +1,5 @@
 import { MAPS, convert } from '../aerial/maps.js';
-import { ownerAt, seamGap, mixOf } from '../seam.js';
+import { ownerAt, seamOf, seamGap, mixOf } from '../seam.js';
 
 const LEAD = .18, stat = { passed: 0, lost: 0 }, live = new Set();
 export const relayed = stat;
@@ -10,26 +10,27 @@ export function relay(clock, cities) {
     live.add(c.key);
     c.life.traffic.sim.mine ??= (x, z) => { if (live.size < 2) return true; const own = ownerAt(c.key, x, z); return own === c.key || !live.has(own); };
   }
-  for (const a of all) for (const c of [...a.life.traffic.sim.list]) step(clock, a, c, all);
-  for (const a of all) share(a, all);
+  const neighbors = all.map(a => all.filter(b => b !== a && seamOf(a.key, b.key)));
+  for (const [i, a] of all.entries()) for (const c of [...a.life.traffic.sim.list]) step(clock, a, c, neighbors[i], all[0]);
+  for (const [i, a] of all.entries()) share(a, neighbors[i]);
 }
-function step(clock, a, c, all) {
+function step(clock, a, c, neighbors, lead) {
   if (c.twin?.from === a.key) { if (clock > c.twinTill) a.life.traffic.sim.take(c); return; }
-  if (all.length < 2 || c.mode || !c.fadeTo || c.seamBorn === c.born && clock < c.seamAt) return;
+  if (!neighbors.length || c.mode || !c.fadeTo || c.seamBorn === c.born && clock < c.seamAt) return;
   c.seamBorn = c.born;
   let gap = Infinity;
-  for (const b of all) if (b !== a) gap = Math.min(gap, seamGap(a.key, b.key, c.x, c.z));
-  const ux = Math.sin(c.h) * c.v * LEAD, uz = -Math.cos(c.h) * c.v * LEAD, own = ownerAt(a.key, c.x + ux, c.z + uz), b = own !== a.key && all.find(o => o.key === own);
+  for (const b of neighbors) gap = Math.min(gap, seamGap(a.key, b.key, c.x, c.z));
+  const ux = Math.sin(c.h) * c.v * LEAD, uz = -Math.cos(c.h) * c.v * LEAD, own = ownerAt(a.key, c.x + ux, c.z + uz), b = own !== a.key && neighbors.find(o => o.key === own);
   if (!b) { c.seamAt = clock + Math.min(2, Math.max(0, gap - 4) / (c.v + 6)); return; }
-  if (mixOf(b.key) < .5 && b !== all[0]) { c.seamAt = clock + .1; return; }
+  if (mixOf(b.key) < .5 && b !== lead) { c.seamAt = clock + .1; return; }
   const [x, z] = convert(a.key, b.key, c.x, c.z), q = b.life.traffic.sim.adopt(c, x, z, c.h + MAPS[b.key].angle - MAPS[a.key].angle);
   if (!q) { c.seamAt = clock + .25; stat.lost++; return; }
   q.seamBorn = q.born; q.seamAt = clock + .6;
   q.twin = c; c.twin = q; q.from = a.key; c.from = null; c.twinTill = clock + LEAD * 2.5; stat.passed++;
 }
-function share(a, all) {
+function share(a, neighbors) {
   const kin = a.life.traffic.sim.kin; let n = 0;
-  for (const b of all) if (b !== a) {
+  for (const b of neighbors) {
     const turn = MAPS[a.key].angle - MAPS[b.key].angle, s = Math.sin(turn), q = Math.cos(turn);
     for (const o of b.life.traffic.sim.list) {
       if (seamNear(b.key, a.key, o)) continue;
