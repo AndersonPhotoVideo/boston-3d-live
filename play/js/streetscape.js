@@ -386,7 +386,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     if (end !== treeEnd) { treeEnd = end; force = true; }
     bands();
     watch(x, above, z);
-    lawns?.(x,z,overview);
+    lawns?.(x,z,overview,reachTo>1.2);
     if (!view.refresh(x, z, force, overview, camera)) return false;
     const batches = group.children.filter(m => m.isInstancedMesh);
     for (let i = 0; i < batches.length; i++) batches[i].count = 0;
