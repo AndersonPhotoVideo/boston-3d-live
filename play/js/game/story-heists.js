@@ -56,8 +56,8 @@ function carry(m, name, seats, scale = 1) {
 function slide(m, spill, how) {
   const grip = Object.assign(how, { limit: 5.4, rest: 1.5, blow: 4, ...how });
   let strain = 0, wait = 2; const drop = why => { if (wait > 0 || m.bot) return; wait = grip.rest; strain = .15; spill(why); };
-  m.each(dt => { const c = m.game.session?.car; if (!c || !m.me.car || m.cut.on) return; wait -= dt; const pull = abs(c.vx * c.yawRate); strain = clamp(strain + (pull > grip.limit ? (pull - grip.limit) * .55 * m.ease : -.9) * dt, 0, 1); if (strain >= 1) drop('turn'); });
-  m.onBump = v => { if (v > grip.blow) drop('bump'); };
+  m.each(dt => { const c = m.game.session?.car; if (!c || !m.me.car || m.cut.on) return; wait -= dt; const pull = abs(c.vx * c.yawRate), limit = grip.chased?.() ? grip.fast : grip.limit; strain = clamp(strain + (pull > limit ? (pull - limit) * .55 * m.ease : -.9) * dt, 0, 1); grip.near?.(strain, dt); if (strain >= 1) drop('turn'); });
+  m.onBump = v => { if (v > (grip.chased?.() ? grip.crash : grip.blow)) drop('bump'); };
 }
 
 async function flee(m, { text, level, sub = 'Break their line of sight', hid = 'They lost you. Stay out of the circle.', until }) {
@@ -142,13 +142,12 @@ const FED = m => { const r = m.road(ct(345, -453)), s = 1; return { r, s, yaw: r
 const SWAP = m => m.road(se(-225, -24)), WASH = Array.from({ length: 12 }, (_, i) => [(i % 4 - 1.5) * .38, 1.15 + Math.floor(i / 4) * .12, -2.45 - (i % 2) * .14, i]);
 
 const cash = (m, seats) => {
-  const heap = carry(m, 'bill', seats, 1.7), show = () => { heap.show(Math.ceil(m.v.cash * seats.length)); m.meter('cash', { label: 'Cash in the back', value: m.v.cash, tone: m.v.cash > .6 ? 'good' : 'bad' }); }; let drip = 0; show();
+  const heap = carry(m, 'bill', seats, 1.7), show = () => { heap.show(Math.ceil(m.v.cash * seats.length)); m.meter('cash', { label: 'Cash in the back', value: m.v.cash, tone: m.v.cash > .6 ? 'good' : 'bad' }); }; let drip = 0; const chased = () => m.law?.level > 0 && m.law.phase === 'chase'; show();
   slide(m, why => {
-    m.v.cash = max(0, m.v.cash - (why === 'bump' ? .07 : .05)); tail(m, 'bill', 16, 6); m.sfx('whoosh', { vol: .6 }); show();
+    m.v.cash = max(0, m.v.cash - (m.law?.level > 0 ? .03 : why === 'bump' ? .07 : .05)); tail(m, 'bill', 16, 6); m.sfx('whoosh', { vol: .6 }); if (m.tries || m.law?.level > 0) m.v.cash = max(.35, m.v.cash); show();
     if (m.v.cash < .3) { m.fail('You threw eighty grand at Atlantic Avenue. A pigeon just bought a boat.', 'dot'); return; }
     m.bark('fitzy', ['EASY! People are catching twenties in their MOUTHS!', 'That\'s my retirement! That\'s my retirement in that guy\'s PANTS!', 'Smooth! SMOOTH! Drive like there\'s a baby in the back! A rich baby!', 'That was the four grand! That was EXACTLY the four grand!'], 3);
-  }, { limit: 6, rest: 1.3, blow: 4 });
-  m.each(dt => { if ((drip -= dt) < 0 && abs(m.me.speed) > 12 && !m.cut.on) { drip = .8; tail(m, 'bill', 1, 3); } });
+  }, { limit: 6, rest: 1.3, blow: 4, chased, fast: 9.5, crash: 9, near: (strain, dt) => { if ((drip -= dt) < 0 && strain > .3) { drip = .35; tail(m, 'bill', 1, 3); } } });
 };
 
 const laundry = {
@@ -190,7 +189,7 @@ const laundry = {
       stock(m); const { r } = FED(m), s = SWAP(m); m.free(m.has('van'), m.has('cart'), m.has('guard'), m.has('dot'), m.has('f')); ['van', 'cart', 'guard', 'dot', 'f'].forEach(m.drop);
       m.v.cash = 1; await m.hold(m.mount(['van', 'truck'])); if (!m.again || !m.me.car) await m.hold(m.drive(m.off(r, 4.4, 6), r.yaw)); cash(m, WASH);
       m.chat([['fitzy', 'That\'s EVERY cop in Boston! Even the one on the boat! He can\'t get here!'], ['fitzy', 'The back door\'s a shower curtain, so drive NICE! And FAST! Nice and fast!'], ['dot', 'Don\'t lose the ones! I need the ones for the dryer!']], .4);
-      await flee(m, { text: 'Get to the swap car', level: m.v.heat || 5, until: () => m.go(s.spot, { text: 'Get to the swap car', sub: 'Congress Street. Smooth, or the cash flies out.', r: 13, slow: 9, car: true, keep: m.markAt, icon: 'car' }) }); m.onBump = null; m.v.half = m.v.cash;
+      await flee(m, { text: 'Get to the swap car', level: m.v.heat || 5, until: () => m.go(s.spot, { text: 'Get to the swap car', sub: 'Congress Street. Floor it. Hard turns lose cash.', r: 13, slow: 9, car: true, keep: m.markAt, icon: 'car' }) }); m.onBump = null; m.v.half = m.v.cash;
     },
     async m => {
       stock(m); const { S } = m.cut, s = SWAP(m), law = m.law, y = s.yaw; law?.freeze?.(true); law?.hold?.(true); m.v.cash = max(.5, m.v.half || 1);
@@ -202,7 +201,7 @@ const laundry = {
       ], { face: y });
       m.free(gt, f, k); ['gt', 'f3', 'k3'].forEach(m.drop); await m.hold(m.mount(['storrow-gt', 'interceptor'])); await m.hold(m.drive(m.off(s, 3, 9), y)); law?.freeze?.(false); law?.disguise?.('swap'); m.sfx('engine-start');
       cash(m, WASH.map(([x, u, , t]) => [x, u - .25, -2.05, t])); m.chat([['fitzy', 'Okay. Nice and slow. They\'re looking for a van. They\'re... why is he looking at us?'], ['fitzy', 'He SAW the money, Mack! It\'s sticking out of the trunk! GO!'], ['fitzy', 'Helicopter! Get under something! A bridge! A priest! Anything!']], 1.2);
-      await flee(m, { text: 'Lose every cop in Boston', level: 5, sub: 'Outrun them, then get out of sight.', hid: 'They lost you. Stay out of the circle.' }); m.onBump = null; m.v.home = m.v.cash; m.sfx('cheer');
+      await flee(m, { text: 'Lose every cop in Boston', level: max(3, 5 - (m.tries || 0)), sub: 'Speed is safe. Hard turns and big crashes lose cash.', hid: 'They lost you. Leave the circle, then ease off.' }); m.onBump = null; m.v.home = m.v.cash; m.sfx('cheer');
     },
     async m => {
       stock(m); m.v.cash = max(.4, m.v.home || 1); cash(m, WASH.map(([x, u, , t]) => [x, u - .25, -2.05, t])); m.music('heist'); const n = m.road(NANA(m));

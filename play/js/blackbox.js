@@ -5,7 +5,7 @@
   const before = read(NOW, null), crashes = read(OLD, []), fell = !!before && !before.closed && !before.hidden && before.rows?.length > 2;
   if (fell) { before.beat = read(BEAT, null); crashes.unshift(before); crashes.length = Math.min(crashes.length, 3); keep(OLD, crashes); }
 
-  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap();
+  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap(), small = new WeakSet();
   if (P) {
     const cur = g => { let m = bound.get(g); if (!m) bound.set(g, m = { el: new Map() }); return m; };
     const set = (o, n, k) => { if (!o) return; mem[k] += n - (size.get(o) || 0); size.set(o, n); const t = mem.buf + mem.tex + mem.rb; if (t > mem.top) { mem.top = t; mem.topAt = clock(); } };
@@ -21,8 +21,8 @@
     wrap('bindTexture', (m, [t, x]) => { m['t' + (m.u || 33984) + t] = x; });
     wrap('texStorage2D', (m, [t, l, f, w, h]) => set(tex(m, t), w * h * wide(f) * (l > 1 ? 1.333 : 1) * (t === 34067 ? 6 : 1), 'tex'));
     wrap('texStorage3D', (m, [t, l, f, w, h, d]) => set(tex(m, t), w * h * d * wide(f) * (l > 1 ? 1.333 : 1), 'tex'));
-    wrap('texImage2D', (m, a) => { if (a[1]) return; const [w, h] = a.length > 6 ? [a[3], a[4]] : [a[5].width, a[5].height]; set(tex(m, a[0]), w * h * wide(a[2]) * (a[0] >= 34069 && a[0] <= 34074 ? 6 : 1), 'tex'); });
-    wrap('generateMipmap', (m, [t]) => { const x = tex(m, t); set(x, (size.get(x) || 0) * 1.333, 'tex'); });
+    wrap('texImage2D', (m, a) => { if (a[1]) return; const [w, h] = a.length > 6 ? [a[3], a[4]] : [a[5].width, a[5].height]; small.add(tex(m, a[0])); set(tex(m, a[0]), w * h * wide(a[2]) * (a[0] >= 34069 && a[0] <= 34074 ? 6 : 1), 'tex'); });
+    wrap('generateMipmap', (m, [t]) => { const x = tex(m, t); if (small.delete(x)) set(x, (size.get(x) || 0) * 1.333, 'tex'); });
     wrap('deleteTexture', (m, [x]) => set(x, 0, 'tex'));
     wrap('bindRenderbuffer', (m, [, r]) => { m.rb = r; });
     wrap('renderbufferStorage', (m, [, f, w, h]) => set(m.rb, w * h * wide(f), 'rb'));

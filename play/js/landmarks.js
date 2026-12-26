@@ -76,7 +76,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
       g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
       g.setAttribute('surf', new THREE.Float32BufferAttribute(this.s, 1));
       g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
-      g.computeBoundingSphere(); return g;
+      g.computeBoundingSphere(); this.p = this.n = this.u = this.c = this.s = this.i = null; return g;
     }
   }
   // ---------- materials ----------
