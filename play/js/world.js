@@ -547,8 +547,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const stuff = [...pts(B.trees || []), ...pts(B.lamps || [])], paved = levels(strips, road.tris.map(t => t.p), []);
     const free = q => {
       if (q.some(p => !paved(p[0], p[1]))) return false;
+      const plate = q.slice(0, 4);
       const x0 = Math.min(...q.map(p => p[0])), x1 = Math.max(...q.map(p => p[0])), z0 = Math.min(...q.map(p => p[1])), z1 = Math.max(...q.map(p => p[1]));
-      return !boxes.some(b => b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 && q.some(p => inside(p, b.r))) && !stuff.some(p => inside(p, q.slice(0, 4)));
+      return !boxes.some(b => b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 && q.some(p => inside(p, b.r))) && !stuff.some(p => inside(p, plate));
     };
     ramps = yield* placeRamps(chains, wants, free);
     yield* drawKerbs(chains, { kerb: gKerb, cut: gCut, gutter: gGutter, mobile: !!opts.mobile, step: opts.elevation ? 4 : 0 });
@@ -719,28 +720,30 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       const a = pc.line[i], b = pc.line[i + 1];
       for (let x = Math.floor(Math.min(a[0], b[0]) / RC); x <= Math.floor(Math.max(a[0], b[0]) / RC); x++)
         for (let z = Math.floor(Math.min(a[1], b[1]) / RC); z <= Math.floor(Math.max(a[1], b[1]) / RC); z++) {
-          const k = x + ',' + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
+          const k = x * 65536 + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
         }
     }
   });
   function nearestRoadPoint(x, z, nameFilter) {
-    let best = null, bd = Infinity;
-    for (let r = 0; r <= 8 && (!best || bd > (r - 1) * RC); r++) {
+    let best = -1, side = 0, along = 0, bd = Infinity;
+    for (let r = 0; r <= 8 && (best < 0 || bd > (r - 1) * RC); r++) {
       const cx = Math.floor(x / RC), cz = Math.floor(z / RC);
       for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
-        for (const [pi, si] of roadHash.get((cx + i) + ',' + (cz + j)) || []) {
-          const pc = pieces[pi];
+        const cell = roadHash.get((cx + i) * 65536 + cz + j);
+        if (cell) for (let n = 0; n < cell.length; n++) {
+          const pi = cell[n][0], si = cell[n][1], pc = pieces[pi];
           if (nameFilter && pc.name !== nameFilter) continue;
-          const a = pc.line[si], b = pc.line[si + 1], ab = sub(b, a);
-          const t = Math.max(0, Math.min(1, dot(sub([x, z], a), ab) / (dot(ab, ab) || 1)));
-          const q = add(a, mul(ab, t)), d = len(sub([x, z], q));
-          if (d < bd) { bd = d; best = { x: q[0], z: q[1], dist: d, dir: norm(ab), name: pc.name, width: pc.w, oneway: pc.oneway, type: pc.type }; }
+          const a = pc.line[si], b = pc.line[si + 1], ux = b[0] - a[0], uz = b[1] - a[1];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / ((ux * ux + uz * uz) || 1)));
+          const d = Math.hypot(x - (a[0] + ux * t), z - (a[1] + uz * t));
+          if (d < bd) { bd = d; best = pi; side = si; along = t; }
         }
       }
     }
-    if (best) best.heading = Math.atan2(best.dir[0], -best.dir[1]);
-    return best;
+    if (best < 0) return null;
+    const pc = pieces[best], a = pc.line[side], ab = sub(pc.line[side + 1], a), q = add(a, mul(ab, along)), dir = norm(ab);
+    return { x: q[0], z: q[1], dist: bd, dir, name: pc.name, width: pc.w, oneway: pc.oneway, type: pc.type, heading: Math.atan2(dir[0], -dir[1]) };
   }
   yield;
   const EC = 20, edgeHash = new Map();

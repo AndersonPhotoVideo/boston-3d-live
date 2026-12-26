@@ -177,7 +177,12 @@ export const columbusPark = [{
     [at(30.4, -57.1), at(47.1, -57.1), at(47.1, -56.4), at(30.4, -56.4), at(30.4, -57.1)], [at(31.1, -45.4), at(47.1, -45.4), at(47.1, -44.2), at(31.1, -44.2), at(31.1, -45.4)],
   ],
   build(k, home, world) {
-    if (world && home === 'civic') lawnCuts.set('columbus-park', { world, inside: (x, z) => rise(x, z) > 0 || inside([x, z], PROMENADE) || inside([x, z], BED) || Math.abs(x - 423.5 + (z + 191.6) * 1.527) < 9.5 && x > 405 && x < 442 && z < -178 || Math.hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) < 10.2 || Math.hypot(x - PATIO[0], z - PATIO[1]) < 6.4 || (([s, t]) => Math.abs(s - 41) < 12 && Math.abs(t + 50.8) < 8.2)(back(x, z)) || [...WALKS, ...WIDE].some(w => w.some((p, i) => { if (!i) return false; const q = w[i - 1], d = [p[0] - q[0], p[1] - q[1]], f = Math.max(0, Math.min(1, ((x - q[0]) * d[0] + (z - q[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2))); return Math.hypot(x - q[0] - d[0] * f, z - q[1] - d[1] * f) < (w.length > 15 ? 2.5 : 1.95); })) });
+    if (world && home === 'civic') {
+      const cut = (x, z) => rise(x, z) > 0 || inside([x, z], PROMENADE) || inside([x, z], BED) || Math.abs(x - 423.5 + (z + 191.6) * 1.527) < 9.5 && x > 405 && x < 442 && z < -178 || Math.hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) < 10.2 || Math.hypot(x - PATIO[0], z - PATIO[1]) < 6.4 || (([s, t]) => Math.abs(s - 41) < 12 && Math.abs(t + 50.8) < 8.2)(back(x, z)) || [...WALKS, ...WIDE].some(w => w.some((p, i) => { if (!i) return false; const q = w[i - 1], d = [p[0] - q[0], p[1] - q[1]], f = Math.max(0, Math.min(1, ((x - q[0]) * d[0] + (z - q[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2))); return Math.hypot(x - q[0] - d[0] * f, z - q[1] - d[1] * f) < (w.length > 15 ? 2.5 : 1.95); }));
+      const marks = [...PROMENADE, ...BED, ...WALKS.flat(), ...WIDE.flat(), at(-14, -38), at(-14, 28), at(126, -38), at(126, 28), at(29, -59), at(29, -42.6), at(53, -59), at(53, -42.6), [405, -210], [442, -173], [FOUNTAIN[0] - 10.2, FOUNTAIN[1] - 10.2], [FOUNTAIN[0] + 10.2, FOUNTAIN[1] + 10.2], [PATIO[0] - 6.4, PATIO[1] - 6.4], [PATIO[0] + 6.4, PATIO[1] + 6.4]];
+      const x0 = Math.min(...marks.map(p => p[0])) - 4, x1 = Math.max(...marks.map(p => p[0])) + 4, z0 = Math.min(...marks.map(p => p[1])) - 4, z1 = Math.max(...marks.map(p => p[1])) + 4;
+      lawnCuts.set('columbus-park', { world, inside: (x, z) => x > x0 && x < x1 && z > z0 && z < z1 && cut(x, z), cut });
+    }
     terrace(k); trellis(k); grounds(k); leafOut(k);
   },
   after(world, streets, to) {

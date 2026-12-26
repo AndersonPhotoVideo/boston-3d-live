@@ -256,6 +256,7 @@ function* assetsOf(root,into=new Set()){
 // Let a district go. Anything the scene still draws (a texture or material a module shares between districts) is kept.
 function* releaseSteps(c){
   if(!c)return;
+  window.blackbox?.mark('letting go of '+c.key);
   if(c.group.parent)scene.remove(c.group);
   c.mirror?.dispose();
   c.buildings.dispose();
@@ -271,8 +272,9 @@ function* releaseSteps(c){
   for(const a of mine) if(!live.has(a)){a.dispose();if(++n%200===0)yield;}
   for(const t of [c.ao.contact,c.ao.bounce,c.ao.probes]) if(SURF_U.uAO.value!==t&&SURF_U.uIrradiance.value!==t&&SURF_U.uProbes.value!==t)t.dispose();
   renderer.renderLists.dispose();
+  window.blackbox?.mark('gone '+c.key);
 }
-const release=c=>{window.blackbox?.mark('let go '+c?.key);return finish(releaseSteps(c));};
+const release=c=>finish(releaseSteps(c));
 const CHARLES=new Set(['backbay','beacon','kendall','eastcambridge','zakim','fenway','cambridgeport']);   // districts on the river basin
 // Real floodlit landmarks, as cheap radial lights (js/light.js floodLight). Positions are the district's local metres.
 function floodlit(key,data){
@@ -501,6 +503,14 @@ function progress(share,label){
   $('bar').setAttribute('aria-valuenow',Math.round(shown*100));
   if(label)$('progress').textContent=label;
 }
+function* heed(steps,stop){
+  let r=steps.next();
+  while(!r.done){
+    if(stop()){steps.return();return true;}
+    r=steps.next(yield r.value);
+  }
+  return false;
+}
 function* counted(steps,name,typical,from,to,label,ease=1){   // ease < 1: the first steps are the slow ones
   const id='steps:'+name+(mobile?':phone':'');
   let usual=typical,n=0,r=steps.next();
@@ -509,6 +519,7 @@ function* counted(steps,name,typical,from,to,label,ease=1){   // ease < 1: the f
   window.blackbox?.mark('start '+name);
   while(!r.done){
     if(!ready)progress(from+(to-from)*Math.min(1,++n/usual)**ease);else n++;
+    if(n%50===0&&window.blackbox)window.blackbox.step=name+' '+n;
     r=steps.next(yield r.value);
   }
   try{localStorage[id]=n;}catch{}
@@ -518,17 +529,25 @@ function* counted(steps,name,typical,from,to,label,ease=1){   // ease < 1: the f
 // Start building `key` to arrive at (x, z) facing yaw, letting go of whatever was held aside first. One build at a time.
 // If `key` is the one held aside, it is only made ready again.
 function prepare(key,x,z,yaw){
-  window.blackbox?.mark('getting '+key+' ready');
   if(next&&!next.city&&!next.failed||releasing&&ready)return;
-  const old=next, job={id:++jobs,key,city:null,rush:false,failed:null,byCar:byCar()};
+  window.blackbox?.mark('getting '+key+' ready');
+  const old=next, job={id:++jobs,key,city:null,rush:false,failed:null,stale:false,byCar:byCar()};
   next=job;
   const budget=()=>!ready?LOADING:job.rush?state.drive&&session&&Math.abs(session.car.vx)<1?LOADING:RUSH:job.hurry?HURRY:SLICE;
   job.done=(async()=>{
     let c=old?.city;
-    if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=null;}
+    if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=old.city=null;}
     c??=await pace(counted(scoped(districtSteps(key,await mapData(key),await createSide(key,mobile)),job),key,key==='backbay'?62000:30000,.06,.35,'Building the streets'),budget);
-    await pace(counted(readySteps(c,x,z,yaw,budget),key+':ready',key==='backbay'?640:400,.35,.92,'Adding the details',.4),budget);
+    const fresh=c!==old?.city;
+    if(fresh)window.blackbox?.hold(key,c);
     c.job??=job;
+    const dropped=await pace(heed(counted(readySteps(c,x,z,yaw,budget),key+':ready',key==='backbay'?640:400,.35,.92,'Adding the details',.4),()=>fresh&&job.stale),budget);
+    if(dropped){
+      window.blackbox?.mark('gave up on '+key);
+      await pace(releaseSteps(c),budget);
+      if(next===job)next=null;
+      return null;
+    }
     return job.city=c;
   })();
   job.done.catch(e=>{job.failed=e;job.failedAt=performance.now();console.error(e);});
@@ -692,7 +711,8 @@ function cross(to){
   const beside=mates.find(m=>m.city.key===to.key);
   if(!beside&&(next?.key!==to.key||!next.city||next.byCar!==byCar())){
     if(next?.key!==to.key||next.city)prepare(to.key,to.x,to.z,state.yaw+to.turn);
-    if(next?.key===to.key)next.rush=true;
+    if(next?.key===to.key){next.rush=true;next.stale=false;}
+    else if(next&&!next.city)next.stale=true;
     return;
   }
   if(!beside&&mates.length<room&&matesOf(city.key).includes(to.key)){const c=next.city;next=null;join(c);mates.at(-1).entering=true;return;}
@@ -718,7 +738,7 @@ function cross(to){
 async function companion(id,wheel){
   const [,,key,px,pz,ph]=places[id],{x,z,heading}=wheel||{x:px,z:pz,heading:ph};
   const near=matesOf(key).map(k=>({key:k,gap:seamGap(key,k,x,z)})).filter(n=>n.gap<520&&seamOf(key,n.key).phone!=='fade').sort((a,b)=>a.gap-b.gap)[0];
-  if(!near||mates.length)return;
+  if(!near||mates.length>=room)return;
   progress(.9,'Loading the next neighborhood');
   const [mx,mz]=convert(key,near.key,x,z);
   if(next?.key!==near.key)prepare(near.key,mx,mz,heading*Math.PI/180+MAPS[near.key].angle-MAPS[key].angle);
@@ -932,7 +952,7 @@ function frame(now){
     const p=player();
     if(next?.failed&&now-next.failedAt>3000)next=null;   // a phone that lost its connection: try again
     for(const m of [...mates])if(!m.entering&&seamGap(city.key,m.city.key,p.x,p.z)>partAt(m))part(m,spare(m));
-    const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap);
+    const round=matesOf(city.key).map(key=>({key,gap:seamGap(city.key,key,p.x,p.z)})).filter(n=>n.gap<joinAt()).sort((a,b)=>a.gap-b.gap-(next?.key===a.key?120:0)+(next?.key===b.key?120:0));
     if(mates.length>room)part(mates.map(m=>[m,seamGap(city.key,m.city.key,p.x,p.z)]).sort((a,b)=>b[1]-a[1])[0][0]);
     const line=round.slice(0,room);
     let want=line.find(n=>!mates.some(m=>m.city.key===n.key));

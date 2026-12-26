@@ -50,10 +50,10 @@ const QUIET = .009, PARK = .04, PARK_BUSY = .065;
 const busy = name => { for (const [re, w] of BUSY) if (re.test(name || '')) return w; return QUIET; };
 
 export function* graphSteps(world, signals, why = null) {   // why: pass an array to learn where and what blocked a line
-  const nodes = [], raw = [], grid = new Map();
+  const nodes = [], raw = [], grid = new Map(), EMPTY = [];
   const node = (x, z, tol = .05) => {
     const gx = Math.floor(x / 2), gz = Math.floor(z / 2);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of grid.get((gx + i) * 65536 + gz + j) || []) if (Math.hypot(nodes[n].x - x, nodes[n].z - z) <= tol) return n;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of grid.get((gx + i) * 65536 + gz + j) || EMPTY) if (Math.hypot(nodes[n].x - x, nodes[n].z - z) <= tol) return n;
     nodes.push({ x, z, e: [] });
     const k = gx * 65536 + gz; (grid.get(k) || grid.set(k, []).get(k)).push(nodes.length - 1);
     return nodes.length - 1;

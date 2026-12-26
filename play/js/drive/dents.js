@@ -62,7 +62,7 @@ export function createDents(G, { fx, floor, visible, kinds, sims, mobile = G.mob
 
   const pane = (b, x, z, nx) => abs(nx) > .56 ? (x > 0 ? 'R' : 'L') : z < (b.glassF + b.glassR) / 2 ? 'f' : 'r';
   function* work(S, t, rule, planes, scar, dark) {
-    const b = t.box; if (Object.keys(t.parts).length) { yield* refine(S, (...p) => { for (const f of planes) { const v = f(...p); if (v > 0) return v; } return 0; }, 5); yield* tag(S, rule); }
+    const b = t.box; if (Object.keys(t.parts).length) { yield* refine(S, (ax, ay, az, bx, by, bz) => { for (const f of planes) { const v = f(ax, ay, az, bx, by, bz); if (v > 0) return v; } return 0; }, 5); yield* tag(S, rule); }
     for (const h of t.hits) if (h.depth > .008) { yield* refine(S, finer(h, fine), 3, 60000); yield* press(S, h, b.wheels); } else yield* refine(S, finer({ ...h, r1: .5, long: .3 }, fine * 1.3), 2, 60000);
     yield* scar(S); const out = {};
     for (const [id, p] of Object.entries(t.parts)) { const k = +id, part = yield* lift(S, k, k >= MIRROR ? null : dark); if (part && (p.state === 1 || p.fresh)) out[k] = part; }

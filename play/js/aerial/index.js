@@ -130,9 +130,12 @@ const holds = (p, r) => {
   return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] && inside(p, r);
 };
 const clearRings = new Map();
+const probe = [0, 0];
 export const horizonCleared = (home, x, z) => {
   if (!clearRings.has(home)) clearRings.set(home, here(home).filter(h => h.clear).flatMap(h => moved(h, home)));
-  return clearRings.get(home).some(r => holds([x, z], r));
+  probe[0] = x; probe[1] = z; const rings = clearRings.get(home);
+  for (let i = 0; i < rings.length; i++) if (holds(probe, rings[i])) return true;
+  return false;
 };
 
 const middle = f => { let x = 0, z = 0; const n = f.length / 2 - 1; for (let i = 0; i < n; i++) { x += f[2 * i]; z += f[2 * i + 1]; } return [x / n, z / n]; };
