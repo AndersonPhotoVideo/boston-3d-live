@@ -103,6 +103,29 @@ void main(){
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
 const owned = new WeakMap();
+const plains = new WeakMap(), twins = new WeakSet();
+export function plain(m) {
+  if (!m || m.isRawShaderMaterial || twins.has(m)) return m;
+  if (!plains.has(m)) {
+    const [before, name] = owned.get(m)?.first.get(m) || [m.onBeforeCompile, m.customProgramCacheKey()], c = twin(m, before, name);
+    c.needsUpdate = true; twins.add(c);
+    plains.set(m, c);
+    m.addEventListener('dispose', function end() { m.removeEventListener('dispose', end); plains.delete(m); c.dispose(); });
+  }
+  return plains.get(m);
+}
+export function unruled(root) {
+  root.traverse(o => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map(plain) : plain(o.material); });
+}
+function twin(m, before, name) {
+  const c = Object.create(m), fresh = new THREE.Material();
+  Object.defineProperty(c, 'id', { value: fresh.id });
+  c.uuid = fresh.uuid; c._listeners = undefined; c.version = 0;
+  for (const k in m) if (m[k]?.isTexture) Object.defineProperty(c, k, { enumerable: true, configurable: true, get: () => m[k], set: v => { m[k] = v; } });
+  if (m.uniforms) c.uniforms = { ...m.uniforms };
+  c.onBeforeCompile = before; c.customProgramCacheKey = () => name;
+  return c;
+}
 
 const named = k => () => k;
 const maskFor = async (key, mobile) => {
@@ -150,13 +173,8 @@ export async function createSide(key, mobile) {
     if (!m || m.isRawShaderMaterial || owned.get(m) === me) return m;
     if (!owned.has(m)) return patch(m, flat);
     if (!copies.has(m)) {
-      const c = Object.create(m), fresh = new THREE.Material();
-      Object.defineProperty(c, 'id', { value: fresh.id });
-      c.uuid = fresh.uuid; c._listeners = undefined; c.version = 0;
-      if (m.uniforms) c.uniforms = { ...m.uniforms };
-      const seat = owned.get(m);
-      c.onBeforeCompile = seat.first.get(m)[0]; const name = seat.first.get(m)[1]; c.customProgramCacheKey = () => name;
-      copies.set(m, patch(c, flat));
+      const [before, name] = owned.get(m).first.get(m);
+      copies.set(m, patch(twin(m, before, name), flat));
     }
     return copies.get(m);
   }
@@ -188,7 +206,7 @@ export async function createSide(key, mobile) {
   place(key);
   const at = new THREE.Vector3();
   const look = () => { const e = eyeUniform.value, v = at.set(e.x, e.z, 1).applyMatrix3(u.uCutInto.value); eye.value.set(v.x, e.y, v.y, e.w); };
-  const dispose = () => { for (const m of held_) { forget(m); const [f, k] = me.first.get(m); m.onBeforeCompile = f; m.customProgramCacheKey = named(k); owned.delete(m); } held_.clear(); map.dispose(); for (const m of solids) m.dispose(); for (const m of [...alphas.values(), ...copies.values()]) m.dispose(); };
+  const dispose = () => { for (const m of held_) { forget(m); const [f, k] = me.first.get(m); m.onBeforeCompile = f; m.customProgramCacheKey = named(k); owned.delete(m); m.dispose(); } held_.clear(); map.dispose(); for (const m of solids) m.dispose(); for (const m of [...alphas.values(), ...copies.values()]) m.dispose(); };
   return Object.assign(me, { key, ...borrow(key, looks), wire, light, place, look, dispose, road: edgeRoads(key, edge) });
 }
 

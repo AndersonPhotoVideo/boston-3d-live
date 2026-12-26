@@ -14,6 +14,7 @@ import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
 import { stopAtFar } from './far.js';
 import { MAPS, KEYS, out, within, margin, convert, crossing, storeys, southTerrace } from './maps.js';
+import { unruled } from '../seam.js';
 import { narrowed } from '../narrow-rows.js';
 import { surveyed } from './surveyed.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from '../facade-data.js';
@@ -299,7 +300,7 @@ void main() {
     const lent = await pace(lentSteps(T, key, null, { mobile }));
     if (lent && lent.rings.some(r => near(...r[0]))) { const tile = new T.Group().add(lent.group); tile.userData.lent = true; add(tile, 0); }
     if (!mobile) {
-      entry.heroes = createHeroes(T, null, key, { mobile, wire, materials });
+      entry.heroes = createHeroes(T, null, key, { mobile, wire: g => { wire(g); unruled(g); }, materials });
       group.add(entry.heroes.group);
       entry.landmarks = ['backbay', 'civic', 'zakim'].includes(key);
     }
@@ -315,6 +316,7 @@ void main() {
     if (!tile.children.length) return;
     tile.traverse(o => { o.castShadow = o.receiveShadow = false; });
     wire(tile);
+    unruled(tile);
     const b = new T.Box3().setFromObject(tile);
     tile.userData = { ...tile.userData, x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, box: [b.min.x, b.min.z, b.max.x, b.max.z], mask };
     entry.group.add(tile);
