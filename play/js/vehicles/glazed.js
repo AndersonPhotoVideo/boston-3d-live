@@ -3,19 +3,29 @@ import { voice } from './voice.js';
 
 const L = 3.0;
 
+const CREAM = '#fff4dc', ROSE = '#c21f55', CHOC = '#5a2a14';
+const drip = u => 0.955 - 0.06 * Math.abs(Math.sin(u * 5.1)) - 0.045 * Math.abs(Math.sin(u * 2.3 + 1));
+
+function glaze(g, a, b, along) {
+  g.fillStyle = CREAM; g.fillRect(a, 0.2, b - a, 0.80);
+  g.fillStyle = ROSE; g.beginPath(); g.moveTo(a, 1.0); for (let s = a; s < b; s += 0.01) g.lineTo(s, drip(along(s))); g.lineTo(b, 1.0); g.fill();
+}
+
 function livery(a) {
-  const cream = '#fff4dc', rose = '#c21f55', choc = '#5a2a14';
   a.side((g, write) => {
-    g.fillStyle = cream; g.fillRect(-0.2, 0.2, 6, 0.80);
-    g.fillStyle = rose; g.beginPath(); g.moveTo(-0.2, 1.0); for (let s = -0.2; s < 5.8; s += 0.02) g.lineTo(s, 0.955 - 0.06 * Math.abs(Math.sin(s * 5.1)) - 0.045 * Math.abs(Math.sin(s * 2.3 + 1))); g.lineTo(5.8, 1.0); g.fill();
-    write('GLAZED & CONFUSED', 2.52, 0.70, 0.185, { fill: rose, weight: 'italic bold', sx: 0.98 });
-    write('OPEN TIL THE COPS LEAVE', 2.52, 0.50, 0.075, { fill: choc });
-    write('A HOLE LOT OF DONUT', 3.57, 2.19, 0.085, { fill: cream });
+    glaze(g, -0.2, 5.8, s => s);
+    write('GLAZED & CONFUSED', 2.52, 0.70, 0.185, { fill: ROSE, weight: 'italic bold', sx: 0.98 });
+    write('OPEN TIL THE COPS LEAVE', 2.52, 0.50, 0.075, { fill: CHOC });
+    write('A HOLE LOT OF DONUT', 3.57, 2.19, 0.085, { fill: CREAM });
+    g.fillStyle = CHOC; g.beginPath(); g.roundRect(4.62, 1.30, 0.54, 0.66, 0.04); g.fill(); g.strokeStyle = CREAM; g.lineWidth = 0.014; g.beginPath(); g.roundRect(4.645, 1.325, 0.49, 0.61, 0.03); g.stroke();
+    write('MENU', 4.89, 1.86, 0.085, { fill: '#f7a8c0' });
+    [['GLAZED', '2'], ['CONFUSED', '3'], ['CRULLER', '4'], ['THE HOLE', 'FREE']].forEach(([t, p], i) => { write(t + '  ' + p, 4.89, 1.745 - i * 0.105, 0.058, { fill: CREAM }); });
   });
-  a.ends((g, write, which) => { g.fillStyle = cream; g.fillRect(-1.3, 0.2, 2.6, which === 'front' ? 0.5 : 0.80); });
+  a.top(g => { g.fillStyle = ROSE; for (const m of [-1, 1]) { g.beginPath(); g.moveTo(-0.2, 0.5 * m); for (const [x, s] of [[0.5, 0.135], [0.6, 0.16], [0.7, 0.195], [0.74, 0.212], [0.78, 0.235], [0.82, 0.262], [0.86, 0.292], [0.95, 0.35]]) g.lineTo(s, x * m); g.lineTo(-0.2, 0.95 * m); g.fill(); } });
+  a.front(g => glaze(g, -1.3, 1.3, x => 1.15 - Math.abs(x)));
   a.rear((g, write) => {
-    g.fillStyle = rose; g.beginPath(); g.moveTo(-1.3, 1.0); for (let s = -1.3; s < 1.3; s += 0.02) g.lineTo(s, 0.955 - 0.06 * Math.abs(Math.sin(s * 5.1)) - 0.045 * Math.abs(Math.sin(s * 2.3 + 1))); g.lineTo(1.3, 1.0); g.fill();
-    write('HOW IS MY FRYING?', 0, 1.18, 0.10, { fill: cream }); write('CALL 1-800-CRULLER', 0, 1.06, 0.075, { fill: cream }); write('GLAZED & CONFUSED', 0, 2.10, 0.13, { fill: cream, weight: 'italic bold' });
+    glaze(g, -1.3, 1.3, x => 6.34 - Math.abs(x));
+    write('HOW IS MY FRYING?', 0, 1.18, 0.10, { fill: CREAM }); write('CALL 1-800-CRULLER', 0, 1.06, 0.075, { fill: CREAM }); write('GLAZED & CONFUSED', 0, 2.10, 0.13, { fill: CREAM, weight: 'italic bold' });
   });
 }
 
@@ -23,7 +33,7 @@ export const glazed = {
   id: 'glazed', name: 'Glazed & Confused', kind: 'car', topKmh: 118, badge: 'GLAZED', dial: 140, plate: 'DOH NUT', turns: 7,
   plateStyle: { ink: '#b01850', foot: 'Sprinkle Responsibly' },
   paint: { color: 0xf087a8, metal: 0, flop: [0.7, 0.55, 0.65] },
-  livery,
+  livery, sharp: 1.6,
   tuning: {
     m0: 2700, L, a0: 0.5 * L, b0: 0.5 * L, hCG0: 0.95, Izz0: 6200, trackF: 1.76, trackR: 1.76, Rf: 0.37, Rr: 0.37,
     mu0f: 0.94, mu0r: 0.88, kLoad: 0.12, FzNom: 6700, CdA: 2.7, ClA: 0, kf: 48000, kr: 46000, cbf: 3600, crf: 4200, cbr: 3600, crr: 4200,

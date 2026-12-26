@@ -103,13 +103,13 @@ function carMaterial(T, shared, cabin, privacy) {
       attribute vec4 aKind, iCol, iState;
       attribute vec3 iR, iU, iB, iP;
       flat varying int vKind;
-      varying float vOpen, vHurt;
+      varying float vOpen, vHurt, vTall;
       varying vec3 vLocal;
       flat varying vec3 vEye;
       flat varying vec4 vPaint, vState;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = iR*normal.x + iU*normal.y + iB*normal.z;')
       .replace('#include <begin_vertex>', `
-      vKind = int(aKind.x*255. + .5); vOpen = aKind.y; vHurt = aKind.z; vPaint = iCol; vState = iState;
+      vKind = int(aKind.x*255. + .5); vOpen = aKind.y; vHurt = aKind.z; vTall = aKind.w; vPaint = iCol; vState = iState;
       vLocal = position*${UNIT};
       if (vKind == SIGN && iState.w < .5) vLocal = vec3(0., .5, 0.);   // the roof sign: only on taxis
       vec3 away = (inverse(modelMatrix)*vec4(cameraPosition, 1.)).xyz - iP;
@@ -118,7 +118,7 @@ function carMaterial(T, shared, cabin, privacy) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       ${KIND}
       flat varying int vKind;
-      varying float vOpen, vHurt;
+      varying float vOpen, vHurt, vTall;
       varying vec3 vLocal;
       flat varying vec3 vEye;
       flat varying vec4 vPaint, vState;
@@ -128,6 +128,17 @@ function carMaterial(T, shared, cabin, privacy) {
       vec3 carGlow; float gone;
       float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
       float soft2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(hash2(i), hash2(i + vec2(1., 0.)), f.x), mix(hash2(i + vec2(0., 1.)), hash2(i + vec2(1., 1.)), f.x), f.y); }
+      const int GLYPH[16] = int[16](31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695, 31725, 31015, 23533, 18727, 24573, 23213);
+      vec3 plateInk(vec2 p, vec3 seed) {
+        float d = max(fwidth(p.x)*24., fwidth(p.y)*9.), far = smoothstep(.45, 1.1, d); vec3 ink = vec3(.46, .02, .03), back = vec3(.70, .71, .70);
+        float rim = step(.965, abs(p.x)) + step(.94, abs(p.y*2. - 1.)), top = step(abs(p.y - .84), .045)*step(abs(p.x), .52)*step(.3, fract(p.x*13.));
+        vec2 q = vec2((p.x + .84)/1.68*7., (p.y - .14)/.54); float on = 0.; int slot = int(floor(q.x));
+        if (q.x > 0. && q.x < 7. && q.y > 0. && q.y < 1. && slot != 3) {
+          int k = int(fract(sin(dot(seed, vec3(127.1, 311.7, 74.7)) + float(slot)*19.19)*43758.5453)*(slot < 3 ? 10. : 15.99)), x = int(floor(fract(q.x)*3.9)), y = int(floor((1. - q.y)*5.));
+          if (x < 3) on = float((GLYPH[k] >> (14 - y*3 - x)) & 1);
+        }
+        return mix(mix(back, ink, clamp(max(on, max(rim*.7, top*.7)), 0., 1.)), mix(back, ink, step(abs(p.y - .41), .27)*step(abs(p.x), .84)*.42), far);
+      }
       vec2 shard(vec2 p) { vec2 i = floor(p), f = fract(p); float a = 9., b = 9., id = 0.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(float(x), float(y)), o = g + vec2(hash2(i + g), hash2(i + g + 7.3)) - f; float d = dot(o, o); if (d < a) { b = a; a = d; id = hash2(i + g + 3.1); } else if (d < b) b = d; } return vec2(sqrt(b) - sqrt(a), id); }
       float boxAt(vec3 p, vec3 d, vec3 c, vec3 h) {
         vec3 a = (c - p)/d, b = abs(h/d), n = a - b, f = a + b;
@@ -192,8 +203,8 @@ function carMaterial(T, shared, cabin, privacy) {
       }
       else if (vKind == AMBER) { c = vec3(.55, .19, .012); rough = .12; carGlow = vec3(1., .36, .02)*(.02 + .25*uNight + 5.*turning); }
       else if (vKind == CHROME) { c = vec3(.72); rough = .14; metal = 1.; }
-      else if (vKind == PLATE) { c = vec3(.66, .67, .66); rough = .35; vec2 g = vec2(vLocal.x/.034, 0.); if (abs(vLocal.x) < .115 && fract(g.x) > .22 && vLocal.z*vLocal.z > 1.) c = mix(c, vec3(.34, .03, .04), .55); carGlow = c*.10*uNight; }
-      else if (vKind == GAP) { c = vec3(.004); rough = .9; }
+      else if (vKind == PLATE) { rough = .35; c = plateInk(vec2(vLocal.x/.155*(vLocal.z < 0. ? -1. : 1.), vTall), vPaint.rgb); carGlow = c*.10*uNight; }
+      else if (vKind == GAP) { float thin = smoothstep(.006, .026, length(fwidth(vLocal))); c = mix(vec3(.004), vPaint.rgb, thin); rough = mix(.9, .17, thin); metal = .12*thin; }
       else if (vKind == BEZEL) { c = vec3(.014); rough = .12; }
       else if (vKind == WHITE) { c = vec3(.62); rough = .10; }
       else if (vKind == UNDER) { c = vec3(.008); rough = .95; }
@@ -367,7 +378,7 @@ export function* carSteps(T, { max, mobile }) {
   group.add(ground);
 
   const level = new Int8Array(max).fill(-1), since = new Float64Array(max).fill(-1), colour = new Float32Array(max * 3), ball = new T.Sphere();
-  const steps = mobile ? [0, 20] : [25, 72];
+  const steps = mobile ? [0, 30] : [25, 72];
   // Into set s at its next place: axes r, u, b, place p, then paint and state.
   function put(s, rx, ry, rz, ux, uy, uz, bx, by, bz, x, y, z, i, fade, stop, l, r, type) {
     const a = s.a, o = s.n++ * STRIDE;

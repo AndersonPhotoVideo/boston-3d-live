@@ -136,8 +136,8 @@ async function parts(THREE, name, lite) {
   return job;
 }
 
-function dress(THREE, meta, draw, lite) {
-  const [, , , , , , s0, y0, len, W, y1] = meta.atlas, k = lite ? 110 : 200, H = y1 - y0, cv = document.createElement('canvas');
+function dress(THREE, meta, draw, lite, sharp = 1) {
+  const [, , , , , , s0, y0, len, W, y1] = meta.atlas, k = (lite ? 110 : 200) * sharp, H = y1 - y0, cv = document.createElement('canvas');
   cv.width = Math.round(len * k); cv.height = Math.round((3 * H + 2 * W) * k);
   const g = cv.getContext('2d'), kx = cv.width / len, ky = cv.height / (3 * H + 2 * W);
   const view = (x, y, w, h, f) => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(x * kx, y * ky, w * kx, h * ky); g.clip(); f(); g.restore(); };
@@ -234,7 +234,7 @@ export async function forge(THREE, def, o = {}) {
     M.paint.metalness = 0.06 + 0.36 * (c.metal ?? 1); M.paint.roughness = c.matt ? 0.55 : 0.32; M.paint.clearcoat = c.matt ? 0.12 : 1; M.paint.clearcoatRoughness = c.matt ? 0.4 : 0.02;
     const draw = c.livery === false ? null : typeof c.livery === 'function' ? c.livery : def.livery;
     if (shared.uLivery.value !== blank) shared.uLivery.value.dispose();
-    shared.uLivery.value = draw ? dress(THREE, meta, a => draw(a, c), lite) : blank; shared.uDressed.value = draw ? 1 : 0;
+    shared.uLivery.value = draw ? dress(THREE, meta, a => draw(a, c), lite, def.sharp) : blank; shared.uDressed.value = draw ? 1 : 0;
   };
   coat(coats.get(def.id));
 
