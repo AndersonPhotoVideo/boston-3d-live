@@ -657,6 +657,7 @@ export function createSim(graph, opts) {
     list.push(c); return c;
   }
   const take = c => { const i = list.indexOf(c); if (i >= 0) drop(i); return i >= 0; };
-  const sim = { step, list, guests, kin, adopt, mine: null, calm: false, take, hit, setStill, stat, graph, rules, you, onHit: null };
+  const dispose = () => { tosser?.dispose(); kin.length = 0; for (const c of list) { if (c.twin) { c.twin.twin = null; c.twin = null; } } };
+  const sim = { step, list, guests, kin, adopt, dispose, mine: null, calm: false, take, hit, setStill, stat, graph, rules, you, onHit: null };
   return sim;
 }

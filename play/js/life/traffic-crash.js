@@ -83,7 +83,8 @@ export function createTosser({ floor, walls, max, tell }) {
     const o = b.out; c.x = b.x; c.z = b.z; c.h = Math.atan2(Math.sin(Math.PI - o.yaw), Math.cos(Math.PI - o.yaw)); c.vx = b.vx; c.vz = b.vz; c.w = -b.wy; c.ox = o.x - c.x; c.oz = o.z - c.z; c.pitch = Math.tan(Math.max(-1.45, Math.min(1.45, -o.pitch))); c.tip = -o.roll; c.floorY = b.gy; c.high = Math.max(0, b.cy - b.gy - b.h); c.y = o.y + c.pitch * (c.hl - c.nose); c.roll = c.dive = 0;
     c.over = b.up < .5; if (b.upright && !b.flip && Math.hypot(b.wx, b.wz) < 1.2) { c.pitch = Math.tan(-o.pitch); drop(c); return false; } return true;
   }
-  return { toss, step, drop, get busy() { return busy.length; } };
+  function dispose() { for (const c of [...busy]) drop(c); spare.clear(); floor = walls = tell = null; }
+  return { toss, step, drop, dispose, get busy() { return busy.length; } };
 }
 export function strike(car, me, cars, fromX, fromZ, drawn) {
   let worst = 0;
