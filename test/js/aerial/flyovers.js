@@ -2,7 +2,7 @@ import { MAPS, out, convert } from './maps.js';
 import { FLY } from './flyover-data.js';
 import { RAMP, RAMP_AT, at as onRamp, roadY } from '../zakim-ramp.js';
 
-export const LIP = .9, PARAPET = .95, SLAB = .35, GIRDER = 1.25, LID = -1, EDGE = 1.05, JOINT = 1.4;
+export const LIP = .9, PARAPET = .95, SLAB = .35, GIRDER = 1.25, LID = -1, EDGE = 1.05, JOINT = 1.4, SUNK = -.25;
 const CELL = 24, code = (a, b) => (Math.floor(a / CELL) + 4096) * 8192 + Math.floor(b / CELL) + 4096;
 const put = (map, x0, z0, x1, z1, pad, v) => {
   for (let a = Math.floor((Math.min(x0, x1) - pad) / CELL); a <= Math.floor((Math.max(x0, x1) + pad) / CELL); a++)
@@ -36,7 +36,7 @@ if (FLY.names.includes('O\'Neill Tunnel')) {
   const { portal, t0, t1, wall, girder } = RAMP, foot = RAMP_AT.abutment, spot = (s, t) => { const [x, , z] = onRamp(s, t); return convert('zakim', 'common', x, z); };
   const run = (s0, s1, t, lo, hi) => { const n = Math.ceil(Math.abs(s1 - s0) / 5); for (let i = 0; i < n; i++) { const a = s0 + (s1 - s0) * i / n, b = s0 + (s1 - s0) * (i + 1) / n; guard(spot(a, t), spot(b, t), lo(a), lo(b), hi(a), hi(b)); } };
   for (const t of [-22.2, -.6, .6, 22.2]) run(portal, -281, t, s => roadY(s) - 1, s => roadY(s) + PARAPET);
-  for (const t of [t0 - wall, t1 + wall]) run(portal - 2.5, foot, t, () => LID, s => Math.max(EDGE, roadY(s) + PARAPET));
+  for (const t of [t0 - wall, t1 + wall]) run(portal - 3.6, foot, t, () => LID, s => Math.max(EDGE, roadY(s) + PARAPET));
   guard(spot(foot, t0 - wall), spot(foot, t1 + wall), 0, 0, roadY(foot) - girder, roadY(foot) - girder);
   guard(spot(portal - 2.5, t0 - wall), spot(portal - 2.5, t1 + wall), LID, LID, EDGE, EDGE);
 }
@@ -98,21 +98,32 @@ export function replaced(key, held) {
 export function carried(B, key, base) {
   if (!reaches(key)) return base;
   const m = MAPS[key], mine = new Map();
-  const on = (x, z, dx, dz) => {
-    const [e, s] = out(m, x, z), under = covered(e, s), [e2, s2] = out(m, x + dx, z + dz), d = Math.hypot(e2 - e, s2 - s) || 1; let best = null;
-    for (const f of surfaces(e, s, 1.5)) if (!(under && f.y < 0) && !f.S.kind && Math.abs((e2 - e) * f.u + (s2 - s) * f.v) / d > .8 && Math.abs(f.t) < 7 && (!best || Math.abs(f.t) < Math.abs(best.t))) best = { ...f };
+  const on = (x, z, dx, dz, ghosts) => {
+    const [e, s] = out(m, x, z), [e2, s2] = out(m, x + dx, z + dz), d = Math.hypot(e2 - e, s2 - s) || 1; let best = null;
+    for (const f of surfaces(e, s, 1.5)) if ((!f.S.kind || ghosts && f.S.kind === 'ghost') && Math.abs((e2 - e) * f.u + (s2 - s) * f.v) / d > .8 && Math.abs(f.t) < 7 && (!best || Math.abs(f.t) < Math.abs(best.t))) best = { ...f };
+    if (best) best.shut = best.y < SUNK && !hole(e, s);
     return best;
   };
+  const aside = f => { if (f.S.way !== 2) return f.t; const q = f.S.p[f.S.p.length >> 1]; return Math.abs(f.t) - (q.l + q.r) / 4; };
   const foot = (x, z) => { const [e, s] = out(m, x, z); return near(e, s) && (hole(e, s) || surfaces(e, s, .25).some(f => f.y > -.6 && f.y < 1.2)); };
   const strandsOf = i => {
     if (!mine.has(i)) {
-      const r = B.roads[i], f = r?.[4] || [], type = B.meta?.roadTypes?.[r?.[0]] || '', seen = new Map(); let all = 0;
+      const r = B.roads[i], f = r?.[4] || [], type = B.meta?.roadTypes?.[r?.[0]] || '', seen = new Map(), ghosts = !base?.lift(i); let all = 0;
       if (r && !/foot|path|cycle|steps|pedestrian/.test(type)) for (let j = 0; j + 3 < f.length; j += 2) {
         const dx = f[j + 2] - f[j], dz = f[j + 3] - f[j + 1], n = Math.max(1, Math.round(Math.hypot(dx, dz) / 4));
-        for (let k = 0; k < n; k++) { const q = (k + .5) / n, h = on(f[j] + dx * q, f[j + 1] + dz * q, dx, dz); all++; if (h) seen.set(h.S, (seen.get(h.S) || 0) + 1); }
+        for (let k = 0; k < n; k++) {
+          const q = (k + .5) / n, h = on(f[j] + dx * q, f[j + 1] + dz * q, dx, dz, ghosts); all++; if (!h) continue;
+          let c = seen.get(h.S); if (!c) seen.set(h.S, c = { n: 0, away: 0, off: 0, wide: 0 });
+          if (h.shut) continue;
+          c.n++; if (Math.abs(h.y) > 1.2) { c.away++; c.off += Math.abs(aside(h)); if (Math.abs(h.t) > 2.6) c.wide++; }
+        }
       }
-      const list = [...seen].filter(([, n]) => n > 2 || n > all * .4).map(([S]) => S);
-      mine.set(i, list.length ? list : null);
+      const list = new Map();
+      for (const [S, c] of seen) {
+        const own = c.away > 0 && c.off / c.away < 1.2;
+        if ((c.n > 2 || c.n > all * .4) && (!c.away || own || r[3] & 2 && c.wide * 2 <= c.away)) list.set(S, own);
+      }
+      mine.set(i, list.size ? list : null);
     }
     return mine.get(i);
   };
@@ -120,11 +131,66 @@ export function carried(B, key, base) {
   const lift = i => {
     const b = base?.lift(i) || null, S = strandsOf(i);
     if (!S) return b;
-    if (!flat.has(i)) flat.set(i, (x, z) => { let y = 0, t = 9; for (const f of surfaces(...out(m, x, z), 1)) if (S.includes(f.S) && Math.abs(f.t) < t) { t = Math.abs(f.t); y = f.y; } return y || (b ? b(x, z) : 0); });
+    if (!flat.has(i)) flat.set(i, (x, z) => {
+      const [e, s] = out(m, x, z), shut = !hole(e, s); let y = 0, t = 9;
+      for (const f of surfaces(e, s, 1)) if (S.has(f.S) && (!shut || f.y > SUNK || S.get(f.S)) && Math.abs(f.t) < t) { t = Math.abs(f.t); y = f.y; }
+      return y || (b ? b(x, z) : 0);
+    });
     return flat.get(i);
   };
-  B.roads.forEach((r, i) => { const S = strandsOf(i); if (S && !base?.lift(i)) { const q = S[0].p[S[0].p.length >> 1]; r[1] = Math.min(r[1], S[0].way === 2 ? (q.l + q.r) - 1.4 : Math.min(q.l + q.r - 1.2, S[0].lanes * 3.6 + .4)); } });
-  return { ground: .06, ways: [], groundParts: () => null, ...base, lift,
+  const centre = (i, x, z) => {
+    const S = strandsOf(i), p = base?.centre?.(i, x, z); if (!S || p) return p || null;
+    const [e, s] = out(m, x, z); let best = null;
+    for (const f of surfaces(e, s, 1.5)) if (S.has(f.S) && !f.S.kind && f.S.way !== 2 && Math.abs(f.y) > .3 && Math.abs(f.t) < 5 && (!best || Math.abs(f.t) < Math.abs(best.t))) best = { ...f };
+    return best && convert('common', key, e + best.v * best.t, s - best.u * best.t);
+  };
+  B.roads.forEach((r, i) => { const S = strandsOf(i)?.keys().next().value; if (S && !base?.lift(i)) { const q = S.p[S.p.length >> 1]; r[1] = Math.min(r[1], S.way === 2 ? (q.l + q.r) - 1.4 : Math.min(q.l + q.r - 1.2, S.lanes * 3.6 + .4)); } });
+  B.roads.forEach((r, i) => {
+    if (r[1] <= 20 || !/_link$/.test(B.meta?.roadTypes?.[r[0]] || '') || strandsOf(i)) return;
+    let gap = 1e9; const f = r[4];
+    for (let j = 0; j + 3 < f.length; j += 2) {
+      const n = Math.max(1, Math.round(Math.hypot(f[j + 2] - f[j], f[j + 3] - f[j + 1]) / 4));
+      for (let k = 0; k <= n; k++) { const [e, s] = out(m, f[j] + (f[j + 2] - f[j]) * k / n, f[j + 1] + (f[j + 3] - f[j + 1]) * k / n); for (const q of surfaces(e, s, 12)) if (!q.S.kind && q.y < -1 && hole(e + q.v * q.t, s - q.u * q.t)) gap = Math.min(gap, Math.max(0, -q.t - q.S.p[0].l, q.t - q.S.p[0].r)); }
+    }
+    if (gap < 12) r[1] = Math.max(3.6, Math.min(5.5, 2 * gap - 1.2));
+  });
+  const inside = streets => {
+    const ends = streets.filter(p => p.oneway && p.ri !== undefined && strandsOf(p.ri)).flatMap(p => [0, 1].flatMap(k => {
+      const q = p.line.at(k ? -1 : 0), o = p.line.at(k ? -2 : 1), [e, s] = out(m, ...q), [e2, s2] = out(m, ...o), S = strandsOf(p.ri), d = Math.hypot(e2 - e, s2 - s) || 1; let best = null;
+      for (const f of surfaces(e, s, 1.5, 6)) if (S.has(f.S) && !f.S.kind && f.S.lit.length && f.y < -2 && Math.abs((e2 - e) * f.u + (s2 - s) * f.v) / d > .8 && (!best || Math.abs(f.t) < Math.abs(best.t))) best = { ...f };
+      if (!best || streets.some(o => o !== p && [0, -1].some(i => Math.hypot(o.line.at(i)[0] - q[0], o.line.at(i)[1] - q[1]) < 1.2)) || !best.S.lit.some(([a, b]) => best.a > a - 60 && best.a < b + 60)) return [];
+      const dir = Math.sign((e2 - e) * best.u + (s2 - s) * best.v) * (k ? -1 : 1); if (best.S.way !== 2 && dir < 0) return [];
+      return [{ p, q, out: !!k, S: best.S, a: best.a, t: best.t, dir }];
+    }));
+    const made = [], used = new Set(), over = f => { const lit = f.S.lit; return a => lit.some(([x, y]) => a > x && a < y); };
+    const run = (f, a1, t1, last) => {
+      const n = Math.max(2, Math.round(Math.abs(a1 - f.a) / 5)), line = [];
+      for (let i = 0; i <= n; i++) {
+        const k = i / n, a = f.a + (a1 - f.a) * k, t = f.t + (t1 - f.t) * k; let j = 1; while (j < f.S.p.length - 1 && f.S.p[j].a < a) j++;
+        const p = f.S.p[j - 1], q = f.S.p[j], w = Math.min(1, Math.max(0, (a - p.a) / (q.a - p.a || 1))), u = p.u[0] + (q.u[0] - p.u[0]) * w, v = p.u[1] + (q.u[1] - p.u[1]) * w;
+        line.push(convert('common', key, p.e + (q.e - p.e) * w - v * t, p.s + (q.s - p.s) * w + u * t));
+      }
+      line[0] = f.q; if (last) line[n] = last;
+      return line;
+    };
+    const lie = S => { let was = 0; return (x, z) => { const [e, s] = out(m, x, z), f = surfaces(e, s, 3, 6).find(f => f.S === S); return was = f ? f.y : was; }; };
+    const add = (f, line, more) => made.push({ ...f.p, w: f.S.way === 2 ? Math.min(f.p.w, 7) : f.p.w, ri: undefined, line, inside: lie(f.S), ...more });
+    for (const f of ends) if (f.out) {
+      const g = ends.filter(g => !g.out && !used.has(g) && g.S === f.S && g.dir === f.dir && (g.a - f.a) * f.dir > 8 && Math.abs(g.t - f.t) < 5).sort((x, y) => Math.abs(x.a - f.a) - Math.abs(y.a - f.a))[0];
+      if (g) { used.add(g); add(f, run(f, g.a, g.t, g.q)); continue; }
+      const room = f.dir > 0 ? f.S.L - 7 - f.a : f.a - 7, far = Math.min(110, room); if (far > 40 && over(f)(f.a + f.dir * far)) add(f, run(f, f.a + f.dir * far, 0), { exit: true });
+    }
+    for (const f of ends) if (!f.out && !used.has(f)) { const room = f.dir > 0 ? f.a - 7 : f.S.L - 7 - f.a, far = Math.min(110, room); if (far > 40 && over(f)(f.a - f.dir * far)) add(f, run(f, f.a - f.dir * far, 0).reverse()); }
+    return made;
+  };
+  return { ground: .06, ways: [], groundParts: () => null, ...base, lift, centre, inside,
+    road(x, z, y) {
+      const p = base?.road?.(x, z, y) ?? null; if (p !== null) return p;
+      const [e, s] = out(m, x, z); if (!near(e, s)) return null;
+      const shut = !hole(e, s); let best = null;
+      for (const f of surfaces(e, s)) if (Math.abs(f.y) > .3 && !(shut && f.y < SUNK) && Math.abs(f.y - y) < 1.2 && (best === null || Math.abs(f.y - y) < Math.abs(best - y))) best = f.y;
+      return best;
+    },
     foot,
     kerbs(line, normals) {
       const test = line.some(p => near(...out(m, ...p))) || line.length === 2 && Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > CELL;
@@ -210,4 +276,5 @@ export function levels(world, key, spot, lawns) {
     if (push(...out(m, state.x, state.z), radius, me && level !== null ? level : 0, 1.6, res)) [state.x, state.z] = back(res.e, res.s);
   };
   world.levelOf = () => level;
+  world.buried = (x, z) => level !== null && level < -1 && surfaces(...out(m, x, z), .3).some(f => f.y < -1);
 }

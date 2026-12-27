@@ -5,7 +5,8 @@ export const HILLSIDE = new Set(['beacon', 'common', 'civic', 'backbay', 'zakim'
 export function hole(T) {
   const test = { colorWrite: false, side: T.DoubleSide, stencilWrite: true, stencilRef: HOLE, stencilFuncMask: HOLE, stencilWriteMask: HOLE, fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' };
   const seen = new T.ShaderMaterial({ ...test, depthWrite: false, stencilZPass: T.ReplaceStencilOp,
-    vertexShader: `void main(){ vec4 at = modelMatrix * vec4(position, 1.); float over = max(.6, cameraPosition.y - at.y); gl_Position = projectionMatrix * viewMatrix * at; gl_Position.z += projectionMatrix[3][2] * .3 / (over - .3); }` });
+    vertexShader: 'varying float bias; void main(){ vec4 at = modelMatrix * vec4(position, 1.); bias = projectionMatrix[3][2] * .15 / (max(.35, cameraPosition.y - at.y) - .3); gl_Position = projectionMatrix * viewMatrix * at; }',
+    fragmentShader: 'varying float bias; void main(){ gl_FragDepth = clamp(gl_FragCoord.z + bias * gl_FragCoord.w, 0., 1.); gl_FragColor = vec4(0.); }' });
   const open = new T.ShaderMaterial({ ...test, depthFunc: T.AlwaysDepth, depthWrite: true, stencilFunc: T.EqualStencilFunc,
     vertexShader: 'void main(){ gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww; }' });
   return geometry => {

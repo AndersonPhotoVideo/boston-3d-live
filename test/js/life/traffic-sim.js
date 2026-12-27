@@ -357,6 +357,7 @@ export function createSim(graph, opts) {
     const way = slope(c) * step, was = c.lat; c.lat += clamp(c.latTo - c.lat, -way, way);
     for (let i = c.held - 1; i >= 0; i--) if (c.odo > c.gateClear[i]) release(c, i);
     at(c.link, c.s, c.lat);
+    if (opts.height && !c.link.lift && Math.abs(c.lat) > .1) P.y += opts.height(P.x, P.z) - opts.height(P.x + P.dz * c.lat, P.z - P.dx * c.lat);
     pose(c, dt, step > 1e-5 ? Math.atan((c.lat - was) / step) : 0);
   }
   // Front axle to P, rear axle pulled after it. `slip`: angle to the lane while moving sideways.

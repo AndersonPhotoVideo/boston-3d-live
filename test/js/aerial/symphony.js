@@ -290,7 +290,7 @@ function clerestory(k, f, glass, flip) {
 
 // ---------- Huntington Avenue: the green iron balustrade on granite piers above the Symphony T trench ----------
 function balustrade(k) {
-  const f = SE, D = 11.2, a = 0, b = W, mid = k.lod < 2;
+  const f = SE, D = 14.3, a = 0, b = W, mid = k.lod < 2;
   slab(k, f, a, b, D - .2, D + .25, 0, .45, '#9b9a92', { finish: SURF.GRANITE });                     // the granite kerb of the cutting
   slab(k, f, a, b, D - .05, D + .05, 1.0, 1.12, iron, { metal: true }); slab(k, f, a, b, D - .05, D + .05, .5, .62, iron, { metal: true });
   if (k.lod < 2) { const A = f.at(a, D), B = f.at(b, D); k.fins(A, B, .6, 1.02, { every: k.lod ? 1.3 : .17, w: .035, out: .03, colour: iron, metal: true, ends: false }); }

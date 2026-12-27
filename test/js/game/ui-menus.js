@@ -1,5 +1,5 @@
 import { icon, CONE } from './ui-icons.js';
-import { guide } from '../tour.js';
+import { guide, seat } from '../tour.js';
 
 const TIPS = ['The Pike is free if you never slow down.', 'A yellow light means go. So does a red one, briefly.', 'Storrow Drive is ten feet tall. Your truck is eleven.', 'That chair in the parking spot is legally a person.', 'Directions here come in donut shops, not in miles.', 'Never honk first. Honk second, longer.', 'If you can read the street sign, you already missed it.'];
 const HAND = '<svg class="hand" viewBox="0 0 120 150" aria-hidden="true"><g stroke="#17120f" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M30 150v-34h60v34Z" fill="#c22a20"/><path d="M26 124h68" stroke="#f6f3ea" stroke-width="6"/><path d="M24 84c-6-16 4-24 14-20l6 6V62h32v8c6-8 18-6 20 4 2 14 0 34-10 46H36C28 110 28 96 24 84Z" fill="#f0bd97"/><path d="M50 72V30c0-10 20-10 20 0v42" fill="#f0bd97"/><path d="M34 70c0-10 16-12 17 0v16c-2 8-15 8-16 0ZM69 70c1-12 17-10 17 0l-1 16c-1 8-14 8-16 0ZM85 74c3-8 14-6 13 3l-2 12c-2 7-11 6-12-1Z" fill="#f0bd97"/><path d="M27 92c10-8 26-8 32 0 4 8-4 12-12 11-6 0-8 4-10 8" fill="#f0bd97"/><path d="M38 40h44v8H38Z" fill="#c94a0c"/><path d="M44 40 55 4h10l11 36Z" fill="#ff7a1f"/></g><path d="M52.5 15h15l2.5 8H50ZM48 30h24l1.5 5h-27Z" fill="#fff"/></svg>';
@@ -22,7 +22,7 @@ export function createMenus(G, ui, { restore }) {
     centre = { k: G.key, x: s.x, z: s.z, yaw: s.yaw, car: wheel }; spin = s.yaw + 2.4;
     const live = G.mods.story?.live;
     if (host.crashed && cfg.started && (live?.falls || 0) < 3) { start(true, true, centre).then(() => { if (host.tour) G.host.trip = guide(G, host.tour); ui.fade(false, .6); }); html.classList.add('up'); return; }
-    if (host.tour) { const s = host.tour.at; start(false, true, s.inside ? { ...centre, car: false } : { k: s.k, x: s.x, z: s.z, yaw: s.yaw, car: !!s.car }).then(async () => { if (s.inside) { await host.visit(s.inside); if (s.stand) host.inside.stand(...s.stand); } G.host.trip = guide(G, host.tour); ui.fade(false, .4); }); html.classList.add('up'); return; }
+    if (host.tour) { const s = host.tour.at; start(false, true, s.inside ? { ...centre, car: false } : { k: s.k, x: s.x, z: s.z, yaw: s.yaw, car: !!s.car, mark: s.mark }).then(async () => { if (s.inside) { await host.visit(s.inside); if (s.stand) host.inside.stand(...s.stand); } G.host.trip = guide(G, host.tour); ui.fade(false, .4); }); html.classList.add('up'); return; }
     if (G.params.get('title') === '0' || G.params.has('mods') && G.params.get('title') !== '1') { start(false, true); html.classList.add('up'); return; }
     show();
   }
@@ -74,7 +74,7 @@ export function createMenus(G, ui, { restore }) {
     ui.screen = 'play'; cfg.started = true; G.dirty(); leaving = false;
     const car = here ? here.car : again && !G.mods.story?.live && cfg.spot?.car;
     G.emit('play', { again, first }); if (window.blackbox?.fell && !told) { told = true; G.after(2, window.blackbox.offer); }
-    if (car && !G.busy) try { await host.enterDrive(); } catch (e) { console.error(e); }
+    if (car && !G.busy) try { if (here) seat(G, here); await host.enterDrive(); } catch (e) { console.error(e); }
     if (!instant && !ui.quiet) await ui.fade(false, .6);
   }
   async function explore() {

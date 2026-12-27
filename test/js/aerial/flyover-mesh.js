@@ -46,13 +46,13 @@ export function createFlyovers(T, { mobile, light }) {
     }
     return best;
   };
-  const named = (...n) => n.map(k => STRANDS.find(S => S.name === k)), LINES = [named('storrow-under'), named('us1-north'), named('oneill-south', 'i93-under')];
-  const spine = (e, s) => reckon(LINES[e < -500 ? 0 : s < -1650 ? 1 : 2], e, s);
+  const named = (...n) => n.map(k => STRANDS.find(S => S.name === k)).filter(Boolean), LINES = [named('storrow-under'), named('us1-north'), named('oneill-south', 'i93-under'), named('huntington'), named('rutherford-out', 'rutherford-in'), named('callahan', 'sumner'), named('memorial-under'), named('i90-west', 'i90-east', 'i93-ramp', 'i93-merge')];
+  const spine = (e, s) => reckon(LINES[e < -500 ? s > 1000 ? 3 : e < -1800 ? 6 : 0 : e > 1300 ? 7 : s < -1950 && e < -60 ? 4 : s < -1650 ? 1 : s < -780 && e > 850 ? 5 : 2], e, s);
   const corner = (S, p, t, up, a, b, more) => { const q = side(p, t, p.y + up); return { at: [q[0], q[2], q[1]], a, b, u: p.u, l: p.l, r: p.r, dm: mouth(S, p.a), ...more }; };
 
   for (const S of STRANDS) {
     if (S.kind === 'ghost') continue;
-    const rise = /^(back|purchase|atlantic)/.test(S.name) ? 0 : .004, far = p => p.e < -500 ? spine(p.e, p.s).a : p.a;
+    const rise = /^(back|purchase|atlantic|callahan-|sumner-)/.test(S.name) ? 0 : .004, far = p => p.e < -500 ? spine(p.e, p.s).a : p.a;
     const line = (d0, d1, t0, t1, colour, up, test) => {
       const n = Math.max(1, Math.round((d1 - d0) / 6));
       for (let i = 0; i < n; i++) {
@@ -116,8 +116,8 @@ export function createFlyovers(T, { mobile, light }) {
     }
     for (const [i, k] of [[0, 1], [P.length - 1, -1]]) quad(cell(P[i][0], P[i][1]).body, at(i, 0, -SLAB), at(i, .5, -SLAB), at(i, .3, PARAPET), at(i, .06, PARAPET), [-N[i][1] * k, N[i][0] * k, 0], STONE, SURF.CONCRETE);
   }
-  const linings = FLY.walls.filter(w => w[0] === 2).map(w => ({ head: w.slice(1, 7), tail: w.slice(-3), long: w.reduce((n, _, i) => i > 1 && i % 3 === 1 ? n + Math.hypot(w[i] - w[i - 3], w[i + 1] - w[i - 2]) : n, 0) }));
-  const seams = linings.flatMap(from => linings.flatMap(to => { const gap = Math.hypot(to.head[0] - from.tail[0], to.head[1] - from.tail[1]); return gap > .01 && gap < 2 ? [{ from, to, gap }] : []; }));
+  const linings = FLY.walls.filter(w => w[0] === 2).map(w => ({ head: w.slice(1, 7), tail: w.slice(-3), run: [w.at(-3) - w.at(-6), w.at(-2) - w.at(-5)], long: w.reduce((n, _, i) => i > 1 && i % 3 === 1 ? n + Math.hypot(w[i] - w[i - 3], w[i + 1] - w[i - 2]) : n, 0) }));
+  const seams = linings.flatMap(from => linings.flatMap(to => { const gap = Math.hypot(to.head[0] - from.tail[0], to.head[1] - from.tail[1]); return gap > .01 && gap < 2 && from.run[0] * (to.head[3] - to.head[0]) + from.run[1] * (to.head[4] - to.head[1]) > 0 ? [{ from, to, gap }] : []; }));
   const begin = w => { const m = seams.find(m => m.to === w); return m ? begin(m.from) + m.from.long + m.gap : 0; };
   let turn = 0;
   for (const [kind, ...r] of FLY.walls) {
@@ -171,7 +171,7 @@ export function createFlyovers(T, { mobile, light }) {
     else cell(t[0], t[1]).body.poly([q(0), q(1), q(2)].map(p => [p[0], p[2] - UP, p[1]]), UNDER, 0, [0, -1, 0]);
   }
   const inHole = (e, s) => { const H = FLY.holes, c = (i, j) => (H[j] - H[i]) * (s - H[i + 1]) - (H[j + 1] - H[i + 1]) * (e - H[i]); for (let i = 0; i < H.length; i += 6) { const a = c(i, i + 2), b = c(i + 2, i + 4), d = c(i + 4, i); if (a >= 0 && b >= 0 && d >= 0 || a <= 0 && b <= 0 && d <= 0) return true; } return false; }, onRamp = (e, s) => { const [d, t] = toST(...convert('common', 'zakim', e, s)); return d > RAMP.portal - 4 && d < -180 && t > RAMP.t0 - 2 && t < RAMP.t1 + 2; }, open = (e, s) => inHole(e, s) || onRoad(e, s) || onRamp(e, s);
-  const rims = new Map(), onRoad = (e, s) => STRANDS.some(S => S.p.some((a, i) => { const b = S.p[i + 1]; if (!b) return false; const x = b.e - a.e, z = b.s - a.s, L = x * x + z * z || 1, k = ((e - a.e) * x + (s - a.s) * z) / L; if (k < 0 || k > 1) return false; const t = ((s - a.s) * x - (e - a.e) * z) / Math.sqrt(L); return t > -(a.l + (b.l - a.l) * k) + .05 && t < a.r + (b.r - a.r) * k - .05; }));
+  const rims = new Map(), onRoad = (e, s) => STRANDS.some(S => S.p.some((a, i) => { const b = S.p[i + 1]; if (!b) return false; const x = b.e - a.e, z = b.s - a.s, L = x * x + z * z || 1, k = ((e - a.e) * x + (s - a.s) * z) / L, w = .1 / Math.sqrt(L); if (k < (i ? 0 : -w) || k > (i < S.p.length - 2 ? 1 : 1 + w)) return false; const t = ((s - a.s) * x - (e - a.e) * z) / Math.sqrt(L); return t > -(a.l + (b.l - a.l) * k) + .05 && t < a.r + (b.r - a.r) * k - .05; }));
   for (let i = 0; i < FLY.holes.length; i += 6) { const t = FLY.holes.slice(i, i + 6); cell(t[0], t[1]).low.push(t[0], 0, t[1], t[2], 0, t[3], t[4], 0, t[5]); }
   for (let i = 0; i < FLY.holes.length; i += 6) for (const [a, b] of [[0, 2], [2, 4], [4, 0]]) {
     const p = [FLY.holes[i + a], FLY.holes[i + a + 1]], q = [FLY.holes[i + b], FLY.holes[i + b + 1]], id = [p, q].map(v => v.map(n => n.toFixed(2)).join()).sort().join('|'); if (rims.has(id)) rims.set(id, null); else rims.set(id, [p, q]);
@@ -182,8 +182,10 @@ export function createFlyovers(T, { mobile, light }) {
   }
   for (const S of STRANDS) for (let d = 0; d < S.L; d += 2) {
     const a = spot(S, d), b = spot(S, Math.min(S.L, d + 2)), q = [side(a, -a.l - .35), side(a, a.r + .35), side(b, b.r + .35), side(b, -b.l - .35)];
-    if (Math.max(a.y, b.y) < -.5 && !q.some(p => covered(p[0], p[1])) && !covered((a.e + b.e) / 2, (a.s + b.s) / 2)) {
-      for (const k of [0, 1, 2, 0, 2, 3]) cell(a.e, a.s).low.push(q[k][0], UP, q[k][1]);
+    if (Math.max(a.y, b.y) < -.12 && !q.some(p => covered(p[0], p[1])) && !covered((a.e + b.e) / 2, (a.s + b.s) / 2)) {
+      const deep = Math.max(a.y, b.y) < -.9, low = cell(a.e, a.s).low;
+      for (const y of deep ? [UP, -.55] : [UP]) for (const k of [0, 1, 2, 0, 2, 3]) low.push(q[k][0], y, q[k][1]);
+      if (deep) for (const [f, g] of [[side(a, .05 - a.l), side(b, .05 - b.l)], [side(a, a.r - .05), side(b, b.r - .05)]]) low.push(f[0], UP, f[1], g[0], UP, g[1], g[0], -.55, g[1], f[0], UP, f[1], g[0], -.55, g[1], f[0], -.55, f[1]);
       const K = cell(a.e, a.s).body; for (const k of [-1, 1]) {
         const ta = k < 0 ? -a.l : a.r, tb = k < 0 ? -b.l : b.r, w = k * .35;
         quad(K, side(a, ta, a.y - .03), side(a, ta + w, a.y - .03), side(b, tb + w, b.y - .03), side(b, tb, b.y - .03), [0, 0, 1], ROAD, SURF.ASPHALT);

@@ -11,6 +11,11 @@ export async function openTour() {
   } catch (e) { console.warn('tour', e); return null; }
 }
 
+export function seat(G, s) {
+  if (!s.mark) return;
+  const p = G.here(s); G.state.seat = { ...G.state.seat, x: p.x, z: p.z, heading: s.yaw + p.turn };
+}
+
 export function guide(G, tour) {
   const ui = G.mods.ui, bar = document.createElement('div'), name = document.createElement('button'), next = document.createElement('button');
   const css = document.createElement('style');
@@ -26,7 +31,7 @@ export function guide(G, tour) {
       await ui?.fade?.(true, .25);
       if (G.state.drive) G.host.exitDrive();
       if (s.inside) { ui?.hush?.(); await G.host.visit(s.inside); if (s.stand) G.host.inside.stand(...s.stand); }
-      else { await G.teleport({ k: s.k, x: s.x, z: s.z }, s.yaw); if (s.pitch !== undefined) window.boston.state.pitch = s.pitch; if (s.car) await G.host.enterDrive(); }
+      else { await G.teleport({ k: s.k, x: s.x, z: s.z }, s.yaw); if (s.pitch !== undefined) window.boston.state.pitch = s.pitch; if (s.car) { seat(G, s); await G.host.enterDrive(); } }
       const u = new URL(location.href); u.searchParams.set('see', s.id); u.hash = ''; history.replaceState(null, '', u);
       if (s.note) ui?.toast?.(s.note, { icon: 'flag', ms: 5200 });
     } catch (e) { console.error('tour', e); } finally { await ui?.fade?.(false, .35); busy = false; }

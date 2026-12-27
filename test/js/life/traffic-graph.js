@@ -25,6 +25,21 @@ function cut(line, a, b) {
   };
   return [at(a), ...line.filter((p, i) => L[i] > a + .05 && L[i] < b - .05), at(b)];
 }
+function settle(line, centre) {
+  if (!line.some((p, i) => centre(...p) || i && centre((p[0] + line[i - 1][0]) / 2, (p[1] + line[i - 1][1]) / 2))) return line;
+  const { x, z, n } = even(line, 0), d = Array.from(x, (e, i) => { const c = centre(e, z[i]); return c ? [c[0] - e, c[1] - z[i]] : [0, 0]; });
+  for (let r = 0; r < 12; r++) for (let i = 1; i < n - 1; i++) for (const k of [0, 1]) d[i][k] = (d[i - 1][k] + 2 * d[i][k] + d[i + 1][k]) / 4;
+  return Array.from(x, (e, i) => [e + d[i][0], z[i] + d[i][1]]);
+}
+function level(line, a, b, lift) {
+  let best = [a, a], from = a, was = null;
+  for (let s = a; s <= b; s += STEP) {
+    const y = lift(...cut(line, s, s + .01)[0]);
+    if (was !== null && Math.abs(y - was) > .9) { if (s - 3 - from > best[1] - best[0]) best = [from, s - 3]; from = s + 1.5; }
+    was = y;
+  }
+  return b - from > best[1] - best[0] ? [from, b] : best;
+}
 // The line moved `o` metres to the right of its direction.
 function shift(line, o) {
   const n = line.length;
@@ -90,6 +105,7 @@ export function* laneGraph(world, height, opts) {
   const lampOf = new Map();
   for (const s of opts.signals || []) { const k = key(s.J); if (!lampOf.has(s.piece)) lampOf.set(s.piece, {}); lampOf.get(s.piece)[k] = s.lamp; }
   const streets = world.pieces.filter(p => !p.service && p.w >= 4.5 && p.line.length > 1 && !NO_CARS.test(p.name) && measure(p.line).at(-1) > .6);
+  streets.push(...world.overpass?.inside?.(streets) || []);
   const nodeAt = k => { let n = nodes.get(k); if (!n) nodes.set(k, n = { k, ins: [], outs: [], links: [], arms: 0, x: +k.split(',')[0], z: +k.split(',')[1] }); return n; };
   for (const pc of streets) { nodeAt(key(pc.line[0])).arms++; nodeAt(key(pc.line.at(-1))).arms++; }
   const add = l => { l.id = links.length; l.out = []; l.cars = []; l.inbound = 0; links.push(l); return l; };
@@ -101,12 +117,22 @@ export function* laneGraph(world, height, opts) {
     const gap = Math.min(6, L * .3);
     let t0 = Math.max(t[0], nodes.get(ka).arms === 2 ? gap : 0), t1 = Math.max(t[1], nodes.get(kb).arms === 2 ? gap : 0);
     if (t0 + t1 > L - .6) { const k = (L - .6) / (t0 + t1); t0 *= k; t1 *= k; }
-    const line = cut(pc.line, t0, L - t1), lanes = opts.painted?.(pc.line) || lanesOf(pc), lift = pc.ri !== undefined ? world.overpass?.lift(pc.ri) : null;
+    const lanes = opts.painted?.(pc.line) || lanesOf(pc), lift = pc.inside || (pc.ri !== undefined ? world.overpass?.lift(pc.ri) : null);
+    let na = nodes.get(ka), nb = nodes.get(kb), crossA = t[2], crossB = t[3];
+    if (lift) {
+      const [d0, d1] = level(pc.line, t0, L - t1, lift);
+      if (d0 > t0 || d1 < L - t1) {
+        if (d1 - d0 < STORE) continue;
+        if (d0 > t0) { t0 = d0; crossA = false; na = nodeAt(ka + ',' + pc.ri); na.arms = 1; }
+        if (d1 < L - t1) { t1 = L - d1; crossB = false; nb = nodeAt(kb + ',' + pc.ri); nb.arms = 1; }
+      }
+    }
+    const line = lift && !pc.inside && world.overpass.centre ? settle(cut(pc.line, t0, L - t1), (x, z) => world.overpass.centre(pc.ri, x, z)) : cut(pc.line, t0, L - t1);
     for (const dir of pc.oneway ? [1] : [1, -1]) {
       const way = dir > 0 ? line : [...line].reverse(), offs = dir > 0 ? lanes.on : lanes.back;
-      const a = nodes.get(dir > 0 ? ka : kb), b = nodes.get(dir > 0 ? kb : ka), long = L - t0 - t1;
-      const crossing = dir > 0 ? t[3] : t[2];
-      const e = { pc, dir, name: pc.name, limit: limitOf(pc), a, b, long, w: pc.w, cross: crossing, crossIn: dir > 0 ? t[2] : t[3],
+      const a = dir > 0 ? na : nb, b = dir > 0 ? nb : na, long = L - t0 - t1;
+      const crossing = dir > 0 ? crossB : crossA;
+      const e = { pc, dir, name: pc.name, limit: limitOf(pc), a, b, long, w: pc.w, cross: crossing, crossIn: dir > 0 ? crossA : crossB,
         busy: BUSY.test(pc.name), lamp: lampOf.get(pc)?.[b.k] || null, right: dir > 0 ? lanes.right : lanes.left, left: dir > 0 ? lanes.left : lanes.right,
         parkR: lanes.sides > (dir > 0 ? 0 : 1), parkL: lanes.sides > (dir > 0 ? 1 : 0), links: [] };   // park: there is a parking lane on that side
       // Behind the painted bar where there is room for it; on a very short block as far up as a car fits.
@@ -125,6 +151,17 @@ export function* laneGraph(world, height, opts) {
     const a = Math.max(0, i - 1), b = Math.min(l.n - 1, i + 1), dx = l.x[b] - l.x[a], dz = l.z[b] - l.z[a], d = Math.hypot(dx, dz) || 1;
     return l.lift(l.x[i] + dz / d * l.off, l.z[i] - dx / d * l.off);
   };
+  const bed = ({ x, z, n }, y0, y1) => {
+    const road = world.overpass?.road; if (!road) return null;
+    let any = false, on = false, was = y0; const y = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const flat = y0 + (y1 - y0) * i / (n - 1), h = road(x[i], z[i], was);
+      y[i] = h ?? flat;
+      if ((h !== null || on) && Math.abs(y[i] - was) > (on === (h !== null) ? .4 : .22)) return false;
+      on = h !== null; any ||= on; was = y[i];
+    }
+    return any ? y : null;
+  };
   const finishLink = (l, y0, y1) => {
     const { x, z, n } = l;
     let L = 0; for (let i = 1; i < n; i++) L += Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
@@ -132,7 +169,7 @@ export function* laneGraph(world, height, opts) {
     l.y = new Float32Array(n); l.v = new Float32Array(n);
     const top = l.edge ? l.edge.limit : Math.max(l.from.edge.limit, l.to.edge.limit);
     for (let i = 0; i < n; i++) {
-      l.y[i] = height(x[i], z[i]) + (l.lift ? deck(l, i) : y0 !== undefined ? y0 + (y1 - y0) * i / (n - 1) : 0);
+      l.y[i] = height(x[i], z[i]) + (l.lift ? deck(l, i) : l.lie ? l.lie[i] : y0 !== undefined ? y0 + (y1 - y0) * i / (n - 1) : 0);
       // Speed the bend allows: about 0.25 g, measured over a few metres either side.
       const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2); let turn = 0;
       for (let k = a + 1; k < b; k++) turn += Math.abs(wrap(Math.atan2(x[k + 1] - x[k], z[k] - z[k + 1]) - Math.atan2(x[k] - x[k - 1], z[k - 1] - z[k])));
@@ -194,8 +231,10 @@ export function* laneGraph(world, height, opts) {
       for (const [i, o, k] of want) {
         const from = li[i], to = o.out.links[k];
         const l = { ...curve(from, to), edge: null, node, from, to, turn: node.arms > 2 ? o.kind : 0, ahead: o === ahead[0] };
-        if (l.n < 2) continue;
-        add(l); finishLink(l, from.y.at(-1) - height(from.x.at(-1), from.z.at(-1)), to.y[0] - height(to.x[0], to.z[0]));
+        const y0 = from.y.at(-1) - height(from.x.at(-1), from.z.at(-1)), y1 = to.y[0] - height(to.x[0], to.z[0]);
+        if (l.n < 2 || Math.abs(y1 - y0) > Math.max(1, l.n * STEP * .25)) continue;
+        l.lie = bed(l, y0, y1); if (l.lie === false) continue;
+        add(l); finishLink(l, y0, y1);
         from.out.push(l); l.out.push(to); node.links.push(l);
       }
     }
@@ -205,8 +244,10 @@ export function* laneGraph(world, height, opts) {
   const dead = new Set();
   let probes = 0;
   for (const l of links) {
+    if (l.edge && !l.lift && world.overpass?.road) for (let i = 0; i < l.n && !dead.has(l); i++) { const h = world.overpass.road(l.x[i], l.z[i], l.y[i] - height(l.x[i], l.z[i])); if (h !== null && h > .35 && h < 1.6) { dead.add(l); note.under = (note.under || 0) + 1; } }
     if (opts.solid) for (let i = 0; i < l.n && !dead.has(l); i += 2) {
-      if (l.y[i] - height(l.x[i], l.z[i]) < 1 && opts.solid(l.x[i], l.z[i], l.edge ? 1.05 : 1.2)) { dead.add(l); note.blocked++; (note.where ||= []).push([l.edge ? l.edge.name : 'turn', l.x[i] | 0, l.z[i] | 0]); }
+      const up = l.y[i] - height(l.x[i], l.z[i]);
+      if (up < 1 && up > -1.6 && opts.solid(l.x[i], l.z[i], l.edge ? 1.05 : 1.2)) { dead.add(l); note.blocked++; (note.where ||= []).push([l.edge ? l.edge.name : 'turn', l.x[i] | 0, l.z[i] | 0]); }
       if (!l.slim && (l.edge ? l.edge.w >= 10 : l.from.edge.w >= 10 && l.to.edge.w >= 10) && opts.solid(l.x[i], l.z[i], 1.7)) l.slim = true;   // too close to something for a bus
       if (++probes % 60 === 0) yield;
     }
@@ -214,14 +255,14 @@ export function* laneGraph(world, height, opts) {
       let rx = l.from.x.at(-1) - Math.sin(heading(l.from, 1)) * 2.9, rz = l.from.z.at(-1) + Math.cos(heading(l.from, 1)) * 2.9;
       const pull = (x, z) => {
         const d = Math.hypot(x - rx, z - rz) || 1, ux = (x - rx) / d, uz = (z - rz) / d; rx = x - ux * 2.9; rz = z - uz * 2.9;
-        return l.y[0] - height(l.x[0], l.z[0]) < 1 && opts.solid(rx - ux * .5, rz - uz * .5, 1);
+        return Math.abs(l.y[0] - height(l.x[0], l.z[0])) < 1 && opts.solid(rx - ux * .5, rz - uz * .5, 1);
       };
       let hit = false; for (let i = 1; i < l.n && !hit; i++) hit = pull(l.x[i], l.z[i]);
       for (let i = 1; i < Math.min(l.to.n, 6) && !hit; i++) hit = pull(l.to.x[i], l.to.z[i]);
       if (hit) { dead.add(l); note.blocked++; (note.where ||= []).push(['tail', l.x[0] | 0, l.z[0] | 0]); }
       probes += l.n; if (probes % 60 < l.n) yield;
     }
-    if (l.edge && l.edge.b.arms === 1 && opts.edge(l.x[l.n - 1], l.z[l.n - 1]) < 75) l.exit = true;
+    if (l.edge && (l.edge.pc.exit || l.edge.b.arms === 1 && opts.edge(l.x[l.n - 1], l.z[l.n - 1]) < 75)) l.exit = true;
   }
   // Signals so close together that no car fits between them have to be passed in one go. Where no way on from a path is ever
   // green for long enough, nobody can use it.

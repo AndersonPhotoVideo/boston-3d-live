@@ -41,13 +41,16 @@ export function* waterfront(world,data,group){
     list.push(g.rotateY(-Math.atan2(dz,dx)).translate(x,y,z));
   }
   const over=world.overpass?.held;
-  function open(line){
+  const spans=[];
+  for(const [type,w,,flags,f] of data.roads)if(flags&2&&!(flags&12)&&type<12)for(let i=2;i<f.length;i+=2)spans.push([f[i-2],f[i-1],f[i]-f[i-2],f[i+1]-f[i-1],w/2+1.7]);
+  const crossed=(x,z)=>spans.some(([a,b,dx,dz,h])=>{const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a-dx*t,z-b-dz*t)<h;});
+  function open(line,gap){
     const runs=[];let run=[line[0],line[1]],cut=false;
     for(let i=2;i<line.length;i+=2){
       const x=line[i-2],z=line[i-1],dx=line[i]-x,dz=line[i+1]-z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.25));
-      let was=over(x,z)!==null;
+      let was=gap(x,z);
       for(let j=1;j<=n;j++){
-        const px=x+dx*j/n,pz=z+dz*j/n,now=over(px,pz)!==null;
+        const px=x+dx*j/n,pz=z+dz*j/n,now=gap(px,pz);
         if(now!==was){cut=true;if(now){run.push(px-dx/n,pz-dz/n);runs.push(run);run=[]}else run=[px,pz]}
         was=now;
       }
@@ -57,7 +60,7 @@ export function* waterfront(world,data,group){
     return cut?runs:[line];
   }
   function* seawall(line,port){
-    for(const r of over?open(line):[line])for(let i=2;i<r.length;i+=2){
+    for(const r of port?open(line,crossed):over?open(line,(x,z)=>over(x,z)!==null):[line])for(let i=2;i<r.length;i+=2){
       if(i%40===0)yield;
       const x=(r[i]+r[i-2])/2,z=(r[i+1]+r[i-1])/2;
       const dx=r[i]-r[i-2],dz=r[i+1]-r[i-1],length=Math.hypot(dx,dz);
