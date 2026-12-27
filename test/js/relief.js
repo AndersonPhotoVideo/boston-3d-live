@@ -103,6 +103,7 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
       for(const end of [a,b]){
         poly([[end,y,d+.17],[u,y+h,d+.17],[u,y+h+.32,d+.17],[end,y+.32,d+.17]],edging);
         poly([[end,y+.32,d+.17],[u,y+h+.32,d+.17],[u,y+h+.32,d-.34],[end,y+.32,d-.34]],edging,0,[0,1,0]);
+        poly([[end,y,d+.17],[u,y+h,d+.17],[u,y+h,d],[end,y,d]],edging,0,[0,-1,0]);
       }
     }
     function roseWindow(u,y,r,d){
@@ -176,7 +177,7 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
     // West windows, alternating stone diaper band and bracketed eaves.
     block(0,28.3,10.94,10.46,.28,rose,.58,15);
     for(let j=-2;j<=2;j++)portal(j*2.91,11.92,19.56,2.14,.38,red,rose,.29);
-    for(let j=-3;j<=3;j++)column((j+.5)*2.91,11.81,6.84,.22,.74,rose,pale);
+    for(let j=-3;j<3;j++)column((j+.5)*2.91,11.81,6.84,.22,.74,rose,pale);
     for(const s of [-1,1]){
       for(const j of [-1,1])portal(s*11+j*1.38,13.9,19.58,1.74,.4,red,rose,.34);
       const u=s*11.02;
@@ -203,7 +204,7 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
     }
     gable(0,5.5,21.91,2.65,.76,rose,red);
     // Corbel table, horizontal mouldings and recessed stone roundels.
-    for(let i=-13;i<=13;i++){
+    for(let i=-14;i<=14;i++){
       const u=i*.98;
       block(u,.72,10.96,.28,5.55,red,.44);
       block(u,.42,10.67,.31,5.59,rose,.35);
@@ -213,7 +214,7 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
       for(const y of [11.38,13.02,19.69,25.42]){
         block(s*11.02,6.42,y,.14,.56,red,.37);
       }
-      for(let j=0;j<7;j++)block(s*14.05,.71,11.52+j*1.38,.61,.49,red,.45,15);
+      for(let j=0;j<7;j++)block(s*13.92,.71,11.52+j*1.38,.61,.36,red,.92,15);
       for(let j=0;j<5;j++)ring(6.22*s+(j-2)*.61,5.44,.14,.095,6.35,rose,true);
     }
     // Four-sided crossing tower with paired Romanesque belfry openings.
@@ -221,7 +222,7 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
     for(const [axis,distance,width] of [[u,a,half],[v,half,a]])for(const side of [-1,1]){
       const nx=side*axis[0],nz=side*axis[1];
       const b=facade(cx+nx*distance,cz+nz*distance,nx,nz);
-      b.block(0,width*2,28,11.2,.02,rose,1.04,15);
+      b.block(0,width*2,15.6,23.6,.02,rose,1.04,15);
       b.block(0,17.4,30,.54,.34,red,.94);
       for(let k=-2;k<=2;k++)b.portal(k*2.73,31.45,37.03,k===0?2.25:1.62,.09,red,rose,.32);
       b.block(0,17.35,37.56,.65,.53,red,1.2);

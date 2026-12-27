@@ -417,7 +417,9 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     yield;
     for(const [x,z] of towerRing(.62)){
       const b=gbFor(body);
-      cyl(b,x,z,1.48,1.48,28,40.4,lin('#9e7768'),16,15);
+      cyl(b,x,z,.42,1.48,26.2,28,lin('#693b31'),16,3,false);
+      cyl(b,x,z,1.48,1.48,28,40.4,lin('#9e7768'),16,15,false);
+      cyl(b,x,z,1.52,1.7,40.13,40.4,lin('#663225'),16,0,false);
       for(const y of [29,33.1,37.7,39.94])cyl(b,x,z,1.53,1.54,y,y+.19,lin('#693b31'),16);
       cyl(b,x,z,1.7,1.7,40.4,40.81,lin('#663225'),16);
       cyl(b,x,z,1.7,.045,40.81,45.7,lin('#733627'),16,4);

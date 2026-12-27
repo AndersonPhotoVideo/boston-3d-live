@@ -362,7 +362,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const stats = { trees: trees.length, lamps: lamps.length,
     generatedTrees: trees.filter(t => t.generated).length, generatedLamps: lamps.filter(t => t.generated).length,
     nearTrees: 0, farTrees: 0, lampsShown: 0 };
-  let lastView = null;
+  let again = false;
   yield;
   const lawns=opts.district ? plantLawns(world,mobile) : null;
   yield;
@@ -384,7 +384,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const SWAP = mobile ? 11 : 16;   // metres over which the near and far tree trade places
   // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
   function update(x, z, force = false, overview = false, camera, above = 0) {
-    lastView = [x, z, true, overview, camera, above];
+    if (again) { again = false; force = true; }
     settle();
     if (reachNow !== reachTo) { spread(Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.025); force = true; }
     const end = Math.round(treesTo(mobile, reachNow, above, overview)/4)*4;
@@ -419,10 +419,10 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     return true;
   }
   onTod('lamps:' + (opts.district || 'sim'), cur => {
+    if (cur.night > .02 !== night > .02) again = true;
     night = cur.night;
     M.lampGlass.emissiveIntensity = (opts.lampGlow ?? 0.6) + 7 * cur.night;
     haloMat.uniforms.uGain.value = .75 * cur.night;
-    if (lastView) update(...lastView);
   });
   // Original stoops kept their places in the collision grid through the last tree and lamp.
   for (const o of world.shopObstacles || []) o.minH = 99;

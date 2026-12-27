@@ -1,6 +1,6 @@
 // All measurements are in wall-local metres. The OSM segments anchor both
 // returns of each arm. The ashlar, porch and tracery are procedural studies.
-export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobile}) {
+export function* detailTrinity({facade,red,rose,glass,pale},{lin,g,cyl,parts,mobile}) {
   const umber=lin('#58392c'),buff=lin('#b49879'),iron=lin('#302a24');
   const gold=lin('#bf914d'),slate=lin('#584941');
   const lights=['#364553','#283239','#413c48','#59544c','#383537','#4e3732'].map(lin);
@@ -87,14 +87,14 @@ export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobi
     f.ring(u,top-w/2,w/2+.044,.074,d+thick+.084,umber,false,null,.13);
     f.block(u,w+thick*2+.16,y-.25,.12,d+thick+.04,umber,thick+.16);
   }
-  function corbels(f,w,y,count){
+  function corbels(f,w,y,count,turn=0){
     if(mobile)count=Math.ceil(count/2);
     for(let i=0;i<count;i++){
       const u=((i+.5)/count-.5)*w;
       f.block(u,.32,y-.38,.4,.33,red,.46);
       f.block(u,.46,y-.24,.24,.47,buff,.59);
     }
-    band(f,w,y,.55);
+    band(f,w+turn,y,.55);
   }
   function apex(f,u,y,d,r){
     const [x,,z]=f.P(u,y,d);
@@ -149,20 +149,22 @@ export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobi
   yield;
   transept(edge(point('8713',3),point('8713',4)));
 
-  function aisle(f,w,count,base,top){
+  function aisle(f,w,count,base,top,turn=0,eave=top){
     band(f,w,base+.33);
     band(f,w,top-1.23);
     for(let i=0;i<count;i++){
       const u=w*((i+.5)/count-.5);
       opening(f,u,base+1.02,top-2.05,Math.min(1.55,w/count-.78),.13,.21);
     }
-    corbels(f,w,top-.36,Math.floor(w/.83));
+    corbels(f,w,eave-.36,Math.floor(w/.83),turn);
   }
   // Return around each corner, from the porch walls to the crossing.
   yield;
-  for(const [id,a,b,w,base,top,n] of [
-    ['8721',2,3,6.55,.36,10,2],['8721',2,3,6.55,10.22,21.56,2],
-    ['8723',2,4,6.55,10.22,21.56,2],['8723',2,4,6.55,.36,10,2],
+  for(const [id,a,b,w,base,top,n,turn] of [
+    ['8721',2,3,6.55,.36,10,2],['8721',2,3,6.55,10.22,21.56,2,1.06],
+    ['8723',2,4,6.55,10.22,21.56,2,1.06],['8723',2,4,6.55,.36,10,2],
+    ['8721',3,4,6.3,.36,10,1,1.06],['8721',3,4,6.3,10.22,21.56,1,1.06],
+    ['8723',1,2,6.3,.36,10,1,1.06],['8723',1,2,6.3,10.22,21.56,1,1.06],
     ['7883',6,7,11.7,.38,9.1,4],['7883',8,9,11.68,.38,9.1,4],
     ['7883',6,7,11.7,9.4,21.7,4],['7883',8,9,11.68,9.4,21.7,4],
     ['8712',0,1,8.92,.56,9.48,3],['8712',0,1,8.92,9.8,22.94,3],
@@ -170,11 +172,65 @@ export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobi
     ['8712',2,3,8.06,10.5,22.94,3],['8713',1,3,10.1,10.5,22.94,3],
     ['7878',2,5,6.91,.6,9.95,2],['7878',5,6,8.04,.6,9.95,3],
     ['7876',0,3,13.72,.6,9.95,4],['7876',5,7,8.84,.6,9.95,3]
-  ])aisle(edge(point(id,a),point(id,b)),w,n,base,top);
+  ])aisle(edge(point(id,a),point(id,b)),w,n,base,top,turn);
   yield;
+  const west=facade(158.06,83.46,-1,.1005);
   for(const sign of [-1,1]){
-    const side=facade(155.1+sign*1.39,83.77+sign*14.16,.097*sign,sign);
-    aisle(side,6.12,2,.46,9.47);
+    const [front,back]=[5.25,0].map(d=>{const p=west.P(sign*14.2,0,d);return [p[0],p[2]];});
+    aisle(sign>0?edge(front,back):edge(back,front),5.25,2,.46,9.47,.66,11.32);
+  }
+  function rake(f,x,w,y,h,d,back,lean){
+    const o=f.P(0,0),r=f.P(1,0),n=f.P(0,0,1),l=Math.hypot(h,w/2);
+    const depth=v=>lean?-(v-25.5)*lean:back;
+    for(const s of [-1,1]){
+      const a=s*h/l;
+      f.poly([[x+s*w/2,y+.31,d],[x,y+h+.31,d],[x,y+h+.31,depth(y+h+.31)],[x+s*w/2,y+.31,depth(y+.31)]],
+        red,4,[a*(r[0]-o[0]),w/2/l,a*(r[2]-o[2])]);
+    }
+  }
+  function crest(f,u,w){
+    for(let i=0;i<8;i+=mobile?2:1){
+      const t=i*.98/8.5;
+      f.block(u+w/2*(1-t)-.03,.18,25.45+i*.98,.43,.13-3.2*t,buff,.32);
+    }
+  }
+  function belfry(f,w,free){
+    f.block(0,w,21.5,3.9,.2,rose,.3,15);
+    if(free){
+      f.block(0,w+.82,21.4,.35,.42,red,.5);
+      f.block(0,w+.96,21.74,.16,.5,pale,.58);
+    }
+    for(let j=-1;j<=1;j++){
+      const u=j*1.7;
+      if(mobile||!free){
+        const arch=[];
+        for(let k=0;k<=8;k++)arch.push([Math.cos(k*Math.PI/8),Math.sin(k*Math.PI/8)]);
+        f.poly([[u-.52,21.95,.22],[u+.52,21.95,.22],...arch.map(([c,s])=>[u+c*.52,24.52+s*.52,.22])],glass);
+        for(let k=0;k<8;k++){
+          const [a,b]=[arch[k],arch[k+1]],q=([c,s],r)=>[u+c*r,24.52+s*r,.3];
+          f.poly([q(a,.52),q(a,.86),q(b,.86),q(b,.52)],k%2?rose:red);
+        }
+        for(const s of [-1,1])f.block(u+s*.64,.24,21.95,2.57,.4,red,.2);
+        f.block(u,1.7,21.83,.16,.42,red,.22);
+      }else f.portal(u,21.95,25.04,1.05,.31,red,rose,.24);
+      if(!mobile||!j){
+        f.gable(u,1.67,25.27,1.49,.55,rose,red);
+        rake(f,u,1.67,25.27,1.49,.22,0,.385);
+      }
+    }
+    if(!mobile)f.ring(0,25.83,.175,.076,.81,umber,true);
+    f.block(0,w+1.16,25.34,.39,.6,red,.9);
+    crest(f,0,w);
+  }
+  yield;
+  for(const [id,a,b,w,free,corner] of [['8721',2,3,6.56,1,-1],['8721',3,4,6.3,1,-1],['8721',4,0,6.56,0,0],
+    ['8723',2,4,6.56,1,1],['8723',1,2,6.3,1,1],['8723',0,1,6.56,0,0]]){
+    const f=edge(point(id,a),point(id,b));
+    belfry(f,w,free);
+    for(const s of free?[-1,1]:[]){
+      if(s!==corner||w<6.5)f.column(s*(w/2-.33),21.58,4.23,.32,.35,red,pale);
+    }
+    if(w<6.5)for(const s of [-1,1])apex(f,s*(w/2-.33),25.66,.29,.24);
   }
   // The apse follows each facet of the curved OSM ring with continuous courses.
   yield;
@@ -189,7 +245,7 @@ export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobi
     corbels(f,w,15.48,3);
   }
   yield;
-  westPorch(facade(158.06,83.46,-1,.1005));
+  westPorch(west);
   // Desktop stone carving. Sweep a rounded moulding around an arch and
   // compute the normal for each strip in the actual plane of the west wall.
   function roll(f,u,y,r,d,radius){
@@ -285,6 +341,7 @@ export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobi
         for(const y of [1.99,2.38])f.block(x+r*.154,.096,y,.086,3.66,gold,.11,20);
       }
     }
+    rake(f,0,3.04,10.61,.99,5.48,.5);
     for(let i=-2;i<=2;i++)glazing(f,i*2.91,12.02,19.49,2.02,.476,4);
     for(const s of [-1,1]){
       for(const k of [-1,1])glazing(f,s*11+k*1.38,14,19.5,1.63,.51);
@@ -297,7 +354,7 @@ export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobi
           rosette(f,q,7.55,.138,6.246);
         }
         // Carved finials and voussoirs following both pitches of the porch.
-        for(const [axis,width,y,h] of [[0,8.15,10.6,3.45],[10.84,7.35,7.35,2.78]]){
+        for(const [axis,width,y,h] of [[0,10.6,8.15,3.45],[10.84,7.35,7.35,2.78]]){
           for(const side of axis?[-1,1]:[s]){
             for(let k=1;k<12;k++){
               const x=axis*s+side*width*.5*k/12,v=y+h*(1-k/12);
@@ -321,13 +378,11 @@ export function* detailTrinity({facade,red,rose,dark,pale},{lin,g,cyl,parts,mobi
       for(let i=-1;i<=1;i++){
         const x=u+i*1.64;
         f.gable(x,1.67,25.27,1.49,.55,rose,red);
+        rake(f,x,1.67,25.27,1.49,.22,0,.385);
         f.ring(x,25.83,.175,.076,.81,umber,true);
         f.block(x,.22,26.46,.66,.69,red,.43);
       }
-      for(let i=0;i<8;i++){
-        const v=u+s*(3.12-i*.386);
-        f.block(v,.18,25.6+i*.98,.43,.25-i*.385,buff,.32);
-      }
+      crest(f,u,6.3);
       apex(f,u-.14,33.51,-3.29,.19);
     }
   }
