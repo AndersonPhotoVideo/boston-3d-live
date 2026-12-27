@@ -38,11 +38,12 @@ export function faces(T, K, M) {
 export const still = () => ({ blink: 0, open: 0, brow: 0, cross: 0, gx: 0, gy: 0, round: 0, t: random() * 3, b: 0, s: 0, say: 0, beat: 0, want: 0, wide: 0, up: 0, upTo: 0, dx: 0, dy: 0 });
 const ang = a => atan2(sin(a), cos(a));
 
-export function live(a, f, dt, talking, eye) {
+export function live(a, f, dt, talking, eye, level) {
   f.t -= dt; if (f.t < 0) { f.t = random() < .16 ? .24 : 1.6 + random() * 3.6; f.b = .17; }
   f.b = max(0, f.b - dt); const shut = f.b > 0 ? sin(PI * f.b / .17) ** .6 : 0, out = a.fall || a.down, sore = a.act === 'hurt' || a.act === 'hot';
   const lid = out ? 1 : max(shut, sore ? .85 : a.act === 'dizzy' ? .45 : a.mind ? .16 : 0); f.blink += (lid - f.blink) * min(1, dt * 45);
-  if (talking) { f.beat -= dt; if (f.beat < 0) { const rest = random() < .13; f.beat = rest ? .22 + random() * .2 : .075 + random() * .085; f.want = rest ? 0 : f.want > .45 ? .12 + random() * .2 : .5 + random() * .5; f.wide = random() < .3 ? 1 : random() * .3; if (random() < .16) f.upTo = random() * 1.5 - .35; } }
+  if (talking && level !== undefined && level !== null) { f.beat = 0; f.want = level; f.wide += (level > .5 ? .8 : .1) * dt; if (random() < dt * 1.4) f.upTo = random() * 1.5 - .35; }
+  else if (talking) { f.beat -= dt; if (f.beat < 0) { const rest = random() < .13; f.beat = rest ? .22 + random() * .2 : .075 + random() * .085; f.want = rest ? 0 : f.want > .45 ? .12 + random() * .2 : .5 + random() * .5; f.wide = random() < .3 ? 1 : random() * .3; if (random() < .16) f.upTo = random() * 1.5 - .35; } }
   else { f.want = a.act === 'cheer' || a.base === 'dance' ? .7 : sore ? .8 : a.act === 'puff' ? .25 : 0; f.wide = a.act === 'puff' ? 1 : 0; f.beat = 0; f.upTo = a.act === 'cheer' ? 1 : a.act === 'shrug' ? 1.1 : 0; }
   f.open += (f.want - f.open) * min(1, dt * 26); f.round += (f.wide - f.round) * min(1, dt * 18); f.brow += (f.upTo - f.brow) * min(1, dt * 9); f.cross += ((a.mind || a.act === 'point' ? 1 : 0) - f.cross) * min(1, dt * 8);
   f.s -= dt; if (f.s < 0) { f.s = .5 + random() * 1.8; f.dx = (random() - .5) * .24; f.dy = (random() - .5) * .12; }

@@ -1,7 +1,7 @@
 import { drawSteps, HEAD_TEXELS } from './life/people-draw.js';
 import { feet, step, pose, steer, BONES } from './life/people-motion.js';
 import { gear, wear } from './inside/gear.js';
-import { leadFigures, LEADS } from './life/lead-figures.js';
+import { createLead } from './life/lead-rig.js';
 
 const TAU = Math.PI * 2, { sin, cos, min, max, hypot, atan2 } = Math;
 const near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
@@ -10,9 +10,9 @@ const CHEST = BONES.indexOf('chest'), FIGURE = 'm1', EYE = 1.68, BOX = new URLSe
 
 export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }) {
   const button = document.getElementById('viewBtn');
-  let third = BOX || localStorage.getItem('boston.third') === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null, belt = null, box = null, tailor = null, W = null;
+  let third = BOX || (localStorage.getItem('boston.third2') || (/[?&]game=off/.test(location.search) || navigator.webdriver && !/[?&]game=/.test(location.search) ? 'off' : 'on')) === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null, belt = null, box = null, tailor = null, W = null;
 
-  let own = null, forced = false;
+  let own = null, forced = false, pilot = null;
   async function load() {
     asked = true;
     try {
@@ -31,7 +31,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       D.group.name = 'Walker';
       D.group.visible = false;
       scene.add(D.group);
-      own = box ? null : await leadFigures(T, D, { mobile, most: 1, only: LEADS.mack }).catch(e => (console.warn(e), null)); if (own) { D.group.add(own.group); dress(look); }
+      own = box ? null : await createLead(T, D, 'mack', { mobile, most: 1, fig: FIGURE }).catch(e => (console.warn(e), null)); if (own) { D.group.add(own.group); wire?.(own.group); dress(look); }
       home = null; if (look) dress(look);
     } catch (e) { asked = false; console.warn(e); }
   }
@@ -50,7 +50,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
   }
   function set(on) {
     third = on; forced = false;
-    localStorage.setItem('boston.third', on ? 'on' : 'off');
+    localStorage.setItem('boston.third2', on ? 'on' : 'off');
     button.setAttribute('aria-pressed', on);
   }
   button.setAttribute('aria-pressed', third);
@@ -88,10 +88,10 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       return;
     }
     step(a, a.B, dt, vx, vz, ground);
-    if (own) { if (a.fig === D.blank) own.add(LEADS.mack, 0); own.flush(); }
     const d = D.data;
     self.act?.(a, dt);
-    pose(a, a.B, d, HEAD_TEXELS * 4);
+    pose(a, a.B, d, HEAD_TEXELS * 4); a.ctl = own && self.hero ? self.hero.control(a, vx, vz) : null; a.dye = look; a.hat = !!hat;
+    if (own) { if (a.fig === D.blank) own.add(a, d, HEAD_TEXELS * 4, dt); own.flush(); }
     d[0] = a.x; d[1] = a.y; d[2] = a.z; d[3] = a.size; d[4] = a.fig; d[5] = look?.top || 0; d[6] = look?.low || 0; d[7] = look?.hair || 0;
     d[8] = 1; d[9] = d[5] ? F.lum[0] : 0; d[10] = d[6] ? F.lum[1] : 0; d[11] = d[7] ? F.lum[2] : 0; if (hat) wear(hat, a, d, HEAD_TEXELS * 4, F.joints); if (belt) wear(belt, a, d, HEAD_TEXELS * 4, F.joints, CHEST);
     d[12] = F.joints[39]; d[13] = F.joints[41] - .06; d[14] = F.joints[51]; d[15] = 0;
@@ -99,24 +99,24 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
   }
 
   const self = {
-    act: null, show(v) { forced = v; },
+    act: null, get hero() { return own && a?.fig === D?.blank ? pilot : null; }, set hero(v) { pilot = v; }, hand() { return own?.bone(a, 'RightHand'); }, get grip() { return own?.head.grip; }, show(v) { forced = v; },
     get third() { return third; }, set, dress, get look() { return look; }, get body() { return a; }, get mix() { return mix; }, get lead() { return box; },
     update(dt, camera, y) {
-      const walking = !state.fly && !state.drive && !state.overview, on = (third || forced) && walking && !document.body.classList.contains('armed');
+      const walking = !state.fly && !state.drive && !state.overview, on = (third || forced) && walking && (!document.body.classList.contains('armed') || !D || !!self.hero);
       if (on && !asked) load();
       const to = on && D ? 1 : 0; state.heft = to;
       mix = !walking ? 0 : reduced ? to : max(0, min(1, mix + (to ? 1 : -1) * dt * 3.2));
       if (!D) return;
       W?.clear(); const sewn = !!(W && look?.wear && !W.waiting); for (const g of [hat, belt]) if (g) g.visible = !sewn;
-      if (!mix) { D.group.visible = false; home = null; state.haul = undefined; return; }
+      if (!mix) { if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); } D.group.visible = false; home = null; state.haul = undefined; return; }
       const city = getCity(), world = city.world, k = mix * mix * (3 - 2 * mix);
-      floor = y;
+      floor = y; const shot = self.hero?.cam; y += state.hop || 0;
       body(dt, y, city);
       const { x, z, yaw, pitch } = state, tall = min(1, camera.aspect), rx = cos(yaw), rz = sin(yaw);
-      const wide = clear(world, x, y + 1.5, z, rx, 0, rz, .46 * tall, .25);
+      const wide = clear(world, x, y + 1.5, z, rx, 0, rz, (shot?.side ?? .46) * (shot && tall < 1 ? .75 : tall), .25);
       side += (wide - side) * (wide < side ? 1 : 1 - Math.exp(-dt * 5));
-      const fx = sin(yaw) * cos(pitch), fy = sin(pitch), fz = -cos(yaw) * cos(pitch), px = x + rx * side * k, pz = z + rz * side * k, py = y + EYE - .12 * k;
-      let far = (tall < 1 ? 3.7 : 3.9) * k;
+      const fx = sin(yaw) * cos(pitch), fy = sin(pitch), fz = -cos(yaw) * cos(pitch), px = x + rx * side * k, pz = z + rz * side * k, py = y + EYE + ((shot?.tall || 0) - .12) * k;
+      let far = (tall < 1 ? .95 : 1) * (shot?.far ?? 3.9) * k; const zoom = shot ? 1 + (shot.zoom - 1) * k : 1; if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
       far = clear(world, px, py, pz, -fx, -fy, -fz, far, .22);
       if (fy > 0) far = min(far, (py - y - .35) / fy);
       reach = far < reach ? far : reach + (far - reach) * (1 - Math.exp(-dt * 5));
@@ -124,7 +124,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       camera.position.set(px - fx * reach, py - fy * reach + .22 * k * min(1, reach), pz - fz * reach);
       const low = world.reach ? y + .25 : city.height(camera.position.x, camera.position.z) + .3;
       if (camera.position.y < low) camera.position.y = low;
-      D.group.visible = reach > .75;
+      D.group.visible = reach > .75; self.reach = reach;
     },
   };
   return self;

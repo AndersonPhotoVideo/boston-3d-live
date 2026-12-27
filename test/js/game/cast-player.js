@@ -51,7 +51,9 @@ export function createPlayer(G, people, beasts, fight) {
     hands.position.copy(camera.position); hands.quaternion.copy(camera.quaternion);
     const L = act === 'jab' ? a : [0, 0, 0], R = act && act !== 'jab' ? a : [0, 0, 0]; l.position.set(-w + L[0], -.215 + bob - drop + L[1], -.40 + L[2]); r.position.set(w + R[0], -.23 - bob - drop + R[1], -.38 + R[2]); l.rotation.set(.45 + L[2] * .9, -.24 - L[0] * .3, .15); r.rotation.set(.45 + R[2] * .9, .24 - R[0] * (act === 'hook' ? 2.2 : .3), -.15);
   }
+  const CLIP = { jab: 'jab', punch: 'cross', hook: 'hook', throw: 'throw' }, melee = { play: '', at: 0, id: 0, guard: false }; let tries = 0, acted = null;
   G.host.walker.act = (a, dt) => {
+    if (act !== acted || act && body.actT < dt * 1.5) { acted = act; tries++; } melee.play = CLIP[act] || ''; melee.at = body.actT * (act === 'hook' ? .78 : 1); melee.id = tries; melee.guard = !act && idle < 1.6; state.melee = melee; state.posed = !!(api.hold && !act) || act === 'puff';
     reset(o); let on = false; if (api.hold && !act) { ACTS[api.hold]?.(o, body, body.t); on = true; if (state.push) { a.h = state.aimed; a.wh = 0; } } else if (act) { ACTS[act]?.(o, body, body.actT); on = true; } else if (idle < 1.6) { ACTS.guard(o, body, body.t); on = true; }
     const q = 1 - exp(-dt * (on ? o.rate : 7)); if (act) { const w = target && !target.body ? atan2(target.x - a.x, -(target.z - a.z)) : state.yaw; a.h += near(w - a.h) * (1 - exp(-dt * 18)); }
     for (const [t, s] of [[a.armL, o.L], [a.armR, o.R]]) { if (t.k < .03 && s[0] > .1) { t.x = .2; t.y = -.36; t.z = -.1; } t.k += (s[0] - t.k) * q; if (s[0] > .02) { t.x += (s[1] - t.x) * q; t.y += (s[2] - t.y) * q; t.z += (s[3] - t.z) * q; t.out += (s[4] - t.out) * q; } }

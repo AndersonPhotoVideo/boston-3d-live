@@ -1,5 +1,5 @@
 export const OUTFITS = [
-  { id: 'mack', name: 'Your usual', sub: 'Flannel. Smells like the usual.', price: 0, fig: 'm1' },
+  { id: 'mack', name: 'Your usual', sub: 'Navy tee. Smells like the usual.', price: 0, fig: 'm1' },
   { id: 'track', name: 'Tracksuit of Champions', sub: 'Champions of what is unclear', price: 120, fig: 'm5', top: 0x1f6b45, low: 0x1f6b45, hat: 'beanie:#f2efe6' },
   { id: 'sox', name: 'Bleacher Creature', sub: 'Pre-stained with mustard', price: 90, fig: 'm4', top: 0xb3261c, low: 0x26344f, hat: 'cap:#1c2a4a' },
   { id: 'banker', name: 'Finance Bro', sub: 'Vest energy without the vest', price: 480, fig: 'm3', top: 0x26344f, low: 0xb8a88a, hat: 'shades' },

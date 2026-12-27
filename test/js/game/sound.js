@@ -145,6 +145,10 @@ export function create(G) {
     const s = l.src = ctx.createBufferSource(), g = l.out = ctx.createGain(); s.buffer = l.buf; g.gain.value = LOUD; s.connect(g); g.connect(master); l.from = ctx.currentTime - l.at; s.start(0, l.at);
     s.onended = () => { g.disconnect(); if (l.src !== s) return; l.src = null; l.on = false; if (line === l) { line = null; talking = .01; } };
   }
+  function mouth() {
+    const l = line; if (!l?.src || !l.buf || !ctx) return null; const b = l.buf, d = b.getChannelData(0), at = ctx.currentTime - l.from, rms = (t, w) => { const i = max(0, Math.floor(t * b.sampleRate)), n = Math.floor(w * b.sampleRate); let s = 0, k = 0; for (let e = i; e < i + n && e < d.length; e += 16) { s += d[e] * d[e]; k++; } return Math.sqrt(s / (k || 1)); };
+    if (!l.peak) { l.peak = .02; for (let t = 0; t < b.duration; t += .05) l.peak = max(l.peak, rms(t, .05)); } const v = rms(at + .02, .045) / l.peak; return min(1, max(0, (v - .10) * 1.7));
+  }
   function cut(l) { const s = l.src, t = ctx.currentTime; if (!s) return; l.at = min(l.buf.duration, max(0, t - l.from)); l.src = null; l.out.gain.setTargetAtTime(0, t, .012); s.stop(t + .06); }
   function robot(text, who) {
     line = null; talking = 1.2 + text.length * .05; apply(); if (!ROBOT || who === 'mack' || !cfg.on || !cfg.speech || !synth || navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
@@ -163,5 +167,5 @@ export function create(G) {
     if (talking > 0 && !line?.on) { talking -= dt; if (talking <= 0) { talking = 0; apply(); } }
     if (!ctx || (beat -= dt) > 0) return; beat = .07; for (const l of loops) { l.start(); l.tune(); }
   }
-  return { play, loop, music, speak, hush, apply, update, speaking: t => !!(line?.on && line.text === t), aloud: t => !!(line?.on && line.text === t && (!line.secs || line.src)), get tapes() { return shelf; }, get city() { return city; }, get talking() { return talking > 0; }, quiet(v) { muffled = v; apply(); }, names: Object.keys(KIT), get now() { return wanted; }, get awake() { return ctx?.state === 'running'; }, get bus() { return ctx && { ctx, fx, out: master }; } };
+  return { play, loop, music, speak, mouth, hush, apply, update, speaking: t => !!(line?.on && line.text === t), aloud: t => !!(line?.on && line.text === t && (!line.secs || line.src)), get tapes() { return shelf; }, get city() { return city; }, get talking() { return talking > 0; }, quiet(v) { muffled = v; apply(); }, names: Object.keys(KIT), get now() { return wanted; }, get awake() { return ctx?.state === 'running'; }, get bus() { return ctx && { ctx, fx, out: master }; } };
 }

@@ -79,7 +79,7 @@ export function createKit(G) {
     kit.coat = look ? [look, { show: 0, sleeve }] : null;
     if (!look) { w.dress(mine.look); arms(null); if (peek > 0 && shy) w.set(false); mine = null; peek = 0; return; }
     if (!mine) mine = { look: w.look }; w.dress({ ...look, fig: look.fig || mine.look?.fig || 'm1', hair: mine.look?.hair || 0 }); arms(sleeve);
-    if (show && !(peek > 0)) { shy = !w.third; if (shy) { w.set(true); localStorage.setItem('boston.third', 'off'); } peek = show; }
+    if (show && !(peek > 0)) { shy = !w.third; if (shy) { w.set(true); localStorage.setItem('boston.third2', 'off'); } peek = show; }
   };
   kit.dressed = () => !!mine;
   function undress(dt) { if (!(peek > 0) || kit.cut.on || (peek -= dt) > 0) return; peek = 0; if (shy) G.host.walker.set(false); }

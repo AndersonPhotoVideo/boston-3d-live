@@ -20,6 +20,7 @@ import {createTimeOfDay} from './tod.js';
 import {createGuns} from './guns.js';
 import {openTour} from './tour.js';
 import {createWalker} from './walker.js';
+import {createHero} from './hero.js';
 import {createInside} from './inside/index.js';
 import {addFlood,collectFloods,setFloods,scoped,letGo} from './night.js';
 import {pace,finish} from './steps.js';
@@ -889,7 +890,7 @@ function update(dt,force=false,soft=false){
   if(!(state.drive&&session)){
     camera.position.set(x-Math.sin(h)*radius,base+zoom*Math.sin(tilt)*f,z+Math.cos(h)*radius);
     camera.rotation.set(pitch*(1-f)-tilt*f,-h,0,'YXZ');
-    walker.update(dt,camera,eye);
+    hero.step(dt);walker.update(dt,camera,eye);
     session?.idle(dt);   // parked car: hidden in other districts; eases the camera out of the car
   }
   game?.lens?.(camera,dt);
@@ -1069,6 +1070,7 @@ const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city
   onLeave:()=>{tod.apply();light.position(state.x,0,state.z,false,true);eye=city.height(state.x,state.z)+city.world.pavementY(state.x,state.z);$('district').textContent=places[active][0];$('street').textContent=places[active][1];if(location.hash.startsWith('#inside-'))history.replaceState(null,'','#'+active);}});
 const walker=createWalker(T,{scene,state,mobile,getCity:()=>inside.on?inside.stage:city,reduced,wire:o=>light.wire(o)});
 const guns=createGuns(T,{scene,camera,state,wire:g=>light.wire(g),getCity:()=>city,reduced});
+const hero=createHero({state,walker,guns});walker.hero=hero;guns.hero(hero,walker);
 const doorstep=place=>{const d=Object.values(place.doors)[0],away=([,p])=>Math.hypot(p[3]-d.x,p[4]-d.z);return Object.entries(places).filter(([,p])=>p[2]===place.home).sort((a,b)=>away(a)-away(b))[0][0];};
 async function visit(id){
   const place=inside.PLACES.find(p=>p.id===id);
@@ -1084,7 +1086,7 @@ for(const p of inside.PLACES.filter(p=>!p.dev&&!p.shop)){
   b.onclick=()=>visit(p.id).catch(fail);
   document.querySelector('nav').append(b);
 }
-window.boston={gov,post,guns,walker,inside,visit,relayed,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
+window.boston={gov,post,guns,hero,walker,inside,visit,relayed,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,far,bridges,flyovers,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0||!!light.twist&&!light.hold;},get owner(){return city&&ownerAt(city.key,state.x,state.z);},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},
   get drive(){return state.drive?session:null;},

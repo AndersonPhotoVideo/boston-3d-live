@@ -16,6 +16,15 @@ export function seat(G, s) {
   const p = G.here(s); G.state.seat = { ...G.state.seat, x: p.x, z: p.z, heading: s.yaw + p.turn };
 }
 
+let crew = [];
+async function stage(G, s) {
+  for (const a of crew) if (!a.freed) a.free(); crew = []; if (!s.fight) return;
+  const C = G.mods.cast, P = G.mods.places, me = G.state, S = Math.sin, K = Math.cos; await C.load(); for (let i = 0; i < 40 && !G.host.walker.hand(); i++) await new Promise(r => setTimeout(r, 250));
+  const y = me.yaw, x = me.x, z = me.z; if (!P.owns(1)) P.arm(1, 90); G.host.walker.set(true); G.host.guns.pick(1);
+  for (let i = 0; i < s.fight; i++) { const d = 13 + i % 2 * 5, w = (i - (s.fight - 1) / 2) * 4.2; crew.push(C.spawn('goon', { spot: G.there(x + S(y) * d + K(y) * w, z - K(y) * d + S(y) * w), yaw: y + Math.PI })); }
+  G.after(4, () => crew.forEach((a, i) => { if (!a.freed && !a.down) C.brawl(a, { gun: i === 1, power: 5, leash: 40 }); }));
+}
+
 export function guide(G, tour) {
   const ui = G.mods.ui, bar = document.createElement('div'), name = document.createElement('button'), next = document.createElement('button');
   const css = document.createElement('style');
@@ -33,6 +42,7 @@ export function guide(G, tour) {
       if (G.state.drive) G.host.exitDrive();
       if (s.inside) { ui?.hush?.(); await G.host.visit(s.inside); if (s.stand) G.host.inside.stand(...s.stand); }
       else { await G.teleport({ k: s.k, x: s.x, z: s.z }, s.yaw); if (s.pitch !== undefined) window.boston.state.pitch = s.pitch; if (s.car) { seat(G, s); await G.host.enterDrive(); } }
+      stage(G, s).catch(e => console.error('tour', e));
       const u = new URL(location.href); u.searchParams.set('see', s.id); u.hash = ''; history.replaceState(null, '', u);
       if (s.note) ui?.toast?.(s.note, { icon: 'flag', ms: 5200 });
     } catch (e) { console.error('tour', e); } finally { await ui?.fade?.(false, .35); busy = false; }
@@ -40,7 +50,7 @@ export function guide(G, tour) {
   next.onclick = () => to(tour.i + 1);
   name.onclick = async () => { const i = await ui.ask('What changed', tour.list.map(s => ({ label: s.title, sub: s.note || '' })), { close: 'Stay here' }); if (Number.isInteger(i) && i >= 0 && tour.list[i]) to(i); };
   const door = G.mods.places?.shops?.mem; if (door) Object.assign(door.carded ||= {}, { hi: 1, barbs: 1 });
-  label(); sky(tour.at);
+  label(); sky(tour.at); if (tour.at.fight) stage(G, tour.at).catch(e => console.error('tour', e));
   if (tour.at.note) G.after(2, () => ui?.toast?.(tour.at.note, { icon: 'flag', ms: 5200 }));
   return { to, get at() { return tour.at; } };
 }

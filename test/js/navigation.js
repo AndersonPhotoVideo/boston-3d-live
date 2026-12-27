@@ -127,13 +127,15 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
     up=down=0;
     const f=move.y+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');
     const r=move.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
-    const speed=(pressed('ShiftLeft','ShiftRight')?3.85:1.82+2.03*move.rim)/Math.max(1,Math.hypot(f,r));
+    const run=s.heft?4.7:3.85,speed=(s.slow||(pressed('ShiftLeft','ShiftRight')?run:1.82+(run-1.82)*move.rim))/Math.max(1,Math.hypot(f,r));
     const a=Math.sin(s.yaw),b=Math.cos(s.yaw),k=1-Math.exp(-dt*13);
     const wx=(a*f+b*r)*speed,wz=(a*r-b*f)*speed,go=Math.hypot(wx,wz)>.1;
+    s.wish={x:wx,z:wz};
     if(s.push)[vx,vz]=s.push(wx,wz,dt);
+    else if(s.burst)[vx,vz]=s.burst(dt);
     else if(s.heft){pace.vx=vx;pace.vz=vz;haste(pace,wx,wz,dt,s.face,s.haul);if(s.haul)s.aim=go?speed*Math.hypot(f,r):0;vx=pace.vx;vz=pace.vz;}
     else{vx+=(wx-vx)*k;vz+=(wz-vz)*k;}
-    s.going=s.push?s.aimed:go?Math.atan2(wx,-wz):null;
+    s.going=s.push?s.aimed:s.burst?Math.atan2(vx,-vz):s.square?s.yaw:go?Math.atan2(wx,-wz):null;
     if(Math.abs(vx)+Math.abs(vz)<.001)return 0;
     const x=s.x,z=s.z;
     world.moveWalker(s,vx*dt,vz*dt);

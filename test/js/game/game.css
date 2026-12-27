@@ -572,3 +572,5 @@ html :is(#g-act,#g-also),html.driving :is(#g-act,#g-also){--ax:calc(var(--sl) + 
 #game-ui *,#game-ui{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 #g-fade{transition-duration:.2s!important}
 }
+#aim.hit::after{content:"";position:absolute;inset:-9px;background:linear-gradient(45deg,transparent 46%,#fff 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#fff 46% 54%,transparent 54%);-webkit-mask:radial-gradient(circle,transparent 34%,#000 36%);mask:radial-gradient(circle,transparent 34%,#000 36%);filter:drop-shadow(0 0 1px #000)}
+#aim.hit.big::after{inset:-13px;background:linear-gradient(45deg,transparent 45%,#ff5a3c 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#ff5a3c 45% 55%,transparent 55%)}
