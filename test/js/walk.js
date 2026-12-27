@@ -994,7 +994,7 @@ function frame(now){
   if(!ready||document.hidden)return;
   gov.open(now);
   clock+=dt;
-  if(!game?.paused){tod.update(dt);update(dt);}
+  if(!game?.paused){tod.update(dt,!!inside.on);update(dt);}
   if(!game?.paused)guns.update(dt);
   game?.update(dt);
   if(!inside.on&&(state.fly||!state.drive&&!state.overview||state.drive&&session)){

@@ -16,7 +16,7 @@ export function createPhone(G, ui) {
   const note = () => { const n = unread + [...apps.values()].reduce((s, a) => s + count(a), 0), i = document.querySelector('#g-phone i'); i.hidden = !n; i.setAttribute('aria-label', n + ' new'); };
   function app(id, o) { if (!o) apps.delete(id); else apps.set(id, { ...apps.get(id), ...o, id }); note(); if (sheet === 'home') front(); }
   function front() {
-    sheet = 'home'; el.dataset.app = ''; screen.className = 'screen front'; screen.replaceChildren(); const d = new Date(); clock.textContent = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    sheet = 'home'; el.dataset.app = ''; screen.className = 'screen front'; screen.replaceChildren(); clock.textContent = G.mods.sky?.time || new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     const grid = make('div', 'apps', '', screen);
     for (const a of [...apps.values()].sort((p, q) => (p.order ?? 50) - (q.order ?? 50))) { const b = make('button', 'app', `<span style="--c:${a.colour || '#0b6b3a'}">${icon(a.icon || 'star')}${count(a) ? `<i>${count(a)}</i>` : ''}</span><b></b>`, grid); b.lastChild.textContent = a.name; b.onclick = () => { ui.tick(); launch(a.id); }; }
     if (!ui.touch) grid.firstChild?.focus({ preventScroll: true });

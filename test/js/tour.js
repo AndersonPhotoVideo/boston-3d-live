@@ -22,8 +22,8 @@ export function guide(G, tour) {
   css.textContent = `#tour{position:fixed;z-index:8;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;max-width:min(62vw,420px);border-radius:7px;overflow:hidden;background:#142328e6;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 1px 6px #0006}#tour button{all:unset;min-height:44px;padding:0 13px;cursor:pointer;display:flex;align-items:center;white-space:nowrap}#tour button:first-child{overflow:hidden;min-width:0}#tour span{overflow:hidden;text-overflow:ellipsis}#tour button:last-child{background:#ffb81c;color:#142328}#tour button:focus-visible{outline:2px solid #fff;outline-offset:-3px}html.titled #tour,html.menu #tour{display:none}@media (orientation:landscape){html:not(.titled):not(.menu):has(#tour) :is(#g-lane,#g-say){margin-top:50px}}@media (orientation:portrait){#tour{top:calc(max(8px,env(safe-area-inset-top)) + 96px)}}`;
   bar.id = 'tour'; name.append(document.createElement('span')); next.textContent = 'Next'; next.setAttribute('aria-label', 'Go to the next change'); bar.append(name, next);
   document.head.append(css); document.body.append(bar);
-  let busy = false, home = null;
-  const sky = s => { const tod = G.host.tod; if (s.time) { home ??= tod.mode; tod.set(s.time, true, false); } else if (home) { tod.set(home, true, false); home = null; } };
+  let busy = false;
+  const sky = s => { const tod = G.host.tod; tod.pace?.(s.rate || 1); if (s.time || tod.running) tod.set(s.time || 'golden', true, false); else tod.rest(undefined, true); };
   const label = () => { name.firstChild.textContent = `${tour.i + 1}/${tour.list.length}  ${tour.at.title}`; name.setAttribute('aria-label', `Now at ${tour.at.title}. Choose another change`); };
   async function to(i) {
     if (busy) return; if (G.busy) { ui?.toast?.('Finish or quit this job first.', { icon: 'flag', tone: 'bad' }); return; }

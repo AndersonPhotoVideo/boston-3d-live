@@ -87,7 +87,7 @@ export function create(G) {
       m.closed = true; save.live = null; G.dirty();
       kit.stop(new Quit()); kit.scrub(); kit.music(null); G.held = false; m.onBump = null; kit.costume(null); if (M.end) try { M.end(m); } catch (e) { console.warn(e); }
       kit.skipCuts = false; if (m.rode && kit.motors?.swap) try { const back = m.was ?? m.rode.was; if (back) await kit.motors.swap(back); else { await kit.walk(null); await kit.motors.none(); } } catch (e) { console.warn(e); }
-      kit.law?.hold?.(false); kit.law?.clear?.(); if (G.host.tod.mode === 'night' && !M.stayDark) G.host.tod.set('golden', false, false);
+      kit.law?.hold?.(false); kit.law?.clear?.(); if (!M.stayDark) G.host.tod.rest();
       current = null; stale = true; freeAt = G.time;
     }
     if (passed && !M.stays) kit.lookOut();
