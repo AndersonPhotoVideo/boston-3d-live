@@ -21,7 +21,7 @@ export function createSim(graph, opts) {
   const lanes = graph.links.filter(l => l.edge), near = [], list = [], guests = [], kin = [], pool = [], none = [];
   const stat = { spawned: 0, recycled: 0, hard: 0, late: 0, knocks: 0, passes: 0, popped: 0, want: 0 };
   const fadeFrom = 165;   // beyond this a car may fade in or out in plain view
-  let now = 0, nearX = Infinity, nearZ = Infinity, span = reach, midX = 0, midZ = 0, pace = 0, frameNo = 0, wide = true, share = 0, mass = 0, folk = none, eye = null;
+  let now = 0, nearX = Infinity, nearZ = Infinity, span = reach, midX = 0, midZ = 0, pace = 0, frameNo = 0, wide = true, share = 0, mass = 0, full = 0, folk = none, eye = null;
   for (const k of kinds) share += k.share;
   // Tightest bend of each junction path, for long vehicles.
   for (const l of graph.links) if (l.node) { let v = Infinity; for (let i = 0; i < l.n; i++) v = Math.min(v, l.v[i]); l.radius = v * v / 2.5; }
@@ -564,7 +564,7 @@ export function createSim(graph, opts) {
       const dx = Math.max(l.x0 - x, 0, x - l.x1), dz = Math.max(l.z0 - z, 0, z - l.z1);
       if (dx * dx + dz * dz < span * span) { near.push(l); if (l.halt > 9) mass += l.mass; }
     }
-    stat.want = Math.min(max, Math.round(mass / (opts.metres ?? 34)));
+    full = Math.min(max, mass / (opts.metres ?? 34));
   }
   function spawn(fresh) {
     let t = r() * mass, l = null;
@@ -613,6 +613,7 @@ export function createSim(graph, opts) {
     pace = p.car ? clamp(((p.speed || 0) - 11) * 1.4, 0, 45) : 0; const lead = you.v > 3 ? pace * 2 / you.v : 0;
     midX = p.x + you.vx * lead; midZ = p.z + you.vz * lead; span = reach + pace * 1.2;
     if (Math.abs(midX - nearX) + Math.abs(midZ - nearZ) > 25) around(midX, midZ);
+    stat.want = Math.round(full * (opts.level?.() ?? 1)); let spare = list.length - stat.want;
 
     for (let i = list.length - 1; i >= 0; i--) {
       const c = list[i], d = Math.hypot(c.x - p.x, c.z - p.z), far = Math.hypot(c.x - midX, c.z - midZ);
@@ -625,6 +626,7 @@ export function createSim(graph, opts) {
         const left = c.link.L - c.s;
         if (left < 2 + c.v * 1.5 && c.fadeTo) { if (shows(c)) c.fadeTo = 0; else if (left < 3) { drop(i); continue; } }
       }
+      if (spare > 1 && d > 45 && !c.mode && (c.look -= dt) <= 0) { c.look = .3 + r() * .5; if (!shows(c)) { drop(i); spare--; continue; } }
       if (far > span * 1.15 || rules.tidy && c.still > 45 && d > 30 || c.mode === 2 && c.still > 14) {
         c.look -= dt; if (c.look > 0) continue; c.look = .3 + r() * .3;
         if (!shows(c)) drop(i); else if (d > fadeFrom || c.mode === 2 && c.still > 70) c.fadeTo = 0;

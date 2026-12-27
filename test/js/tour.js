@@ -23,7 +23,7 @@ export function guide(G, tour) {
   bar.id = 'tour'; name.append(document.createElement('span')); next.textContent = 'Next'; next.setAttribute('aria-label', 'Go to the next change'); bar.append(name, next);
   document.head.append(css); document.body.append(bar);
   let busy = false;
-  const sky = s => { const tod = G.host.tod; tod.pace?.(s.rate || 1); if (s.time || tod.running) tod.set(s.time || 'golden', true, false); else tod.rest(undefined, true); };
+  const sky = s => { const tod = G.host.tod; tod.pace?.(s.rate || 1); if (s.time || tod.running) tod.set(s.time || 'golden', true, false); else tod.rest(undefined, true); if (s.at !== undefined && tod.running) tod.run(true, s.at); };
   const label = () => { name.firstChild.textContent = `${tour.i + 1}/${tour.list.length}  ${tour.at.title}`; name.setAttribute('aria-label', `Now at ${tour.at.title}. Choose another change`); };
   async function to(i) {
     if (busy) return; if (G.busy) { ui?.toast?.('Finish or quit this job first.', { icon: 'flag', tone: 'bad' }); return; }

@@ -230,7 +230,7 @@ const bovaFace = (c, W, H) => {
   rect(c, W * .08, H * .84, W * .84, H * .1, '#c8202c'); paint(c, 'fira', 'OPEN 24hrs', W / 2, H * .89, H * .05, W * .72, '#ffffff');
 };
 function bovas(k) {
-  const S = new Shop(k, WALLS.bovas, .24, .21), G = S.signs, F = S.F, l = F.map(f => f.L), steel = '#b9b9b5';
+  const S = new Shop(k, WALLS.bovas, .24, .21), G = S.signs, F = S.F, l = F.map(f => f.L), steel = '#b9b9b5'; S.closing = 15;
   const ops = [[[.5, 2.75, .95, 2.6]], [[.35, 1.35, 0, 2.6]], [[.35, l[2] - .25, .95, 2.75]], [[.5, 1.55, 0, 2.6], [1.85, l[3] - .2, .95, 2.6]], [[.5, 3.1, .95, 2.6], [3.7, 4.7, 0, 2.6], [5.4, 7.7, .95, 2.6]]];
   F.forEach((f, i) => {
     S.skin(i, 0, 2.95, ops[i], '#cdc8bd', { finish: SURF.PAINT });

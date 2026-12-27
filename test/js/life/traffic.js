@@ -5,7 +5,7 @@ import { laneGraph } from './traffic-graph.js';
 import { createSim } from './traffic-sim.js';
 import { carSteps, KINDS } from './traffic-cars.js';
 import { strike, pushOut } from './traffic-crash.js';
-import { onTod } from '../night.js';
+import { onTod, tod } from '../night.js';
 import { MAPS, margin } from '../aerial/maps.js';
 import { painted } from '../aerial/decks.js';
 
@@ -23,7 +23,7 @@ export function* trafficSteps(T, ctx) {
     return false;
   };
   let clock = 0;
-  const sim = createSim(graph, { ...size, kinds: KINDS, seed: 7719, collide: world.collide, height, hides });
+  const sim = createSim(graph, { ...size, kinds: KINDS, seed: 7719, collide: world.collide, height, hides, level: () => tod.cur?.cars ?? 1 });
   const cars = yield* carSteps(T, { max: size.max, mobile });
   onTod('traffic-' + key, cars.tod);
 

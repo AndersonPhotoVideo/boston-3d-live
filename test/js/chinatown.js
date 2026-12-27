@@ -40,7 +40,7 @@ export function createChinatown(T, world, { streets, mobile = false } = {}) {
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
   const mat = (map, night = .5, extra = {}) => {
     const m = new T.MeshStandardMaterial({ map, roughness: .6, metalness: 0, side: T.DoubleSide, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .0, ...extra });
-    lit.push([m, 0, night]); return m;
+    lit.push([m, 0, night, .8 + lit.length * .137 % .5]); return m;
   };
 
   // ---- sign textures ----
@@ -244,7 +244,7 @@ export function createChinatown(T, world, { streets, mobile = false } = {}) {
   }
 
   onTod('chinatown-street', cur => {
-    for (const [m, base, nightVal] of lit) m.emissiveIntensity = base + (nightVal - base) * cur.night;
+    for (const [m, base, nightVal, shut = 2] of lit) m.emissiveIntensity = (base + (nightVal - base) * cur.night) * (1 - .8 * Math.min(1, Math.max(0, (cur.late - shut) / .04)));
   });
   group.userData.stats = { shops: shops.length, strings: strings.length, lanterns: lanterns.length, lamps: lampSpots.length, booths: booths.length };
   return { group, stats: group.userData.stats };

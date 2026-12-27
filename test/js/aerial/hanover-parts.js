@@ -1,6 +1,7 @@
 import { LETTERS } from './northend-letters.js';
 import { fascia, bracket, drain, meters, tins, clay, crates, bench } from './worn.js';
 import { Shop, paint, facing, along, shift, rect, rim, menu, beam, front, xyz, SURF, CAFE, CASES, SHELVES } from './northend-parts.js';
+import { HOURS } from './hanover-data.js';
 
 LETTERS.slab = { cap: 350, g: {
   ' ': [140, ''],
@@ -19,6 +20,7 @@ export function row(k, list) {
   for (const [line, deep, draw, gap = .1, worn = false] of list) {
     S = new Shop(k, line, deep, gap); S.worn = worn;
     if (G) S.signs = G; else G = S.signs;
+    S.closing = HOURS.get(line) ?? S.closing;
     S.panes = P[+worn] ||= S.panes;
     draw(S, G, S.f, S.L);
   }

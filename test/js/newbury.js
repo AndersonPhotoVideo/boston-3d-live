@@ -3,7 +3,7 @@
 //   createNewbury(THREE, helpers) -> { materials, newBuffers(), planModule, shopOps, storefront, flat, fasciaAndAwnings,
 //                                      forecourt, burn, dispose }
 // The geometry helpers (poly, box, W ...) are closures of createBuildings, so they come in as `h`.
-import { SURF, SURF_U } from './surfaces.js';
+import { SURF, SURF_U, closes, NEVER } from './surfaces.js';
 import { share } from './squeeze.js';
 
 const SIGN_NAMES = ['MAISON LAURENT', 'Newbury Books', 'THE GALLERY', 'Cafe Berkeley', 'ATELIER NOIR', 'Fine Jewelers', 'Back Bay Optical',
@@ -258,7 +258,7 @@ export function* createNewbury(THREE, h) {
   sheets.set(mobile, canvas);
   const atlas = new THREE.CanvasTexture(canvas);
   atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 8; atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping; share(atlas);
-  const uvAt = (x, y) => [x / AW, 1 - y / AH];
+  const uvAt = (x, y) => [x / AW + shut * 2, 1 - y / AH];
   const night = SURF_U.uNight;
   const signMat = new THREE.MeshStandardMaterial({ map: atlas, roughness: .55, metalness: .05, side: THREE.DoubleSide });
   signMat.onBeforeCompile = sh => {
@@ -272,7 +272,9 @@ export function* createNewbury(THREE, h) {
       .replace('#include <normal_fragment_maps>', FACE_BUMP)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * (uNightSign * .55 + (1.0 - uNightSign) * faceGlow);');
   };
-  signMat.customProgramCacheKey = () => 'newbury-sign-2';
+  const paintSign = signMat.onBeforeCompile;
+  signMat.onBeforeCompile = sh => { paintSign(sh); closes(sh, .22); };
+  signMat.customProgramCacheKey = () => 'newbury-sign-3';
   // shop glass: the interior-mapped k == 25 branch of the glass shader; weakly metallic so the room behind shows
   const shopMat = h.applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .06, metalness: .02, envMapIntensity: 1 }), 'glass');
   const drawGlass = shopMat.onBeforeCompile, glassKey = shopMat.customProgramCacheKey;
@@ -287,6 +289,9 @@ export function* createNewbury(THREE, h) {
   shopMat.customProgramCacheKey = () => glassKey.call(shopMat) + '-newbury';
   const materials = { shop: shopMat, sign: signMat };
 
+  let shut = NEVER;
+  const hours = (sign, theme = 0) => { const room = sign >= GENERIC ? KNOWN[sign - GENERIC]?.room : ROOM_OF[sign], h = Math.abs(Math.sin((sign + 1) * 12.9898 + theme * 78.233)) * 43.7 % 1; return room === 2 ? 9 + Math.floor(h * 5) : 2 + Math.floor(h * 8); };
+  const shopHours = nb => nb.sign >= 0 ? hours(nb.sign) : nb.street ? (nb.kind === 'cafe' ? 9 : 3) + Math.floor(nb.theme / .39 * 6.99) : NEVER;
   // ---------- small geometry ----------
   const nrm = (a, b, c) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -306,7 +311,7 @@ export function* createNewbury(THREE, h) {
     const own = room === undefined || room >= 10, col = [room >= 10 ? themed(theme, room - 10) : theme, Math.min(runW / 16, .49) + (leaf ? .5 : 0), runH / 8]; col.k = own ? 25 : 27 + room;
     const lx = u => sgn > 0 ? u - runU0 : runU0 - u;           // runU0 is the u edge where local x == 0
     const pts = [[ua, ya], [ub, ya], [ub, yb], [ua, yb]];
-    const n = vN(f), idx = pts.map(([u, y]) => { const p = W(f, u, d, y); return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], lx(u), y - runY0, col); });
+    const n = vN(f), idx = pts.map(([u, y]) => { const p = W(f, u, d, y); return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], lx(u), y - runY0 + shut * 64, col); });
     gb.tri(idx[0], idx[1], idx[2], ...n); gb.tri(idx[0], idx[2], idx[3], ...n);
   };
   const GRANITE = K([.36, .35, .33], SURF.GRANITE), DARK_GRANITE = K([.17, .17, .18], SURF.GRANITE);
@@ -447,6 +452,10 @@ export function* createNewbury(THREE, h) {
 
   // ---------- the shopfront inside its opening ----------
   function storefront(T, f, o, wallCol) {
+    shut = shopHours(o.nb);
+    try { openFront(T, f, o, wallCol); } finally { shut = NEVER; }
+  }
+  function openFront(T, f, o, wallCol) {
     if (o.part.look === 'bay') return bayFront(T, f, o);
     if (o.part.look === 'box') return boxFront(T, f, o, wallCol);
     glazed(T, f, o, wallCol);
@@ -591,6 +600,10 @@ export function* createNewbury(THREE, h) {
 
   // distant version: one pane and a frame colour
   function flat(T, f, o) {
+    shut = shopHours(o.nb);
+    try { farFront(T, f, o); } finally { shut = NEVER; }
+  }
+  function farFront(T, f, o) {
     const nb = o.nb.room === undefined ? { ...o.nb, theme: stock(o.nb.theme, o.nb.sign) } : o.nb, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1, fr = frameAt(f, nb.style);
     const vg = o.v0 + .55, left = sgn > 0 ? o.u0 : o.u1;
     const room = nb.room ?? nb.type + 10;
@@ -701,7 +714,7 @@ export function* createNewbury(THREE, h) {
       const nb = M.nb; if (!nb) continue;
       for (const q of nb.fronts) {
         if (q.look === 'door') { box(T.body, f, q.u0 - .04, q.u1 + .04, y0 + 3.1, y0 + 3.26, 0, .16, frameAt(f, nb.style), true); continue; }
-        named(nb, q);
+        named(nb, q); shut = hours(q.sign);
         const own = STYLES[q.style], fab = nb.awning, yes = lod < 2 && fab >= 0 && (nb.kind === 'cafe' || q.k === 0);
         if (q.look === 'bay') {
           const F = bayShape(f, q).faces;
@@ -717,10 +730,12 @@ export function* createNewbury(THREE, h) {
         }
         void own;
       }
+      shut = NEVER;
       if (lod === 0 && nb.kind === 'stoop') entrance(T, f, M, nb, y0);
       if (lod === 0 && nb.blade >= 0 && nb.parts.length) {
         const p = nb.parts[0], u = nb.kind === 'stoop' ? (nb.side < 0 ? p.u1 + .02 : p.u0 - .02) : (nb.side < 0 ? p.u0 - .17 : p.u1 + .17);
-        blade(T, f, u, y0 + 2.55, nb.blade);
+        const first = nb.fronts.find(q => q.sign >= 0); if (first) shut = hours(first.sign);
+        blade(T, f, u, y0 + 2.55, nb.blade); shut = NEVER;
       }
     }
   }
@@ -919,7 +934,7 @@ export function* createNewbury(THREE, h) {
       nb.sign = tag; if (got >= 0) nb.style = KNOWN[got].style;
       const o2 = { u0, u1, v0, v1, nb, part, shallow: Math.max(.02, D - .29) }, hood = o.canopy && i === door && got < 0;
       if (i === door) { part.doorU = (u0 + u1) / 2 + side * Math.min(.5, bw * .12); part.doorW = 1.9; }
-      if (lod === 0) storefront(T, f, o2, P.wallCol); else flat(T, f, o2);
+      if (lod === 0) storefront(T, f, o2, P.wallCol); else flat(T, f, o2); shut = hours(tag);
       if (face === 1 && lod < 2 && !hood) (lod ? awning : shade)(T, f, u0 + .05, u1 - .05, v1 + .04, got >= 0 ? Math.max(0, KNOWN[got].awning) : fabric, ...(lod ? [lod, 1.1] : [1.1]));
       if (face === 2 && lod === 0 && !mobile) for (let k = 1, c = Math.round(bw / .34); k < c; k++) box(T.body, f, u0 + bw * k / c - .03, u0 + bw * k / c + .03, v1 - .52, v1 - .05, -.24, -.14, SLATS);
       if (hood && lod === 0) {
@@ -929,6 +944,7 @@ export function* createNewbury(THREE, h) {
         if (!mobile) for (const x of [cu0 + .08, cu1 - .08]) box(T.body, f0, x - .03, x + .03, y0 + .1, v1 + .05, D + out - .1, D + out - .04, PLINTH, true);
       }
       if (!hood && (o.signAll || (i + door) % 2 === 0 || got >= 0)) sign(T, f0, u0, u1, o.sy[0], o.sy[1], D + .1, tag);
+      shut = NEVER;
     }
   }
 

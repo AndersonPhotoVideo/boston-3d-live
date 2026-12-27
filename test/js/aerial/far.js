@@ -54,7 +54,7 @@ void setDepth(inout vec4 p, float push){
 `;
 export const COMMON = atmosphere + `
 uniform vec3 sunCol, hemiSky, hemiGround, uHazeCol;
-uniform float uHaze, uHazeSlow, uNight, uSkyGlow, farLimit, farHaze;
+uniform float uHaze, uHazeSlow, uNight, uLate, uSkyGlow, farLimit, farHaze;
 uniform vec4 farFlood[8]; uniform vec3 farFloodCol[8];
 float hash1(vec2 p){ vec3 a = fract(p.xyx * .1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 // How much of what is r metres away the air hides, and what it puts there: the sky just over the horizon.
@@ -112,6 +112,8 @@ vec3 shopAt(float fine, vec3 trim, out float lit){
   room = mix(room, paint * 1.3, frame);
   float pier = smoothstep(w * .5 - .32 - fine, w * .5 - .32 + fine, side), base = 1. - smoothstep(.45 - fine, .45 + fine, vAt.y);
   lit = (1. - frame) * (1. - max(pier, base));
+  float shut = .15 + .95 * fract(h * 53.7 + .41);
+  lit *= 1. - .86 * smoothstep(shut, shut + .04, uLate);
   return mix(room, paint, max(pier, base));
 }
 vec3 litWindows(vec2 q, vec2 px){
@@ -127,7 +129,8 @@ vec3 litWindows(vec2 q, vec2 px){
   vec3 lamp = mix(mix(vec3(1., .58, .27), vec3(1., .77, .5), hash1(vec2(seed, 5.1))), vec3(.86, .94, 1.), office);
   lamp = mix(lamp, vec3(1., .82, .58), shop);
   lamp = mix(lamp, vec3(1., .76, .45), .6 * smoothstep(500., 1800., distance(vWorld, cameraPosition)));      // a skyline glows warmer than a window close by
-  return lamp * (.62 - .25 * office) * (1. + .9 * shop) * on;
+  float shut = .3 + .75 * hash1(vec2(seed, 8.3));
+  return lamp * (.62 - .25 * office) * (1. + .9 * shop) * on * (1. - .82 * shop * smoothstep(shut, shut + .04, uLate));
 }
 vec3 face(){
   vec3 n = normalize(vNormal0), v = normalize(cameraPosition - vWorld), e = lightOn(n, vWorld);
@@ -294,7 +297,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   const FLOODS = [['backbay', 184, 20, 76, 62, [1, .8, .5], 20], ['backbay', 183, 205, 171, 105, [.5, .68, 1], 10], ['backbay', -462, 196, 213, 105, [1, .84, .58], 10], ['backbay', 331, 130, 156, 80, [.5, .65, 1], 7],
     ['zakim', -73, 70, -86, 130, [.12, .4, 1], 22], ['zakim', 73, 64, 86, 130, [.12, .4, 1], 22],
     ['common', 136.9, 26, -312.4, 95, [1, .78, .42], 24]];
-  const u = { ...light.uniforms, uMineral: SURF_U.uMineral, uNight: SURF_U.uNight, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
+  const u = { ...light.uniforms, uMineral: SURF_U.uMineral, uNight: SURF_U.uNight, uLate: SURF_U.uLate, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
     sunCol: { value: new T.Vector3() }, hemiSky: { value: new T.Vector3() }, hemiGround: { value: new T.Vector3() }, farLimit: { value: 2250 }, farHaze: { value: 1 / 9000 },
     farFlood: { value: flood }, farFloodCol: { value: floodCol }, show: { value: Array.from({ length: 32 }, () => new T.Vector4()) }, ownFrom: { value: 400 }, ownFrom2: { value: 450 }, lampFrom: { value: 120 },
     ownRange: { value: new T.Vector2() }, pixels: { value: 900 }, crowns: { value: null }, cutBox: { value: new T.Vector4() }, cutMate: { value: [new T.Vector4(), new T.Vector4()] }, picture: { value: mobile ? 7800 : 21600 }, sea: { value: 0 }, lift: { value: 0 }, level: { value: 0 } };

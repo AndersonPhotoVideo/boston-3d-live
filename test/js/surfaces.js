@@ -33,7 +33,7 @@ export const TUNING = {
 
 export const SURF_U = {
   uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null }, uShared: { value: null },
-  uMineral: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
+  uMineral: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uLate: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
   uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
   uCarve: { value: [TUNING.edge, TUNING.crevice, TUNING.pom, TUNING.grime] },
@@ -51,7 +51,7 @@ uniform highp sampler3D uProbes;
 #endif
 uniform vec4 uAOBox;
 uniform mat3 uShared;
-uniform float uNight, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
+uniform float uNight, uLate, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
 
 uniform float uCarve[4];
 float sSeam = 1.0;
@@ -760,8 +760,9 @@ const GLASS = /* glsl */`
       if (k == 12) {
         vec3 interior = mix(vec3(0.22, 0.16, 0.09), vec3(0.09, 0.12, 0.16), id);
         c = interior * (0.52 + 0.75 * vein.r) * (0.81 + 0.34 * mineral.r);
-        sEmit = c * (0.46 + 0.7 * uNight)
-          + uNight * uShopGain * vec3(1.0, 0.66, 0.34) * (0.17 + 0.13 * vein.r) * step(0.16, id2);
+        float shut = 0.15 + 0.95 * fract(id * 53.7 + 0.41);
+        sEmit = (c * (0.46 + 0.7 * uNight)
+          + uNight * uShopGain * vec3(1.0, 0.66, 0.34) * (0.17 + 0.13 * vein.r) * step(0.16, id2)) * (1.0 - 0.86 * smoothstep(shut, shut + 0.04, uLate));
       } else {
         if (id < 0.26) {
           c = vec3(0.23, 0.201, 0.171) * (0.54 + 0.46 * slat);
@@ -848,6 +849,9 @@ const GLASS = /* glsl */`
       }
       // Ordinary bookshops only: subdued cloth bindings, leaving Newbury (25) alone.
       if (k == 28) room = mix(room, vec3(dot(room, vec3(.3, .59, .11))) * vec3(1.04, .92, .8), .64);
+      #ifdef BOSTON_HOURS
+        room *= 1.0 - 0.9 * smoothstep(0.0, 0.04, uLate - vShut / 15.0);
+      #endif
       // sky and the buildings opposite, reflected in the glass over the room
       vec3 R = reflect(eye, nW);
       float az = atan(R.x, R.z);
@@ -1043,6 +1047,16 @@ export function wetPaint(mat) {
   return mat;
 }
 
+export const NEVER = 15;
+export function closes(sh, left = .15) {
+  sh.uniforms.uLate = SURF_U.uLate;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShut;')
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vShut = floor(uv.x * .5 + .01);\n  #ifdef USE_MAP\n    vMapUv.x -= vShut * 2.;\n  #endif\n  #ifdef USE_EMISSIVEMAP\n    vEmissiveMapUv.x -= vShut * 2.;\n  #endif');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShut; uniform float uLate;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1. - ${(1 - left).toFixed(2)} * smoothstep(0., .04, uLate - vShut / 15.);`)
+    .replace('#include <opaque_fragment>', sh.fragmentShader.includes('totalEmissiveRadiance') ? '#include <opaque_fragment>' : `outgoingLight *= 1. - smoothstep(0., .04, uLate - vShut / 15.);\n#include <opaque_fragment>`);
+}
+
 // Compile only the relevant family per material. In particular the large
 // ground plane and every street ribbon never evaluate facade or window code.
 function pattern(kind) {
@@ -1072,7 +1086,7 @@ export function applySurface(THREE, mat, kind) {
   const attr = typeof kind === 'string';
   const masonry=kind==='masonry', panes=kind==='glass';
   const varyings = VARYINGS + (attr ? 'varying float vSurf;\n' : '')
-    +(masonry?'#define BOSTON_TRIM\nvarying vec4 vWeather;\n':'')+(panes?'varying vec4 vPane, vEdge, vFlank;\n':'');
+    +(masonry?'#define BOSTON_TRIM\nvarying vec4 vWeather;\n':'')+(panes?'#define BOSTON_HOURS\nvarying vec4 vPane, vEdge, vFlank;\nvarying float vShut;\n':'');
   const shading = pattern(kind);
   const k = attr ? 'int(vSurf + 0.5)' : kind;
   // Gleam needs the sky probe from light.js. Compile it out entirely when off (the default) or on phones.
@@ -1092,6 +1106,7 @@ export function applySurface(THREE, mat, kind) {
         ${panes ? 'vPane = pane; vEdge = edge; vFlank = flank;' : ''}
         vMUv = uv;
         ${attr ? UNPACK : ''}
+        ${panes ? 'vShut = 15.; if (vSurf > 24.5) { vShut = floor((vMUv.y + 8.) / 64.); vMUv.y -= vShut * 64.; }' : ''}
         vec4 surfacePos = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           surfacePos = instanceMatrix * surfacePos;

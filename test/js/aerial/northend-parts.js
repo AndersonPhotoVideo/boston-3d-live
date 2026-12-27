@@ -2,7 +2,7 @@ import { SURF, beam, spare } from './kit.js';
 import { front, xyz } from './theatres-parts.js';
 import { LETTERS } from './northend-letters.js';
 import { onTod, untilGone } from '../night.js';
-import { applySurface } from '../surfaces.js';
+import { applySurface, closes, NEVER } from '../surfaces.js';
 import { canvasAwning } from './worn.js';
 
 // Building blocks for the North End shopfronts (northend-shops.js).
@@ -74,11 +74,11 @@ const spot = (p, u, v, d = 0) => [p.o[0] + p.r[0] * u + p.n[0] * d, p.o[1] + v, 
 export const shift = (p, u, v, d = 0) => ({ ...p, o: spot(p, u, v, d) });
 
 export class Signs {
-  constructor(k) { this.k = k; this.near = k.lod === 0; this.boards = []; this.inks = new Map(); this.P = []; this.N = []; this.UV = []; this.I = []; this.halos = []; }
+  constructor(k) { this.k = k; this.shut = NEVER; this.near = k.lod === 0; this.boards = []; this.inks = new Map(); this.P = []; this.N = []; this.UV = []; this.H = []; this.I = []; this.halos = []; }
   // A painted board, w x h metres. draw(ctx, W, H) paints a clear sheet; lit 0..1 = how brightly it shines at night.
-  board(p, w, h, draw, { lit = .35, res = 1 } = {}) { this.boards.push({ p, w, h, draw, lit, res }); }
+  board(p, w, h, draw, { lit = .35, res = 1 } = {}) { this.boards.push({ p, w, h, draw, lit, res, shut: this.shut }); }
   ink(colour, lit) { const key = colour + lit; if (!this.inks.has(key)) this.inks.set(key, { colour, lit, at: this.inks.size }); return this.inks.get(key).at; }
-  v(q, n, ink) { this.P.push(q[0], q[1] + GROUND, q[2]); this.N.push(...n); this.UV.push(-1 - ink, 0); return this.P.length / 3 - 1; }
+  v(q, n, ink) { this.P.push(q[0], q[1] + GROUND, q[2]); this.N.push(...n); this.UV.push(-1 - ink, 0); this.H.push(this.shut); return this.P.length / 3 - 1; }
   // Raised letters standing `depth` off the plane. Seen from afar they are painted flat.
   words(p, font, text, { h, w, skew = 0, track = 0, depth = .08, col, side = col, lit = 1, sideLit = lit * .35 }) {
     if (!this.near) {
@@ -138,8 +138,8 @@ export class Signs {
     for (const t of T.ShapeUtils.triangulateShape(pts.map(q => new T.Vector2(...q)), [])) this.tri(id[t[0]], id[t[1]], id[t[2]], n);
   }
   // Soft light in the air round a sign or lamp, and on the pavement under it. Only seen after dark.
-  halo(p, w, h, col, power = 1) { this.halos.push({ c: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => spot(p, i * w / 2, j * h / 2)), col, power }); }
-  pool(f, s, d, w, deep, col = '#ffcf8a', power = .5) { this.halos.push({ c: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => xyz(f, s + i * w / 2, d - j * deep / 2, .03)), col, power }); }
+  halo(p, w, h, col, power = 1) { this.halos.push({ c: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => spot(p, i * w / 2, j * h / 2)), col, power, shut: this.shut }); }
+  pool(f, s, d, w, deep, col = '#ffcf8a', power = .5) { this.halos.push({ c: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => xyz(f, s + i * w / 2, d - j * deep / 2, .03)), col, power, shut: this.shut }); }
   tri(a, b, c, n) {
     const P = this.P, A = a * 3, B = b * 3, C = c * 3, x = P[B] - P[A], y = P[B + 1] - P[A + 1], z = P[B + 2] - P[A + 2], X = P[C] - P[A], Y = P[C + 1] - P[A + 1], Z = P[C + 2] - P[A + 2];
     if ((y * Z - z * Y) * n[0] + (z * X - x * Z) * n[1] + (x * Y - y * X) * n[2] >= 0) this.I.push(a, b, c); else this.I.push(a, c, b);
@@ -165,14 +165,16 @@ export class Signs {
     const UV = this.UV;
     for (let i = 0; i < UV.length; i += 2) { const [a, b] = cell(-1 - UV[i]); UV[i] = (a + CELL / 2) / W; UV[i + 1] = 1 - (b + CELL / 2) / H; }
     for (const c of cells) {
-      const { p, w, h } = c.b, n = [p.n[0], 0, p.n[1]], id = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const q = this.v(spot(p, i * w / 2, j * h / 2), n, 0); UV[q * 2] = (c.x + (i + 1) / 2 * c.w) / W; UV[q * 2 + 1] = 1 - (c.y + (1 - j) / 2 * c.h) / H; return q; });
+      this.shut = c.b.shut; const { p, w, h } = c.b, n = [p.n[0], 0, p.n[1]], id = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const q = this.v(spot(p, i * w / 2, j * h / 2), n, 0); UV[q * 2] = (c.x + (i + 1) / 2 * c.w) / W; UV[q * 2 + 1] = 1 - (c.y + (1 - j) / 2 * c.h) / H; return q; });
       this.tri(id[0], id[1], id[2], n); this.tri(id[0], id[2], id[3], n);
     }
+    for (let i = 0; i < UV.length; i += 2) UV[i] += this.H[i / 2] * 2;
     if (this.I.length) {
       const g = new T.BufferGeometry(), set = (a, l, s) => g.setAttribute(a, new T.BufferAttribute(new Float32Array(l), s));
       set('position', this.P, 3); set('normal', this.N, 3); set('uv', UV, 2);
       g.setIndex(new T.BufferAttribute(this.P.length / 3 > 65535 ? new Uint32Array(this.I) : new Uint16Array(this.I), 1)); g.computeBoundingSphere();
       const m = new T.MeshStandardMaterial({ map: sheet(false), emissiveMap: sheet(true), emissive: 0xffffff, roughness: .85, alphaTest: .4 });
+      m.onBeforeCompile = sh => closes(sh); m.customProgramCacheKey = () => 'northend-sign';
       sheets.add(m); shine(m); untilGone(sheets, m);
       const mesh = new T.Mesh(g, m); mesh.name = 'northend-signs'; mesh.receiveShadow = true; k.extras.push(mesh);
     }
@@ -184,10 +186,10 @@ export class Signs {
       const cv = document.createElement('canvas'); cv.width = cv.height = 64;
       const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       q.addColorStop(0, 'rgba(255,255,255,.8)'); q.addColorStop(.35, 'rgba(255,255,255,.34)'); q.addColorStop(.7, 'rgba(255,255,255,.07)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
-      haloMat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false }); haze();
+      haloMat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false }); haloMat.onBeforeCompile = sh => closes(sh); haloMat.customProgramCacheKey = () => 'northend-glow'; haze();
     }
     const P = [], C = [], U = [], I = [], c = new T.Color();
-    this.halos.forEach((h, i) => { c.set(h.col).multiplyScalar(h.power); h.c.forEach((q, j) => { P.push(q[0], q[1] + GROUND, q[2]); C.push(c.r, c.g, c.b); U.push(j === 1 || j === 2 ? 1 : 0, j > 1 ? 1 : 0); }); I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
+    this.halos.forEach((h, i) => { c.set(h.col).multiplyScalar(h.power); h.c.forEach((q, j) => { P.push(q[0], q[1] + GROUND, q[2]); C.push(c.r, c.g, c.b); U.push((j === 1 || j === 2 ? 1 : 0) + h.shut * 2, j > 1 ? 1 : 0); }); I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeBoundingSphere();
     const m = new T.Mesh(g, haloMat); m.name = 'northend-glow'; m.renderOrder = 3; return m;
   }
@@ -208,9 +210,9 @@ function paneMaterial(T, day = [.4, .37, .33], night = [.78, .5, .25]) {        
   };
   m.customProgramCacheKey = () => key() + '-northend'; return m;
 }
-function roomGlass(g, f, s0, s1, y0, y1, d, theme) {
+function roomGlass(g, f, s0, s1, y0, y1, d, theme, shut = NEVER) {
   const w = s1 - s0, h = y1 - y0, n = [f.n[0], 0, f.n[1]], c = [theme, Math.min(1, w / 16), Math.min(1, h / 8)];
-  const id = [[0, 0], [w, 0], [w, h], [0, h]].map(([u, v]) => g.v(xyz(f, s0 + u, d, y0 + v + GROUND), n, u, v, c, SURF.STORE));
+  const id = [[0, 0], [w, 0], [w, h], [0, h]].map(([u, v]) => g.v(xyz(f, s0 + u, d, y0 + v + GROUND), n, u, v + shut * 64, c, SURF.STORE));
   g.tri(id[0], id[1], id[2], n); g.tri(id[0], id[2], id[3], n);
 }
 
@@ -225,7 +227,10 @@ export class Shop {
     });
     this.line = out; this.F = out.slice(1).map((b, i) => front(out[i], b)); this.f = this.F[0]; this.L = this.f.L;
     this.signs = new Signs(k); this.panes = new k.batches.body.constructor(false); this.near = k.lod === 0; this.mid = k.lod < 2; this.worn = false;
+    this.closing = 9 + Math.floor(Math.abs(Math.sin(line[0][0] * 12.9898 + line[0][1] * 78.233)) * 43758.5 % 1 * 5);
   }
+  set closing(v) { this.hour = v; this.signs.shut = v; }
+  get closing() { return this.hour; }
   // A block standing on or out from a wall piece. Drawn face by face, because kit.box drops the corners of anything thinner than its tidy-up distance.
   box(s0, s1, d0, d1, y0, y1, col, { f = this.f, finish = 0, metal = false, bottom = y0 > .4 } = {}) {
     if (this.worn && !metal && (!finish || finish === SURF.PAINT)) finish = SURF.WORN;
@@ -259,7 +264,7 @@ export class Shop {
   // Glazing of an opening: shop glass at the back, a frame with `cols` lights and a transom bar at height `bar`.
   window(i, [a, b, c, e], { frame = '#2b2a28', theme = CAFE[0], cols = 1, bar = null, w = .06, metal = false, t = .07 } = {}) {
     const f = this.F[i], g = this.glass, o = { f, metal };
-    roomGlass(this.panes, f, a, b, c, e, g, theme);
+    roomGlass(this.panes, f, a, b, c, e, g, theme, this.closing);
     if (!this.mid) return;
     const v = (s0, s1, y0, y1) => this.box(s0, s1, g, g + t, y0, y1, frame, o);
     v(a, a + w, c, e); v(b - w, b, c, e); v(a + w, b - w, c, c + w); v(a + w, b - w, e - w, e);
@@ -269,7 +274,7 @@ export class Shop {
   // A glazed door (leaves 1 or 2) with a transom light over it and a stone threshold.
   door(i, [a, b, , e], { frame = '#2b2a28', theme = CAFE[1], leaves = 1, h = 2.15, kick = .28, metal = false, handle = '#c9a75a', solid = null } = {}) {
     const f = this.F[i], g = this.glass, o = { f, metal };
-    roomGlass(this.panes, f, a, b, 0, e, g, theme);
+    roomGlass(this.panes, f, a, b, 0, e, g, theme, this.closing);
     const v = (s0, s1, y0, y1, d = .09, c = frame) => this.box(s0, s1, g, g + d, y0, y1, c, o);
     v(a, a + .07, 0, e); v(b - .07, b, 0, e); v(a, b, Math.min(h, e - .08), Math.min(h, e - .08) + .08); if (e > h + .2) v(a, b, e - .06, e);
     const w = (b - a - .14) / leaves;

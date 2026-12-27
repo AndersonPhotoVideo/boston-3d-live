@@ -429,7 +429,7 @@ export function* peopleSteps(T, ctx) {
       car.mx = p.x + car.fx * mid; car.mz = p.z + car.fz * mid; car.gone = p.speed * dt; car.y = floorAt(car.mx, car.mz);
     }
     if (!view.high && !p.car && cy - ctx.height(p.x, p.z) < 2.7) { me.v = min(6, abs(p.speed)); me.x = p.x; me.z = p.z; me.h = p.yaw; } else me.x = me.z = 1e9;   // flying over: nobody minds you
-    const night = tod.cur?.night || 0, dusk = tod.cur?.dusk || 0; level = 1 - .58 * night - .08 * dusk * (1 - night);
+    level = tod.cur?.folk ?? 1;
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
     // who is near; the rest are moved on a share at a time
     cells.fill(0); nActive = 0; list.length = 0; const share = 24, ring = (see + 12) ** 2, high = cy > 8 ? cy * cy : 0;
