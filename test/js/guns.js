@@ -132,8 +132,8 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     if (!ammo[now]) { loading = g.reload; play(.09, 2600, 900, .12); } hud();
   }
   const fire = on => { held = on; if (on) { again = true; wake(); } }, canvas = document.querySelector('#viewport canvas') || document.querySelector('canvas');
-  canvas.addEventListener('pointerdown', e => { if (now >= 0 && e.pointerType === 'mouse' && e.button === 0) fire(true); });
-  for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => { if (t === 'blur' || e.pointerType === 'mouse') held = false; });
+  canvas.addEventListener('mousedown', e => { if (now >= 0 && e.button === 0 && !matchMedia('(pointer:coarse)').matches) fire(true); });
+  for (const t of ['mouseup', 'blur']) addEventListener(t, e => { if (t === 'blur' || e.button === 0) held = false; });
   addEventListener('keydown', e => {
     if (e.metaKey || e.altKey || e.ctrlKey || e.target.tagName === 'INPUT') return;
     if (now >= 0 && e.code === 'Space' && !third()) { e.preventDefault(); if (!e.repeat) fire(true); return; }

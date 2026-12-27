@@ -34,13 +34,18 @@ html:is(.bars,.titled,.menu,.choosing) #dodgeBtn{display:none!important}`; docum
       const on = live(), gun = on && guns.now >= 0; document.body.classList.toggle('third', on); S.cool -= dt; S.t += dt; if (S.busy > 0) S.busy -= dt; if (S.play && S.t > S.secs) { S.play = ''; state.burst = null; } if (!on) { S.scope = S.crouch = false; S.play = ''; state.burst = null; S.hop = S.vy = 0; }
       if (S.rise > 0 && (S.rise -= dt) <= 0) S.vy = 3.3; if (S.vy || S.hop > 0) { S.hop += S.vy * dt; S.vy -= 10.5 * dt; if (S.hop <= 0) { S.hop = 0; S.vy = 0; if (on) act('land', .4, .1); } }
       const up = gun && !(S.play === 'roll' && S.t < .6) && (S.scope || guns.held || guns.since < .8 || guns.mark?.hostile) && !guns.loading ? 1 : 0; S.aim += (up - S.aim) * (1 - exp(-dt * 15)); if (S.aim < .003) S.aim = 0;
-      state.square = S.aim > .25 && !state.burst; state.slow = S.aim > .25 ? (S.crouch ? 1.15 : 1.9) : S.crouch ? 1.35 : 0; state.hop = S.hop;
+      const wish = state.wish ? hypot(state.wish.x, state.wish.z) : 0, off = walker.body ? near(state.yaw - walker.body.h) : 0; S.turn = gun && wish < .1 && Math.abs(off) > (S.turn ? .05 : .55); S.strafe = gun && wish > .1 && wish < 2.6;
+      state.square = gun && !state.burst && (S.aim > .25 || S.strafe || S.turn); state.fine = 1 - (S.scope ? .45 : 0) * S.aim; state.slow = S.aim > .25 ? (S.crouch ? 1.15 : 1.9) : S.crouch ? 1.35 : 0; state.hop = S.hop;
       const k = 1 - exp(-dt * 10), scope = S.scope || document.documentElement.classList.contains('touch') && up ? 1 : 0; cam.side += ((gun ? .58 : .46) - cam.side) * k; cam.far += ((gun ? scope ? 1.75 : 2.7 : 3.9) - cam.far) * k; cam.zoom += ((scope ? 1.28 : 1) - cam.zoom) * k; cam.tall += ((S.crouch ? -.42 : S.play === 'roll' || S.play === 'slide' ? -.45 : 0) - cam.tall) * (1 - exp(-dt * 8));
     },
     control(a, vx, vz) {
       const m = state.melee; ctl.armed = guns.now >= 0; ctl.aim = S.aim; ctl.since = guns.since; ctl.reload = guns.loading > 0 ? sat(1 - guns.loading / guns.guns[guns.now].reload) : 0; ctl.crouch = S.crouch; ctl.vx = vx; ctl.vz = vz; ctl.pitch = max(-1, min(1, state.pitch)); ctl.off = !!state.posed; ctl.guard = !!m?.guard;
       if (S.play) { ctl.play = S.play; ctl.id = S.id; ctl.at = undefined; } else if (m?.play) { ctl.play = m.play; ctl.id = m.id; ctl.at = m.at; } else { ctl.play = ''; ctl.at = undefined; }
-      if (S.play && state.burst) a.h += near(S.dir - a.h) * .5; else if (state.square) a.h += near(state.yaw - a.h) * (1 - exp(-(a.dt || .016) * 20)); return ctl;
+      if (S.play && state.burst) a.h += near(S.dir - a.h) * .5; else if (state.square) {
+        const off = near(state.yaw - a.h); a.h += off * (1 - exp(-(a.dt || .016) * (S.aim > .25 || S.strafe ? 20 : 9)));
+        if (hypot(vx, vz) < .2) { S.spin = (S.spin || 0) + (max(-1, min(1, off * 3)) - (S.spin || 0)) * .25; if (Math.abs(S.spin) > .08) { ctl.vx = cos(a.h) * S.spin * .7; ctl.vz = sin(a.h) * S.spin * .7; } }
+      } else S.spin = 0;
+      ctl.square = !!S.strafe || S.turn; const on = live(); S.tilt = (S.tilt || 0) + ((on && !S.play ? max(-.45, min(.4, state.pitch * .6)) * (1 - S.aim) : 0) - (S.tilt || 0)) * .15; a.tilt = S.tilt; return ctl;
     },
   };
 }

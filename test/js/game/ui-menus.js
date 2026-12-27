@@ -133,9 +133,9 @@ export function createMenus(G, ui, { restore }) {
     flip('Voices', () => snd.speech, v => { snd.speech = v; }, 'Your browser reads the lines out loud, badly');
     if (G.store.talk) flip('Street captions', () => G.store.talk.bubbles, v => { G.store.talk.bubbles = v; }, 'What strangers say, written over their heads');
     pick('How hard', [[0, 'Tourist'], [1, 'Local'], [2, 'Masshole']], () => cfg.difficulty, v => { cfg.difficulty = v; G.emit('difficulty', v); });
+    pick(ui.touch ? 'Look speed' : 'Mouse speed', [['s', 'Slow'], ['m', 'Medium'], ['f', 'Fast']], () => cfg.look, v => { cfg.look = v; });
     if (ui.touch) {
       pick('Steering size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']], () => cfg.steer, v => { cfg.steer = v; });
-      pick('Look speed', [['s', 'Slow'], ['m', 'Medium'], ['f', 'Fast']], () => cfg.look, v => { cfg.look = v; });
       flip('Left-handed', () => cfg.left, v => { cfg.left = v; }, 'Swaps the thumbs around');
     }
     if (ui.touch) pick('Smoothness', [['auto', 'Auto'], ['30', 'Steady 30'], ['free', 'Free']], () => cfg.pace || (cfg.steady === true ? '30' : 'auto'), v => { cfg.pace = v; cfg.steady = v === '30'; }, 'Auto picks what feels best. Steady 30 runs cooler, Free runs as fast as it can');

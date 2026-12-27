@@ -35,15 +35,20 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
   const fine=matchMedia('(any-pointer:fine)').matches, locked=()=>document.pointerLockElement===canvas;
   function grab(e){
     if(!fine||e?.pointerType==='touch'||s.drive||s.overview||locked())return;
-    try{canvas.requestPointerLock?.()?.catch?.(()=>{});}catch{}   // refused (too soon after Esc): dragging still works, and so does the next click
+    const plain=()=>{try{canvas.requestPointerLock?.()?.catch?.(()=>{});}catch{}};
+    try{const p=canvas.requestPointerLock?.({unadjustedMovement:true});p?.catch?.(er=>{if(er?.name==='NotSupportedError')plain();});}catch{plain();}
   }
   document.addEventListener?.('pointerlockchange',()=>{document.body.classList.toggle('looking',locked());pointers.clear();});
-  canvas.onmousemove=e=>{
-    if(!locked())return;
-    s.yaw+=clamp(e.movementX,-400,400)*.0022;s.pitch=clamp(s.pitch-clamp(e.movementY,-400,400)*.0022,-1.27,1.51);
-  };
+  const root=document.documentElement,playing=()=>fine&&!s.drive&&!s.overview&&!s.fly&&root.classList.contains('game')&&!/\b(titled|menu|choosing|bars|touch)\b/.test(root.className);
+  let want=0,tried=0;const ask=e=>{if(e.code!=='Escape'&&e.pointerType!=='touch')want=performance.now()+4000;};
+  addEventListener('keydown',ask,true);addEventListener('pointerdown',ask,true);
+  function mouse(){if(!want)return;if(locked()||performance.now()>want){want=0;return;}if(playing()&&performance.now()-tried>250){tried=performance.now();grab();}}
+  addEventListener('mousemove',e=>{
+    if(!locked()&&(!playing()||e.target!==canvas))return;
+    const k=.0022*(s.lookGain||1)*(s.fine||1);s.yaw+=clamp(e.movementX,-400,400)*k;s.pitch=clamp(s.pitch-clamp(e.movementY,-400,400)*k,-1.27,1.51);
+  });
   const zoom=scale=>{s.zoom=clamp(s.zoom*scale,92,520);};
-  canvas.onwheel=e=>{if(s.overview){e.preventDefault();zoom(Math.exp(e.deltaY*.001));}};
+  let rolled=0;canvas.onwheel=e=>{if(s.overview){e.preventDefault();zoom(Math.exp(e.deltaY*.001));}else if(playing()&&e.timeStamp-rolled>220){rolled=e.timeStamp;key('KeyT',1);key('KeyT',0);}};
   canvas.onpointerdown=e=>{
     close();if(locked())return;
     canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);
@@ -57,7 +62,7 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
   };
   canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
   canvas.onpointermove=e=>{
-    const p=pointers.get(e.pointerId);if(!p)return;
+    const p=pointers.get(e.pointerId);if(!p||e.pointerType==='mouse'&&playing())return;
     pointers.set(e.pointerId,e);
     if(s.overview&&pointers.size===2){
       for(const o of pointers.values())if(o!==e)zoom(Math.hypot(o.x-p.x,o.y-p.y)/Math.max(1,Math.hypot(o.x-e.x,o.y-e.y)));
@@ -122,7 +127,7 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
   }
   function step(dt,world){
     if(!dt||s.overview||s.drive){vx=vy=vz=turn=nod=0;return 0;}
-    turnView(dt);
+    mouse();turnView(dt);
     if(s.fly)return soar(dt,world);
     up=down=0;
     const f=move.y+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');

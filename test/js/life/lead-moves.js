@@ -22,13 +22,13 @@ export function createMoves(head, N, at, up) {
   function ring(o, list, v, ph) { let sum = 0; for (const [n, w] of list) { if (w < .002 || !has(n)) continue; read(a2, n, ph * C[n].secs, true); sum += w; if (sum === w) o.set(a2); else mix(o, a2, w / sum); } return o; }
 
   function begin(seed = 0) {
-    const S = { t: seed, ph: seed % 1, armed: 0, aim: 0, crouch: 0, name: '', at: 0, w: 0, fade: 1, from: make(), last: make(), fresh: true, curl: [.35, .35, 0], pitch: 0, fw: 0, sd: 0, v: 0, ld: 0, gd: 0, rise: 0, calm: 9, lt: 0, what: '' };
+    const S = { t: seed, ph: seed % 1, armed: 0, aim: 0, crouch: 0, name: '', at: 0, w: 0, fade: 1, from: make(), last: make(), fresh: true, curl: [.35, .35, 0], pitch: 0, fw: 0, sd: 0, v: 0, ld: 0, gd: 0, rise: 0, sq: 0, calm: 9, lt: 0, what: '' };
     return { S,
       pose(o, a, dt, ctl) {
         const c = ctl || {}, go = (s, to, r) => S[s] += (to - S[s]) * (1 - exp(-dt * r)); S.t += dt;
-        go('armed', c.armed ? 1 : 0, 12); go('aim', c.aim || 0, 16); go('crouch', c.crouch ? 1 : 0, 11);
+        go('armed', c.armed ? 1 : 0, 12); go('aim', c.aim || 0, 16); go('crouch', c.crouch ? 1 : 0, 11); go('sq', c.square && c.armed ? 1 : 0, 12);
         const vx = c.vx ?? sin(a.h) * (a.gv || a.v || 0), vz = c.vz ?? -cos(a.h) * (a.gv || a.v || 0), f = vx * sin(a.h) - vz * cos(a.h), r = vx * cos(a.h) + vz * sin(a.h); go('fw', f, 14); go('sd', r, 14); const v = hypot(S.fw, S.sd); S.v = v;
-        const on = ease(v / 1.2), j = ease((v - 1.95) / .6), p = ease((v - 3.3) / 1.4), wk = 1 - j, jg = j * (1 - p), sp = j * p, square = max(S.aim, S.crouch), n = abs(S.fw) + abs(S.sd) || 1, F = max(0, S.fw) / n, B = max(0, -S.fw) / n, R = max(0, S.sd) / n, Q = max(0, -S.sd) / n;
+        const on = ease(v / 1.2), j = ease((v - 1.95) / .6), p = ease((v - 3.3) / 1.4), wk = 1 - j, jg = j * (1 - p), sp = j * p, square = max(S.aim, S.crouch, S.sq), n = abs(S.fw) + abs(S.sd) || 1, F = max(0, S.fw) / n, B = max(0, -S.fw) / n, R = max(0, S.sd) / n, Q = max(0, -S.sd) / n;
         const run = has('jog') ? pace('walk') * wk + pace('jog') * jg + pace('sprint') * sp : pace('walk'), side = has('aimf') ? pace('aimf') * (1 - S.crouch) + pace('crouchf') * S.crouch : run, size = a.size || 1;
         S.ph += v * dt / (max(.3, run * (1 - square) + side * square) * size); S.ph -= Math.floor(S.ph);
         if (strip) {
@@ -39,7 +39,9 @@ export function createMoves(head, N, at, up) {
         read(o, 'idle', S.t, true); if (S.armed > .01 && has('ready')) mix(o, rest(), S.armed);
         if (on > .002) {
           const gun = S.armed > .5 && has('gunsprint'); ring(a0, has('jog') ? [['walk', wk], ['jog', jg * (gun ? 1 - S.armed : 1)], ['gunsprint', gun ? jg * S.armed + sp : 0], ['sprint', gun ? 0 : sp]] : [['walk', 1]], v, S.ph);
-          if (S.armed > .01 && wk > .01 && has('ready')) mix(a0, rest(), S.armed * wk, UPPER); mix(o, a0, on);
+          if (S.armed > .01 && wk > .01 && has('ready')) mix(a0, rest(), S.armed * wk, UPPER);
+          if (S.sq > .01 && has('aimf')) { ring(grab, [['aimf', F], ['aimb', B], ['aiml', Q], ['aimr', R]], v, S.ph); mix(grab, rest(), 1, UPPER); mix(a0, grab, S.sq); }
+          mix(o, a0, on);
         }
         if (S.crouch > .004 && has('crouch')) { read(a0, 'crouch', S.t, true); if (on > .002) { ring(grab, [['crouchf', F], ['crouchb', B], ['crouchl', Q], ['crouchr', R]], v, S.ph); mix(a0, grab, on); mix(a0, read(a1, 'crouch', S.t, true), 1, UPPER); } if (!c.armed) mix(a0, o, .8, ARMS); mix(o, a0, S.crouch); }
         if (S.aim > .004 && has('aim')) {
