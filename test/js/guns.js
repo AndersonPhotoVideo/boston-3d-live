@@ -76,7 +76,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     for (let t = skip, i = 0; t < range; t += .3, i++) {
       at.copy(o).addScaledVector(d, t); if (i % 4 === 0) floor = city.height(at.x, at.z) + w.pavementY(at.x, at.z);
       const h = at.y - floor; if (h <= 0) return { kind: 'ground' };
-      if (h < 1.85) { const a = life?.people?.hit(at.x, at.z, .02); if (a && h < 1.8 * (a.size || 1)) return { kind: 'person', a }; }
+      if (h < 1.85) { const a = life?.people?.hit(at.x, at.z, .02); if (a && h < 1.8 * (a.size || 1) && (!a.touched || a.touched(at, d))) return { kind: 'person', a }; }
       if (h < 1.45 && life?.traffic?.hit(at.x, at.z, .02)) return { kind: 'car' };
       if (w.buildingAt(at.x, at.z)) return { kind: 'wall' };
     }

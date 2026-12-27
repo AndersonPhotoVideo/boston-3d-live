@@ -3,6 +3,7 @@ import { share } from '../squeeze.js';
 import { HEAD_TEXELS, STREET, ROOM } from './people-draw.js';
 import { aim } from './people-motion.js';
 import { createMoves, SAME } from './lead-moves.js';
+import { createNanaKit } from './nana-kit.js';
 
 const BASE = new URL('../../assets/people/', import.meta.url).href, kept = {};
 const { sin, cos, min, max, abs, hypot, sqrt, exp, atan2, PI } = Math, TAU = PI * 2;
@@ -141,15 +142,29 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
     }
     return deep;
   }
-  function reach(s, X, Y, Z, cx, cy, cz) {
+  function reach(s, X, Y, Z, cx, cy, cz, thin = 1) {
     const [a, b, c] = ARM[s], A = a * 3, B = b * 3, E = c * 3, o = palm[s];
     for (let n = 0; ; n++) {
       limb(a, b, c, ua[s], fa[s], X, Y, Z, cx, cy, cz); if (n === 4) return; let ex = 0, ey = 0, ez = 0, hx = 0, hy = 0, hz = 0, hit = false;
-      const at_ = (P, Q, u, thick, e, h) => { if (away(mix(WP[P], WP[Q], u), mix(WP[P + 1], WP[Q + 1], u), mix(WP[P + 2], WP[Q + 2], u), thick) <= 0) return; hit = true; for (const [w, k] of [[e, 0], [h, 1]]) if (w) { const l = hypot(out3[0], out3[1], out3[2]), was = k ? hypot(hx, hy, hz) : hypot(ex, ey, ez); if (l * w > was) { if (k) { hx = out3[0] * w; hy = out3[1] * w; hz = out3[2] * w; } else { ex = out3[0] * w; ey = out3[1] * w; ez = out3[2] * w; } } } };
+      const at_ = (P, Q, u, thick, e, h) => { if (away(mix(WP[P], WP[Q], u), mix(WP[P + 1], WP[Q + 1], u), mix(WP[P + 2], WP[Q + 2], u), thick * thin) <= 0) return; hit = true; for (const [w, k] of [[e, 0], [h, 1]]) if (w) { const l = hypot(out3[0], out3[1], out3[2]), was = k ? hypot(hx, hy, hz) : hypot(ex, ey, ez); if (l * w > was) { if (k) { hx = out3[0] * w; hy = out3[1] * w; hz = out3[2] * w; } else { ex = out3[0] * w; ey = out3[1] * w; ez = out3[2] * w; } } } };
       at_(A, B, .7, .062, 1.4, 0); at_(A, B, 1, .068, 1, 0); at_(B, E, .33, .062, 1, .3); at_(B, E, .66, .052, .5, .9); at_(B, E, 1, .044, 0, 1);
-      for (const f of [.6, 1.4]) { spin(v3, 0, WR, c * 4, o[0] * f, o[1] * f, o[2] * f); if (away(WP[E] + v3[0], WP[E + 1] + v3[1], WP[E + 2] + v3[2], .03) > hypot(hx, hy, hz)) { hx = out3[0]; hy = out3[1]; hz = out3[2]; hit = true; } }
+      for (const f of [.6, 1.4]) { spin(v3, 0, WR, c * 4, o[0] * f, o[1] * f, o[2] * f); if (away(WP[E] + v3[0], WP[E + 1] + v3[1], WP[E + 2] + v3[2], .03 * thin) > hypot(hx, hy, hz)) { hx = out3[0]; hy = out3[1]; hz = out3[2]; hit = true; } }
       if (!hit) return; X = WP[E] + hx; Y = WP[E + 1] + hy; Z = WP[E + 2] + hz; cx = WP[B] + ex * 1.3 - (WP[A] + X) / 2; cy = WP[B + 1] + ey * 1.3 - (WP[A + 1] + Y) / 2; cz = WP[B + 2] + ez * 1.3 - (WP[A + 2] + Z) / 2;
     }
+  }
+
+  const tail = [0, 1].map(s => names.map((n, i) => i).filter(i => new RegExp('^' + (s ? 'Right' : 'Left') + '(ForeArmRoll|Hand)').test(names[i]))), keep = new Float64Array(N * 4), spot = new Float64Array(9), shift = new Float64Array(6), slack = .6;
+  function clear(S, s, dt) {
+    const [a, b, c] = ARM[s], A = a * 3, B = b * 3, E = c * 3, o = palm[s], push = S.push[s]; let hit = away(WP[B], WP[B + 1], WP[B + 2], .068 * slack) > 0;
+    for (const u of [.33, .66, 1]) hit ||= away(mix(WP[B], WP[E], u), mix(WP[B + 1], WP[E + 1], u), mix(WP[B + 2], WP[E + 2], u), .052 * slack) > 0;
+    if (!hit) for (const f of [.6, 1.4]) { spin(v3, 0, WR, c * 4, o[0] * f, o[1] * f, o[2] * f); hit ||= away(WP[E] + v3[0], WP[E + 1] + v3[1], WP[E + 2] + v3[2], .03 * slack) > 0; }
+    if (!hit && !push.some(v => abs(v) > .001)) { push.fill(0); return; }
+    keep.set(WR); for (let e = 0; e < 3; e++) { spot[e] = WP[B + e]; spot[3 + e] = WP[E + e]; }
+    const cx = spot[0] - (WP[A] + spot[3]) / 2, cy = spot[1] - (WP[A + 1] + spot[4]) / 2, cz = spot[2] - (WP[A + 2] + spot[5]) / 2;
+    if (hit) { reach(s, spot[3], spot[4], spot[5], cx, cy, cz, slack); for (let e = 0; e < 3; e++) { shift[e] = WP[E + e] - spot[3 + e]; shift[3 + e] = WP[B + e] - spot[e]; } WR.set(keep); for (let e = 0; e < 3; e++) { WP[B + e] = spot[e]; WP[E + e] = spot[3 + e]; } } else shift.fill(0);
+    const k = 1 - exp(-dt * (hit ? 26 : 9)); for (let e = 0; e < 6; e++) push[e] += (shift[e] - push[e]) * k;
+    const X = spot[3] + push[0], Y = spot[4] + push[1], Z = spot[5] + push[2]; limb(a, b, c, ua[s], fa[s], X, Y, Z, spot[0] + push[3] - (WP[A] + X) / 2, spot[1] + push[4] - (WP[A + 1] + Y) / 2, spot[2] + push[5] - (WP[A + 2] + Z) / 2);
+    const f = b * 4; h4[0] = -keep[f]; h4[1] = -keep[f + 1]; h4[2] = -keep[f + 2]; h4[3] = keep[f + 3]; q0.set(h4); mul(q1, 0, WR, f, q0, 0); for (const i of tail[s]) mul(WR, i * 4, q1, 0, keep, i * 4); for (const i of tail[s]) hang(i);
   }
 
   function follow(a, data, o, call) {
@@ -197,9 +212,11 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
     twist(lc);
     chain(lc);
     if (K > 0) { for (const [b, y, x] of [[at.Neck, .4, .35], [at.Head, 1, 1]]) { about(q0, 0, 1, 0, (a.look || 0) * y * K); about(q1, 1, 0, 0, (a.nod || 0) * x * K); mul(s4, 0, q0, 0, q1, 0); r4.set(WR.subarray(b * 4, b * 4 + 4)); mul(WR, b * 4, s4, 0, r4, 0); if (b === at.Head) for (const e of onHead) { r4.set(lc.subarray(e * 4, e * 4 + 4)); mul(WR, e * 4, WR, b * 4, r4, 0); } } hang(at.Head); for (const e of onHead) hang(e); }
+    if (mv && K > .5 && !a.body && !ctl?.armed && a.prop !== 'gun') for (const s of [0, 1]) clear(S, s, dt);
     if (head.parts) { S.tint.uHat.value = a.hat ? 1 : 0; const d = a.dye || a.def || {}, k = (d.top || 0) + ',' + (d.low || 0) + ',' + (d.hair || 0); if (k !== S.dye) { S.dye = k; [d.top, d.low, d.hair].forEach((c, i) => { const u = [S.tint.uTop, S.tint.uLow, S.tint.uHair][i].value; c = c || 0; u.set((c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, c ? head.lum[i] : 0); }); } }
     const g = S.group; g.position.set(a.x, a.y, a.z); g.rotation.y = -a.h; g.scale.setScalar(a.size); g.visible = true;
     for (let i = 0; i < N; i++) { const b = S.bones[i]; b.position.set(WP[i * 3], WP[i * 3 + 1], WP[i * 3 + 2]); b.quaternion.set(WR[i * 4], WR[i * 4 + 1], WR[i * 4 + 2], WR[i * 4 + 3]); }
+    S.kit?.(kept_ && !a.body && !a.down && !a.mount_ && !(a.sit > .3), dt);
     const turn = [0, sin(-a.h / 2), 0, cos(a.h / 2)];
     for (let b = 0; b < 19; b++) { const i = at[BACK[b]], k = o + b * 8; q0.set(fit.subarray(i * 4, i * 4 + 4)); q0[0] *= -1; q0[1] *= -1; q0[2] *= -1; mul(q1, 0, WR, i * 4, q0, 0); mul(r4, 0, turn, 0, q1, 0); const p = [0, 0, 0]; spin(p, 0, turn, 0, WP[i * 3], WP[i * 3 + 1], WP[i * 3 + 2]); spin(v3, 0, r4, 0, J[b * 3], J[b * 3 + 1], J[b * 3 + 2]); for (let e = 0; e < 4; e++) data[k + e] = r4[e]; for (let e = 0; e < 3; e++) data[k + 4 + e] = p[e] - v3[e]; }
   }
@@ -208,14 +225,14 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
   function make() {
     const { skin, locks, tint } = inks(), g = new T.Group(), bones = names.map(n => { const b = new T.Bone(); b.name = n; g.add(b); return b; }), skeleton = new T.Skeleton(bones, inverse);
     for (const [i, s] of shapes.entries()) { const m = new T.SkinnedMesh(s, i ? locks : skin); m.name = who + (i ? ' hair' : ' body'); m.frustumCulled = false; m.receiveShadow = true; m.bind(skeleton, new T.Matrix4()); g.add(m); }
-    g.visible = false; group.add(g); const S = { group: g, tint, dye: '', bones, who: null, k: 0, ph: 0, t: 0, grip: [0, 0], aim: 0, call: 0, chin: 0, open: 0, arm: [0, 0], fresh: true, used: false }; all.push(S); return S;
+    g.visible = false; group.add(g); const S = { group: g, tint, dye: '', bones, who: null, k: 0, ph: 0, t: 0, grip: [0, 0], aim: 0, call: 0, chin: 0, open: 0, arm: [0, 0], push: [new Float64Array(6), new Float64Array(6)], fresh: true, used: false }; if (head.holds) S.kit = createNanaKit(T, bones, at, g); all.push(S); return S;
   }
   for (let i = 0; i < (head.parts ? most : 1); i++) make();
   return {
     group, textures: [map, bump], kind, names, all, moves, head, bone: (a, n) => { const S = all.find(q => q.who === a); return S && S.bones[at[n]]; },
     add(a, data, o, dt) {
-      let S = all.find(q => q.who === a) || all.find(q => !q.used && (!q.who || q.who.freed || !q.group.visible)); if (!S) { if (all.length >= most) return false; S = make(); S.group.traverse(q => { if (q.isMesh) q.material = all[0].group.children.find(c => c.name === q.name).material; }); }
-      if (S.used) return false; if (S.who !== a) { S.who = a; S.fresh = true; S.grip[0] = S.grip[1] = S.aim = S.call = 0; S.arm[0] = S.arm[1] = 0; S.t = a.seed; S.ph = a.ph; } S.used = true; put(S, a, data, o, dt); return true;
+      let S = all.find(q => q.who === a) || all.find(q => !q.used && (!q.who || q.who.freed || !q.group.visible)); if (!S) { if (all.length >= most) return false; S = make(); S.group.traverse(q => { if (q.isSkinnedMesh) q.material = all[0].group.children.find(c => c.name === q.name).material; }); }
+      if (S.used) return false; if (S.who !== a) { S.who = a; S.fresh = true; S.grip[0] = S.grip[1] = S.aim = S.call = 0; S.arm[0] = S.arm[1] = 0; for (const p of S.push) p.fill(0); S.t = a.seed; S.ph = a.ph; } S.used = true; put(S, a, data, o, dt); return true;
     },
     flush() { for (const S of all) { if (!S.used) S.group.visible = false; S.used = false; } },
   };

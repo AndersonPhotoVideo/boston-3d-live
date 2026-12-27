@@ -41,7 +41,7 @@ export function createPeople(G, { env }) {
   class Actor {
     constructor(who, opts) {
       const look = typeof who === 'string' ? LOOKS[who] || LOOKS.goon : { ...(LOOKS[who.like] || LOOKS.goon), ...who, key: who.key || JSON.stringify(who) }, g = look.gait || {}, seed = (++ids * 1.618) % 6.28;
-      Object.assign(this, { id: 'cast-' + ids, kind: 'person', who: typeof who === 'string' ? who : who.like || 'extra', name: look.name || '', def: look, look: 0, seed, size: look.size || 1, r: .27, B: null, F: null, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: seed * 9, lean: 0, leanTo: g.lean || 0, crouch: 0, chest: 0, nod: 0, sit: 0, sitTo: 0, seat: .45, hurt: 0,
+      Object.assign(this, { id: 'cast-' + ids, kind: 'person', who: typeof who === 'string' ? who : who.like || 'extra', name: look.name || '', def: look, look: 0, seed, size: look.size || 1, r: look.girth || .27, B: null, F: null, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: seed * 9, lean: 0, girth: look.girth || .27, leanTo: g.lean || 0, crouch: 0, chest: 0, nod: 0, sit: 0, sitTo: 0, seat: .45, hurt: 0,
         fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0], swing: g.swing ?? .9, bend: g.bend ?? .1, wide: g.wide ?? .02, stride: g.stride ?? 1, foot: g.foot ?? 1, toe: g.toe ?? .1, sway: g.sway ?? .9, armL: arm(), armR: arm(), limp: seed % 1, high: 0, fall: 0,
         stance: look.stance || 'loose', act: null, base: 'idle', actT: 0, prop: look.hold || '', o: blank(), body: null, hp: opts.hp ?? look.hp ?? 100, most: opts.hp ?? look.hp ?? 100, down: false, tough: !!opts.tough, solid: opts.solid !== false, fade: 1, vx: 0, vz: 0, way: null, gaze: null, hidden: false, freed: false, mind: null, on: null, warm: false, lod: 0, d2: 0, hostile: false, indoors: opts.indoors ?? G.me.inside, floor: opts.floor || (opts.y !== undefined ? () => opts.y : null), ox: 0, oz: 0, oup: 0 });
       this.face_ = still(); this.eyes = null; this.eyeT = 0;
@@ -169,7 +169,7 @@ export function createPeople(G, { env }) {
     const ph = fall(T_, a, a.B, dt, env); a.v = 0; a.wh = 0; if (ph === AIR) { a.lie = 0; return; }
     if (ph === LIE) { a.lie += dt; if (a.lie > T_.hold && !(env.car.on && abs(env.car.v) > 1 && hypot(a.x - env.car.mx, a.z - env.car.mz) < 4)) getUp(T_, a, a.B, env, 1.35 + a.limp * .3); if (env.car.on) { const dx = a.x - env.car.mx, dz = a.z - env.car.mz, f = dx * env.car.fx + dz * env.car.fz, l = dx * -env.car.fz + dz * env.car.fx; if (abs(f) < env.car.hl + .3 && abs(l) < env.car.hw + .3 && abs(env.car.v) > .2) { const s = (l >= 0 ? 1 : -1) * 1.4 * dt; shove(T_, -env.car.fz * s, env.car.fx * s, env); } } }
     if (was === LIE && T_.phase === RISE) { a.x = T_.sx; a.z = T_.sz; a.h = T_.h; a.y = a.ground(a.x, a.z); a.ph = 0; a.gv = a.v = 0; a.still = a.held = 1; feet(a, a.B, a.floorAt); a.look = a.nod = a.chest = a.armL.k = a.armR.k = a.ox = a.oz = 0; }
-    if (ph === DONE) { release(T_); a.body = null; a.fall = a.high = a.crouch = 0; a.r = .27; a.warm = true; a.still = a.held = 1; a.up[0] = a.up[1] = 0; a.vx = a.vz = 0; a.mind?.up?.(); if (!a.mind && !a.act) a.play('dizzy'); }
+    if (ph === DONE) { release(T_); a.body = null; a.fall = a.high = a.crouch = 0; a.r = a.girth; a.warm = true; a.still = a.held = 1; a.up[0] = a.up[1] = 0; a.vx = a.vz = 0; a.mind?.up?.(); if (!a.mind && !a.act) a.play('dizzy'); }
   }
 
   function update(dt) {
@@ -195,7 +195,7 @@ export function createPeople(G, { env }) {
       data[o + 8] = a.fade; data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0; data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall;
       const near = a.d2 < (mobile ? 196 : 400); if (near) live(a, a.face_, dt, a === speaker || !who && a.base === 'talk' && !a.act, focus(a, dt), a === speaker ? G.mods.sound?.mouth?.() : null);
       data[o + JAW.at] = near ? a.face_.open : 0;
-      if (neo) W.hold(a.def, a.prop || HELD[a.act || a.base], row);
+      if (neo) W.hold(a.def, a.prop === 'bag' ? '' : a.prop || HELD[a.act || a.base], row);
       else if (a.fade > .3) { W.show(a.def, a.prop || HELD[a.act || a.base], row, a.face_); if (!a.prop && HELD[a.act || a.base] === 'fists') tuck(a, data, o + HEAD_TEXELS * 4); };
     }
     for (let l = 0; l < 3; l++) for (let r = first[l] + used[l]; r < first[l] + rows[l]; r++) data[r * ROW + 3] = 0;

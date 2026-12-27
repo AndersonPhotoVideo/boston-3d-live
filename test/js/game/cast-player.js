@@ -24,7 +24,7 @@ export function createPlayer(G, people, beasts, fight) {
   function land() {
     landed = true; const m = MOVES[combo], a = aimed() || target; if (!a) return; const dx = a.x - G.me.x, dz = a.z - G.me.z, d = hypot(dx, dz) || 1; if (d > reach() + (a.r || .3) + .3) return;
     const ux = dx / d, uz = dz / d, y = (a.y ?? G.me.y) + (a.kind === 'beast' ? a.height * .6 : 1.45 * (a.size || 1)); fight.wallop(a, m[2], ux, uz, { push: a.kind ? m[3] : 2 + combo * .8, floor: combo === 2 && a.kind === 'person', side: combo === 1 ? 1 : -1, by: 'you' });
-    fight.pow(a.x - ux * .22, y, a.z - uz * .22, combo === 2 ? 1.6 : 1); fight.sound(combo === 2 ? 'punchbig' : 'punch', G.me); fight.shake = min(1, fight.shake + .14 + combo * .08); navigator.vibrate?.(combo === 2 ? 40 : 18); G.life?.people?.bang?.(a.x, a.z);
+    const up = G.me.y + 1.38, l = hypot(d, y - up) || 1, touch = a.kind === 'person' ? people.hull?.ray(a, G.me.x, up, G.me.z, dx / l, (y - up) / l, dz / l, .04) : null; fight.pow(touch ? touch.x : a.x - ux * .22, touch ? touch.y : y, touch ? touch.z : a.z - uz * .22, combo === 2 ? 1.6 : 1); fight.sound(combo === 2 ? 'punchbig' : 'punch', G.me); fight.shake = min(1, fight.shake + .14 + combo * .08); navigator.vibrate?.(combo === 2 ? 40 : 18); G.life?.people?.bang?.(a.x, a.z);
   }
   function toss() {
     if (!walking() || cool > 0) return false; cool = 1.1; act = 'throw'; body.actT = 0; throwT = 0; landed = true; build();
