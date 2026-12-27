@@ -6,9 +6,9 @@ const TORSO = [0, 1, 2], UP = [5, 8], FORE = [6, 9], HAND = [7, 10], THIGH = [11
 const PINK = 0xe79a93, NAVY = 0x243560, POLO = 0xd9788a, KHAKI = 0xb7a27c;
 
 export const LOOKS = {
-  mack: { name: 'Mack', fig: 'm1' },
-  fitzy: { name: 'Fitzy', fig: 'm5', top: 0x118a4d, low: 0x8f9499, hair: 0x12281c, wear: 'fitzy', stance: 'hip', gait: { sway: 1.35, foot: 1.3, swing: 1.15, stride: 1.03 } },
-  dot: { name: 'Nana Dot', fig: 'f3', size: .97, low: 0x201e26, top: 0x25232c, wear: 'dot', hold: 'bag', stance: 'bag', gait: { stride: .66, foot: 1.1, sway: 1.5, lean: .07, swing: .5 } },
+  mack: { name: 'Mack', fig: 'm1', size: 1.05 },
+  fitzy: { name: 'Fitzy', fig: 'm5', size: 1.08, top: 0x118a4d, low: 0x8f9499, hair: 0x12281c, wear: 'fitzy', stance: 'hip', gait: { sway: 1.35, foot: 1.3, swing: 1.15, stride: 1.03 } },
+  dot: { name: 'Nana Dot', fig: 'f3', size: .9, low: 0x201e26, top: 0x25232c, wear: 'dot', hold: 'bag', stance: 'bag', gait: { stride: .66, foot: 1.1, sway: 1.5, lean: .07, swing: .5 } },
   prof: { name: 'Prof', fig: 'm2', top: 0xc3d0e6, low: 0x4a4038, wear: 'prof', gait: { stride: 1.02, swing: 1.2, lean: .05 } },
   duggan: { name: 'Sgt. Duggan', fig: 'f2', size: 1.04, top: NAVY, low: 0x18213a, hair: 0x8a3210, wear: 'duggan', stance: 'belt', hp: 200 },
   chip: { name: 'Chip Worthington IV', fig: 'm4', low: 0xe8788f, wear: 'chip', hold: 'vape', stance: 'vape', gait: { swing: 1.1, sway: 1.1 }, hp: 160 },

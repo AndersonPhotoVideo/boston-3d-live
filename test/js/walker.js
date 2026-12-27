@@ -6,7 +6,7 @@ import { createLead } from './life/lead-rig.js';
 const TAU = Math.PI * 2, { sin, cos, min, max, hypot, atan2 } = Math;
 const near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
 const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
-const CHEST = BONES.indexOf('chest'), FIGURE = 'm1', EYE = 1.68, BOX = new URLSearchParams(location.search).get('lead') === 'box';
+const CHEST = BONES.indexOf('chest'), FIGURE = 'm1', EYE = 1.76, BOX = new URLSearchParams(location.search).get('lead') === 'box';
 
 export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }) {
   const button = document.getElementById('viewBtn');
@@ -25,7 +25,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       }
       const fig = box ? 0 : D.meta.figures.findIndex(f => f.name === FIGURE);
       F = box ? null : D.meta.figures[fig];
-      a = { fig, B: box ? null : D.bodies[fig], size: 1, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: 0, seed: 1.3, lean: 0, crouch: 0, look: 0, nod: 0, chest: 0,
+      a = { fig, B: box ? null : D.bodies[fig], size: 1.05, x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, ph: 0, still: 1, held: 1, steps: 0, t: 0, seed: 1.3, lean: 0, crouch: 0, look: 0, nod: 0, chest: 0,
         fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0],
         swing: 1, bend: .1, wide: .01, stride: 1, foot: 1, toe: .09, sway: .9, fine: !box, sit: 0, seat: .45, hurt: 0, armL: arm(), armR: arm() };
       D.group.name = 'Walker';
