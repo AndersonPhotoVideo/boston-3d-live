@@ -111,7 +111,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
     const idx = P.map(p => { const t = uvOf(p, n); return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], col); });
     for (let k = 1; k < idx.length - 1; k++) gb.tri(idx[0], idx[k], idx[k + 1], n[0], n[1], n[2]);
   }
-  const worn = new Set([0, SURF.BROWNSTONE, SURF.ASHLAR, SURF.GRANITE, SURF.CONCRETE]);
+  const worn = new Set([0, SURF.BROWNSTONE, SURF.ASHLAR, SURF.GRANITE, SURF.CONCRETE, SURF.LACQUER]);
   function hewn(gb, P, n, col, left, right, low, high) {
     const first = gb.count, z = (left + 3 * right + 9 * low + 27 * high) * 3;
     poly(gb, P, n, col);

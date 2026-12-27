@@ -7,7 +7,7 @@ import { UNPACK, UNPACK_PARS } from './pack.js';
 export const SURF = {
   NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
   WINDOW: 11, SHOP: 12, FLEMISH: 13, CLAPBOARD: 14, RUSTIC: 15, CONCRETE: 16, SHUTTER: 17, OFFICE: 18,
-  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25, LIMESTONE: 31,
+  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25, LACQUER: 27, LIMESTONE: 31,
 };
 
 // Look tuning, read once from the URL so one build can render A/B with no code change.
@@ -303,7 +303,7 @@ const COMMON = /* glsl */`
   vec2 sSlope = vec2(0.0);
   vec3 sEmit = vec3(0.0);
   float sContact = 1.0;
-  float sGloss = 1.0;
+  float sGloss = 1.0, sKeen = 1.0;
   float sRelief = 1.0;
   float sGleam = 0.0;
   vec2 sMapUV = (vSWorld.xz - uAOBox.xy) / uAOBox.zw;
@@ -494,6 +494,23 @@ const WALL = /* glsl */`
       sHeight=.00046*grainLine;
       sRough=.325+.11*grainLine+.064*grain;
     }
+    #ifdef BOSTON_TRIM
+      if(k==27){
+        float ripple=texture2D(uMineral,p*vec2(1.7,.09)+worldGrain*.017).r-.5;
+        c*=1.+.09*ripple+.035*grain;
+        sRough=.27+.07*ripple+.05*grain;
+        sGloss=.24; sKeen=.3;
+        sHeight=.00012*ripple;
+        #ifdef BOSTON_EDGE
+          if(ridge<9.||fold<9.){
+            float lip=(1.-smoothstep(.001,.008+footprint*1.4,ridge))*.008/(.008+.5*footprint);
+            c=c*(1.+1.5*lip)+(c*.6+vec3(.022,.021,.019))*lip;
+            c*=1.-.55*exp(-fold/.03)*(1.-smoothstep(.02,.09,footprint));
+            sHeight+=1.6*sBevel(ridge,footprint);
+          }
+        #endif
+      }
+    #endif
     if(k>=20 && k<=22){
       sMetal=k==20?.93:k==22?.68:.59;
       sRough=(k==20?.208:k==22?.38:.433)+.12*grain+.15*mottle;
@@ -973,6 +990,7 @@ const INDIRECT = /* glsl */`
   reflectedLight.indirectDiffuse *= sBounce * sContact;
   reflectedLight.indirectSpecular *= sGloss * mix(0.4, 1.0, sContact);
   reflectedLight.directDiffuse *= mix(0.37, 1.0, sContact);
+  reflectedLight.directSpecular *= sKeen;
   #ifdef BOSTON_GLEAM
     if (sGleam > 0.0) reflectedLight.indirectSpecular += sGleamLight(geometryViewDir, geometryNormal, vSWorld, sMapUV, sInside, sGleam * uGleam);
   #endif

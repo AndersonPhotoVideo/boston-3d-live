@@ -1,77 +1,125 @@
-import { SURF, PROFILE, tidy, inside, circle, rect } from './kit.js';
+import { SURF, PROFILE, tidy, inset, circle, rect, beam } from './kit.js';
+import { plan, slab, pane, face, letters, glass } from './shop-parts.js';
 
-// Museum of Science on the Charles River Dam, and its garage.
-// Sources: SAH Archipedia "Museum of Science, Hayden Planetarium, and Mugar Omni Theater" (east wing 1951,
-// Hayden Planetarium 1958, central wing with a tower carrying an aluminium steeple and weathervane 1961,
-// garage 1968, west wing 1972, Omni Theater addition 1987; red brick modernist additions); Wikipedia
-// "Museum of Science (Boston)" (glass Public Science Common replacing a blank wall on the river side).
-// Footprints: docs/duet/footprints.json. No published heights were found: the map's 10 m everywhere is a
-// guess, so storeys are estimated from photos (exhibit halls about 4.5 m a floor): east and west wings
-// 15-18 m, the 1987 Omni block 19 m, the tower 30 m with its steeple to 42 m. Garage 14.6 m is mapped.
-const MAIN = [[411.6, 150.9], [463.2, 186.5], [467.1, 180.7], [479.6, 189.2], [477.9, 191.9], [480.1, 193.4], [475.8, 199.7], [496.4, 213.5], [504.2, 202.1], [546.7, 230.6], [546.0, 231.6], [552.7, 236.1], [561.8, 234.5], [568.7, 239.1], [569.9, 247.1], [576.4, 251.6], [579.6, 247.0], [578.0, 245.9], [584.1, 237.0], [585.8, 238.1], [600.5, 216.6], [597.3, 214.5], [596.0, 218.1], [586.9, 231.4], [562.6, 214.9], [571.6, 201.8], [574.5, 199.2], [578.0, 197.5], [581.8, 196.7], [585.7, 197.0], [589.4, 198.2], [495.1, 134.1], [485.6, 147.8], [436.6, 114.5], [422.0, 135.7], [401.5, 121.7], [415.8, 100.9], [410.4, 97.2], [411.9, 95.0], [410.1, 93.8], [390.4, 122.4], [393.2, 124.3], [389.8, 129.2], [414.9, 146.1]];
+const HOME = 'eastcambridge', here = plan([414.4, 117.9], [.827, .562], [-.562, .827]), { at, P, side } = here;
+const MAIN = [[411.6, 150.9], [463.2, 186.5], [467.1, 180.7], [479.6, 189.2], [477.9, 191.9], [480.1, 193.4], [475.8, 199.7], [496.4, 213.5], [504.2, 202.1], [546.7, 230.6], [546, 231.6], [552.7, 236.1], [561.8, 234.5], [568.7, 239.1], [569.9, 247.1], [576.4, 251.6], [579.6, 247], [578, 245.9], [584.1, 237], [585.8, 238.1], [600.5, 216.6], [597.3, 214.5], [596, 218.1], [586.9, 231.4], [562.6, 214.9], [571.6, 201.8], [574.5, 199.2], [578, 197.5], [581.8, 196.7], [585.7, 197], [589.4, 198.2], [495.1, 134.1], [485.6, 147.8], [436.6, 114.5], [422, 135.7], [401.5, 121.7], [415.8, 100.9], [410.4, 97.2], [411.9, 95], [410.1, 93.8], [390.4, 122.4], [393.2, 124.3], [389.8, 129.2], [414.9, 146.1]];
 const HALL = [[416.7, 154.2], [405.4, 170.7], [447.8, 199.4], [458.8, 183.4]];
 const GARAGE = [[424.4, 71.9], [413.4, 87.9], [410.1, 93.8], [383.9, 132.2], [310.1, 81.9], [350.9, 22.2]];
-const OMNI = [559.4, 244.9], PLAN = [414.4, 117.9];
-const OMNI_RING = circle(...OMNI, 8.5, 19), PLAN_RING = circle(...PLAN, 8.5, 19);
-// Cut a ring by a straight line: keep the side where (p - o) . n >= 0.
-function clip(ring, o, n) {
-  const r = tidy(ring), out = [], side = p => (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1];
-  r.forEach((p, i) => {
-    const q = r[(i + 1) % r.length], a = side(p), b = side(q);
-    if (a >= 0) out.push(p);
-    if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
-  });
-  return out;
+const OMNI = [559.4, 244.9], PLAN = [414.4, 117.9], OMNI_RING = circle(...OMNI, 8.5, 19), PLAN_RING = circle(...PLAN, 8.5, 19);
+const brick = '#97533f', pale = '#d9d0ba', white = '#eceae3', grey = '#8d8f8e', dark = '#26313a', slate = '#4a4e52', buff = '#b9ab92', gravel = '#8f8a82';
+const box = (u0, u1, v0, v1) => [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+const roof = (floor = gravel, wall = brick, height = .8) => ({ floor, wall, height, finish: wall === brick ? SURF.BRICK : 0, coping: pale });
+const solid = { wall: brick, finish: SURF.BRICK, blank: true };
+const strip = (glassy = dark, wall = brick) => ({ wall, finish: wall === brick ? SURF.BRICK : 0, glass: glassy, refl: .45, bay: 2.6, floor: 4.6, win: [.9, .5], recess: .2, bars: [1, 0] });
+const NAME = letters('MUSEUM OF SCIENCE', '#f3f0e6', { font: '700 # Arial, sans-serif', size: .8 });
+function threeLines(c, w, h) {
+  c.clearRect(0, 0, w, h); c.fillStyle = '#f3f0e6'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const [t, y, s] of [['MUSEUM', .2, .27], ['OF', .5, .16], ['SCIENCE', .8, .27]]) { c.font = `700 ${h * s}px Arial, sans-serif`; c.fillText(t, w / 2, h * y, w * .94); }
 }
-// The long axis runs east-south-east; the wings are cut across it.
-const AX = [.83, .56], cut = (ring, at, keep) => clip(ring, at, keep > 0 ? AX : [-AX[0], -AX[1]]);
-const WEST = cut(cut(MAIN, [470, 160], -1), [400, 0], 1), CENTRE = cut(cut(MAIN, [470, 160], 1), [530, 200], -1), EAST = cut(MAIN, [530, 200], 1);
-const TOWER = [503, 172], T_ROT = Math.atan2(AX[1], AX[0]);
-const brick = '#9a5947', concrete = '#c9c4b8', pale = '#d9d6cd', glassy = '#3d5361', roofing = '#86827b';
-const ribbon = (wall, finish, floor = 4.6) => ({ wall, finish, glass: glassy, refl: .4, bay: 3.2, floor, win: [.78, .42], recess: .3, bars: [2, 0] });
-const flat = wall => ({ floor: roofing, wall, height: .9, finish: SURF.CONCRETE, coping: concrete });
-
-export const science = [{
-  name: 'Museum of Science', home: 'eastcambridge', anchor: TOWER, height: 42, outline: [MAIN, HALL, OMNI_RING, PLAN_RING], error: [.2, 1, 3.5],
-  build(k) {
-    const mid = k.lod < 2, near = k.lod === 0;
-    // West wing (1972) and the exhibit hall: brick with a concrete band; centre (1961) and east (1951) wings.
-    k.prism(WEST, 0, 16, ribbon(brick, SURF.BRICK), flat(brick));
-    k.prism(HALL, 0, 19.5, { ...ribbon(brick, SURF.BRICK, 4.9), win: [.3, .5] }, flat(brick));
-    k.prism(CENTRE, 0, 15, ribbon(concrete, SURF.CONCRETE, 5), flat(concrete));
-    k.prism(EAST, 0, 18.5, { ...ribbon(pale, SURF.CONCRETE, 4.6), win: [.86, .7], glass: '#4b6472' }, flat(pale));
-    if (mid) {
-      for (const [r, y, c] of [[WEST, 16, concrete], [HALL, 19.5, concrete], [CENTRE, 15, pale], [EAST, 18.5, concrete]]) k.sweep(r, y, PROFILE.band, c, { finish: SURF.CONCRETE });
-      k.sweep(tidy(WEST), 4.8, PROFILE.band, concrete, { finish: SURF.CONCRETE });
-    }
-    // Central tower with the aluminium steeple and weathervane.
-    const tw = rect(...TOWER, 8, 8, T_ROT);
-    k.prism(tw, 0, 30, { wall: concrete, finish: SURF.CONCRETE, glass: glassy, bay: 2.6, floor: 5, win: [.25, .7], recess: .4 }, false);
-    k.cap(tw, 30, roofing);
-    if (mid) k.sweep(tidy(tw), 30, PROFILE.cornice, pale, { finish: SURF.CONCRETE });
-    k.cyl(...TOWER, 2.4, .25, 30, 40.6, '#bfc4c6', { seg: 8, metal: true });
-    k.cyl(...TOWER, .06, .06, 40.5, 41.85, '#9a9c9a', { seg: 5, metal: true });
-    if (mid) k.box(...TOWER, 1.6, .12, 41.2, 41.7, '#9a9c9a', { rot: T_ROT, metal: true });
-    // The two domes: the Omni Theater over the east corner and the Hayden Planetarium by the garage.
-    k.cyl(...OMNI, 8.5, 8.5, 0, 19.5, pale, { seg: 32, finish: SURF.CONCRETE });
-    k.dome(...OMNI, 8.7, 19.5, 6.2, '#e4e5e2', { seg: 32, rings: 8 });
-    k.cyl(...PLAN, 8.5, 8.5, 0, 12.5, concrete, { seg: 32, finish: SURF.CONCRETE });
-    k.dome(...PLAN, 8.8, 12.5, 7, '#b9bfc1', { seg: 32, rings: 8, metal: true });
-    if (mid) { k.cyl(...OMNI, 8.9, 8.9, 18.9, 19.5, concrete, { seg: 32 }); k.cyl(...PLAN, 9, 9, 11.9, 12.5, pale, { seg: 32 }); }
-    if (!near) return;
-    // The glass Public Science Common along the river side of the centre wing, and roof plant.
-    const c = tidy(CENTRE);
-    for (let i = 0; i < c.length; i++) {
-      const p = c[i], q = c[(i + 1) % c.length], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (L > 12 && m[1] < 175 && !inside([m[0] + (q[1] - p[1]) / L * 2, m[1] - (q[0] - p[0]) / L * 2], c)) k.wall([p[0] + (q[1] - p[1]) / L * .2, p[1] - (q[0] - p[0]) / L * .2], [q[0] + (q[1] - p[1]) / L * .2, q[1] - (q[0] - p[0]) / L * .2], .3, 11, { wall: '#8b9599', glass: '#5d7987', refl: .6, bay: 2, floor: 3.6, win: [.92, .9], recess: .05, bars: [1, 1], metal: .7 });
-    }
-    for (const [x, z, w, d] of [[440, 140, 9, 6], [560, 222, 11, 7], [520, 206, 7, 5]]) k.box(x, z, w, d, 16, 18.4, '#8d8f8c', { rot: T_ROT, metal: true });
-  },
-}, {
-  name: 'Museum of Science garage', home: 'eastcambridge', height: 15.6, outline: [GARAGE], error: [.2, 1, 3.5],
-  build(k) {
-    // Open decks: dark slots between concrete spandrels, a parapet, stair towers at the corners.
-    k.prism(GARAGE, 0, 14.6, { wall: concrete, finish: SURF.CONCRETE, glass: '#1f2326', refl: 0, bay: 8.5, floor: 2.9, win: [.92, .46], recess: 1.2, bars: [0, 0] }, flat(concrete));
-    if (k.lod < 2) for (const [x, z] of [GARAGE[1], GARAGE[3], GARAGE[5]]) k.box(...[x + (390 - x) * .06, z + (80 - z) * .06], 5, 5, 0, 15.6, '#b7b2a6', { rot: T_ROT, finish: SURF.CONCRETE });
-  },
-}];
+function hall(k) {
+  const y0 = 4.4, y1 = 18.6, base = box(21.4, 74.2, 27.8, 49.4), mid = k.lod < 2;
+  k.prism(base, y0 + 1.1, y1, solid, roof('#dcdad3'));
+  k.prism(box(21.1, 74.5, 27.8, 49.7), y0, y0 + 1.1, pale, false);
+  k.cap(box(21.1, 74.5, 27.8, 49.7), y0, '#4d4a45', 0, true);
+  if (mid) k.prism(box(16, 21.4, 27, 47), 0, y1 + 1.4, solid, roof());
+  k.prism(box(24, 72, 14, 30), y1, y1 + 2.6, { wall: grey, blank: true, metal: .3 }, '#a7a6a1');
+  const f = side([21.4, 49.4], [74.2, 49.4]), legs = 6;
+  if (mid) for (let i = 0; i < legs; i++) for (const v of [48.4, 39]) k.cyl(...at(24.4 + i * 9.4, v), .5, .5, -2.4, y0, pale, { seg: 10, cap: false });
+  else k.prism(box(23, 73, 30, 47), -1.2, y0, '#2c2d2d', false);
+  if (!mid) return;
+  for (let i = 1; i < 6; i++) pane(k, f, i * 8.8 - .06, i * 8.8 + .06, y0 + 1.1, y1, '#6f3a2c', { d: .03 });
+  for (let i = 0; i < 5; i++) {
+    const s = 8.8 + i * 8.8, y = 12, blob = (ds, dy, w, h, d) => slab(k, f, s + ds - w / 2, s + ds + w / 2, .02, d, y + dy, y + dy + h, i % 2 ? '#8b8c8a' : '#7f8180', { bottom: true });
+    blob(0, -1.4, 1.7, 2.8, .3);
+    if (!k.lod) { blob(-.5, .5, 1.1, 1.5, .55); blob(.55, -1.7, .9, 1.7, .5); blob(.2, -.4, 1.2, 1, .7); blob(-.75, -1.1, .6, 1.1, .6); }
+  }
+  k.sweep(base, y1 + .7, PROFILE.band, pale);
+}
+function centre(k) {
+  const mid = k.lod < 2, top = 26.4, body = box(96.8, 118.6, -8, 27);
+  k.prism(box(94.4, 121.6, 18.5, 33), 0, 4.9, { wall: white, glass: dark, refl: .4, bay: 3.4, floor: 4.9, win: [.8, .62], recess: .35, bars: [1, 0] }, { floor: '#c9c6bd', wall: white, height: .95 });
+  k.prism(body, 4.9, top - 3.6, solid, false);
+  k.prism(inset(tidy(body), .5), top - 3.6, top, { wall: '#3a4147', glass: dark, refl: .5, bay: 2.2, floor: 3.6, win: [.86, .84], recess: .1, bars: [0, 0], metal: .5 }, false);
+  const lid = box(94.2, 119.6, -9.4, 28.2);
+  k.prism(lid, top, top + .75, white, '#e7e6e1');
+  if (mid) k.cap(lid, top, white, 0, true);
+  const f = side([98.6, 27], [118.6, 27]), g = { wall: white, glass: '#33424d', refl: .45, bay: 1.66, floor: 3.5, win: [.74, .72], recess: .3, bars: [0, 1] };
+  k.prism(box(98.6, 118.6, 27, 27.9), 4.9, top, g, false);
+  if (mid) {
+    const h = side([98.6, 27.9], [118.6, 27.9]);
+    for (let i = 0; i <= 6; i++) slab(k, h, i * f.L / 6 - .16, i * f.L / 6 + .16, .02, .5, 4.9, top, white);
+    for (let j = 1; j < 6; j++) slab(k, h, 0, f.L, .02, .34, 4.9 + j * 3.58 - .18, 4.9 + j * 3.58 + .18, white);
+    const w = side([96.8, -8], [96.8, 27]);
+    face(k, w, w.L - 5, 19.6, .08, 5.6, 3.4, threeLines, { px: 256, glow: .2 });
+  }
+  k.prism(box(107, 119.4, -15, -1), 0, 33.4, solid, roof(slate));
+  k.prism(box(108.6, 117.2, -13.2, -4.6), 33.4, 40.6, white, slate);
+  const [x, z] = at(112.9, -8.9);
+  if (mid) { k.cyl(x, z, 1.7, 1.7, 40.6, 42.2, grey, { seg: 8 }); k.cyl(x, z, .55, 1.15, 42.2, 45.6, '#5d666c', { seg: 8, metal: true }); }
+  k.cyl(x, z, .62, .1, mid ? 45.4 : 40.6, 57, '#d5d9da', { seg: 8, metal: true });
+  if (!mid) return;
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4, q = [x + Math.cos(a), z + Math.sin(a)]; beam(k, [q[0] * .25 + x * .75, 42, q[1] * .25 + z * .75], [q[0] * 1.35 - x * .35, 47, q[1] * 1.35 - z * .35], .16, '#aab0b3'); }
+  k.box(x, z, 2.6, .08, 56, 56.35, '#b5b9ba', { rot: here.rot, metal: true });
+  for (const h of [side([107, -15], [107, -1]), side([119.4, -1], [119.4, -15])]) face(k, h, 7, 30.2, .08, 8, 4, threeLines, { px: 256, glow: .2 });
+  for (const h of [side([119.4, -15], [107, -15]), side([107, -1], [119.4, -1])]) for (let j = 0; j < 3; j++) glass(k, h, 2.2 + j * 2.9, 4 + j * 2.9, 27.8, 31.4, 1, 2, { frame: white, pane: dark });
+}
+function wings(k) {
+  const mid = k.lod < 2;
+  if (mid) k.prism(box(-14, 16, 10.4, 23), 0, 8.2, { ...strip('#50707c', '#8b9aa0'), win: [.94, .8], bay: 2, metal: .4 }, roof('#7d8f98', '#8b9aa0', .3));
+  if (mid) k.prism(box(-17, -8.5, -14.8, 10.4), 0, 11.4, solid, roof());
+  k.prism(box(16.3, 75.8, -15.3, 0), 0, 11.6, (i) => i === 0 ? strip() : solid, roof());
+  k.prism(box(16.3, 78.9, 0, 27.9), 0, 17.4, solid, roof());
+  k.prism(box(78.9, 94.4, -14, 22.3), 0, 13.4, { ...strip('#37444d'), win: [.9, .6] }, roof('#c4c1b8'));
+  k.prism(box(75.8, 96.8, -32, -14), 0, 13.2, (i) => i === 0 ? strip('#3f525d') : solid, roof());
+  k.prism(box(96.8, 107, -32, -8), 0, 15.6, solid, roof());
+  k.prism(box(107, 177.1, -24.5, -15), 0, 13.6, solid, roof());
+  k.prism(box(118.6, 158, -15, 12), 0, 14.4, { ...strip(), win: [.94, .42] }, roof('#dcdad3'));
+  k.prism(box(158, 208, -3, 14), 0, 11.6, { ...strip(), win: [.92, .55] }, roof(slate));
+  k.prism(box(121.6, 172.8, 12, 18.9), 0, 4.7, { wall: white, glass: dark, refl: .4, bay: 3.2, floor: 4.7, win: [.84, .58], recess: .5, bars: [1, 0] }, { floor: '#a19d94', wall: white, height: 1.1 });
+  if (mid) k.prism(box(121.6, 158, 12, 14.5), 4.7, 9.6, { ...strip(), win: [.94, .8] }, slate);
+  const D = [at(177.1, -3.1), ...Array.from({ length: (mid ? 12 : 4) + 1 }, (_, i) => { const a = Math.PI + Math.PI * i / (mid ? 12 : 4); return at(191.8 + Math.cos(a) * 14.7, -17.3 + Math.sin(a) * 14.7); }), at(206.5, -3.1)];
+  k.prism(D, 0, 18.4, solid, roof(slate, brick, 1.2));
+  if (mid) { k.sweep(D, 18.9, PROFILE.band, pale); const a = P(186, -21, 18.9), b = P(197, -11, 18.9), c = P(197, -21, 18.9), d = P(186, -11, 18.9); beam(k, a, b, .5, '#d2d0c9'); beam(k, c, d, .5, '#d2d0c9'); }
+  k.prism(circle(...PLAN, 9, [20, 12, 8][k.lod]), 0, 15.6, pale, false);
+  if (mid) k.cyl(...PLAN, 9.3, 9.3, 15.2, 16, white, { seg: 32 });
+  k.dome(...PLAN, 8.6, mid ? 16 : 15.6, 6.6, '#f1f1ee', { seg: mid ? 32 : 18, rings: mid ? 8 : 6 });
+  const O = Array.from({ length: 8 }, (_, i) => { const a = (i + .5) / 8 * Math.PI * 2 + here.rot; return [OMNI[0] + Math.cos(a) * 10, OMNI[1] + Math.sin(a) * 10]; });
+  k.prism(O, 0, 9.8, { wall: '#b07a62', finish: SURF.BRICK, blank: true }, '#e4e2dc');
+  if (mid) k.sweep(O, 9.8, PROFILE.band, white);
+  k.dome(...OMNI, 8.7, 9.8, 6.4, '#f1f1ee', { seg: mid ? 32 : 18, rings: mid ? 8 : 6 });
+  if (!mid) return;
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; for (const [c, y, h] of [[PLAN, 16, 6.6], [OMNI, 9.8, 6.4]]) if (!k.lod) for (let j = 0; j < 3; j++) { const q = t => { const e = t * Math.PI / 2; return [c[0] + Math.cos(a) * Math.cos(e) * 8.66, y + Math.sin(e) * h + .06, c[1] + Math.sin(a) * Math.cos(e) * 8.66]; }; beam(k, q(j / 3.3), q((j + 1) / 3.3), .05, '#c9c9c5'); } }
+  const river = side([121.6, 18.9], [172.8, 18.9]);
+  slab(k, river, -.4, river.L + .4, .02, .8, 4.1, 4.9, white, { bottom: true });
+  if (!k.lod) for (let s = .6; s < river.L; s += 5.6) slab(k, river, s - .18, s + .18, .35, .7, 0, 4.1, white);
+  const road = side([176.9, -24.5], [107, -24.5]);
+  for (let s = 5; s < road.L - 3; s += 8.8) { glass(k, road, s, s + 5.6, .9, 4.2, 4, 1, { frame: '#3a3f42', pane: dark }); glass(k, road, s, s + 5.6, 7.4, 10.6, 4, 1, { frame: '#3a3f42', pane: dark }); }
+  const door = side([96.8, -32], [75.8, -32]);
+  pane(k, door, 1.4, door.L - 1.4, 5, 7.6, '#7f3f30', { d: .1 });
+  slab(k, door, 1, door.L - 1, .1, 4.6, 4.2, 4.8, '#c9ccca', { bottom: true, metal: true });
+  for (const s of [2, 7.5, 13, door.L - 2]) slab(k, door, s - .13, s + .13, 4, 4.26, 0, 4.2, '#7d8385', { metal: true });
+  face(k, door, door.L / 2, 6.3, .14, 17.5, 1.9, NAME, { px: 512, glow: .35 });
+  const west = side([75.8, -15.3], [16.3, -15.3]);
+  slab(k, west, 0, west.L, .02, .22, 4.6, 5.3, pale); slab(k, west, 0, west.L, .02, .22, 10.8, 11.6, pale);
+  for (const [u, v, w, d, y, h] of [[34, 6, 9, 5, 17.4, 2], [52, 8, 12, 6, 17.4, 2.4], [70, 10, 6, 7, 17.4, 1.8], [103, -26, 6, 6, 15.6, 2], [136, -2, 12, 3, 14.4, 1.2], [150, -20, 5, 3, 13.6, 1.4], [86, -26, 3, 3, 13.2, 1.5]]) here.box(k, u - w / 2, u + w / 2, v - d / 2, v + d / 2, y, y + h, grey, { metal: true });
+}
+function garage(k) {
+  const r = tidy(GARAGE), n = 5, h = 14.6 / n, core = inset(r, 1.4);
+  k.prism(core, 0, 14, '#2a2825', false);
+  for (let i = 0; i < n; i++) {
+    const y = i ? i * h : .02;
+    if (k.lod < 2) { k.prism(r, y + h - 1.55, y + h - .05, buff, false); k.cap(r, y + h - 1.55, '#6f6858', 0, true); } else k.prism(r, y + h - 1.55, y + h - .05, buff, false);
+  }
+  k.cap(r, 13.9, gravel);
+  if (k.lod === 2) return;
+  r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length], f = { L: Math.hypot(b[0] - a[0], b[1] - a[1]) }, m = Math.max(1, Math.round(f.L / 9.2));
+    for (let j = 0; j <= m; j++) { const t = j / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, c = [357, 76], l = Math.hypot(c[0] - x, c[1] - z); k.box(x + (c[0] - x) / l * .9, z + (c[1] - z) / l * .9, .7, .7, 0, 13, '#9d917b', { rot: here.rot }); }
+  });
+  for (const [u, v] of [[-24, -37], [-24, 23], [-100, -37], [-100, 23]]) k.prism(box(u - 3.4, u + 3.4, v - 3.2, v + 3.2), 13.9, 17.4, solid, pale);
+  k.prism(box(-33.4, -28.2, 23.8, 28), 13.9, 16.4, solid, pale); k.cyl(...at(-30.8, 25.9), 2, 2, 16.4, 17.1, '#dfe0dc', { seg: k.lod ? 10 : 18, cap: false }); k.dome(...at(-30.8, 25.9), 2.05, 17.1, 1.9, '#f1f1ee', { seg: 18, rings: 5 });
+}
+export const science = [
+  { name: 'Museum of Science', home: HOME, anchor: at(112.9, -8.9), height: 57, outline: [MAIN, HALL, OMNI_RING, PLAN_RING], cut: [MAIN, HALL, OMNI_RING, PLAN_RING], wide: true, ghost: true, error: [.2, 1, 3.5], build(k) { wings(k); hall(k); centre(k); } },
+  { name: 'Museum of Science garage', home: HOME, height: 19, outline: [GARAGE, circle(...at(-30, 28.4), 2.4, 10)], cut: [GARAGE], wide: true, ghost: true, error: [.2, 1, 3.5], build: garage }
+];

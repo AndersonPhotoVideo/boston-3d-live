@@ -7,7 +7,7 @@
 import { Kit, SURF, tidy, area, inside, rng } from './kit.js';
 import { HEROES, claim, replaced, createHeroes, createMaterials, createHighways, createCanopyFar, dress } from './index.js';
 import { stripLandmarks, landmarkSteps } from '../landmarks.js';
-import { clearLent, lentSteps, lentAway } from '../lent.js';
+import { clearLent, lentSteps, lentAway, twinned, twinHeroes } from '../lent.js';
 import { pace } from '../steps.js';
 import { condenseSteps } from '../pack.js';
 import { prepareCivic } from '../civic.js';
@@ -334,7 +334,7 @@ void main() {
     const { data } = await prep(e.key), nowhere = { addObstacle() {} }, special = new T.Group();
     await breathe();
     if (e.key === 'zakim') zakim(special, nowhere);
-    else special.add((await pace(landmarkSteps(T, nowhere, { monuments: data.monuments, mobile, replaced, skip: lentAway }))).group);
+    else special.add((await pace(landmarkSteps(T, nowhere, { monuments: data.monuments, mobile, replaced, skip: [...lentAway, ...twinned] }))).group);
     for (const c of special.children.flatMap(c => c.isMesh ? [c] : [...c.children])) attach(e, new T.Group().add(c), 0);
     place(e);
   }
@@ -359,7 +359,8 @@ void main() {
       t.userData.off = !!(t.userData.mask & skip) || !!t.userData.lent && (current === 'backbay' || joined.includes('backbay'));
       if (t.userData.flat) t.traverse(o => { if (o.isMesh) o.renderOrder = ['beacon', 'common', 'civic'].includes(current) ? -6.5 : -4.5; });   // under the draped hill
     }
-    for (const h of e.heroes?.list || []) h.base = !within(here, ...convert(e.key, current, h.x, h.z)) && !joined.some(k => within(MAPS[k], ...convert(e.key, k, h.x, h.z)));
+    const twin = current === 'backbay';
+    for (const h of e.heroes?.list || []) h.base = !(twin && twinHeroes.has(h.h.name)) && !within(here, ...convert(e.key, current, h.x, h.z)) && !joined.some(k => within(MAPS[k], ...convert(e.key, k, h.x, h.z)));
     e.group.visible = e.key !== current && !joined.includes(e.key);
   }
   async function load(e, s, aloft) {

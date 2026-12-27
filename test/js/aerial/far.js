@@ -439,7 +439,8 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     drawn = here;
     const mates = KEYS.filter((k, i) => k !== current && here >> i & 1);
     u.cutMate.value.forEach((v, i) => { const m = MAPS[mates[i]]; if (m) v.set(m.box[0] + m.e, m.box[1] + m.s, m.box[2] + m.e, m.box[3] + m.s); else v.set(0, 0, 0, 0); });
-    head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask & here ? kind ? 2 : 1 : 0));
+    const lead = 1 << KEYS.indexOf(current), offMap = here & ~(1 << KEYS.indexOf('backbay')) | lead;
+    head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask & (kind === 3 ? offMap : here) ? kind ? 2 : 1 : 0));
   }
   // Once a frame. y: height above the ground; high: the district is drawn whole, however far (walk.js).
   function update(camera, y, high, driving, trees) {

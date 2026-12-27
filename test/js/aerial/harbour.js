@@ -542,24 +542,3 @@ harbour.push({
   },
 });
 
-// ---------- 6d. Granite wharf warehouses: Commercial, Lewis and Union Wharf (no photo of any side: plain, consistent granite) ----------
-const CWA = [[634.2, -216.2], [498.8, -270.1], [498.7, -288.9], [641.0, -233.3]];
-const CWB = [[604.3, -353.3], [495.7, -385.9], [494.4, -408.1], [610.4, -373.3]];
-const CWC = [[581.7, -433.9], [558.0, -437.1], [559.4, -447.2], [493.7, -456.1], [494.6, -463.1], [491.9, -463.4], [493.4, -474.2], [585.5, -461.6]];
-const CWD = [[571.3, -618.9], [548.0, -619.2], [484.5, -620.9], [484.9, -645.1], [571.7, -644.6]];
-function warehouse(name, ring, h, pitch) {
-  harbour.push({
-    name, home: 'civic', outline: [ring], height: h + 5, error: [.15, .8, 3],
-    build(k) {
-      const G = '#8d8a82', fl = 3.6;
-      k.prism(ring, 0, h, { wall: G, finish: SURF.ASHLAR, glass: '#2f393f', refl: .25, bay: 3.6, floor: fl, win: [.42, .6], recess: .45 }, false);
-      k.sweep(tidy(ring), h, PROFILE.cornice, '#a29f96');
-      if (pitch) { k.pitched(ring, h + .2, h + pitch, '#555b5e', { hip: 0, eaves: .4, gable: G, gableFinish: SURF.ASHLAR }); if (k.lod === 0) { const o = obb(ring), n = Math.max(1, Math.round(o.a * 2 / 8)); for (let i = 0; i < n; i++) for (const e of [-1, 1]) { const p = o.at(-o.a + (i + .5) * 2 * o.a / n, e * o.b * .5); k.box(p[0], p[1], 1.5, 1.3, h + .6, h + 2.8, '#a29f96', { rot: Math.atan2(o.u[1], o.u[0]) }); } } }
-      else k.roof(tidy(ring), h, { floor: '#6e6c66', wall: '#a29f96', height: .9, thick: .4 });
-    },
-  });
-}
-warehouse('Commercial Wharf building', CWA, 14, 4);
-warehouse('Lewis Wharf building', CWB, 18, 4.5);
-warehouse('Wharf building (Union)', CWC, 20, 0);
-warehouse('Wharf building (north)', CWD, 10, 3);

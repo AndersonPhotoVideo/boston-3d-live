@@ -5,6 +5,7 @@ import { Kit, createMaterials, tidy } from './kit.js';
 import { MAPS, convert, within } from './maps.js';
 import { fixes } from './stitch.js';
 import { constitution } from './constitution.js';
+import { cassinYoung } from './cassin-young.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 
 const TILE = 800, WATER = -.6, DECK = .12, FAR = [2600, 2000];   // how far docks and boats are drawn, metres
@@ -52,7 +53,7 @@ function shapes(T) {
 // The two museum ships in the Navy Yard, until each gets a model of its own.
 // USS Constitution (the short one) now has one: js/aerial/constitution.js. USS Cassin Young stays here.
 function ship(k, [x, z, a, L]) {
-  if (L < 90 && constitution.length) return;
+  if (L < 90 ? constitution.length : cassinYoung.length) return;
   const u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]], at = (s, t) => [x + u[0] * s * L + v[0] * t, z + u[1] * s * L + v[1] * t];
   const old = L < 90, W = old ? 13 : 12, plan = w => [[-.5, -.3], [-.3, -.5], [.22, -.5], [.4, -.28], [.5, 0], [.4, .28], [.22, .5], [-.3, .5], [-.5, .3]].map(([s, t]) => at(s, t * w));
   const low = WATER - .15, side = old ? '#1d1d1c' : '#7f888c';

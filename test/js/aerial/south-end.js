@@ -37,61 +37,141 @@ function cyclorama(k){
 }
 
 function cathedral(k){
-  const stone='#765f53', ash='#bcb09c', f=front([161.1,247.6],[146.9,282]),m=f.L/2;
-  const block=(s,w,d,l,y,h)=>{
-    const r=rect(...f.at(s,-d),w,l,f.rot);
-    k.prism(r,y,h,{wall:stone,finish:SURF.ASHLAR,blank:true},slate);
-    k.sweep(tidy(r),h,PROFILE.cornice,ash);
-    return r;
+  const wall='#8c7862', light='#c4bcab', buff='#c8ab78', plum='#7a5648', night='#20262c', roof='#4b4e52';
+  const f=front([161.1,247.6],[146.9,282]), m=f.L/2, A=SURF.ASHLAR, near=!k.lod;
+  const ring=(s0,s1,d0,d1)=>tidy([f.at(s0,-d0),f.at(s1,-d0),f.at(s1,-d1),f.at(s0,-d1)]);
+  const sides=r=>r.map((p,i)=>front(p,r[(i+1)%r.length]));
+  const body=(r,y0,y1)=>k.prism(r,y0,y1,{wall,finish:A,blank:true},false);
+  const arch2=(g,s,y,w,h,d,c)=>k.poly(pointed(w,h,near&&w>2.2?5:3).map(([u,v])=>xyz(g,s+u,d,y+v)),c,0,[g.n[0],0,g.n[1]]);
+  const band=(g,s,y,w,h,t,d)=>{
+    const n=w>2.2?5:3,a=pointed(w,h,n),b=pointed(w+2*t,h+t*1.3,n);
+    for(let i=1;i<a.length-1;i++){
+      const q=a[i],r=a[i+1]; if(q[1]<h*.45||r[1]<h*.45)continue;
+      k.poly([xyz(g,s+q[0],d,y+q[1]),xyz(g,s+r[0],d,y+r[1]),xyz(g,s+b[i+1][0],d,y+b[i+1][1]),xyz(g,s+b[i][0],d,y+b[i][1])],i%2?buff:plum,0,[g.n[0],0,g.n[1]]);
+    }
   };
-  const nave=block(m,16,43,85,0,23);
-  k.pitched(nave,23,33,slate,{gable:stone,gableFinish:SURF.ASHLAR});
-  k.pitched(block(m,48,67,15,0,21),21,30,slate,{gable:stone});
-  function lancet(wall,s,y,w,h){
-    const p=(u,v)=>xyz(wall,s+u,.14,y+v),t=p(0,h),inner=pointed(w,h),outer=pointed(w+.64,h+.34).map(([u,v])=>[u,v||-.2]);
-    k.poly(inner.map(q=>p(...q)),'#242c39',0,[wall.n[0],0,wall.n[1]]);
-    if(!k.lod)reveal(k,(u,v,d)=>xyz(wall,s+u,d,y+v),wall.n,outer,inner,0,.42,ash);
-    else for(let i=0;i<inner.length;i++)beam(k,p(...inner[i]),p(...inner[(i+1)%inner.length]),.19,ash);
-    if(k.lod<2)beam(k,p(0,0),t,.09,ash);
+  const lancet=(g,s,y,w,h,{mull=false,louvre=false,ring:rg=true}={})=>{
+    arch2(g,s,y-.12,w+.5,h+.42,.05,buff); arch2(g,s,y,w,h,.09,night);
+    if(!near)return;
+    if(rg)band(g,s,y-.12,w+.5,h+.42,.36,.05);
+    if(rg)slab(k,g,s-w/2-.4,s+w/2+.4,0,.22,y-.36,y-.12,light);
+    if(mull){pane(k,g,s-.07,s+.07,y,y+h*.7,buff,{d:.14});for(const e of [-1,1])arch2(g,s+e*w*.25,y+h*.55,w*.34,h*.2,.11,'#39434b');}
+    if(louvre)for(let v=.4;v<h*.62;v+=.62)for(const e of [-1,1])pane(k,g,s+e*w*.25-w*.2,s+e*w*.25+w*.2,y+v,y+v+.3,'#8b8f90',{d:.13});
+  };
+  const string=(g,y,o=.14)=>near?slab(k,g,.02,g.L-.02,-.05,o,y-.14,y+.14,light,{bottom:true}):pane(k,g,.02,g.L-.02,y-.16,y+.16,light,{d:o});
+  const quoins=(g,s,y0,y1,d,dir)=>{
+    for(let y=y0,i=0;y<y1-.3;y+=1.2,i++)pane(k,g,dir>0?s:s-(i%2?.38:.68),dir>0?s+(i%2?.38:.68):s,y,Math.min(y1,y+1.2),i%2?light:'#aaa397',{d});
+  };
+  const buttress=(g,s0,s1,stages,bare=false)=>{
+    let y=0;
+    for(const [top,o] of stages){
+      slab(k,g,s0,s1,-.1,o,y,near?top-.5:top,near?wall:'#a5937b',{finish:A});
+      if(near)slab(k,g,s0-.06,s1+.06,-.1,o+.09,top-.5,top,light);
+      if(near&&!bare){quoins(g,s0,y,top-.5,o+.015,1);quoins(g,s1,y,top-.5,o+.015,-1);}
+      y=top;
+    }
+  };
+  const tower=(s,w,h,cap,big)=>{
+    const r=ring(s-w/2,s+w/2,.9,.9+w);
+    body(r,0,h);
+    const eave=ring(s-w/2-.35,s+w/2+.35,.55,1.25+w);
+    k.pitched(eave,h,h+cap,roof,{hip:1,finish:SURF.SLATE});k.cap(eave,h-.02,plum,0,true);
+    if(k.lod===2)return;
+    const t=big?1.75:1.15;
+    for(const g of sides(r)){
+      const L=g.L,c=L/2,inner=(g.n[0]*f.u[0]+g.n[1]*f.u[1])*(big?-1:1)>.9;
+      for(const [a,b] of [[-.1,t],[L-t,L+.1]])buttress(g,a,b,big?[[h*.49,1.05],[h*.72,.78],[h*.92,.5],[h+1.5,.34]]:[[h*.44,.85],[h*.77,.6],[h-.4,.35]],inner);
+      if(big)for(const q of [.7,L-.7]){const p=(u,y,d)=>xyz(g,q+u,d,y);k.poly([p(-.95,h+1.5,.36),p(.95,h+1.5,.36),p(0,h+2.6,.36)],plum,0,[g.n[0],0,g.n[1]]);}
+      const marks=big?[.36,.49,.677,.82]:[.24,.5,.78]; for(const y of marks)string(g,h*y,.16);
+      const front1=g.n[0]*f.n[0]+g.n[1]*f.n[1]>.9;
+      if(big){
+        if(!inner)for(const e of [-2.05,0,2.05])lancet(g,c+e,h*.5+.5,1.05,h*.115);
+        for(const e of [-1.45,1.45]){if(!inner)lancet(g,c+e,h*.695,.8,h*.07);lancet(g,c+e,h*.832,1.75,h*.142,{mull:true,louvre:true});}
+        if(front1)portal(g,c,3.3,6.6,1);else if(!inner)lancet(g,c,h*.2,1.5,5,{mull:true});
+      }else{
+        lancet(g,c,h*.81,1.5,h*.155,{mull:true});if(inner)continue;lancet(g,c,h*.56,.8,h*.1);lancet(g,c,h*.27,1.7,h*.18,{mull:true});
+        if(front1)portal(g,c,2.5,5.2,1);
+      }
+    }
+  };
+  function portal(g,s,w,h,doors){
+    arch2(g,s,0,w+1.3,h+.95,.07,buff);if(near)band(g,s,0,w+1.3,h+.95,.5,.07);
+    arch2(g,s,0,w+.5,h+.4,.12,'#a78a5e');arch2(g,s,0,w,h,.17,'#c9b283');
+    const top=h*.52;
+    for(let i=0;i<doors;i++){
+      const a=s-w/2+.14+i*w/doors,b=a+w/doors-.28;
+      pane(k,g,a,b,.02,top,'#3a221b',{d:.21});
+      if(near)for(const y of [.35,top*.36,top*.68])for(const [u,v] of [[a+.1,(a+b)/2-.06],[(a+b)/2+.06,b-.1]])pane(k,g,u,v,y,y+top*.26,'#5a382b',{d:.235});
+    }
+    if(!near)return;
+    for(let i=0;i<=doors;i++){const u=s-w/2+i*w/doors;slab(k,g,u-.11,u+.11,.17,.4,0,top,light);}
+    slab(k,g,s-w/2,s+w/2,.17,.36,top,top+.24,light,{bottom:true});
+    for(const e of doors>1?[-w*.24,w*.24]:[0])arch2(g,s+e,top+.34,doors>1?w*.4:w*.7,h*.27,.2,night);
+    for(let i=0;i<3;i++)slab(k,g,s-w/2-.9+i*.3,s+w/2+.9-i*.3,.1,1.6-i*.4,0,.14*(i+1),'#a9a49a');
   }
+
+  const nave=ring(m-8,m+8,.5,85);
+  body(nave,0,21);k.pitched(nave,21,35.5,roof,{gable:wall,gableFinish:A,finish:SURF.SLATE,eaves:0});
+  const cross=ring(m-24,m+24,59.5,74.5);
+  body(cross,0,20);k.pitched(cross,20,33.5,roof,{gable:wall,gableFinish:A,finish:SURF.SLATE,eaves:0});
+  const apse=tidy([[m-7,84.9],[m-7,87],[m-3,91.2],[m+3,91.2],[m+7,87],[m+7,84.9]].map(([s,d])=>f.at(s,-d)));
+  body(apse,0,19);
+  const tip=f.at(m,-84.9);
+  for(const g of sides(apse))if(g.n[0]*f.n[0]+g.n[1]*f.n[1]<.9)k.poly([xyz(g,0,.3,19),xyz(g,g.L,.3,19),[tip[0],31,tip[1]]],roof,SURF.SLATE,[g.n[0],.6,g.n[1]]);
   for(const side of [-1,1]){
-    block(m+side*10.1,4.4,43,68,0,13);
-    const a=f.at(m+side*12.3,-11),b=f.at(m+side*12.3,-60);
-    const w=side>0?front(a,b):front(b,a);
+    const a=side<0?m-13:m+8,b=a+5,aisle=ring(a,b,11.5,59.6),out=side<0?a:b,inn=side<0?b:a;
+    body(aisle,0,11);
+    const P=(s,d,y)=>{const [x,z]=f.at(s,-d);return [x,y,z];},up=[f.u[0]*side*3,5,f.u[1]*side*3];
+    k.poly([P(out+side*.35,11.5,10.9),P(out+side*.35,59.6,10.9),P(inn,59.6,14.6),P(inn,11.5,14.6)],roof,SURF.SLATE,up);
+    const w=side>0?front(f.at(b,-11.5),f.at(b,-59.6)):front(f.at(a,-59.6),f.at(a,-11.5)),c=side>0?front(f.at(m+8,-11.5),f.at(m+8,-59.6)):front(f.at(m-8,-59.6),f.at(m-8,-11.5));
+    if(k.lod===2){for(const [g,y,h] of [[w,2.4,7],[c,15.4,4]])k.wall(g.at(0,.04),g.at(g.L,.04),y,y+h,{wall,finish:A,glass:night,refl:.2,bay:g.L/8,floor:h,win:[.4,1],recess:.1,bars:[0,0]});continue;}
     for(let i=0;i<8;i++){
-      const s=i*w.L/8;
-      slab(k,w,s-.46,s+.46,0,1.1,0,14,ash);
-      lancet(w,s+3,2,2.9,9.8);
+      const s=(i+.5)*w.L/8,e=i*w.L/8;
+      if(i)buttress(w,e-.5,e+.5,[[5.2,1.2],[10.2,.75]]);
+      lancet(w,s,2.4,2,6.9,{mull:true});
+      for(const o of near?[-1.35,0,1.35]:[0])lancet(c,s+o,15.5,near?.95:2.6,3.9,{ring:false});
     }
-    const s=m+side*12.8, h=side>0?46:32;
-    block(s,10,6,12,0,h);
-    for(const j of [-1,1]){
-      slab(k,f,s+4*j-.58,s+4*j+.58,0,1,0,h+1.6,ash);
-      lancet(f,s+j*1.45,h-10,2,8.6);
+    string(w,1.2);string(w,10.8,.3);string(c,20.8,.3);
+  }
+  if(k.lod<2){
+    for(const g of sides(cross)){
+      const along=Math.abs(g.n[0]*f.n[0]+g.n[1]*f.n[1])>.5;
+      if(!along){
+        for(const e of [-1,1])buttress(g,g.L/2+e*6.9-.7,g.L/2+e*6.9+.7,[[8,1.2],[15,.85],[21,.5]]);
+        for(const e of [-3.6,0,3.6])lancet(g,g.L/2+e,8,2.1,9.4+(e?0:1.6),{mull:true});
+        portal(g,g.L/2,2.4,4.8,1);lancet(g,g.L/2,23.5,1.5,4);string(g,6.6);string(g,20.4);
+      }else for(const e of [-19.5,-15.5,-11.5,11.5,15.5,19.5]){lancet(g,g.L/2+e,14,1.6,4.6,{mull:true});lancet(g,g.L/2+e,3.5,1.5,6);}
     }
-    for(const y of [6,18,h-11])slab(k,f,s-5,s+5,0,.6,y,y+.45,ash);
-    lancet(f,s,1,3.4,14);
+    for(const g of sides(apse))if(g.n[0]*f.n[0]+g.n[1]*f.n[1]<.9&&g.L>4)for(const e of g.L>5.9?[-1.5,1.5]:[0])lancet(g,g.L/2+e,7,1.6,9,{mull:true});
   }
-  const g=front(f.at(m-8,-.5),f.at(m+8,-.5));
-  lancet(g,8,0,6,10);
-  for(const u of [3,5.5,8,10.5,13])lancet(g,u,10.6,1.7,4.2);
-  for(const u of [6.65,9.35]){
-    slab(k,g,u-1.24,u+1.24,.14,.32,0,4.3,'#583525');
-    for(const y of [.35,2.1])pane(k,g,u-.94,u+.94,y,y+1.45,'#3b221a',{d:.34});
-    slab(k,g,u-.05,u+.05,.32,.45,1.1,1.8,buff);
+  tower(m+13.3,10.8,44.5,5,true);tower(m-13.6,8.2,29.5,4.2,false);
+  const t=f.at(m-8.4,-1.5);
+  k.cyl(...t,1.85,1.75,0,28.6,wall,{seg:8,finish:A,cap:false});k.cyl(...t,2.15,.04,28.6,34,roof,{seg:8,finish:SURF.SLATE});
+  if(k.lod===2)return;
+  for(const y of [6.6,16,24.5])k.cyl(...t,2,2,y-.14,y+.16,light,{seg:8});
+  const g=front(f.at(m-6.6,-.5),f.at(m+8,-.5)),c=6.6,p=(u,v,d=.1)=>xyz(g,c+u,d,v);
+  string(g,10.1,.2);string(g,16,.2);string(g,1,.2);
+  portal(g,c,5.2,8.2,2);
+  for(const e of [-5,-2.5,0,2.5,5])lancet(g,c+e,11,1.3,4.1,{mull:true});
+  arch2(g,c,16.6,9.4,11.2,.05,buff);if(near)band(g,c,16.6,9.4,11.2,.55,.05);
+  arch2(g,c,16.8,8.6,10.5,.08,wall);
+  const N=[g.n[0],0,g.n[1]],disc=(r,d,q,u=0,v=20.9,n=near?28:14)=>k.poly(Array.from({length:n},(_,i)=>p(u+r*Math.cos(i*2*Math.PI/n),v+r*Math.sin(i*2*Math.PI/n),d)),q,0,N);
+  disc(3.75,.1,buff);disc(3.3,.13,night);
+  if(near){
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6,x=Math.cos(a),y=Math.sin(a);
+      disc(.74,.15,buff,x*2.5,20.9+y*2.5,10);disc(.52,.17,'#33414c',x*2.5,20.9+y*2.5,10);
+      const b=a+Math.PI/12;disc(.42,.15,buff,Math.cos(b)*1.35,20.9+Math.sin(b)*1.35,8);disc(.28,.17,'#46566a',Math.cos(b)*1.35,20.9+Math.sin(b)*1.35,8);
+      beam(k,p(x*.3,20.9+y*.3,.15),p(x*1.9,20.9+y*1.9,.15),.09,buff);
+    }
+    disc(.55,.17,buff,0,20.9,12);disc(.36,.19,'#6b4a55',0,20.9,12);
+    for(const [u,v] of [[0,26],[-2.4,29],[2.4,29]]){disc(.5,.12,buff,u,v,6);disc(.26,.14,plum,u,v,6);}
   }
-  for(const side of [-1,1])for(let i=0;i<3;i++){
-    const s=8+side*(3.15+i*.34),d=.32+i*.21;
-    slab(k,g,s-.14,s+.14,0,d,0,5.1,buff);
-    beam(k,xyz(g,s,d,5.1),xyz(g,8,d,10.1+i*.42),.27,buff);
-  }
-  const rose=xyz(g,8,.25,19.05);
-  for(let j=0;j<20;j++){
-    const p=i=>xyz(g,8+3.5*Math.cos(i*Math.PI/10),.25,19.05+3.5*Math.sin(i*Math.PI/10));
-    k.poly([rose,p(j),p(j+1)],'#344453',0,[g.n[0],0,g.n[1]]);
-    beam(k,p(j),p(j+1),.34,ash);
-    if(j%2===0)beam(k,rose,p(j),.11,ash);
-  }
+  lancet(g,c,30,1,2.4,{ring:false});
+  const apex=xyz(front(f.at(m-8,-.5),f.at(m+8,-.5)),8,.12,35.8);
+  for(const e of [-8.1,8.1]){const q=xyz(front(f.at(m-8,-.5),f.at(m+8,-.5)),8+e,.12,21.1);beam(k,q,apex,.5,light);}
+  const cross2=(x,y,z,h,q)=>{k.box(x,z,.2,.2,y,y+h,q,{rot:f.rot});k.box(x,z,h*.6,.2,y+h*.58,y+h*.58+.22,q,{rot:f.rot});};
+  cross2(apex[0],35.8,apex[2],1.9,buff);const top=f.at(m+13.3,-6.3);cross2(top[0],49.4,top[1],2.4,'#6f9a8b');
 }
 
 // Union Park already has an OSM lawn and two carriageways. Keep both.
@@ -124,5 +204,5 @@ export const southEnd=[
   shop('MIDA',[236.2,81.6],[218.5,95.5],'#1f2a33','#f1e6cf',{home:'northeastern',frame:'#2c2b2a',offset:.24}),
   shop("WALLY'S CAFE",[91.3,-94.6],[86.8,-98.8],'#201f1b','#edbf65',{home:'northeastern',blade:'JAZZ',door:'#b31c17',offset:.24}),
   place('Cyclorama',cyclo,23,cyclorama,'southend'),
-  place('Cathedral of the Holy Cross',church,48,cathedral,'southend'),park
+  place('Cathedral of the Holy Cross',church,51.8,cathedral,'southend'),park
 ];

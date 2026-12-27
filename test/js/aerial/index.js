@@ -114,7 +114,34 @@ import { conventionCenter } from './convention-center.js';
 import { landmarkCenter } from './landmark-center.js';
 import { atlanticWharf } from './atlantic-wharf.js';
 import { cambridgeSide } from './cambridgeside.js';
-export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...washingtonStreet, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...hanoverShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket, ...marketBlocks, ...marketplace, ...rowesWharf, ...columbusPark, ...harborGrounds, ...greenwaySouth, ...dewey, ...hynes, ...boylstonStations, ...transitBuilding, ...berkeley, ...backStreet, ...riversideShops, ...memorialTower, ...morseSchool, ...magazineBridge, ...fordAssembly, ...regency, ...riverBoathouse, ...microCenter, ...lansdowne, ...kenmore, ...teaParty, ...warrenTavern, ...fortPoint, ...conventionCenter, ...landmarkCenter, ...atlanticWharf, ...cambridgeSide];
+import { commonwealthPier } from './commonwealth-pier.js';
+import { moakley } from './moakley.js';
+import { fanPier } from './fan-pier.js';
+import { seaportBoulevard } from './seaport-boulevard.js';
+import { fishPier } from './fish-pier.js';
+import { cassinYoung } from './cassin-young.js';
+import { navyYard } from './navy-yard.js';
+import { northPoint } from './north-point.js';
+import { nashuaStreet } from './nashua-street.js';
+import { backBayFensTrees } from './back-bay-fens-trees.js';
+import { backBayFens } from './back-bay-fens.js';
+import { langonePark } from './langone-park.js';
+import { unionChurch } from './union-church.js';
+import { hurleyBuilding } from './hurley-building.js';
+import { stata } from './stata.js';
+import { greenBuilding } from './green-building.js';
+import { riverfront } from './riverfront.js';
+import { kendallStation } from './kendall-station.js';
+import { wharves } from './wharves.js';
+import { stateblock } from './stateblock.js';
+import { mercantile } from './mercantile.js';
+import { ashburton } from './ashburton.js';
+import { commercialstreet } from './commercialstreet.js';
+import { mfa } from './mfa.js';
+import { gardner } from './gardner.js';
+import { boylstonFenway } from './boylston-fenway.js';
+import { isec } from './isec.js';
+export const HEROES = [...huntingtonSide, ...highStreetBuildings, ...commonRow, ...commonPavilions, ...theatreRow, ...washingtonStreet, ...parkSquare, ...westend, ...symphonyQuarter, ...symphonyGrounds, ...berkleeShops, ...southstation, ...mit, ...constitution, ...bunkerhill, ...science, ...plaza, ...adminBuilding, ...reflectingPool, ...pavers, ...sundaySchool, ...motherChurch, ...postoffice, ...newbury, ...lenox, ...naturalHistory, ...theatres, ...downtown, ...chinatown, ...parkstreet, ...signs, ...fenway, ...garden, ...statehouse, ...oldstatehouse, ...faneuilhall, ...harbour, ...prudential, ...seaport, ...northend, ...hub, ...statuesWest, ...statuesEast, ...symphony, ...postofficeSquare, ...congressSquare, ...exchange, ...sephora, ...cityhallSteps, ...samadams, ...northendShops, ...hanoverShops, ...copleySquare, ...libraryStatues, ...boylstonStores, ...streetBlocks, ...greenway, ...avenue, ...southEnd, ...southEndParks, ...southEndTrees, ...southEndYards, ...centerPlaza, ...oldCorner, ...cityhallPlaza, ...publicMarket, ...marketBlocks, ...marketplace, ...rowesWharf, ...columbusPark, ...harborGrounds, ...greenwaySouth, ...dewey, ...hynes, ...boylstonStations, ...transitBuilding, ...berkeley, ...backStreet, ...riversideShops, ...memorialTower, ...morseSchool, ...magazineBridge, ...fordAssembly, ...regency, ...riverBoathouse, ...microCenter, ...lansdowne, ...kenmore, ...teaParty, ...warrenTavern, ...fortPoint, ...conventionCenter, ...landmarkCenter, ...atlanticWharf, ...cambridgeSide, ...commonwealthPier, ...moakley, ...fanPier, ...seaportBoulevard, ...fishPier, ...cassinYoung, ...navyYard, ...northPoint, ...nashuaStreet, ...backBayFens, ...backBayFensTrees, ...langonePark, ...unionChurch, ...hurleyBuilding, ...stata, ...greenBuilding, ...riverfront, ...kendallStation, ...wharves, ...stateblock, ...mercantile, ...ashburton, ...commercialstreet, ...mfa, ...gardner, ...boylstonFenway, ...isec];
 export { Kit, createMaterials };
 export { createHighways } from './highways.js';
 export { createCanopyFar } from './canopy-far.js';
@@ -168,12 +195,12 @@ export function claim(data, home) {
   data.heroTrees = here(home).flatMap(h => (h.trees || []).flatMap(p => h.home === home ? p : convert(h.home, home, ...p)));
   const mine = here(home).filter(h => !h.wide && !h.bare), wide = HEROES.filter(h => h.wide);
   const rings = mine.flatMap(h => moved(h, home)), gone = wide.flatMap(h => moved(h, home)), ghosts = wide.filter(h => h.ghost).flatMap(h => moved(h, home)), stands = wide.filter(h => h.stands).flatMap(h => moved(h, home));
-  const hit = (c, set) => set.some(r => holds(c, r));
+  const cuts = here(home).flatMap(h => h.cut ? moved({ home: h.home, outline: h.cut }, home) : []), hit = (c, set) => set.some(r => holds(c, r));
   data.stands = [];
   data.ghosts = [];   // old footprints of the buildings a `ghost` hero takes over, for the street planner
   for (const h of wide) if (h.ghost && h.home === home) for (const f of h.ghostObstacles || []) data.ghosts.push(f);   // plus the stoops and bays those buildings planned (see pos-obstacles.js)
   for (const h of HEROES) if (h.lawn && (h.home === home || within(MAPS[home], ...convert(h.home, home, ...h.anchor), 60))) for (const r of h.lawn) data.parks.push(['park', h.name, r.flatMap(p => h.home === home ? p : convert(h.home, home, ...p))]);
-  if (rings.length || gone.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); if (hit(c, stands)) data.stands.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
+  if (rings.length || gone.length || cuts.length) data.buildings = data.buildings.flatMap(b => { const c = middle(b[8]); if (hit(c, rings)) return []; if (hit(c, cuts)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); return []; } if (b[0] !== 0 && hit(c, gone)) { if (hit(c, ghosts)) data.ghosts.push(b[8]); if (hit(c, stands)) data.stands.push(b[8]); return [[0, b[0], 0, 0, b[4], b[5], b[6], b[7], b[8]]]; } return [b]; });
   squareFronts(data, home);
 }
 

@@ -9,7 +9,6 @@ import { metre, at, xyz, block, solid, closed, elevator, entrance, shelter } fro
 //                        two glass stair covers across Tremont Street (roofs from the overhead photo, sides a guess)
 //   Bowdoin station      the concrete wedge on Cambridge Street (photos)
 //   Prudential station   two covered stairs on Huntington Avenue (tagged so; the glass sides are a guess)
-//   Common garage        a pavilion with a pale metal roof (roof from the overhead photo, walls a guess)
 //   bus shelters         Huntington Avenue, Massachusetts Avenue, St. James Avenue (tagged so; the usual city pattern)
 //   parking booth        Newbury Street, at the mouth of a car park (a guess)
 // Everything is `ghost`: trees and lamps keep their places.
@@ -205,29 +204,6 @@ function wedge(k, f, l, d) {
   k.extras.push(S.mesh(k.T, glassLit(k.T)), L.mesh(k.T, sheet(k.T))); k.bulbs([-.8, .8].map(d0 => [...xyz(f, a - .45, d0, HI - .45), '#ffe2b0']), .09, 1.6);
 }
 
-// ========== the garage pavilions on the Common: stone corners, glass between, a pale metal roof with a dark skylight ==========
-function pavilion(k, f, l, d) {
-  const near = k.lod === 0, a = l / 2 - .6, b = d / 2 - .6, TOP = 2.95, ROOF = '#c9ced0', RIB = '#b1b8bb';
-  if (k.lod > 1) { k.prism(block(f, -a, a, -b, b), 0, TOP, '#8b8a82', ROOF); hip(k, f, l / 2, d / 2, TOP, 4.6, [1.1, 1.1], ROOF, RIB, 0); return; }
-  const G = new Glasshouse(k, 1.2), L = new Sheet(), F = faces(f, a, b);
-  for (const s of [-1, 1]) for (const e of [-1, 1]) solid(k, f, s * a - .45, s * a + .45, e * b - .45, e * b + .45, 0, TOP, PALE, GRANITE);
-  F.forEach((q, e) => {
-    const w = 2 * q.half - .9, n = 5, door = e < 2;
-    if (!door) q.bar(k, 0, w, 0, .5, .12, STONE, GRANITE);
-    G.pane(q.quad(0, w, door ? .1 : .5, TOP - .3, 0), 'clear');
-    for (let i = 0; i <= n; i++) q.bar(k, -w / 2 + i / n * w, .1, .05, TOP - .3, .06, '#2c3433', STEEL);
-    q.bar(k, 0, w, TOP - .3, TOP, .14, '#2c3433', STEEL); q.bar(k, 0, w, 2.15, 2.23, .06, '#2c3433', STEEL);
-    if (door) { q.print(L, 'garage', 0, TOP - .15, 3.4, .28, .15); for (const i of [1, 2, 3]) { q.bar(k, -w / 2 + (i + .5) / n * w, w / n - .1, .06, .3, .05, '#3a4342', STEEL); if (near) q.bar(k, -w / 2 + (i + .85) / n * w, .04, .9, 1.35, .12, '#c8c9c6', STEEL); } q.print(L, 'parking', 0, 2.42, 1.15, .236, .075); }
-  });
-  solid(k, f, -l / 2 + .05, l / 2 - .05, -d / 2 + .05, d / 2 - .05, TOP, TOP + .16, '#9aa1a3', { ...STEEL, bottom: true });
-  hip(k, f, l / 2, d / 2, TOP + .16, 4.5, [1.1, 1.1], ROOF, RIB, near ? .48 : 1.4);
-  solid(k, f, -1.05, 1.05, -1.05, 1.05, 4.48, 4.72, '#8d9496', STEEL); k.cap(block(f, -.95, .95, -.95, .95), 4.73, '#2b3235'); if (near) for (const i of [-.5, 0, .5]) { beam(k, xyz(f, i, -.98, 4.75), xyz(f, i, .98, 4.75), .05, '#8d9496', STEEL); beam(k, xyz(f, -.98, i, 4.75), xyz(f, .98, i, 4.75), .05, '#8d9496', STEEL); }
-  // inside: a pale floor, the stone core with the stair and lift, lights under the ceiling
-  G.room([[-a, -b], [a, -b], [a, b], [-a, b]].map(([s, e]) => xyz(f, s, e, .05)), [.46, .44, .4]); G.crate(...at(f, 0, 0), a * .95, b * .95, .05, TOP - .1, [.5, .48, .43], { rot: f.t });
-  for (const s of [-1, 1]) { G.crate(...at(f, s * (a - 1), 0), .16, b, TOP - .1, TOP - .03, [1.7, 1.6, 1.4], { rot: f.t }); G.crate(...at(f, s * a * .49, 0), .06, 1.5, .05, 2.2, [.2, .21, .21], { rot: f.t }); }
-  k.extras.push(L.mesh(k.T, sheet(k.T))); G.finish();
-}
-
 // ========== an attendant's booth at a car park ==========
 function booth(k, f, l, d) {
   const a = l / 2 - .35, b = d / 2 - .35, near = k.lod === 0, GREY = '#565d60';
@@ -262,7 +238,6 @@ export const streetBlocks = [
   stop('St. James Avenue bus shelter', [601.56, 73.35], -.0923, 5.4, 1.2),
   stop('Massachusetts Avenue bus shelter, plaza side', [-854.2, 447.3], 1.4974 - PI, 6.8, 2.3), stop('Massachusetts Avenue bus shelter, Clearway Street', [-838.15, 321.05], 1.4749, 5.3, 1.8),
   hero('Newbury Street parking booth', 'backbay', metre([-967.6, -44], .2709), 3.7, 3.7, 3.3, booth),
-  hero('Boston Common Garage pavilion, Charles Street', 'backbay', metre([904.7, -394.05], 1.4877 + PI / 2), 8.1, 8.5, 4.9, pavilion),
   hero('Park Street station, west house', 'civic', metre([-470.04, 372.49], -.9172), 11.8, 5.6, 5.5, granite),
   hero('Park Street station, east house', 'civic', metre([-453.3, 385.4], -.9188), 11.8, 5.9, 5.5, granite),
   hero('Park Street station, south house', 'civic', metre([-536.44, 479.08], PI - 1.0111), 9.9, 5, 4.5, cage),

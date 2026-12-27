@@ -6,6 +6,9 @@ import { condenseSteps } from './pack.js';
 const HOME = 'backbay';
 export const LENT = { common: ['arlington-street-church'] };
 export const lentAway = [...new Set(Object.values(LENT).flat())];
+export const TWINS = [{ slug: 'citgo-sign', hero: 'Citgo sign', home: 'fenway' }];
+export const twinned = TWINS.map(t => t.slug);
+export const twinHeroes = new Set(TWINS.map(t => t.hero));
 
 const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const rings = key => LANDMARKS.filter(l => LENT[key]?.includes(l.slug)).flatMap(l => l.outline).map(r => r.map(p => convert(HOME, key, ...p)));
