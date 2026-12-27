@@ -21,6 +21,7 @@ const KNOWN = [
   { x: -87, s: -1, name: 'J.P. LICKS', style: 8, room: 2, look: 'bay', awning: -1, blade: 12 },
   { x: -24, s: 1, name: 'COPLEY SOCIETY OF ART', style: 9, room: 3, look: 'portal', awning: -1, blade: 4 },
   { x: 258, s: -1, name: 'RALPH LAUREN', style: 9, room: 0, look: 'portal', awning: 0, blade: -1 },
+  { x: 61, s: 1, name: 'LUSH', sub: 'FRESH HANDMADE COSMETICS', style: 10, room: 1, look: 'flush', awning: -1, blade: -1 },
   { x: 428, s: -1, name: 'VALENTINO', style: 0, room: 0, look: 'flush', awning: -1, blade: -1 },
 ];
 for (const k of KNOWN) SIGN_NAMES.push(k.name);
@@ -37,18 +38,19 @@ const STYLES = [
   { bg: '#4a1414', fg: '#f0e2c4', frame: [.16, .055, .045] },        // oxblood
   { bg: '#3a2a1a', fg: '#e6c57a', frame: [.2, .17, .12] },           // bronze
   { bg: '#e6e0d0', fg: '#1c1c1c', frame: [.5, .48, .42] },           // cream
-  { bg: '#142039', fg: '#f4f0e6', frame: [.06, .09, .17] },          // navy
+  { bg: '#142039', fg: '#f4f0e6', frame: [.026, .041, .088] },          // navy
   { bg: '#26282b', fg: '#ececec', frame: [.09, .09, .1] },           // charcoal
   { bg: '#a3241d', fg: '#fbf3e6', frame: [.03, .03, .033] },
   { bg: '#3f6ea8', fg: '#ffffff', frame: [.045, .05, .055] },
   { bg: '#efece4', fg: '#23272d', frame: [.62, .6, .55] },
+  { bg: '#101011', fg: '#f7f6f2', frame: [.024, .024, .026], bare: true },
 ];
-const FABRICS = [['#16223f'], ['#16382a'], ['#5a1a1f'], ['#121212'], ['#d8cfb8'],
+const LOOKS = 10, LUSH = GENERIC + KNOWN.findIndex(k => k.name === 'LUSH');
+const FABRICS = [['#16223f'], ['#16382a'], ['#5a1a1f'], ['#2c2e33'], ['#d8cfb8'],
   ['#16223f', '#e9e6dc'], ['#16382a', '#e9e6dc'], ['#5a1a1f', '#e6dcc4']];
 const NSIGN = SIGN_NAMES.length;
 
 const sheets = new Map();
-const PRIME = [-560, -450];
 const SHOW = `
 vec3 bloomTone(float s, float seed) {
   vec3 a = mix(vec3(.86, .16, .2), vec3(.95, .5, .16), step(.5, fract(seed * 3.3))), b = mix(vec3(.93, .72, .74), vec3(.95, .9, .78), step(.5, fract(seed * 7.1)));
@@ -97,9 +99,14 @@ vec4 windowShow(float type, vec2 h, float seed, float W, float H, float foot) {
     o = vec4(mix(skin, cloth, body), max(a, body));
   } else {
     float tall = .16 + .5 * fract(s * 5.0), pl = (1.0 - smoothstep(.2, .2 + soft, abs(fx))) * step(y, tall), z = y - tall;
-    vec3 stand = vec3(.8, .75, .67) * (.66 + .4 * smoothstep(-.2, .2, fx)) * (1.0 - .35 * step(tall - .02, y));
+    bool bombs = type < 1.5 && floor(seed * 7.3) > 5.5;
+    vec3 stand = (bombs ? vec3(.46, .28, .15) * (.8 + .4 * sHash(vec2(floor(y * 13.0), slot))) : vec3(.8, .75, .67)) * (.66 + .4 * smoothstep(-.2, .2, fx)) * (1.0 - .35 * step(tall - .02, y));
     vec4 item = vec4(0.0);
-    if (type < 1.5) {
+    if (bombs) {
+      float row = floor(z / .078), gx = fx / .078 + .5 * mod(row, 2.0), c = floor(gx + .5), k = sHash(vec2(c * 3.1 + slot * 7.0, row + seed * 40.0)); vec2 q = vec2(gx - c, z / .078 - row - .5);
+      vec3 tone = k < .2 ? vec3(.95, .22, .5) : k < .38 ? vec3(.98, .78, .16) : k < .55 ? vec3(.12, .66, .7) : k < .7 ? vec3(.96, .45, .12) : k < .85 ? vec3(.5, .24, .72) : vec3(.55, .8, .22);
+      item = vec4(tone * (.62 + .5 * (q.y - q.x) + .22 * sHash(floor(h / .012))), (1.0 - smoothstep(.45, .45 + soft * 9.0, length(q))) * step(abs(c - .5 * mod(row, 2.0)), 2.2 - .5 * row) * step(row, 3.5));
+    } else if (type < 1.5) {
       float b = floor((fx + .17) / .042), hb = .17 + .1 * sHash(vec2(b, s * 9.0)); vec3 bc = .5 + .5 * cos(6.2831 * (sHash(vec2(b, s)) + vec3(0.0, .3, .6)));
       item = vec4(mix(bc * vec3(.75, .62, .5), vec3(.85, .7, .36), step(abs(z - hb * .72), .008)) * (.6 + .5 * fract((fx + .17) / .042)), step(abs(fx), .168) * step(z, hb));
     } else if (type < 2.5) {
@@ -135,7 +142,7 @@ float faceGild = 0.0, faceRough = 0.0, faceRise = 0.0, faceGlow = 0.0;
 `;
 const FACE = (AW, AH, CW, CH, FY, BY, S) => `
 #include <map_fragment>
-if (vSignW.x > ${PRIME[0].toFixed(1)} && vSignW.x < ${PRIME[1].toFixed(1)}) {
+{
   vec2 px = vec2(vMapUv.x * ${AW.toFixed(1)}, (1.0 - vMapUv.y) * ${AH.toFixed(1)});
   vec3 n = normalize(vSignN), t = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-5, 0.0, 0.0)), up = cross(n, t);
   vec2 m = vec2(dot(vSignW, t), dot(vSignW, up));
@@ -148,8 +155,11 @@ if (vSignW.x > ${PRIME[0].toFixed(1)} && vSignW.x < ${PRIME[1].toFixed(1)}) {
     float fold = cos(m.x * 6.8296) * 0.5 + 0.5, slack = texture2D(uMineral, m * vec2(0.21, 0.07)).r - 0.5;
     float stitch = 1.0 - smoothstep(0.004 + foot * 0.5, 0.009 + foot * 1.5, abs(seam - 0.016));
     bool slope = abs(n.y) > 0.3;
-    diffuseColor.rgb *= 1.0 + 0.10 * weave + 0.16 * slack + 0.09 * (grit.g - 0.5);
-    if (slope) diffuseColor.rgb *= (0.90 + 0.13 * fold) * (1.0 - 0.34 * stitch);
+    float slub = texture2D(uMineral, m * vec2(3.1, 0.17)).g + texture2D(uMineral, m * vec2(0.21, 2.7) + 0.37).r - 1.0;
+    float sun = texture2D(uMineral, m * 0.13 + 0.61).r - 0.5;
+    diffuseColor.rgb *= 1.0 + 0.10 * weave + 0.30 * slack + 0.18 * (grit.g - 0.5) + 0.42 * slub + 0.30 * sun;
+    diffuseColor.rgb += vec3(0.012, 0.011, 0.010) * (1.0 + 2.0 * slub + 1.5 * sun);
+    if (slope) diffuseColor.rgb *= (0.80 + 0.26 * fold) * (1.0 - 0.42 * stitch);
     else {
       float hang = (px.y - ${FY.toFixed(1)}) / ${(128 * S * .5).toFixed(1)};
       float pleat = sin(m.x * 13.66 + 4.0 * slack);
@@ -158,21 +168,24 @@ if (vSignW.x > ${PRIME[0].toFixed(1)} && vSignW.x < ${PRIME[1].toFixed(1)}) {
       if (hang > 0.2) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.58, 0.49), cord * 0.85);
       faceRise = 0.004 * pleat * hang;
     }
-    faceRise += 0.0009 * weave + (slope ? 0.012 * fold - 0.004 * stitch : 0.0);
+    faceRise += 0.0009 * weave + 0.0022 * slub + (slope ? 0.012 * fold - 0.004 * stitch : 0.0);
     faceRough = 0.34;
     faceGlow = n.y < -0.5 ? 0.42 : 0.05;
   } else {
     vec2 cell = px.y < ${FY.toFixed(1)} ? vec2(${CW.toFixed(1)}, ${CH.toFixed(1)}) : vec2(${(256 * S).toFixed(1)}, ${(192 * S).toFixed(1)});
     float top = px.y < ${FY.toFixed(1)} ? 0.0 : ${BY.toFixed(1)};
     vec2 at = vec2(floor(px.x / cell.x) * cell.x + 3.0, top + floor((px.y - top) / cell.y) * cell.y + cell.y * 0.5);
+    vec2 corner = vec2(floor(px.x / cell.x) * cell.x, top + floor((px.y - top) / cell.y) * cell.y), sheet = vec2(${AW.toFixed(1)}, ${AH.toFixed(1)});
+    vec2 cellLow = vec2(corner.x + 1.5, sheet.y - corner.y - cell.y + 1.5) / sheet, cellHigh = vec2(corner.x + cell.x - 1.5, sheet.y - corner.y - 1.5) / sheet;
     vec3 ground = textureLod(map, vec2(at.x / ${AW.toFixed(1)}, 1.0 - at.y / ${AH.toFixed(1)}), 0.0).rgb;
     float ink = smoothstep(0.05, 0.42, distance(diffuseColor.rgb, ground));
     float gold = ink * smoothstep(0.10, 0.30, diffuseColor.r - diffuseColor.b);
     vec2 lean = vec2(${(2.2*1).toFixed(1)} / ${AW.toFixed(1)}, ${(2.2*1).toFixed(1)} / ${AH.toFixed(1)});
-    float inkUp = smoothstep(0.05, 0.42, distance(texture2D(map, vMapUv + vec2(-lean.x, lean.y)).rgb, ground));
-    float inkLow = smoothstep(0.05, 0.42, distance(texture2D(map, vMapUv + vec2(lean.x, -lean.y)).rgb, ground));
+    float inkUp = smoothstep(0.05, 0.42, distance(texture2D(map, clamp(vMapUv + vec2(-lean.x, lean.y), cellLow, cellHigh)).rgb, ground));
+    float inkLow = smoothstep(0.05, 0.42, distance(texture2D(map, clamp(vMapUv + vec2(lean.x, -lean.y), cellLow, cellHigh)).rgb, ground));
     float ripple = texture2D(uMineral, m * vec2(0.12, 1.4)).r - 0.5;
-    diffuseColor.rgb *= 1.0 + (1.0 - ink) * (0.10 * ripple + 0.05 * (grit.g - 0.5));
+    diffuseColor.rgb *= 1.0 + (1.0 - ink) * (0.34 * ripple + 0.22 * (grit.g - 0.5));
+    diffuseColor.rgb += (1.0 - ink) * vec3(0.007, 0.007, 0.008) * (1.0 + 2.4 * ripple);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(1.42, 1.02, 0.5), gold);
     diffuseColor.rgb *= 1.0 + ink * (0.55 * (1.0 - inkUp) - 0.42 * (1.0 - inkLow));
     diffuseColor.rgb *= 1.0 - 0.5 * inkUp * (1.0 - ink);
@@ -206,14 +219,12 @@ export function* createNewbury(THREE, h) {
     if (i % 3 === 0) yield;
     const st = STYLES[styleOf(i)], x0 = (i % COLS) * CW, y0 = Math.floor(i / COLS) * CH;
     g.fillStyle = st.bg; g.fillRect(x0, y0, CW, CH);
-    g.strokeStyle = st.fg; g.globalAlpha = .55; g.lineWidth = 3 * S;
-    if (i % 4 === 0 && i < GENERIC) g.strokeRect(x0 + CW * .03, y0 + CH * .1, CW * .94, CH * .8);
-    g.globalAlpha = 1;
-    const txt = SIGN_NAMES[i], serif = i % 3 !== 1, font = (serif ? 'bold #px ' : '600 #px ') + (serif ? SERIF : SANS);
-    const px = fit(txt, font, CW * .86, 74 * S);
+    const txt = SIGN_NAMES[i], under = KNOWN[i - GENERIC]?.sub, serif = i % 3 !== 1, font = under ? '900 #px "Arial Black", Impact, Arial, sans-serif' : (serif ? 'bold #px ' : '600 #px ') + (serif ? SERIF : SANS);
+    const px = fit(txt, font, CW * .86, (under ? 84 : 74) * S);
     g.font = font.replace('#', px); g.fillStyle = st.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
     if ('letterSpacing' in g) g.letterSpacing = (i % 3 === 0 ? 4 : 1) * S + 'px';
-    g.fillText(txt, x0 + CW / 2, y0 + CH / 2 + 3 * S);
+    g.fillText(txt, x0 + CW / 2, y0 + (under ? CH * .4 : CH / 2 + 3 * S));
+    if (under) { g.font = `800 ${17 * S}px Arial, sans-serif`; g.fillText(under, x0 + CW / 2, y0 + CH * .85); }
     if ('letterSpacing' in g) g.letterSpacing = '0px';
   }
   yield;
@@ -268,9 +279,9 @@ export function* createNewbury(THREE, h) {
   shopMat.onBeforeCompile = (sh, r) => {
     drawGlass(sh, r);
     sh.fragmentShader = sh.fragmentShader.replace('vec3 nW = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));', 'vec3 nW = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);')
-      .replace('if (k == 28) room = mix(', 'if (k == 25) room = mix(room, vec3(dot(room, vec3(.3, .59, .11))) * vec3(1.06, .94, .8), prime ? .0 : mix(.34, .58, uNight)) * mix(vec3(1.), vec3(.82, .68, .5), uNight);\n      if (prime) { room = mix(vec3(dot(room, vec3(.3, .59, .11))), room, 1.35) * vec3(1.55, 1.24, .92); float ts = .42 / dir.z; if (!leaf && runH > 1.2 && ts < tHit) { vec3 hs = org + dir * ts; if (hs.x > .0 && hs.x < runW && hs.y > .0 && hs.y < runH) { vec4 sh = windowShow(type, hs.xy, theme, runW, runH, footprint); room = mix(room * .8, sh.rgb * vec3(1.42, 1.2, .95), sh.a); } } if (leaf && runH < 1.2) room = vec3(.34, .27, .2) * (.5 + .5 * smoothstep(.0, .3, abs(fract(p.x * 7.0) - .5))) * (.35 + .65 * p.y / runH); }\n      if (k == 28) room = mix(')
+      .replace('if (k == 28) room = mix(', 'if (k == 25) room *= mix(vec3(1.), vec3(.82, .68, .5), uNight);\n      if (prime) { room = mix(vec3(dot(room, vec3(.3, .59, .11))), room, .45) * vec3(1.5, 1.24, .98) * (1. + .55 * (texture2D(uMineral, hit.xy * .43 + hit.z * .31).r - .5) + .3 * (texture2D(uMineral, hit.zy * 1.9 + hit.x * 1.3).g - .5)); float ts = .42 / dir.z; if (!leaf && runH > 1.2 && ts < tHit) { vec3 hs = org + dir * ts; if (hs.x > .0 && hs.x < runW && hs.y > .0 && hs.y < runH) { vec4 sh = windowShow(type, hs.xy, theme, runW, runH, footprint); room = mix(room * .8, sh.rgb * vec3(1.42, 1.2, .95), sh.a); } } if (leaf && runH < 1.2) room = vec3(.34, .27, .2) * (.5 + .5 * smoothstep(.0, .3, abs(fract(p.x * 7.0) - .5))) * (.35 + .65 * p.y / runH); }\n      if (k == 28) room = mix(')
       .replace('sEmit = room * (0.38 + 2.2 * uNight)', 'if (prime) { fres = .05 + .6 * pow(1.0 - clamp(-dot(eye, nW), 0.0, 1.0), 4.0); refl = mix(refl, vec3(.42, .44, .47), .45); }\n      sEmit = room * (prime ? .56 + .6 * uNight : 0.38 + .9 * uNight)')
-      .replace('float theme = c.r, runW = max(c.g * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);\n      vec3 eye = normalize(vSWorld - cameraPosition);\n      vec3 nW = normalize((vec4', 'bool prime = k == 25 && vSWorld.x > ' + PRIME[0].toFixed(1) + ' && vSWorld.x < ' + PRIME[1].toFixed(1) + ', leaf = prime && c.g > .5;\n      float theme = c.r, runW = max((leaf ? c.g - .5 : c.g) * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);\n      vec3 eye = normalize(vSWorld - cameraPosition);\n      vec3 nW = normalize((vec4')
+      .replace('float theme = c.r, runW = max(c.g * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);\n      vec3 eye = normalize(vSWorld - cameraPosition);\n      vec3 nW = normalize((vec4', 'bool prime = k == 25, leaf = prime && c.g > .5;\n      float theme = c.r, runW = max((leaf ? c.g - .5 : c.g) * 16.0, 0.3), runH = max(c.b * 8.0, 0.3);\n      vec3 eye = normalize(vSWorld - cameraPosition);\n      vec3 nW = normalize((vec4')
       .replace('vec4 shopFix(float type', SHOW + '\nvec4 shopFix(float type');
   };
   shopMat.customProgramCacheKey = () => glassKey.call(shopMat) + '-newbury';
@@ -288,7 +299,7 @@ export function* createNewbury(THREE, h) {
     const i = [gb.v(...p[0], ...n, ...a, col), gb.v(...p[1], ...n, ...b, col), gb.v(...p[2], ...n, ...c, col), gb.v(...p[3], ...n, ...d, col)];
     gb.tri(i[0], i[1], i[2], ...n); gb.tri(i[0], i[2], i[3], ...n);
   };
-  const stock = (theme, sign) => { const t = theme * 7.3, n = Math.floor(t); return sign === 6 || sign === 22 ? (6 + t - n) / 7.3 : n % 7 === 6 ? (n - 1 + t - n) / 7.3 : theme; };
+  const stock = (theme, sign) => { const t = theme * 7.3, n = Math.floor(t); return sign === 6 || sign === 22 || sign === LUSH ? (6 + t - n) / 7.3 : n % 7 === 6 ? (n - 1 + t - n) / 7.3 : theme; };
   const themed = (theme, type) => { const t = theme * 7.3, n = Math.floor(t); return (n % 7 + (type + .08 + .84 * (t - n)) / 4) / 7.3; };
   // interior-mapped pane: local uv in metres from the run's lower-left, colour = [theme, width/16, height/8]
   const pane = (gb, f, ua, ub, ya, yb, d, runU0, runY0, runW, runH, theme, sgn, room, leaf = false) => {
@@ -305,9 +316,8 @@ export function* createNewbury(THREE, h) {
   const frameOf = i => { const c = STYLES[i].frame.slice(); return K(c, SURF.PAINT); };
   const roofs = ROOFS.map((c, i) => K(c, i === 1 ? SURF.COPPER : SURF.PAINT));
   const frames = STYLES.map((_, i) => frameOf(i)), lacquer = STYLES.map(st => K(st.frame.slice(), SURF.LACQUER));
-  const prime = f => h.district === 'backbay' && f.P0[0] > PRIME[0] && f.P0[0] < PRIME[1] && Math.abs(f.P0[1]) < 60;
-  const frameAt = (f, i) => (prime(f) ? lacquer : frames)[i];
-  const gloss = (f, c) => K(c, prime(f) ? SURF.LACQUER : SURF.PAINT), GILT = K([.78, .47, .1], SURF.LACQUER);
+  const frameAt = (f, i) => lacquer[i];
+  const gloss = (f, c) => K(c, SURF.LACQUER), GILT = K([.78, .47, .1], SURF.LACQUER);
   function rim(T, f, u0, u1, y0, y1, d, w, out, col) {
     box(T.body, f, u0, u1, y0, y0 + w, d, d + out, col, true); box(T.body, f, u0, u1, y1 - w, y1, d, d + out, col, true);
     box(T.body, f, u0, u0 + w, y0 + w, y1 - w, d, d + out, col); box(T.body, f, u1 - w, u1, y0 + w, y1 - w, d, d + out, col);
@@ -321,7 +331,7 @@ export function* createNewbury(THREE, h) {
   // Chooses what each module of a Newbury Street frontage is. Sets M.nb, and M.door for raised shops (their stoop).
   function planModule(P, e, F, M, mi) {
     const mw = M.m1 - M.m0, rr = rng(P.seed * 7919 + mi * 104729 + 11), t = rr();
-    const nb = { kind: 'grade', parts: [], style: Math.floor(rr() * STYLES.length), sign: Math.floor(rr() * GENERIC), awning: -1, blade: -1,
+    const nb = { kind: 'grade', parts: [], style: Math.floor(rr() * LOOKS), sign: Math.floor(rr() * GENERIC), awning: -1, blade: -1,
       theme: rr(), side: rr() < .5 ? -1 : 1, planter: rr() < .3, y0: P.y0, rise: 0 };
     if (mw >= 5.4 && t < .38) nb.kind = 'stoop';
     else if (mw >= 5 && t >= .38 && t < .46) nb.kind = 'cafe';
@@ -443,7 +453,7 @@ export function* createNewbury(THREE, h) {
     if (o.part.look === 'portal') portal(T, f, o);
   }
   function glazed(T, f, o, wallCol) {
-    const nb = o.nb, p = o.part, st = nb.style, fr = frameAt(f, st), fine = prime(f), dg = -.26, trim = T.trim, room = nb.room ?? nb.type + 10;
+    const nb = o.nb, p = o.part, st = nb.style, fine = nb.room === undefined, fr = (fine ? lacquer : frames)[st], dg = -.26, trim = T.trim, room = nb.room ?? nb.type + 10;
     const { u0, u1, v0, v1 } = o, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1;
     // reveal
     poly(T.body, [W(f, u0, 0, v0), W(f, u0, dg, v0), W(f, u0, dg, v1), W(f, u0, 0, v1)], vU(f), trim);
@@ -477,7 +487,7 @@ export function* createNewbury(THREE, h) {
     box(T.body, f, u0, u1, v1 - .08, v1, dg - .02, dg + .09, fr, true);
     for (const x of [u0, u1]) box(T.body, f, x - (x === u0 ? 0 : .07), x + (x === u0 ? .07 : 0), v0, v1, dg - .02, dg + .09, fr);
     if (p.doorU !== undefined) {
-      const dc = p.doorU, hw = p.doorW / 2, dd = dg - .72, top = vt;
+      const dc = p.doorU, hw = p.doorW / 2, dd = dg - (o.shallow ?? .72), top = vt;
       // recessed entry: side returns, threshold, glazed door, transom above
       for (const s of [-1, 1]) {
         const x = dc + s * hw;
@@ -524,15 +534,15 @@ export function* createNewbury(THREE, h) {
     return { y0, raised, low: o.nb.pit ? y0 + .5 : SY + .02, vg: raised ? q.v0 + .16 : y0 + .52, vf: y0 + 3.02, vc: y0 + 3.52, top: y0 + 3.9 };
   }
   function bayFront(T, f, o) {
-    const q = o.part, nb = prime(f) ? { ...o.nb, theme: stock(o.nb.theme, o.nb.sign) } : o.nb, { y0, raised, low, vg, vf, vc, top } = levels(o), { pts, faces } = bayShape(f, q);
+    const q = o.part, nb = { ...o.nb, theme: stock(o.nb.theme, o.nb.sign) }, { y0, raised, low, vg, vf, vc, top } = levels(o), { pts, faces } = bayShape(f, q);
     q.st = nb.style;
-    const fr = frameAt(f, nb.style), fine = prime(f), stone = raised ? T.base : fine ? fr : DARK_GRANITE, vt = vf - .5, sgn = handed(f), foot = mobile ? 0 : .05;
+    const fr = frameAt(f, nb.style), stone = raised ? T.base : fr, vt = vf - .5, sgn = handed(f), foot = mobile ? 0 : .05;
     faces.forEach((F, i) => {
       const L = F.L, n = i === 1 ? Math.max(1, Math.round(L / 1.7)) : 1;
       rect(T.body, F, 0, L, low, vg - .1, 0, stone);
-      if (raised && !nb.pit) for (let k = 0; k < n; k++) { const m = L * (k + .5) / n, hw = Math.min(.42, L / n * .32); pane(T.shop, F, m - hw, m + hw, y0 + .14, vg - .3, .012, sgn > 0 ? m - hw : m + hw, y0 + .14, hw * 2, vg - .44 - y0, nb.theme + .53, sgn, nb.type + 10, fine); }
+      if (raised && !nb.pit) for (let k = 0; k < n; k++) { const m = L * (k + .5) / n, hw = Math.min(.42, L / n * .32); pane(T.shop, F, m - hw, m + hw, y0 + .14, vg - .3, .012, sgn > 0 ? m - hw : m + hw, y0 + .14, hw * 2, vg - .44 - y0, nb.theme + .53, sgn, nb.type + 10, true); }
       box(T.body, F, -foot, L + foot, vg - .1, vg, -.02, .07, fr, true);
-      if (fine && !raised) panels(T, F, 0, L, low + .16, vg - .1, 0, fr);
+      if (!raised) panels(T, F, 0, L, low + .16, vg - .1, 0, fr);
       pane(T.shop, F, 0, L, vg, vt, -.02, sgn > 0 ? 0 : L, vg, L, vt - vg, nb.theme, sgn, nb.type + 10);
       pane(T.shop, F, 0, L, vt + .07, vf, -.02, sgn > 0 ? 0 : L, vt + .07, L, vf - vt - .07, nb.theme + .15, sgn, nb.type + 10);
       box(T.body, F, 0, L, vt, vt + .07, -.02, .05, fr, true);
@@ -545,7 +555,7 @@ export function* createNewbury(THREE, h) {
     hip(T, f, q, vc, top, roofs[nb.roof], .13);
   }
   function bayFar(T, f, o) {
-    const q = o.part, nb = prime(f) ? { ...o.nb, theme: stock(o.nb.theme, o.nb.sign) } : o.nb, { low, vg, vf, vc, top } = levels(o), { faces } = bayShape(f, q), sgn = handed(f);
+    const q = o.part, nb = { ...o.nb, theme: stock(o.nb.theme, o.nb.sign) }, { low, vg, vf, vc, top } = levels(o), { faces } = bayShape(f, q), sgn = handed(f);
     q.st = nb.style;
     for (const F of faces) {
       rect(T.body, F, 0, F.L, low, vg, 0, DARK_GRANITE);
@@ -581,7 +591,7 @@ export function* createNewbury(THREE, h) {
 
   // distant version: one pane and a frame colour
   function flat(T, f, o) {
-    const nb = prime(f) ? { ...o.nb, theme: stock(o.nb.theme, o.nb.sign) } : o.nb, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1, fr = frameAt(f, nb.style);
+    const nb = o.nb.room === undefined ? { ...o.nb, theme: stock(o.nb.theme, o.nb.sign) } : o.nb, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1, fr = frameAt(f, nb.style);
     const vg = o.v0 + .55, left = sgn > 0 ? o.u0 : o.u1;
     const room = nb.room ?? nb.type + 10;
     if (o.part?.look === 'bay') return bayFar(T, f, o);
@@ -601,25 +611,25 @@ export function* createNewbury(THREE, h) {
   function sign(T, f, u0, u1, yb, yt, d, idx, plain = false) {
     const st = STYLES[styleOf(idx)], w = u1 - u0, cx = (idx % COLS) * CW, cy = Math.floor(idx / COLS) * CH, n = vN(f), r = rightIsU(f);
     const hb = Math.min(yt - yb, w * CH / CW), wn = hb * CW / CH, m = (u0 + u1) / 2, ym = (yb + yt) / 2;
-    if (plain === 'board') { box(T.body, f, u0, u1, yb, yt, .02, d, gloss(f, st.frame.map(c => c * .9)), true); rim(T, f, u0 + .025, u1 - .025, yb + .025, yt - .025, d, .02, .018, GILT); }
+    if (plain === 'board') { box(T.body, f, u0, u1, yb, yt, .02, d, gloss(f, st.frame.map(c => c * .9)), true); if (!st.bare) rim(T, f, u0 + .025, u1 - .025, yb + .025, yt - .025, d, .02, .018, GILT); }
     if (!plain) box(T.body, f, u0, u1, yb, yt, 0, d, gloss(f, st.frame.map(c => c * .9)), true);
     const face = (a, b, ya, yy, dd, x0, x1, ta, tb) => {
       const p = [W(f, a, dd, ya), W(f, b, dd, ya), W(f, b, dd, yy), W(f, a, dd, yy)];
       quad(T.sign, r ? p : [p[1], p[0], p[3], p[2]], n, cx + x0, cy + ta, cx + x1, cy + tb);
     };
-    const l = m - wn / 2, q = m + wn / 2, lo = ym - hb / 2, hi = ym + hb / 2, D = d + .006, blank = (a, b, c, e) => face(a, b, c, e, D, 2, 4, CH * .5, CH * .5 + 2);
+    const l = m - wn / 2, q = m + wn / 2, lo = ym - hb / 2, hi = ym + hb / 2, D = d + .006, blank = (a, b, c, e) => face(a, b, c, e, D, 8 * S, 9 * S, CH * .5, CH * .5 + 2);
     face(l, q, lo, hi, D, 3 * S, CW - 3 * S, 2 * S, CH - 2 * S);
     if (l - u0 > .01) { blank(u0, l, yb, yt); blank(q, u1, yb, yt); }
     if (lo - yb > .01) { blank(l, q, yb, lo); blank(l, q, hi, yt); }
     if (plain) return;
     // cap moulding
     box(T.body, f, u0 - .05, u1 + .05, yt, yt + .09, 0, d + .07, gloss(f, st.frame.map(c => c * .9 + .02)), true);
-    if (prime(f)) rim(T, f, u0 + .03, u1 - .03, yb + .03, yt - .03, d, .02, .018, GILT);
+    if (!st.bare) rim(T, f, u0 + .03, u1 - .03, yb + .03, yt - .03, d, .02, .018, GILT);
   }
 
   function awning(T, f, u0, u1, y, fab, lod, out = 1.3) {
     const w = u1 - u0, drop = .62 * out / 1.3, n = vN(f), fx = FWd * (fab % FABRICS.length), fy = FY;
-    const span = prime(f) ? FWd * Math.min(1, Math.max(1, Math.round(w / .36)) / 8) : FWd;
+    const span = FWd * Math.min(1, Math.max(1, Math.round(w / .36)) / 8);
     const top = [W(f, u0, 0, y), W(f, u1, 0, y)], front = [W(f, u0, out, y - drop), W(f, u1, out, y - drop)];
     const slope = nrm(top[0], front[0], top[1]);
     const nn = [n[0] * drop, out, n[2] * drop], l = Math.hypot(...nn), nrmU = nn.map(x => x / l);
@@ -637,8 +647,14 @@ export function* createNewbury(THREE, h) {
   }
 
   function canopy(T, f, q, y, fab, out = .62, drop = .3) {
-    const { pts } = bayShape(f, q), c = pts[1][0] - pts[0][0], k = out * Math.tan(Math.atan2(q.p, c) / 2), low = y - drop, half = .18, step = 16 * S;
-    const hem = [[q.u0 - .04, .05], [pts[1][0] - k, q.p + out], [pts[2][0] + k, q.p + out], [q.u1 + .04, .05]];
+    const { pts } = bayShape(f, q), k = out * Math.tan(Math.atan2(q.p, pts[1][0] - pts[0][0]) / 2);
+    cloth(T, f, pts, [[q.u0 - .04, .05], [pts[1][0] - k, q.p + out], [pts[2][0] + k, q.p + out], [q.u1 + .04, .05]], y, drop, fab);
+  }
+  function shade(T, f, u0, u1, y, fab, out = 1.3) {
+    cloth(T, f, [[u0, 0], [u0, 0], [u1, 0], [u1, 0]], [[u0, .03], [u0, out], [u1, out], [u1, .03]], y, .62 * out / 1.3, fab);
+  }
+  function cloth(T, f, pts, hem, y, drop, fab) {
+    const plain = !FABRICS[fab % FABRICS.length][1], low = y - drop, half = plain ? .46 : .18, step = 16 * S;
     const sides = [0, 1, 2].map(i => turn(f, hem[i], hem[i + 1])), mid = sides[1].L / 2, start = [-sides[0].L - mid, -mid, mid];
     const fx = FWd * (fab % FABRICS.length), at = (x, yy) => uvAt(fx + x, FY + yy), white = [1, 1, 1];
     const put = (P, n, uv) => { const i = P.map((p, j) => T.sign.v(...p, ...n, ...uv[j], white)); for (let j = 2; j < P.length; j++) T.sign.tri(i[0], i[j - 1], i[j], ...n); };
@@ -653,21 +669,21 @@ export function* createNewbury(THREE, h) {
       };
       const cuts = new Set([0, L]); for (const s of [A[0], B[0]]) if (s > .06 && s < L - .06) cuts.add(s);
       for (let m = Math.ceil((start[i] + half / 2) / half); m * half - half / 2 < start[i] + L; m++) { const s = m * half - half / 2 - start[i]; if (s > .004 && s < L - .004) cuts.add(s); }
-      const row = [...cuts].sort((a, b) => a - b), n = vN(g), bends = mobile ? 2 : 4;
+      const row = [...cuts].sort((a, b) => a - b), n = vN(g), bends = plain ? 1 : mobile ? 2 : 4;
       for (let j = 0; j + 1 < row.length; j++) {
         const a = row[j], b = row[j + 1], w = (start[i] + (a + b) / 2 + half / 2) / half, m = Math.floor(w), band = ((m % 16) + 16) % 16 * step, x = s => band + step * Math.min(.94, Math.max(.06, (start[i] + s + half / 2) / half - m));
         const ca = crest(a), cb = crest(b), P = [W(g, a, 0, low), W(g, b, 0, low), W(g, cb[0], cb[1], cb[2]), W(g, ca[0], ca[1], ca[2])];
-        const e = [0, 1, 2].map(v => P[1][v] - P[0][v]), h = [0, 1, 2].map(v => (P[2][v] + P[3][v] - P[0][v] - P[1][v]) / 2), up = [e[1] * h[2] - e[2] * h[1], e[2] * h[0] - e[0] * h[2], e[0] * h[1] - e[1] * h[0]], l = Math.hypot(...up) * Math.sign(up[1] || 1);
-        put(P, up.map(v => v / l), [at(x(a), 64 * S), at(x(b), 64 * S), at(x(b), 4), at(x(a), 4)]);
-        const deep = s => .15 + .06 * Math.sin(Math.PI * Math.min(1, Math.max(0, (start[i] + s + half / 2) / half - m)));
+        const e = [0, 1, 2].map(v => P[1][v] - P[0][v]), h = [0, 1, 2].map(v => (P[2][v] + P[3][v] - P[0][v] - P[1][v]) / 2), up = [e[1] * h[2] - e[2] * h[1], e[2] * h[0] - e[0] * h[2], e[0] * h[1] - e[1] * h[0]], l = Math.hypot(...up) * Math.sign(up[1] || 1), wing = Math.abs(up[1] / l) < .12;
+        put(P, wing ? n : up.map(v => v / l), [at(x(a), 118 * S), at(x(b), 118 * S), at(x(b), 74 * S), at(x(a), 74 * S)]);
+        const deep = s => plain ? .2 : .15 + .06 * Math.sin(Math.PI * Math.min(1, Math.max(0, (start[i] + s + half / 2) / half - m)));
         for (let v = 0; v < bends; v++) { const p = a + (b - a) * v / bends, r = a + (b - a) * (v + 1) / bends; put([W(g, p, 0, low - deep(p)), W(g, r, 0, low - deep(r)), W(g, r, .004, low + .008), W(g, p, .004, low + .008)], n, [at(x(p), 62 * S), at(x(r), 62 * S), at(x(r), 2), at(x(p), 2)]); }
-        put([W(g, a, -.012, low - .02), W(g, b, -.012, low - .02), W(g, cb[0], cb[1], cb[2] - .03), W(g, ca[0], ca[1], ca[2] - .03)], [0, -1, 0], [0, 1, 2, 3].map(() => at((x(a) + x(b)) / 2, 8)));
+        put([W(g, a, -.012, low - .02), W(g, b, -.012, low - .02), W(g, cb[0], cb[1], cb[2] - .03), W(g, ca[0], ca[1], ca[2] - .03)], wing ? neg(n) : [0, -1, 0], [0, 1, 2, 3].map(() => at((x(a) + x(b)) / 2, 8)));
       }
     });
   }
 
   function blade(T, f, u, y, idx) {
-    const n = vN(f), bx = BWd * (idx % 8), by = BY + BHt * Math.floor(idx / 8);
+    const bx = BWd * (idx % 8), by = BY + BHt * Math.floor(idx / 8);
     box(T.iron === undefined ? T.body : T.body, f, u - .02, u + .02, y + .6, y + .65, 0, .85, IRON, true);
     for (const s of [-1, 1]) {
       const d = .55, p = [W(f, u + s * .02, d, y), W(f, u + s * .02, d + .65, y), W(f, u + s * .02, d + .65, y + .5), W(f, u + s * .02, d, y + .5)];
@@ -675,7 +691,8 @@ export function* createNewbury(THREE, h) {
       const D = [p[1][0] - p[0][0], p[1][2] - p[0][2]], right = [nn[2], -nn[0]];      // Y x nn
       quad(T.sign, D[0] * right[0] + D[1] * right[1] > 0 ? p : [p[1], p[0], p[3], p[2]], nn, bx, by, bx + BWd, by + BHt);
     }
-    void n;
+    box(T.body, f, u - .017, u + .017, y - .018, y + .518, .532, 1.218, GILT, true);
+    for (const d of [.66, 1.09]) box(T.body, f, u - .008, u + .008, y + .5, y + .6, d - .008, d + .008, IRON);
   }
 
   function fasciaAndAwnings(P, e, T, lod) {
@@ -685,14 +702,14 @@ export function* createNewbury(THREE, h) {
       for (const q of nb.fronts) {
         if (q.look === 'door') { box(T.body, f, q.u0 - .04, q.u1 + .04, y0 + 3.1, y0 + 3.26, 0, .16, frameAt(f, nb.style), true); continue; }
         named(nb, q);
-        const own = STYLES[q.style], fab = nb.awning, yes = lod === 0 && fab >= 0 && (nb.kind === 'cafe' || q.k === 0);
+        const own = STYLES[q.style], fab = nb.awning, yes = lod < 2 && fab >= 0 && (nb.kind === 'cafe' || q.k === 0);
         if (q.look === 'bay') {
           const F = bayShape(f, q).faces;
-          if (prime(f)) sign(T, F[1], .15, F[1].L - .15, y0 + 3.11, y0 + 3.47, .085, q.sign, 'board'); else sign(T, F[1], .04, F[1].L - .04, y0 + 3.05, y0 + 3.49, .02, q.sign, true);
-          if (yes && prime(f)) canopy(T, f, q, y0 + 3.05, fab); else if (yes) for (const G of F) awning(T, G, G === F[1] ? 0 : .05, G === F[1] ? G.L : G.L - .05, y0 + 3.04, fab, lod, .6);
+          sign(T, F[1], .15, F[1].L - .15, y0 + 3.11, y0 + 3.47, .085, q.sign, 'board');
+          if (yes && lod === 0) canopy(T, f, q, y0 + 3.05, fab); else if (yes) for (const G of F) awning(T, G, G === F[1] ? 0 : .05, G === F[1] ? G.L : G.L - .05, y0 + 3.04, fab, lod, .6);
         } else {
           sign(T, f, q.u0 - .1, q.u1 + .1, y0 + 3.18, y0 + 3.74, .13 + (q.look === 'box' ? q.p : 0), q.sign);
-          if (yes) awning(T, q.look === 'box' ? shifted(f, q.p) : f, q.u0 + .1, q.u1 - .1, y0 + 3.05, fab, lod);
+          if (yes) (lod ? awning : shade)(T, q.look === 'box' ? shifted(f, q.p) : f, q.u0 + .1, q.u1 - .1, y0 + 3.05, fab, lod ? lod : 1.3);
         }
         if (lod === 0 && !mobile && nb.lit < .6 && q.look !== 'bay') {
           const D = .13 + (q.look === 'box' ? q.p : 0), n = Math.max(2, Math.round((q.u1 - q.u0) / 1.5));
@@ -701,7 +718,7 @@ export function* createNewbury(THREE, h) {
         void own;
       }
       if (lod === 0 && nb.kind === 'stoop') entrance(T, f, M, nb, y0);
-      if (lod === 0 && !mobile && nb.blade >= 0 && nb.parts.length) {
+      if (lod === 0 && nb.blade >= 0 && nb.parts.length) {
         const p = nb.parts[0], u = nb.kind === 'stoop' ? (nb.side < 0 ? p.u1 + .02 : p.u0 - .02) : (nb.side < 0 ? p.u0 - .17 : p.u1 + .17);
         blade(T, f, u, y0 + 2.55, nb.blade);
       }
@@ -877,7 +894,7 @@ export function* createNewbury(THREE, h) {
     const f0 = e.f, L = b - a, y0 = P.y0, D = o.D, top = o.top, r = rng(P.seed * 977 + Math.round(e.l * 10) + Math.round(a * 7)), look = rng(P.seed * 1451 + Math.round(a * 7) + 3);
     if (L < 4.6) return;
     const f = { ...f0, P0: [f0.P0[0] + f0.N[0] * D, f0.P0[1] + f0.N[1] * D] };
-    const style = Math.floor(r() * STYLES.length), signIdx = Math.floor(r() * GENERIC), side = r() < .5 ? -1 : 1;
+    const style = Math.floor(r() * LOOKS), signIdx = Math.floor(r() * GENERIC), side = r() < .5 ? -1 : 1;
     const end = 1.0, gap = .8;
     let n = Math.max(1, Math.floor((L - 2 * end + gap) / (4.6 + gap)));
     let bw = (L - 2 * end - (n - 1) * gap) / n;
@@ -885,8 +902,8 @@ export function* createNewbury(THREE, h) {
     if (bw < 2.4) return;
     const known = Array.from({ length: n }, (_, i) => knownAt(f0, a + end + i * (bw + gap), a + end + i * (bw + gap) + bw)).find(k => k >= 0);
     const face = known >= 0 ? (KNOWN[known].look === 'portal' ? 1 : 2) : o.canopy ? Math.floor(look() * 3) : 0;
-    const PIER = face === 1 ? LIME : face === 2 ? SLATS : GRANITE, PLINTH = face === 1 ? GRANITE : DARK_GRANITE, cloth = Math.floor(look() * 4);
-    const door = o.door === 'low' ? 0 : o.door === 'high' ? n - 1 : Math.floor(r() * n), v0 = o.v0, v1 = o.v1;
+    const PIER = face === 1 ? LIME : face === 2 ? SLATS : GRANITE, PLINTH = face === 1 ? GRANITE : DARK_GRANITE, fabric = Math.floor(look() * 4);
+    const drawn = o.door === 'low' ? 0 : o.door === 'high' ? n - 1 : Math.floor(r() * n), named = o.canopy ? Array.from({ length: n }, (_, i) => i).find(i => knownAt(f0, a + end + i * (bw + gap), a + end + i * (bw + gap) + bw) >= 0) : undefined, door = named ?? drawn, v0 = o.v0, v1 = o.v1;
     box(T.body, f0, a, a + end, y0, top, 0, D, PIER, true);
     box(T.body, f0, b - end, b, y0, top, 0, D, PIER, true);
     box(T.body, f0, a - .05, b + .05, top, top + .2, 0, D + .15, PIER, true);
@@ -895,22 +912,23 @@ export function* createNewbury(THREE, h) {
       if (i < n - 1) box(T.body, f0, u1, u1 + gap, y0, top, 0, D, PIER, true);
       box(T.body, f0, u0, u1, y0, v0, 0, D, PLINTH, true);
       box(T.body, f0, u0, u1, v1, top, 0, D, PIER, true);
-      const part = { u0, u1, v0, v1 }, nb = { kind: 'grade', style: Math.floor(r() * STYLES.length), theme: r(), side, parts: [part] };
+      const part = { u0, u1, v0, v1 }, nb = { kind: 'grade', sign: 0, style: Math.floor(r() * LOOKS), theme: r(), side, parts: [part] };
       nb.style = i === 0 ? style : nb.style;
       const got = knownAt(f0, u0, u1), tag = got >= 0 ? GENERIC + got : (signIdx + i * 5) % GENERIC;
       nb.type = got >= 0 ? KNOWN[got].room : ROOM_OF[tag];
-      const o2 = { u0, u1, v0, v1, nb, part };
+      nb.sign = tag; if (got >= 0) nb.style = KNOWN[got].style;
+      const o2 = { u0, u1, v0, v1, nb, part, shallow: Math.max(.02, D - .29) }, hood = o.canopy && i === door && got < 0;
       if (i === door) { part.doorU = (u0 + u1) / 2 + side * Math.min(.5, bw * .12); part.doorW = 1.9; }
       if (lod === 0) storefront(T, f, o2, P.wallCol); else flat(T, f, o2);
-      if (face === 1 && lod === 0 && !(o.canopy && i === door)) awning(T, f, u0 + .05, u1 - .05, v1 + .04, got >= 0 ? Math.max(0, KNOWN[got].awning) : cloth, lod, 1.1);
+      if (face === 1 && lod < 2 && !hood) (lod ? awning : shade)(T, f, u0 + .05, u1 - .05, v1 + .04, got >= 0 ? Math.max(0, KNOWN[got].awning) : fabric, ...(lod ? [lod, 1.1] : [1.1]));
       if (face === 2 && lod === 0 && !mobile) for (let k = 1, c = Math.round(bw / .34); k < c; k++) box(T.body, f, u0 + bw * k / c - .03, u0 + bw * k / c + .03, v1 - .52, v1 - .05, -.24, -.14, SLATS);
-      if (o.canopy && i === door && lod === 0) {
+      if (hood && lod === 0) {
         const cu0 = Math.max(u0, part.doorU - 1.5), cu1 = Math.min(u1, part.doorU + 1.5), out = 1.6;
         box(T.body, f0, cu0, cu1, v1 + .05, v1 + .17, D, D + out, PLINTH, true);
-        box(T.body, f0, cu0, cu1, v1 - .08, v1 + .3, D + out - .1, D + out, PLINTH, true);
+        sign(T, shifted(f0, D + out - .1), cu0, cu1, v1 - .1, v1 + .4, .1, tag, 'board');
         if (!mobile) for (const x of [cu0 + .08, cu1 - .08]) box(T.body, f0, x - .03, x + .03, y0 + .1, v1 + .05, D + out - .1, D + out - .04, PLINTH, true);
       }
-      if (o.signAll || (i + door) % 2 === 0 || got >= 0) sign(T, f0, u0, u1, o.sy[0], o.sy[1], D + .1, tag);
+      if (!hood && (o.signAll || (i + door) % 2 === 0 || got >= 0)) sign(T, f0, u0, u1, o.sy[0], o.sy[1], D + .1, tag);
     }
   }
 
@@ -940,7 +958,7 @@ export function* createNewbury(THREE, h) {
     for (let i = 0; i < nt; i++) {
       const u = u0 + .9 + i * (u1 - u0 - 1.8) / Math.max(1, nt - 1) , dd = 1.1 + rr() * .3;
       table(T, f, u, dd, y);
-      if (i % 2 === 0) umbrella(T, f, u, dd, y, nb.awning >= 0 ? nb.awning : 0);
+      if (i % 2 === 0 && nb.awning < 0) umbrella(T, f, u, dd, y, Math.floor(nb.theme * 8));
     }
   }
   function table(T, f, u, d, y) {

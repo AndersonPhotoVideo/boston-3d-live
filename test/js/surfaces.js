@@ -497,10 +497,10 @@ const WALL = /* glsl */`
     #ifdef BOSTON_TRIM
       if(k==27){
         float ripple=texture2D(uMineral,p*vec2(1.7,.09)+worldGrain*.017).r-.5;
-        c*=1.+.09*ripple+.035*grain;
-        sRough=.27+.07*ripple+.05*grain;
+        float brush=texture2D(uMineral,p*vec2(8.3,.31)+worldGrain*.023).g-.5, cloud=vein.x-.5;c=c*(1.+.3*ripple+.24*brush+.06*grain+.22*cloud)+vec3(.0085,.0085,.0095)*(1.+2.*ripple+1.8*brush+cloud);
+        sRough=.26+.17*ripple+.14*brush+.05*grain;
         sGloss=.24; sKeen=.3;
-        sHeight=.00012*ripple;
+        sHeight=.00042*ripple+.00024*brush;
         #ifdef BOSTON_EDGE
           if(ridge<9.||fold<9.){
             float lip=(1.-smoothstep(.001,.008+footprint*1.4,ridge))*.008/(.008+.5*footprint);
