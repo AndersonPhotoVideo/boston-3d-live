@@ -1,6 +1,7 @@
 // Back Bay street furniture: street-name signs, traffic signals (animated), hydrants, Big Belly bins,
 // parking meters, manholes and storm drains. Placed from world.junctions / world.pieces / data/meters.
 // update(t, x, z, force, overview, camera) also accepts the driving sim's update(t).
+import { pitSteps } from './tree-pits.js';
 import { streetView, uploadInstances } from './furniture.js';
 import { finish } from './steps.js';
 import { soften, reach } from './dissolve.js';
@@ -222,7 +223,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   function update(t, x = 0, z = 0, force = false, overview = false, camera, above = 0) {
     const all = arguments.length === 1, slack = overview ? 13 : 4;
     if (reachNow !== reachTo) { reachNow = Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.02; force = true; }
-    if (!all && bandsFor !== reachNow) { bandsFor = reachNow; for (const b of batches) reach(b.mesh.geometry, 0, 1, b.distance*reachNow, b.distance*reachNow*.28); }
+    if (!all && bandsFor !== reachNow) { bandsFor = reachNow; for (const b of batches) { const f = b.from ? b.from.distance*reachNow : 0; reach(b.mesh.geometry, f, f ? f*.28 : 1, b.distance*reachNow, b.distance*reachNow*.28); } }
     stepDebris();
     const changed = view.refresh(x, z, force, overview, camera) || knockDirty;
     knockDirty = false;
@@ -348,13 +349,20 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     const k = o.breakable; if (!k || k.item.knocked) return;
     k.item.knocked = true; knockDirty = true;
     dm.fromArray(k.batch.transforms, k.i * 16); dm.decompose(dp, dq, ds);
-    const m = new THREE.Mesh(k.batch.mesh.geometry, k.batch.mesh.material);
-    m.position.copy(dp); m.quaternion.copy(dq); m.scale.copy(ds); m.castShadow = true; m.frustumCulled = false;
-    group.add(m);
     const sp = Math.hypot(vx, vz), keep = Math.min(1, 14 / Math.max(1, sp));
+    for (const piece of k.pieces || [null]) {
+    const m = new THREE.Mesh(piece ? piece.geometry : k.batch.mesh.geometry, k.batch.mesh.material), ax = new V3(vz, 0, -vx).normalize();
+    m.position.copy(dp);
+    if (piece) {
+      m.position.add(new V3(piece.at[0] * ds.x, 0, piece.at[1] * ds.z).applyQuaternion(dq));
+      const along = new V3(piece.along[0], 0, piece.along[1]).applyQuaternion(dq); ax.copy(along.multiplyScalar(along.dot(ax) < 0 ? -1 : 1));
+    }
+    m.quaternion.copy(dq); m.scale.copy(ds); m.castShadow = true; m.frustumCulled = false;
+    group.add(m);
     debris.push({ m, y0: dp.y, vx: vx * 0.75 * keep + (Math.random() - 0.5), vz: vz * 0.75 * keep + (Math.random() - 0.5), vy: 2 + Math.min(5, sp * 0.25),
-      ax: new V3(vz, 0, -vx).normalize(), w: 4 + Math.random() * 4, tip: 0, age: 0, rest: false });
+      ax, w: 4 + Math.random() * 4, tip: 0, age: 0, rest: false });
     if (debris.length > 24) { const d = debris.shift(); group.remove(d.m); }
+    }
   }
   function stepDebris() {
     const now = performance.now() / 1000, dt = Math.min(0.05, lastDebrisT ? now - lastDebrisT : 0); lastDebrisT = now;
@@ -369,6 +377,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
         d.m.position.y = d.y0; d.vy = Math.abs(d.vy) > 2 ? -d.vy * 0.25 : 0; d.vx *= 0.5; d.vz *= 0.5;
         if (!d.vy && d.tip >= Math.PI / 2 - 0.01 && Math.hypot(d.vx, d.vz) < 0.4) d.rest = true;
       }
+      d.m.updateMatrixWorld();
     }
   }
 
@@ -376,5 +385,6 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   update(0);
   // Every signalled arm of every junction, for js/life: lamp(clock) is 0 red, 1 amber, 2 green, the same as the lens shows.
   const signals = signalArms.map(s => ({ J: s.j.J, piece: s.e.pc, d: s.e.d, t: s.e.t, lamp: t => lampOf(s.axis, t + s.off) }));
-  return { group, update, setReach, stats, signals, knock, furniture: { hyd, bins, meters, signPosts } };
+  const pits = function* (trees, grass, grounds) { const p = yield* pitSteps(THREE, BGU, world, { trees, grass, grounds, keep, elevation, inst, body: M.body }); bandsFor = ''; stats.pits = p; return p; };
+  return { group, update, setReach, stats, signals, knock, pits, furniture: { hyd, bins, meters, signPosts } };
 }

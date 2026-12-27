@@ -375,6 +375,7 @@ function* districtSteps(key,data,seam=null){
   clearDecks(streets,key);stand(world,key,player);bridges.solid(world,key,streets);yield* clearUnder(streets,key);levels(world,key,player,lawnCuts);
   group.add(buildings.group,streets.group,props.group);
   streets.settle?.();
+  yield* props.pits(streets.trees,streets.grass,heroes.list.filter(e=>e.h.open).flatMap(e=>e.rings));
   const life=yield* lifeSteps(T,{key,world,height,props,streets,mobile});
   if(life){life.group.userData.moves=true;group.add(life.group);life.traffic?.setDrawn((x,z)=>{
     if(!mates.length)return true;

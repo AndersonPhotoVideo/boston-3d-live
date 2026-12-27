@@ -223,8 +223,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     // A park tree a hero asks for (`own`): an elm or a maple, from its own dice so no street tree's look changes.
     const v = own ? (q() < 0.55 ? 0 : 1) : tight ? (r() < 0.7 ? 2 : 1) : mall ? (r() < 0.85 ? 0 : 1) : (r() < 0.25 ? 0 : r() < 0.6 ? 1 : 2);
     const s = own ? 0.95 + q() * 0.3 : (tight ? 0.8 : 0.85) + r() * (tight ? 0.23 : 0.38);
-    const grate=rd&&rd.dist-rd.width*.5>.81&&rd.dist-rd.width*.5<2.18&&!mall;
-    const tree = { x, z, y: SY + elevation(x, z), generated, v, grate, rot: q() * Math.PI * 2, s,
+    const tree = { x, z, y: SY + elevation(x, z), generated, own: !!own, v, rot: q() * Math.PI * 2, s,
       tint: [0.75 + q() * 0.55, 0.85 + q() * 0.32, 0.75 + q() * 0.26] };
     // A mapped tree whose point falls inside a building (a mis-placed OSM node) is dropped; the dice above are already rolled, so every other tree keeps its look.
     if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return;
@@ -319,8 +318,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   if (line) {
     const solid = (x, z, radius, n) => { const o = world.addObstacle?.(Array.from({ length: n }, (_, k) => { const a = (k + .5) * 2 * Math.PI / n; return [x + Math.cos(a) * radius, z + Math.sin(a) * radius]; })); if (o) { o.minH = 99; late.push(o); } return o; };
     for (const [x, z, v, s, rot, ...tint] of line.trees) {
-      const rd = world.nearestRoadPoint(x, z), verge = rd.dist - rd.width * .5;
-      trees.push({ x, z, y: SY + elevation(x, z), generated: true, v, grate: verge > .81 && verge < 2.18, rot, s, tint, solid: solid(x, z, [.36, .27, .2][v] * s, 6) });
+      trees.push({ x, z, y: SY + elevation(x, z), generated: true, v, rot, s, tint, solid: solid(x, z, [.36, .27, .2][v] * s, 6) });
     }
     for (const [x, z, rot] of line.lamps) lamps.push({ x, z, y: SY + elevation(x, z), generated: true, rot, solid: solid(x, z, .2, 4) });
   }
@@ -346,20 +344,6 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     m.castShadow = true;
     m.onBeforeShadow = (r, o, c, sc) => { n = m.count; if (!sc.userData.wide) m.count = 0; };
     m.onAfterShadow = () => { m.count = n; };
-  }
-  // Cast iron grate made from concentric bands and radial ribs. Instantiate
-  // only at trees on the paved verge, and follow Beacon Hill's local slope.
-  const bars=[];
-  for(const r of [.36,.49,.64,.74])bars.push(new THREE.RingGeometry(r,r+.035,36).rotateX(-Math.PI/2).translate(0,.016,0));
-  for(let i=0;i<32;i++)bars.push(new THREE.BoxGeometry(.395,.016,.022).translate(.561,.01,0).rotateY(Math.PI*i/16));
-  const grates=mk(BGU.mergeGeometries(bars),M.iron,trees.filter(t=>t.grate).length,false);
-  grates.name='Sidewalk tree grates';
-  for(const part of bars)part.dispose();
-  for(const t of trees)if(t.grate){
-    const normal=new V3(elevation(t.x-.5,t.z)-elevation(t.x+.5,t.z),1,
-      elevation(t.x,t.z-.5)-elevation(t.x,t.z+.5)).normalize();
-    t.grate=new THREE.Matrix4().compose(new V3(t.x,t.y,t.z),
-      new THREE.Quaternion().setFromUnitVectors(new V3(0,1,0),normal),new V3(1,1,1));
   }
   const lampGeo = makeLamp();
   const lampIron = mk(lampGeo.iron, M.iron, lamps.length), lampGlass = mk(lampGeo.glass, M.lampGlass, lamps.length, false);
@@ -418,7 +402,6 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
       const t = trees[i], d2 = (t.x-x)**2 + (t.z-z)**2;
       if (d2 + up2 > (far + slack)**2 || !view.visible(t, d2, 21)) continue;
       const tm = treeMesh[t.v], near = d2 + up2 < nearTo;
-      if(near&&t.grate&&d2<(mobile?625:1600))grates.setMatrixAt(grates.count++,t.grate);
       q.setFromAxisAngle(UPV, t.rot); sc.setScalar(t.s); pos.set(t.x, t.y, t.z); mtx.compose(pos, q, sc);
       colr.setRGB(t.tint[0], t.tint[1], t.tint[2]);
       if (near) { tm.nearWood.setMatrixAt(tm.nearWood.count++, mtx); tm.nearLeaf.setMatrixAt(tm.nearLeaf.count, mtx); tm.nearLeaf.setColorAt(tm.nearLeaf.count++, colr); stats.nearTrees++; }
@@ -445,5 +428,5 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   for (const o of world.shopObstacles || []) o.minH = 99;
   for (const o of world.shopBays || []) world.addObstacle(o);
   const narrow = opts.district ? yield* narrowSteps(THREE, BGU, world, B, opts) : null;
-  return { settle, group, update, setReach, get reach() { return reachNow; }, stats, trees, lamps, materials: M, narrow };
+  return { settle, group, update, grass: lawns?.grass, setReach, get reach() { return reachNow; }, stats, trees, lamps, materials: M, narrow };
 }

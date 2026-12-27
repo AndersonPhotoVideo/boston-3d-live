@@ -171,7 +171,7 @@ export function plantLawns(world,mobile) {
     const r=far/2+4;
     for(const [id,tile] of cache)if(Math.abs(tile.i-cx)>r||Math.abs(tile.j-cz)>r)cache.delete(id);
   }
-  return (x,z,high,driving)=>{
+  return Object.assign((x,z,high,driving)=>{
     if(high||driving&&grown.value<=0){
       mesh.visible=false;grown.value=0;
       if(lastX!==Infinity){lastX=Infinity;cache.clear();}
@@ -184,5 +184,5 @@ export function plantLawns(world,mobile) {
     if(driving)grown.value=Math.max(0,grown.value-.05);
     else if(grown.value>0||!busy)grown.value=Math.min(1,grown.value+.04);
     mesh.visible=mesh.count>0&&grown.value>0;
-  };
+  },{grass:(x,z)=>sample(x,z)!==undefined});
 }
