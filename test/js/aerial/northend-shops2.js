@@ -5,7 +5,7 @@ import { Shop, paint, facing, along, shift, beam, front, xyz, SURF, CAFE, CASES,
 
 // ============================================================ Galleria Umberto: brick and grey stone piers, the plain white Rosticceria sign over the door
 export function umberto(k) {
-  const S = new Shop(k, WALLS.umberto, .24), f = S.f, G = S.signs, L = S.L, w = [[1.0, 2.35, .95, 3.15], [5.35, 6.7, .95, 3.15]], door = [3.15, 4.65, 0, 2.35], grey = '#a59d8f';
+  const S = new Shop(k, WALLS.umberto, .24), f = S.f, G = S.signs, L = S.L, w = [[1.0, 2.35, .95, 3.15], [5.35, 6.7, .95, 3.15]], door = [3.15, 4.65, 0, 2.35], grey = '#a59d8f'; S.worn = true;
   S.skin(0, 0, 3.3, [...w, door], '#8e4636', { finish: SURF.BRICK }); S.skin(0, 3.3, 4.0, [], grey, { finish: SURF.CONCRETE });
   for (const s of [.35, 2.75, 5.0, L - .4]) {
     S.box(s - .17, s + .17, 0, .1, 0, 2.9, grey); S.box(s - .23, s + .23, 0, .15, 0, .28, grey);
@@ -28,7 +28,7 @@ export function umberto(k) {
 
 // ============================================================ Giacomo's: dark green board with raised gold letters and a scallop shell, black canopy with lamps over the big window
 export function giacomos(k) {
-  const S = new Shop(k, WALLS.giacomos, .28, .1), f = S.f, G = S.signs, L = S.L, black = '#1b1f1f';
+  const S = new Shop(k, WALLS.giacomos, .28, .1), f = S.f, G = S.signs, L = S.L, black = '#1b1f1f'; S.worn = true;
   const w = [[.3, 1.85, .5, 2.75], [2.05, 3.65, .5, 2.75]], door = [3.95, 4.95, 0, 2.75], side = [5.5, 6.3, 0, 2.5];
   S.skin(0, 0, 2.95, [...w, door, side], black, { finish: SURF.PAINT }); S.skin(0, 2.95, 3.95, [], '#6f7672', { finish: SURF.GRANITE });
   w.forEach((o, i) => S.window(0, o, { frame: black, theme: CAFE[i + 3], cols: 2, bar: 2.15, w: .08 })); S.door(0, door, { frame: black, theme: CAFE[0] }); S.door(0, side, { frame: '#7d6233', theme: CAFE[1], h: 2.1, solid: '#8a6d3a' });
@@ -61,7 +61,7 @@ export function giacomos(k) {
 const FLASK = smooth([[-1.0, 0], [-.95, .3], [-.65, .44], [-.25, .4], [.1, .2], [.45, .1], [.95, .09], [.97, -.09], [.45, -.1], [.1, -.2], [-.25, -.4], [-.65, -.44], [-.95, -.3]], 3).reverse();
 const GLASS = [[-.17, -.5], [.17, -.5], [.04, -.42], [.04, -.06], [.2, .12], [.26, .52], [-.26, .52], [-.2, .12], [-.04, -.06], [-.04, -.42]];
 export function cantina(k) {
-  const S = new Shop(k, WALLS.cantina, .28, .1), f = S.f, G = S.signs, L = S.L, wood = '#33231c', iron = '#4a201c', black = '#1c1b1b';
+  const S = new Shop(k, WALLS.cantina, .28, .1), f = S.f, G = S.signs, L = S.L, wood = '#33231c', iron = '#4a201c', black = '#1c1b1b'; S.worn = true;
   const w = [[.5, 2.6, .7, 2.7], [4.4, 6.5, .7, 2.7], [6.9, 9.0, .7, 2.7]], door = [2.95, 4.05, 0, 2.7];
   S.skin(0, 0, 3.1, [...w, door], '#5a4032', { finish: SURF.PAINT }); S.skin(0, 3.1, 3.9, [], '#3c2a22', { finish: SURF.PAINT });
   w.forEach((o, i) => S.window(0, o, { frame: wood, theme: CAFE[i + 1], cols: 3, bar: 2.2 })); S.door(0, door, { frame: wood, theme: CAFE[4], solid: '#4a2f22' });

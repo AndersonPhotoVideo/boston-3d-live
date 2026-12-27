@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { rest, through } from './sight.js';
+import { createWet, WET_MIX, WET_PARS } from './wet.js';
 
 // The share of the depth range the near scene keeps; the rest is for the far city (js/aerial/far.js reserve()).
 export const DEPTH = .9;
@@ -430,6 +431,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
             uHaze:{value:0}, uHazeSlow:{value:1}, uHazeCol:{value:new T.Vector3(.6,.7,.85)}, uSat:{value:.935},
             uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1}, uSpan:{value:1}, uTaps:{value:4},
             ...(scales?{toneMappingExposure:{value:1}}:{}) };   // kept in step with the camera in render()
+  const wet=!mobile&&hdr&&new URLSearchParams(location.search).get('wet')!=='off'?createWet(renderer,camera,u,DEPTH):null;
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,
@@ -441,7 +443,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
     uniform sampler2D tColor, tDepth;
     uniform vec2 scale, texel, clip;
     uniform float uHaze, uHazeSlow, uSat, uGlowAt, uGlowGain, uWide, uWideAt, uSpan, uTaps;
-    uniform vec3 uHazeCol;
+    uniform vec3 uHazeCol;${wet?WET_PARS:''}
     varying vec2 p;
     vec2 bound(vec2 q){return clamp(q,.5*texel,scale-.5*texel);}
     float z(vec2 q) {
@@ -479,6 +481,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
         float diagonal=abs(tangent.x*tangent.y)*2.;
         c=mix(c,aa,edge*diagonal*.41);
       }
+      ${wet?WET_MIX:''}
       c+=max(vec3(0.),(a+b+d+e)*.25-vec3(uGlowAt))*uGlowGain;
       if(uWide>0.){
         // Night: light from lamps and lit windows spills past the pixel. Two rings of taps, no extra pass.
@@ -594,6 +597,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
       }
     }
     size(scales?now:1);
+    wet?.size(x,y);
   }
   function render() {
     u.clip.value.set(camera.near,camera.far);
@@ -601,6 +605,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
     if(target) renderer.setRenderTarget(target);
     through(()=>renderer.render(scene,camera));
     if(target){
+      wet?.draw(performance.now());
       renderer.setRenderTarget(shown||null);
       renderer.render(screen,ortho);
       if(shown){renderer.setRenderTarget(null);renderer.render(finish,ortho);}
@@ -628,7 +633,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
     renderer.shadowMap.needsUpdate=shadows;
     return true;
   }
-  const api={after:null,resize,render,compile,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
-    dispose(){target?.dispose();shown?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();last?.material.dispose();}};
+  const api={after:null,wet,resize,render,compile,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
+    dispose(){wet?.dispose();target?.dispose();shown?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();last?.material.dispose();}};
   return api;
 }

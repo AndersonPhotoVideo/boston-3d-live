@@ -28,7 +28,7 @@ function blade(S, f, s, d0, d1, y0, y1, t, colour, draw, { lit = .5, edge = .02,
 
 // ============================================================ Mike's Pastry: pink stucco, red granite, the big yellow script on its V-shaped board
 function mikes(k) {
-  const S = new Shop(k, WALLS.mikes, .32), f = S.f, G = S.signs, L = S.L, bays = [[.5, 1.95], [2.6, 4.05], [7.1, 8.5], [9.1, 10.5]], door = [4.75, 6.5, 0, 2.75];
+  const S = new Shop(k, WALLS.mikes, .32), f = S.f, G = S.signs, L = S.L, bays = [[.5, 1.95], [2.6, 4.05], [7.1, 8.5], [9.1, 10.5]], door = [4.75, 6.5, 0, 2.75]; S.worn = true;
   const ops = [...bays.map(b => [...b, .5, 3.0]), door];
   S.skin(0, 0, 3.12, ops, '#9c6257', { finish: SURF.GRANITE });                             // polished red granite up to the window heads
   S.skin(0, 3.12, 5.3, [], '#b98f87', { finish: SURF.CONCRETE });                            // pink stucco with a pale metal coping
@@ -92,7 +92,7 @@ function oriel(S, f, s0, s1, levels, top) {
   k.sweep(at, top, [[0, -.35], [.12, -.3], [.22, -.05], [.22, .08], [0, .08]], '#8f8d78', { closed: false }); k.cap(at, top + .08, '#6f6d60');
 }
 function vittoria(k) {
-  const S = new Shop(k, WALLS.vittoria, .3), f = S.f, G = S.signs, L = S.L, grey = '#b4b8bb', stone = '#b3a595', rough = '#9f9080';
+  const S = new Shop(k, WALLS.vittoria, .3), f = S.f, G = S.signs, L = S.L, grey = '#b4b8bb', stone = '#b3a595', rough = '#9f9080'; S.worn = true;
   const wins = [[.85, 2.85, .8, 2.8], [4.35, 5.95, .8, 2.8], [10.0, 11.5, .8, 2.8], [12.9, 14.7, .8, 2.8]], door = [2.95, 4.25, 0, 2.8], door2 = [11.6, 12.8, 0, 2.8], arch = [7.35, 8.85, 0, 2.75];
   S.skin(0, 0, 3.5, [...wins, door, door2, arch], stone, { finish: SURF.GRANITE });
   S.skin(0, 3.5, 4.0, [], '#b3a183', { finish: SURF.CONCRETE });

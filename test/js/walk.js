@@ -981,6 +981,7 @@ function draw(){
   const banks=far.toRiver(camera.position.x,camera.position.z)<140;   // beside or over the Charles: the boats and the far shore move in it
   if(!inside.on)reflect(banks);
   look(camera,city,mates.map(m=>m.city),mixOf,!inside.on&&camera.position.y>city.height(camera.position.x,camera.position.z)+.4);
+  post.wet?.aim(inside.on?0:T.MathUtils.smoothstep(tod.night,.35,.95));
   post.render();
 }
 const gov=createGovernor({post,light,renderer,camera,params,mobile,saved:()=>game?.store?.ui,busy:()=>!!(next&&!next.city&&!next.failed||releasing||pending||game?.paused||game?.busy==='cut'||game?.mods?.story?.kit?.cut?.on)});

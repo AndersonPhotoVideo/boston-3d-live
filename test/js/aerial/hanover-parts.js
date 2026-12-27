@@ -201,3 +201,20 @@ export function wares(S, i, p, kind, sill = .55) {
 export const pool = (S, col = '#ffd39a', power = .42, i = 0) => { const f = S.F[i]; S.signs.pool(f, f.L / 2, 1.2, f.L * 1.12, 3.4, col, power); };
 export const menus = (S, f, at, y = 1.55, d = .06) => { if (S.near) for (const s of at) { S.box(s - .17, s + .17, 0, d - .01, y - .25, y + .25, IRON, { f }); S.signs.board(facing(f, s, y, d), .3, .46, menu, { lit: .6 }); } };
 export const glassText = (S, i, p, y, h, lines, lit = .75) => S.signs.board(facing(S.F[i], (p.a + p.b) / 2, y, S.glass + .085), p.b - p.a - .2, h, sheet(lines), { lit });
+
+export const TOMATO = ['#c8323a', '#e07a2a', '#b8261f'], LEMON = ['#f2d02f', '#e8b82a', '#8fa83a'];
+export function dress(S, f, q, o = {}) {
+  const L = f.L, at = v => { if (typeof v !== 'string') return v < 0 ? L + v : v; const [i, t] = v.split(':').map(Number), p = q.w[i]; return p.a + (p.b - p.a) * t; };
+  if (o.fas) { const [col, trim, gild = null, y0 = 3.1, y1 = 3.8, s0 = .08, s1 = L - .08] = o.fas; fascia(S, f, s0, s1, y0, y1, col, trim, { d: .012, gild }); }
+  if (o.cor) cornice(S, 3.97, o.cor, 'small');
+  if (o.corbel) for (const s of o.on || [.1, -.1]) bracket(S, f, at(s), 3.4, 3.94, o.corbel, { w: .18 });
+  if (o.pier) piers(S, f, between(q.P, 0, L), { col: o.pier, w: .2 });
+  if (o.pan) panels(S, f, q.w.filter(p => p.t === 'w'), .08, (o.sill || .55) - .09, ...o.pan);
+  if (o.glow) { const [w, h = 1.1, y = 3.5, d = .022, power = .6] = o.glow; S.signs.halo(facing(f, L / 2, y, d), w, h, '#ffd9a0', power); }
+  if (o.drain != null) drain(S, f, at(o.drain), 3.98, o.pipe);
+  if (o.meters) meters(S, f, at(o.meters[0]), o.meters[1]);
+  if (o.tins) tins(S, f, at(o.tins[0]), o.tins[2] || .16, { n: o.tins[1], ...(o.reds ? { red: o.reds } : {}) });
+  for (const s of o.clay || []) clay(S, f, at(s), .27, { r: .16 + Math.abs(s * 7 % 3) * .015, tall: .4 + Math.abs(s * 5 % 3) * .07 });
+  if (o.crate) crates(S, f, at(o.crate[0]), .06, o.crate[1], o.crate[2]);
+  if (o.bench !== undefined) { const p = q.w[o.bench]; bench(S, f, p.a + .12, p.b - .12, .1, o.wood); }
+}

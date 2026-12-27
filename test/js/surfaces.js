@@ -55,7 +55,7 @@ uniform float uNight, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness
 
 uniform float uCarve[4];
 float sSeam = 1.0;
-
+${PHONE ? '' : 'float sSheen = 0.0;\n'}
 float sHash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.11369));
   p += dot(p, p.yx + 33.33);
@@ -712,7 +712,7 @@ const GROUND = /* glsl */`
         c *= vec3(1.0) + vec3(0.065, 0.0, -0.06) * s.y + (k == 5 ? 0.13 : 0.1) * s.x;
       }
     #endif
-    c *= 1.0 - 0.36 * wet;
+${PHONE ? '' : '    if (k == 5 || k == 6 || k == 7) sSheen = clamp(0.7 * uWetness + 0.62 * wet, 0.0, 1.0);\n'}    c *= 1.0 - 0.36 * wet;
     sRough = mix(sRough, k==7?.17:.225, wet);
     sSlope *= 1.0 - 0.89 * wet;
     sContact = mix(0.36, 1.0, occlusion.r) * crevice;
@@ -1027,6 +1027,22 @@ const INDIRECT = /* glsl */`
   #endif
 `;
 
+const UPWARD = `smoothstep(.8, .94, dot(nonPerturbedNormal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz))`;
+const SHEEN = `
+#include <opaque_fragment>
+  if (sSheen > 0.) gl_FragColor.a = mix(1., -sSheen, ${UPWARD});
+`;
+export function wetPaint(mat) {
+  if (PHONE) return mat;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uWetness = SURF_U.uWetness;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWetness;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.a = mix(1., -clamp(.85 * uWetness, 0., 1.), ${UPWARD});`);
+  };
+  mat.customProgramCacheKey = () => 'boston-wet-paint';
+  return mat;
+}
+
 // Compile only the relevant family per material. In particular the large
 // ground plane and every street ribbon never evaluate facade or window code.
 function pattern(kind) {
@@ -1087,14 +1103,15 @@ export function applySurface(THREE, mat, kind) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         int k = ${k};
         ${COMMON}
-        ${shading}
+        ${shading}${kind === SURF.CONCRETE && !PHONE ? '\n        sSheen = clamp(0.8 * uWetness, 0.0, 1.0);' : ''}
         diffuseColor.rgb = c;
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + sRough - roughness, 0.045, 1.0);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = clamp(metalnessFactor + sMetal - metalness, 0.0, 1.0);')
       .replace('#include <normal_fragment_maps>', NORMAL + (shading.startsWith(GLASS) ? GLASS_VISIBILITY : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += sEmit;')
-      .replace('#include <aomap_fragment>', INDIRECT);
+      .replace('#include <aomap_fragment>', INDIRECT)
+      .replace('#include <opaque_fragment>', PHONE ? '#include <opaque_fragment>' : SHEEN);
   };
   mat.customProgramCacheKey = () => 'boston-surface-4-' + kind + (gleamOn() ? '-g' : '');
   mat.needsUpdate = true;

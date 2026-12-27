@@ -3,7 +3,7 @@
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
 import { owner, corners, within, margin, storeys, southTerrace, dormitory, MAPS, convert } from './aerial/maps.js';
 import { builtOf } from './aerial/northend-data.js';
-import { applySurface, SURF, SURF_U } from './surfaces.js';
+import { applySurface, wetPaint, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
 import { carry, bridged, landing } from './aerial/decks.js';
@@ -37,8 +37,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     path: applySurface(THREE, new THREE.MeshStandardMaterial({ color: port ? 0x555557 : 0xa68c68, roughness: 0.95 }), port ? SURF.ASPHALT : SURF.GRAVEL),
     river: new THREE.MeshStandardMaterial({ color: 0x2c4152, roughness: 0.15, metalness: 0.1 }),
     water: new THREE.MeshStandardMaterial({ color: 0x33484f, roughness: 0.1, metalness: 0.1 }),
-    white: new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 }),
-    yellow: new THREE.MeshStandardMaterial({ color: 0xd9a520, roughness: 0.7 }),
+    white: wetPaint(new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 })),
+    yellow: wetPaint(new THREE.MeshStandardMaterial({ color: 0xd9a520, roughness: 0.7 })),
     building: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
   }, opts.materials || {});
   // Low-detail tiles retain a floor rhythm, weathered roof seams and glazed

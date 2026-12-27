@@ -6,6 +6,7 @@ const HAND = '<svg class="hand" viewBox="0 0 120 150" aria-hidden="true"><g stro
 
 export function createMenus(G, ui, { restore }) {
   const { make, cfg, root } = ui, html = document.documentElement, { host } = G;
+  window.boston?.post?.wet?.choose(cfg.wet || 'auto');
   let title = null, spin = 0, centre = null, wheel = false, pauseEl = null, chip = null, leaving = false, path = null, told = false;
   function line(into, stops) {
     const l = make('div', 'tline', '', into);
@@ -138,6 +139,7 @@ export function createMenus(G, ui, { restore }) {
       flip('Left-handed', () => cfg.left, v => { cfg.left = v; }, 'Swaps the thumbs around');
     }
     if (ui.touch) pick('Smoothness', [['auto', 'Auto'], ['30', 'Steady 30'], ['free', 'Free']], () => cfg.pace || (cfg.steady === true ? '30' : 'auto'), v => { cfg.pace = v; cfg.steady = v === '30'; }, 'Auto picks what feels best. Steady 30 runs cooler, Free runs as fast as it can');
+    if (window.boston?.post?.wet) pick('Wet streets at night', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], () => cfg.wet || 'auto', v => { cfg.wet = v; window.boston.post.wet.choose(v); }, 'Lights mirrored on the road. Auto turns it down if your computer struggles');
     if (ui.touch) flip('Buzz', () => cfg.haptics, v => { cfg.haptics = v; }, 'Shakes the phone on hits, where it can');
     if (document.fullscreenEnabled && !navigator.standalone) flip('Full screen', () => !!document.fullscreenElement, v => v ? document.documentElement.requestFullscreen().catch(() => {}) : document.exitFullscreen());
     if (!ui.touch) make('div', 'keylist', [['W A S D', 'Move or drive'], ['Shift', 'Run, or boost'], ['E', 'Do the thing, or get out'], ['Space', 'Hand brake or fire'], ['T', 'Next gun'], ['H', 'Horn'], ['C', 'Camera'], ['R', 'Reload, or back on the road'], ['G', 'In or out of the car'], ['N', 'Radio'], ['M', 'Map, twice for all of it'], ['Tab', 'What am I doing?'], ['I', 'Phone'], ['P', 'Pause']].map(([k, t]) => `<div><kbd>${k}</kbd><span>${t}</span></div>`).join(''), into);
