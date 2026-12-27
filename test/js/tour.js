@@ -36,9 +36,17 @@ async function stage(G, s) {
   const C = G.mods.cast, P = G.mods.places, me = G.state, S = Math.sin, K = Math.cos; await C.load(); for (let i = 0; i < 40 && !G.host.walker.hand(); i++) await new Promise(r => setTimeout(r, 250));
   const y = me.yaw, x = me.x, z = me.z;
   if (s.show) { const mine = crew = [C.spawn(s.show, { spot: G.there(x + S(y) * 3 + K(y) * .9, z - K(y) * 3 + S(y) * .9), yaw: y + Math.PI })]; mine[0].face('you'); if (s.with) { mine.push(C.spawn(s.with, { spot: G.there(x + S(y) * 3 + K(y) * 2, z - K(y) * 3 + S(y) * 2), yaw: y + Math.PI })); mine[1].face('you'); } perform(G, mine[0], x, z, y, mine); return; }
-  if (!P.owns(1)) P.arm(1, 90); G.host.walker.set(true); G.host.guns.pick(1);
-  for (let i = 0; i < s.fight; i++) { const d = 13 + i % 2 * 5, w = (i - (s.fight - 1) / 2) * 4.2; crew.push(C.spawn('goon', { spot: G.there(x + S(y) * d + K(y) * w, z - K(y) * d + S(y) * w), yaw: y + Math.PI })); }
-  G.after(4, () => crew.forEach((a, i) => { if (!a.freed && !a.down) C.brawl(a, { gun: i === 1, power: 5, leash: 40 }); }));
+  const mine = crew, stock = () => { if (!P.owns(1) || P.arms.spare[1] < 45) P.arm(1, 90); };
+  const wave = () => {
+    for (const a of mine) if (!a.freed) a.free(); mine.length = 0; stock();
+    for (let i = 0; i < s.fight; i++) { const d = 13 + i % 2 * 5, w = (i - (s.fight - 1) / 2) * 4.2; mine.push(C.spawn('goon', { spot: G.there(x + S(y) * d + K(y) * w, z - K(y) * d + S(y) * w), yaw: y + Math.PI })); }
+    G.after(4, () => { if (crew === mine) mine.forEach((a, i) => { if (!a.freed && !a.down) C.brawl(a, { gun: i === 1, power: 5, leash: 40 }); }); });
+  };
+  stock(); G.host.walker.set(true); G.host.guns.pick(1); wave();
+  for (let calm = 0; crew === mine;) {
+    await rest(1); calm = mine.every(a => a.freed || a.down) ? calm + 1 : 0;
+    if (calm >= 7 && crew === mine && !G.busy && !me.drive && Math.hypot(me.x - x, me.z - z) < 45) { calm = 0; wave(); }
+  }
 }
 
 export function guide(G, tour) {

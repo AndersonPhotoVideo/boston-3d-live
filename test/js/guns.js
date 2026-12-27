@@ -136,7 +136,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => { if (t === 'blur' || e.pointerType === 'mouse') held = false; });
   addEventListener('keydown', e => {
     if (e.metaKey || e.altKey || e.ctrlKey || e.target.tagName === 'INPUT') return;
-    if (now >= 0 && e.code === 'Space') { e.preventDefault(); if (!e.repeat) fire(true); return; }
+    if (now >= 0 && e.code === 'Space' && !third()) { e.preventDefault(); if (!e.repeat) fire(true); return; }
     if (e.repeat || !walking()) return;
     if (e.code === 'KeyT') pick(now + 1); else if (/^Digit[0-3]$/.test(e.code)) pick(+e.code[5] - 1);
   });

@@ -12,6 +12,7 @@ const FROM = { Hips: 0, Spine: 1, Spine1: 2, Spine2: 2, Neck: 3, Head: 4, Beard:
 const BACK = ['Hips', 'Spine', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
 const FISTS = new Set(['guard', 'windup', 'jab', 'punch', 'hook']), HOLDS = new Set(['phone', 'text', 'drink', 'puff', 'steer', 'ride', 'shoot', 'aim']);
 
+
 const h4 = new Float64Array(4), r4 = new Float64Array(4), s4 = new Float64Array(4), v3 = new Float64Array(3);
 function mul(o, i, a, j, b, k) {
   const ax = a[j], ay = a[j + 1], az = a[j + 2], aw = a[j + 3], bx = b[k], by = b[k + 1], bz = b[k + 2], bw = b[k + 3];
@@ -56,7 +57,7 @@ function dress(T, m, hair, parts, tint) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPWorld; varying float vNeck;' + (parts ? ' attribute float part; flat varying float vPart; uniform float uHat;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>' + (parts ? '\nif (part > 2.5 && uHat > .5) { vec3 c = vec3(0., 1.655, .012); transformed = c + (transformed - c) * mix(1., .84, smoothstep(1.655, 1.72, position.y)); }' : '')).replace('#include <project_vertex>', '#include <project_vertex>\nvPWorld = (modelMatrix * vec4(transformed, 1.)).xyz; vNeck = position.y - 1.40;' + (parts ? ' vPart = part;' : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPWorld; varying float vNeck; uniform sampler2D uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain, uRoom;' + (parts ? ' flat varying float vPart; uniform vec4 uTop, uLow, uHair; vec3 pInk(vec3 c, vec4 k) { float l = dot(c, vec3(.2126, .7152, .0722)); return k.rgb * k.rgb * clamp(pow(l / max(k.a, .0005) + .02, mix(.45, .75, smoothstep(.01, .12, k.a))), .12, 2.2); }' : ''))
       .replace('#include <map_fragment>', '#include <map_fragment>' + (parts ? '\nif (vPart > .5 && vPart < 1.5 && uTop.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uTop); if (vPart > 1.5 && vPart < 2.5 && uLow.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uLow); if (vPart > 2.5 && vPart < 3.5 && uHair.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uHair);' : ''))
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.specularColor *= ${hair ? '.3' : 'mix(.3, .7, smoothstep(-.02, .03, vNeck))'};`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.specularColor *= ${hair ? '.12' : 'mix(.1, .3, smoothstep(-.02, .03, vNeck))'};`)
       .replace('#include <lights_fragment_end>', STREET + '\ntotalEmissiveRadiance += diffuseColor.rgb * uRoom * (.75 + .25 * inverseTransformDirection(normal, viewMatrix).y);');
   };
   m.customProgramCacheKey = () => 'lead-rig' + (hair ? 'h' : 'b') + (parts ? 'p' : '');
@@ -65,8 +66,9 @@ function dress(T, m, hair, parts, tint) {
 export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {}) {
   const kind = mobile ? 'light' : 'full', { head, colour, normal } = await (kept[who] ||= read(who, kind).catch(e => { delete kept[who]; throw e; })), N = head.bones.length, names = head.bones.map(b => b.name), at = Object.fromEntries(names.map((n, i) => [n, i])), up = head.bones.map(b => b.up);
   const tex = (im, space) => { const t = new T.Texture(im); t.flipY = false; t.colorSpace = space; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return share(t); };
+  const extra = head.extra || [], X = extra.length, whose = i => i < N ? i : extra[i - N].own;
   const map = head.map ||= tex(colour, T.SRGBColorSpace), bump = head.bump ||= tex(normal, T.NoColorSpace);
-  const inks = () => { const tint = { uTop: { value: new T.Vector4() }, uLow: { value: new T.Vector4() }, uHair: { value: new T.Vector4() }, uHat: { value: 0 } }, skin = new T.MeshStandardMaterial({ map, normalMap: bump, normalScale: new T.Vector2(1, -1), roughness: .88, metalness: 0, envMapIntensity: .6 }), locks = new T.MeshStandardMaterial({ roughness: .9, metalness: 0, envMapIntensity: .5, side: T.DoubleSide });
+  const inks = () => { const tint = { uTop: { value: new T.Vector4() }, uLow: { value: new T.Vector4() }, uHair: { value: new T.Vector4() }, uHat: { value: 0 } }, skin = new T.MeshStandardMaterial({ map, normalMap: bump, normalScale: new T.Vector2(1, -1), roughness: 1, metalness: 0, envMapIntensity: .3 }), locks = new T.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .3, side: T.DoubleSide });
   if (head.meshes[1]?.tint) locks.vertexColors = true; else locks.map = map;
   dress(T, skin, false, !!head.parts, tint); dress(T, locks, true, !!head.parts, tint); return { skin, locks, tint }; };
   const shapes = head.shapes ||= head.meshes.map(m => {
@@ -78,6 +80,7 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
   head.bones.forEach((b, i) => { mul(RR, i * 4, half, 0, b.q, 0); RP[i * 3] = -b.at[0]; RP[i * 3 + 1] = b.at[1]; RP[i * 3 + 2] = -b.at[2]; });
   for (let i = 0; i < N; i++) { const u = up[i]; if (u < 0) { for (let e = 0; e < 4; e++) RL[i * 4 + e] = RR[i * 4 + e]; continue; } back(RL, i * 4, RR, u * 4, RR, i * 4); h4[0] = -RR[u * 4]; h4[1] = -RR[u * 4 + 1]; h4[2] = -RR[u * 4 + 2]; h4[3] = RR[u * 4 + 3]; const q = h4.slice(); spin(OFF, i * 3, q, 0, RP[i * 3] - RP[u * 3], RP[i * 3 + 1] - RP[u * 3 + 1], RP[i * 3 + 2] - RP[u * 3 + 2]); }
   const inverse = head.bones.map(b => new T.Matrix4().compose(new T.Vector3(...b.at), new T.Quaternion(...b.q), new T.Vector3(1, 1, 1)).invert());
+  for (const x of extra) inverse.push(new T.Matrix4().compose(new T.Vector3(...x.at), new T.Quaternion(...x.q), new T.Vector3(1, 1, 1)).invert());
   const rest = (a, b) => [RP[b * 3] - RP[a * 3], RP[b * 3 + 1] - RP[a * 3 + 1], RP[b * 3 + 2] - RP[a * 3 + 2]], long = (a, b) => hypot(...rest(a, b));
   const ARM = [['LeftArm', 'LeftForeArm', 'LeftHand', 'LeftShoulder'], ['RightArm', 'RightForeArm', 'RightHand', 'RightShoulder']].map(l => l.map(n => at[n])), LEG = [['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase'], ['RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase']].map(l => l.map(n => at[n]));
   const ua = ARM.map(l => long(l[0], l[1])), fa = ARM.map(l => long(l[1], l[2])), th = LEG.map(l => long(l[0], l[1])), sn = LEG.map(l => long(l[1], l[2])), wideArm = ARM.map((l, s) => { const d = rest(l[0], l[1]); return abs(d[0]) / hypot(...d); });
@@ -129,7 +132,7 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
   const AROUND = 24, tubes = [['Hips', .72, .95, ['Hips', 'Spine', 'LeftUpLeg', 'RightUpLeg']], ['Spine', .93, 1.10, ['Hips', 'Spine', 'Spine1']], ['Spine1', 1.08, 1.22, ['Spine', 'Spine1', 'Spine2']], ['Spine2', 1.20, 1.42, ['Spine1', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder']], ['Head', 1.38, 1.78, ['Head', 'Beard', 'Jaw', 'Neck']], ['LeftUpLeg', .50, .86, ['LeftUpLeg', 'LeftLeg']], ['RightUpLeg', .50, .86, ['RightUpLeg', 'RightLeg']]].map(([bone, lo, hi, list]) => { lo = fitY(lo); hi = fitY(hi);
     const b = at[bone], own = new Set(list.map(n => at[n])), leg = /UpLeg/.test(bone), k = leg ? at[bone.replace('Up', '')] : b, rows = Math.ceil((hi - lo) / .03), R = new Float32Array(rows * AROUND), m = head.meshes[0], top = leg ? [RP[b * 3], RP[b * 3 + 1], RP[b * 3 + 2]] : [0, 1, 0], low = leg ? [RP[k * 3], RP[k * 3 + 1], RP[k * 3 + 2]] : [0, 0, 0];
     const mid = y => { const u = leg ? sat((y - low[1]) / (top[1] - low[1])) : 0; return [mix(low[0], top[0], u), mix(low[2], top[2], u)]; };
-    for (let i = 0; i < m.points; i++) { const y = m.pos[i * 3 + 1]; if (y < lo || y >= hi) continue; let w = 0; for (let e = 0; e < 4; e++) if (own.has(m.bone[i * 4 + e])) w += m.weight[i * 4 + e]; if (w < 200) continue; const c = mid(y), x = -m.pos[i * 3] - c[0], z = -m.pos[i * 3 + 2] - c[1], q = Math.floor((y - lo) / .03) * AROUND + Math.floor((atan2(z, x) / TAU + 1) * AROUND) % AROUND; R[q] = max(R[q], hypot(x, z)); }
+    for (let i = 0; i < m.points; i++) { const y = m.pos[i * 3 + 1]; if (y < lo || y >= hi) continue; let w = 0; for (let e = 0; e < 4; e++) if (own.has(whose(m.bone[i * 4 + e]))) w += m.weight[i * 4 + e]; if (w < 200) continue; const c = mid(y), x = -m.pos[i * 3] - c[0], z = -m.pos[i * 3 + 2] - c[1], q = Math.floor((y - lo) / .03) * AROUND + Math.floor((atan2(z, x) / TAU + 1) * AROUND) % AROUND; R[q] = max(R[q], hypot(x, z)); }
     return { b, lo, hi, rows, R, mid };
   });
   const out3 = [0, 0, 0], loc = [0, 0, 0];
@@ -187,6 +190,25 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
     for (let i = 0; i < N; i++) { const u = up[i]; if (u < 0) { for (let e = 0; e < 4; e++) lb[e] = WR[e]; for (let e = 0; e < 3; e++) lb[N * 4 + e] = WP[e]; } else back(lb, i * 4, WR, u * 4, WR, i * 4); }
   }
 
+  const flip = v => v && [-v[0], v[1], -v[2]], XR = new Float64Array(X * 4), XD = new Float64Array((N + X) * 4), XP = new Float64Array(X * 3), bend = new Float64Array(N), qa = new Float64Array(4), qb = new Float64Array(4);
+  const rigs = extra.map((x, i) => { mul(XR, i * 4, half, 0, x.q, 0); const base = x.kind === 'half' || x.kind === 'twist' ? x.joint : x.b === x.a || x.kind === 'curl' ? x.b : x.a; return { ...x, base, off: flip([0, 1, 2].map(e => x.at[e] - head.bones[base].at[e])), push: flip(x.push), axis: x.kind === 'curl' ? x.axis : flip(x.axis), move: x.move && Object.entries(x.move).map(([k, v]) => [k, flip(v)]) }; });
+  function helpers() {
+    for (let i = 0; i < N; i++) { const k = i * 4; h4[0] = -RR[k]; h4[1] = -RR[k + 1]; h4[2] = -RR[k + 2]; h4[3] = RR[k + 3]; qa.set(h4); mul(XD, k, WR, k, qa, 0); }
+    for (let i = 0; i < X; i++) {
+      const x = rigs[i], A = x.a * 4, B = x.b * 4, O = (N + i) * 4, P = i * 3, K = x.base * 3; let ox = x.off[0], oy = x.off[1], oz = x.off[2];
+      if (x.kind === 'curl') { about(qa, x.axis[0], x.axis[1], x.axis[2], bend[x.b] * x.gain); mul(r4, 0, WR, B, qa, 0); XR.set(r4, i * 4); spin(XP, P, XD, B, ox, oy, oz); for (let e = 0; e < 3; e++) XP[P + e] += WP[K + e]; continue; }
+      else {
+        back(qa, 0, XD, A, XD, B); if (qa[3] < 0) for (let e = 0; e < 4; e++) qa[e] *= -1; const s2 = 1 - qa[3] * qa[3];
+        if (x.kind === 'half') { for (let e = 0; e < 4; e++) qa[e] *= x.k; qa[3] += 1 - x.k; unit(qa, 0); mul(XD, O, XD, A, qa, 0); }
+        else if (x.kind === 'twist') { about(qb, x.axis[0], x.axis[1], x.axis[2], -2 * atan2(qa[0] * x.axis[0] + qa[1] * x.axis[1] + qa[2] * x.axis[2], qa[3]) * (1 - x.k)); mul(XD, O, XD, B, qb, 0); }
+        else for (let e = 0; e < 4; e++) XD[O + e] = XD[A + e];
+        if (x.push) { ox += x.push[0] * s2; oy += x.push[1] * s2; oz += x.push[2] * s2; }
+      }
+      spin(XP, P, XD, O, ox, oy, oz); for (let e = 0; e < 3; e++) XP[P + e] += WP[K + e]; mul(XR, i * 4, XD, O, rigs[i].half ||= turned(x.q), 0);
+    }
+  }
+  const turned = q => { const o = new Float64Array(4); mul(o, 0, half, 0, q, 0); return o; };
+
   const onHead = names.map((n, i) => i).filter(i => up[i] === at.Head), ONE = new Set(['jab', 'cross', 'hook', 'throw', 'shrug', 'hitf', 'hitb', 'kick', 'drink']);
   const armOf = names.map(n => /^Left(Shoulder|Arm|ForeArm|Hand)/.test(n) ? 0 : /^Right(Shoulder|Arm|ForeArm|Hand)/.test(n) ? 1 : -1), q0 = new Float64Array(4), q1 = new Float64Array(4);
   function stride(S, a, dt) {
@@ -206,7 +228,7 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
     if (mv && S.moves.S.pitch) { chain(lc); const p = S.moves.S.pitch / 3; for (const b of [at.Spine, at.Spine1, at.Spine2]) { const u = up[b] * 4; about(q0, 1, 0, 0, p); back(q1, 0, WR, u, q0, 0); mul(r4, 0, q1, 0, WR, u); q1.set(lc.subarray(b * 4, b * 4 + 4)); mul(lc, b * 4, r4, 0, q1, 0); } }
     const now = a.act || a.base, held = a.prop || HOLDS.has(now) ? .8 : 0, fist = FISTS.has(now) ? 1.25 : 0, two = now === 'steer' || now === 'ride' || now === 'aim' || now === 'shoot', ease_ = 1 - exp(-dt * 14); S.grip[0] += ((fist || (two ? held : 0)) - S.grip[0]) * ease_; S.grip[1] += ((fist || held || (now === 'point' ? 1.1 : 0)) - S.grip[1]) * ease_; S.aim += ((now === 'point' ? 1 : 0) - S.aim) * ease_;
     if (mv && K > .5) { const c = S.moves.S.curl; S.grip[0] = c[0] * 1.1; S.grip[1] = c[1] * 1.1; if (kept_) S.grip[1] = max(S.grip[1], 1.05); }
-    for (const f of fingers) { const g = S.grip[f.s] * (f.index && f.s ? (mv && K > .5 && S.moves.S.curl[2] < .8 ? S.moves.S.curl[2] : 1 - S.aim * 1.2) : 1); if (abs(g) < .01) continue; about(q0, f.axis[0], f.axis[1], f.axis[2], g * f.gain); r4.set(lc.subarray(f.i * 4, f.i * 4 + 4)); mul(lc, f.i * 4, r4, 0, q0, 0); }
+    for (const f of fingers) { const g = S.grip[f.s] * (f.index && f.s ? (mv && K > .5 && S.moves.S.curl[2] < .8 ? S.moves.S.curl[2] : 1 - S.aim * 1.2) : 1); bend[f.i] = g; if (abs(g) < .01) continue; about(q0, f.axis[0], f.axis[1], f.axis[2], g * f.gain); r4.set(lc.subarray(f.i * 4, f.i * 4 + 4)); mul(lc, f.i * 4, r4, 0, q0, 0); }
     const open = a.face_?.open || 0; if (at.Beard !== undefined) { chain(lc); { const c = at.Spine2 * 4, h = at.Head * 4; back(q0, 0, WR, c, WR, h); h4[0] = -RR[h]; h4[1] = -RR[h + 1]; h4[2] = -RR[h + 2]; h4[3] = RR[h + 3]; const q = h4.slice(), f = [0, 0, 0]; spin(f, 0, q, 0, 0, 0, -1); spin(f, 0, q0, 0, ...f); spin(f, 0, RR, c, ...f); S.chin = sat((-f[1] - .02) / .5); } about(q0, 1, 0, 0, .42 * S.chin - .16 * open); { const i = at.Beard * 4; back(q1, 0, RR, i, q0, 0); mul(r4, 0, q1, 0, RR, i); q1.set(lc.subarray(i, i + 4)); mul(lc, i, q1, 0, r4, 0); } }
     if (at.Jaw !== undefined) { const i = at.Jaw * 4, w = head.jaw || .24; S.open += (open - S.open) * (1 - exp(-dt * 30)); about(q0, 1, 0, 0, -w * S.open); back(q1, 0, RR, i, q0, 0); mul(r4, 0, q1, 0, RR, i); q1.set(lc.subarray(i, i + 4)); mul(lc, i, q1, 0, r4, 0); }
     twist(lc);
@@ -216,6 +238,10 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
     if (head.parts) { S.tint.uHat.value = a.hat ? 1 : 0; const d = a.dye || a.def || {}, k = (d.top || 0) + ',' + (d.low || 0) + ',' + (d.hair || 0); if (k !== S.dye) { S.dye = k; [d.top, d.low, d.hair].forEach((c, i) => { const u = [S.tint.uTop, S.tint.uLow, S.tint.uHair][i].value; c = c || 0; u.set((c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, c ? head.lum[i] : 0); }); } }
     const g = S.group; g.position.set(a.x, a.y, a.z); g.rotation.y = -a.h; g.scale.setScalar(a.size); g.visible = true;
     for (let i = 0; i < N; i++) { const b = S.bones[i]; b.position.set(WP[i * 3], WP[i * 3 + 1], WP[i * 3 + 2]); b.quaternion.set(WR[i * 4], WR[i * 4 + 1], WR[i * 4 + 2], WR[i * 4 + 3]); }
+    if (X) {
+      helpers();
+      for (let i = 0; i < X; i++) { const b = S.bones[N + i]; b.position.set(XP[i * 3], XP[i * 3 + 1], XP[i * 3 + 2]); b.quaternion.set(XR[i * 4], XR[i * 4 + 1], XR[i * 4 + 2], XR[i * 4 + 3]); }
+    }
     S.kit?.(kept_ && !a.body && !a.down && !a.mount_ && !(a.sit > .3), dt);
     const turn = [0, sin(-a.h / 2), 0, cos(a.h / 2)];
     for (let b = 0; b < 19; b++) { const i = at[BACK[b]], k = o + b * 8; q0.set(fit.subarray(i * 4, i * 4 + 4)); q0[0] *= -1; q0[1] *= -1; q0[2] *= -1; mul(q1, 0, WR, i * 4, q0, 0); mul(r4, 0, turn, 0, q1, 0); const p = [0, 0, 0]; spin(p, 0, turn, 0, WP[i * 3], WP[i * 3 + 1], WP[i * 3 + 2]); spin(v3, 0, r4, 0, J[b * 3], J[b * 3 + 1], J[b * 3 + 2]); for (let e = 0; e < 4; e++) data[k + e] = r4[e]; for (let e = 0; e < 3; e++) data[k + 4 + e] = p[e] - v3[e]; }
@@ -223,9 +249,9 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
 
   const group = new T.Group(), all = []; group.name = who;
   function make() {
-    const { skin, locks, tint } = inks(), g = new T.Group(), bones = names.map(n => { const b = new T.Bone(); b.name = n; g.add(b); return b; }), skeleton = new T.Skeleton(bones, inverse);
+    const { skin, locks, tint } = inks(), g = new T.Group(), bones = [...names, ...extra.map(x => x.name)].map(n => { const b = new T.Bone(); b.name = n; g.add(b); return b; }), skeleton = new T.Skeleton(bones, inverse);
     for (const [i, s] of shapes.entries()) { const m = new T.SkinnedMesh(s, i ? locks : skin); m.name = who + (i ? ' hair' : ' body'); m.frustumCulled = false; m.receiveShadow = true; m.bind(skeleton, new T.Matrix4()); g.add(m); }
-    g.visible = false; group.add(g); const S = { group: g, tint, dye: '', bones, who: null, k: 0, ph: 0, t: 0, grip: [0, 0], aim: 0, call: 0, chin: 0, open: 0, arm: [0, 0], push: [new Float64Array(6), new Float64Array(6)], fresh: true, used: false }; if (head.holds) S.kit = createNanaKit(T, bones, at, g); all.push(S); return S;
+    g.visible = false; group.add(g); const S = { group: g, tint, dye: '', bones, who: null, k: 0, ph: 0, t: 0, grip: [0, 0], aim: 0, call: 0, chin: 0, open: 0, arm: [0, 0], push: [new Float64Array(6), new Float64Array(6)], fresh: true, used: false }; g.userData.rig = S; if (head.holds) S.kit = createNanaKit(T, bones, at, g); all.push(S); return S;
   }
   for (let i = 0; i < (head.parts ? most : 1); i++) make();
   return {
