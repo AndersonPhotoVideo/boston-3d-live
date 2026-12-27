@@ -92,9 +92,9 @@ function sized(o) {
   }
   return s;
 }
-const MOST = 4;
+const MOST = 4, still = T.Object3D.prototype.onBeforeRender;
 function seen(o) {
-  const s = sized(o); if (!s) return true;
+  const s = o.onBeforeRender === still ? sized(o) : null; if (!s) return true;
   if (!s.shown) { s.shown = true; return true; }
   const b = s.box;
   if (hidden(b[0], b[1], b[2], b[3], b[4], b[5])) return false;

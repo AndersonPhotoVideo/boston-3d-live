@@ -13,13 +13,14 @@ export const isNarrow = key => rowsOf(key).length > 0;
 
 export function narrowed(key, roads) {
   const by = new Map();
-  for (const [i, ...run] of rowsOf(key)) (by.get(i) || by.set(i, []).get(i)).push(run);
+  const walls = new Set(WALLS[key]);
+  for (const row of rowsOf(key)) { const [i, ...run] = row; run.walled = walls.has(row); (by.get(i) || by.set(i, []).get(i)).push(run); }
   return roads.flatMap((road, i) => {
     if (!by.has(i)) return [road];
     const [type, wide, label, flags, flat] = road, parts = [], last = flat.length / 2 - 1;
     let from = 0;
-    const cut = (a, b, w, lanes, turns) => { if (b > a) parts.push([type, lanes ? Math.min(wide, w) : w, label, flags, flat.slice(a * 2, b * 2 + 2), lanes, turns]); };
-    for (const [a, b, slim, lanes, turns] of by.get(i)) { cut(from, a, wide); cut(a, b, slim, lanes, turns); from = b; }
+    const cut = (a, b, w, lanes, turns, zebra) => { if (b > a) parts.push([type, lanes ? Math.min(wide, w) : w, label, flags, flat.slice(a * 2, b * 2 + 2), lanes, turns, zebra]); };
+    for (const run of by.get(i)) { const [a, b, slim, lanes, turns] = run; cut(from, a, wide); cut(a, b, slim, lanes, turns, run.walled && wide >= 7); from = b; }
     cut(from, last, wide);
     return parts;
   });

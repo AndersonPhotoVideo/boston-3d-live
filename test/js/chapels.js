@@ -167,7 +167,7 @@ export function arlingtonStreet({facade,red,pale},{lin}){
   for(const s of [-1,1]){
     const f=facade(580,-43.82+11.29*s,.07*s,s);
     for(let j=-3;j<=3;j++)f.portal(j*4.6,3.71,13.58,2.65,.6,wall,trim,.26);
-    f.block(0,34.38,15.03,.61,.94,trim,1.13);
+    f.block(0,30.9,15.03,.61,.94,trim,1.13);
   }
   for(let j=0;j<4;j++){
     const a=j*pi/2;

@@ -211,7 +211,7 @@ export class Kit {
       const e = c.map((p, i) => push(push(p, c[i ^ 1], eaves), c[3 - i], eaves)), ridge = [mid(e[3], e[0]), mid(e[1], e[2])], V = (p, y) => [p[0], y, p[1]], centre = mid(...ridge);
       const out = (p, r) => { const x = r[1] - p[1], z = p[0] - r[0], l = Math.hypot(x, z) || 1, m = mid(p, r), s = (m[0] - centre[0]) * x + (m[1] - centre[1]) * z < 0 ? -1 : 1; return [x / l * s, z / l * s]; };
       for (const [i, j, A, B] of [[0, 1, 0, 1], [2, 3, 1, 0]]) { const n = out(e[i], e[j]); this.poly([V(e[i], y0), V(e[j], y0), V(ridge[B], y1), V(ridge[A], y1)], colour, finish, [n[0] * h, b, n[1] * h]); }
-      for (const [i, j, A] of [[1, 2, 1], [3, 0, 0]]) { const n = out(e[i], e[j]); this.poly([V(e[i], y0), V(e[j], y0), V(ridge[A], y1)], gable, gableFinish, [n[0], 0, n[1]]); }
+      for (const [i, j, A] of [[1, 2, 1], [3, 0, 0]]) { const n = out(e[i], e[j]); this.poly([V(e[i], y0), V(e[j], y0), V(ridge[A], y1)], gable, gableFinish, [n[0], 0, n[1]]); this.poly([V(e[i], y0), V(e[j], y0), V(c[j], y0), V(c[i], y0)], gable, gableFinish, [0, -1, 0]); }
       return;
     }
     for (const s of [-1, 1]) {

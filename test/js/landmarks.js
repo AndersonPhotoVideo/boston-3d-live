@@ -66,6 +66,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
       const up = Math.abs(n[1]) > 0.7, tx = -n[2], tz = n[0], tl = Math.hypot(tx, tz) || 1;
       const idx = P.map(p => this.v(p[0], p[1], p[2], n, up ? p[0] : (p[0] * tx + p[2] * tz) / tl, up ? p[2] : p[1], col, s));
       for (let k = 1; k < idx.length - 1; k++) this.tri(idx[0], idx[k], idx[k + 1], n);
+      this.last = idx.length;
     }
     get empty() { return this.i.length === 0; }
     geo() {
@@ -156,7 +157,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     const roofM = p.roofMat ? body : (p.mat === 'glass' ? body : wm === metal ? metal : body);
     const g = gbFor(wm), gr = gbFor(roofM);
     const shaped = p.roof && p.roof !== 'flat';
-    const o = obb(r);
+    const o = obb(p.roofRing || r);
     // The transept ridges run back into the crossing along the short axis.
     if(p.crossRidge) {
       const {u,v,a,b}=o;
@@ -206,9 +207,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
   function fixUp(gb) { const k = gb.n.length - 3; if (gb.n[k + 1] < 0) flipLast(gb); }
   function fixOut(gb, o, sgn) { const k = gb.n.length - 3; if ((gb.n[k] * o.u[0] + gb.n[k + 2] * o.u[1]) * sgn < 0) flipLast(gb); }
   function flipLast(gb) {     // last emitted triangle(s) of one poly: flip normals and winding
-    // find vertices sharing the last normal block (poly emits contiguous verts)
-    let n = 0; const L = gb.n.length / 3, nx = gb.n[(L - 1) * 3], ny = gb.n[(L - 1) * 3 + 1], nz = gb.n[(L - 1) * 3 + 2];
-    while (n < L && gb.n[(L - 1 - n) * 3] === nx && gb.n[(L - 1 - n) * 3 + 1] === ny && gb.n[(L - 1 - n) * 3 + 2] === nz) n++;
+    const L = gb.n.length / 3, n = gb.last;
     for (let j = L - n; j < L; j++) { gb.n[j * 3] *= -1; gb.n[j * 3 + 1] *= -1; gb.n[j * 3 + 2] *= -1; }
     const first = L - n; for (let t = gb.i.length - 3; t >= 0 && gb.i[t] >= first; t -= 3) { const tmp = gb.i[t + 1]; gb.i[t + 1] = gb.i[t + 2]; gb.i[t + 2] = tmp; }
   }
@@ -357,6 +356,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
       return part;
     }
     if(lm.slug==='old-south-church')return oldSouthPart(p);
+    if(lm.slug==='arlington-street-church')return {...p,roofRing:[[565.4,-54.24],[595.33,-56.43],[597.01,-33.53],[567.08,-31.34]]};
     // Mother Church: the 1906 extension is pale Bedford limestone, the 1894 church grey Concord granite (Tylers_205854).
     if(lm.slug==='first-church-christ-scientist')return p.wall==='#a9a49c'?{...p,wall:'#958d86',roofColour:'#5d6064',surf:7}:{...p,wall:'#dbd7cd',roofColour:'#d3d0c7'};
     if(lm.slug==='berkeley-building' && p.mat==='stone')return {...p,wall:'#aaa59b',surf:18};

@@ -194,12 +194,12 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   // The bridges over the Charles (aerial/decks.js) count as decks too.
   const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, replaced(opts.district, held), held)));
   yield;
-  B.roads.forEach(([t, w, ni, fl, flat, lanes, turns], ri) => {
+  B.roads.forEach(([t, w, ni, fl, flat, lanes, turns, zebra], ri) => {
     if (fl & 12) return;
     const type = TYPES[t];
     const line = pts(flat);
     if (line.length < 2) return;
-    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), bridge: opts.district === 'backbay' && !!(fl & 2), line, service: type === 'service', ri, lanes, turns });
+    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), bridge: opts.district === 'backbay' && !!(fl & 2), line, service: type === 'service', ri, lanes, turns, zebra });
     else if (PATHS.has(type)) ways.push({ type, w, name: B.names[ni], path: true, line, ri });
   });
   const drive = ways.filter(w => !w.path);
@@ -290,7 +290,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         if (s > 0.25) t = Math.max(t, o.pc.w / 2 / s + R);
       }
       e.t = Math.min(t || e.pc.w / 2, e.pc.L * 0.45);
-      e.cross = !e.pc.service && (e.pc.w >= 7 || e.pc.lanes > 1) && major >= 3 && !(e.pc.lanes && /motorway/.test(e.pc.type));
+      e.cross = !e.pc.service && (e.pc.w >= 7 || e.pc.lanes > 1 || e.pc.zebra) && major >= 3 && !(e.pc.lanes && /motorway/.test(e.pc.type));
     }
     junctions.push({ J, list, k });
   }
