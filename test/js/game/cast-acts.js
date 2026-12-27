@@ -72,7 +72,8 @@ export const ACTS = {
   steer(o, a, t) { a.sitTo = 1; L(o, 1, .13, .02, -.42, .5); R(o, 1, .13, .02, -.42, .5); o.F[1] = o.F[4] = .55; o.F[2] = o.F[5] = .05; },
   push(o, a, t) { const h = a.haste || 0, w = a.load || 0; L(o, 1, .21, -.31 + .03 * h, -.40 - .05 * h, .75); R(o, 1, .21, -.31 + .03 * h, -.40 - .05 * h, .75); o.lean = .07 + .13 * h + .07 * w; o.crouch = .02 + .03 * w; o.nod = -.03 - .1 * h; o.rate = 14; },
   fetch(o, a, t) { const w = bell(a.reach ?? 9, 0, .1, .2, .5), i = .015 * sin(t * 2.3); L(o, 1, .16, -.16 + i, -.34 - .24 * w, .8); R(o, 1, .12, -.14 - i - .10 * w, -.36 - .30 * w, .8); o.lean = .12 + .2 * w; o.nod = -.3; o.crouch = .04 + .04 * w; o.rate = 26; },
+  stir(o, a, t) { STANCE.hip?.(o); R(o, 1, .1 + .09 * sin(t * 3), -.1, -.36 + .07 * cos(t * 3), 1); o.nod = -.2; },
   lean(o, a, t) { o.lean = -.09; STANCE.crossed(o); o.F[4] = .10; o.look = .25 * sin(a.t * .5 + a.seed); },
 };
-export const LOOPS = new Set(['idle', 'talk', 'argue', 'text', 'drunk', 'phone', 'sit', 'dance', 'floss', 'cower', 'hands', 'ride', 'steer', 'lean', 'aim', 'guard', 'windup', 'push', 'hamper', 'fetch']);
+export const LOOPS = new Set(['idle', 'stir', 'talk', 'argue', 'text', 'drunk', 'phone', 'sit', 'dance', 'floss', 'cower', 'hands', 'ride', 'steer', 'lean', 'aim', 'guard', 'windup', 'push', 'hamper', 'fetch']);
 export { mix, sat, smooth, bell };
