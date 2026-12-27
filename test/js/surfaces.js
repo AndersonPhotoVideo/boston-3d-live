@@ -7,7 +7,7 @@ import { UNPACK, UNPACK_PARS } from './pack.js';
 export const SURF = {
   NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
   WINDOW: 11, SHOP: 12, FLEMISH: 13, CLAPBOARD: 14, RUSTIC: 15, CONCRETE: 16, SHUTTER: 17, OFFICE: 18,
-  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25, LACQUER: 27, LIMESTONE: 31,
+  PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25, LACQUER: 27, LIMESTONE: 31, WORN: 28, CANVAS: 29,
 };
 
 // Look tuning, read once from the URL so one build can render A/B with no code change.
@@ -493,6 +493,37 @@ const WALL = /* glsl */`
       c *= 1.+.17*grainLine+.055*grain;
       sHeight=.00046*grainLine;
       sRough=.325+.11*grainLine+.064*grain;
+    }
+    if(k==28){
+      float foot=1.-smoothstep(.04,.62,abs(p.y)-.16*mottle);
+      float brush=texture2D(uMineral,p*vec2(3.3,.11)+worldGrain*.021).r-.5, run=texture2D(uMineral,p*vec2(.93,.045)+worldGrain*.013).g-.5;
+      float sun=texture2D(uMineral,p*.19+worldGrain*.09).r-.5;
+      float lum=dot(c,vec3(.3,.59,.11));
+      float flake=fleck.r*.5+mineral.g*.3+vein.y*.2;
+      float chip=smoothstep(.70,.73,flake+.19*foot*(.6+.8*vein.x)+.05*sun)*(1.-smoothstep(.012,.05,footprint)), lip=smoothstep(.672,.70,flake+.19*foot*(.6+.8*vein.x)+.05*sun)*(1.-chip)*(1.-smoothstep(.004,.02,footprint));
+      c=mix(c,vec3(lum)*vec3(1.1,1.,.84),.14+.3*max(0.,sun))*vec3(1.02,.985,.92);
+      c*=1.+.26*brush+.34*run+.4*sun+.07*grain;
+      c+=vec3(.016,.0145,.012)*(1.+1.6*sun);
+      c=mix(c,mix(vec3(.23,.19,.145),vec3(.085,.06,.042),smoothstep(-.1,.12,mottle)),chip*.62);
+      c*=1.+.5*lip;
+      c*=mix(vec3(1.),vec3(.52,.47,.41),foot*(.72+.5*mottle));
+      sHeight=.0006*brush-.0016*chip+.0004*lip;
+      sRough=.56+.2*brush+.16*chip+.14*foot;
+    }
+    if(k==29){
+      float near=1.-smoothstep(.0012,.0052,footprint);
+      vec2 th=p*1250.;
+      float weave=sin(th.x)*sin(th.y)*near;
+      float slub=texture2D(uMineral,p*vec2(3.7,.21)).g+texture2D(uMineral,p*vec2(.27,3.1)+.37).r-1.;
+      float sun=texture2D(uMineral,p*.17+worldGrain*.07).r-.5, tide=texture2D(uMineral,p*vec2(.55,.16)+worldGrain*.05).g;
+      float ring=smoothstep(.5,.56,tide)*(1.-smoothstep(.56,.68,tide));
+      float lum=dot(c,vec3(.3,.59,.11));
+      c=mix(c,vec3(lum)*vec3(1.05,1.,.9),.1+.34*max(0.,sun));
+      c*=1.+.13*weave+.34*slub+.42*sun+.08*grain;
+      c+=vec3(.012,.0105,.0085)*(1.+2.*sun);
+      c*=mix(vec3(1.),vec3(.84,.77,.66),ring*.7);
+      sHeight=.00035*weave+.0011*slub;
+      sRough=.93;
     }
     #ifdef BOSTON_TRIM
       if(k==27){

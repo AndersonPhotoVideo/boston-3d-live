@@ -1,5 +1,5 @@
 import { HANOVER as H } from './hanover-data.js';
-import { row, shell, between, piers, panels, cornice, dentils, board, raised, print, sheet, valance, front, blade, oval, cutout, blooms, pot, aboard, chalk, bistro, flag, USA, fairy, around, lantern, lamps, wares, pool, menus, glassText, facing, along, shift, rect, rim, paint, GOLD, BRASS, IRON, LEAF, SURF, CASES, SHELVES, xyz } from './hanover-parts.js';
+import { fascia, bracket, drain, meters, tins, clay, crates, bench, row, shell, between, piers, panels, cornice, dentils, board, raised, print, sheet, valance, front, blade, oval, cutout, blooms, pot, aboard, chalk, bistro, flag, USA, fairy, around, lantern, lamps, wares, pool, menus, glassText, facing, along, shift, rect, rim, paint, GOLD, BRASS, IRON, LEAF, SURF, CASES, SHELVES, xyz } from './hanover-parts.js';
 
 const lobster = (c, W, H) => {
   const X = W / 2, Y = H / 2, r = Math.min(W, H) * .4; c.fillStyle = '#c62f2a'; c.strokeStyle = '#c62f2a'; c.lineWidth = r * .1; c.lineCap = 'round';
@@ -174,43 +174,54 @@ const annaRow = k => row(k, [
 const briccoRow = k => row(k, [
   [H.h229, .34, (S, G, f, L) => {
     const a = shell(S, { s1: L / 2, text: 'w1 d1', wall: '#27435a', sign: '#1d3447', frame: '#e8e2d2', pier: .28, cols: 2, room: CASES, base: '#1d3447' }), b = shell(S, { s0: L / 2, text: 'd1 w1', wall: '#c7b08c', sign: '#8c2f2a', frame: '#4a2a20', pier: .28, cols: 2, room: CASES, base: '#9a8460', seed: 1 });
-    raised(S, f, L * .25, 3.5, .02, 'limelight', 'BARBIERE', { h: .3, w: 3.4, col: '#f1e7cf', side: '#0f1d29' }); raised(S, f, L * .75, 3.5, .02, 'playball', 'Pasticceria', { h: .34, w: 3.4, col: '#fbeccb', side: '#4a1512' });
+    const u = fascia(S, f, .16, L / 2 - .1, 3.12, 3.84, '#1d3447', '#c9b98f', { gild: GOLD }), v = fascia(S, f, L / 2 + .1, L - .16, 3.12, 3.84, '#8c2f2a', '#5f1d1a', { gild: '#e6c477' });
+    raised(S, f, L * .25, 3.48, u, 'limelight', 'BARBIERE', { h: .3, w: 3.2, col: '#f1e7cf', side: '#0f1d29' }); raised(S, f, L * .75, 3.48, v, 'playball', 'Pasticceria', { h: .34, w: 3.2, col: '#fbeccb', side: '#4a1512' });
+    for (const s of [.08, L / 2, L - .08]) bracket(S, f, s, 3.42, 3.94, '#e8e2d2', { w: .16, d: .22 }); piers(S, f, [...between(a.P, 0, L / 2).slice(0, 2), L / 2], { col: '#27435a', w: .2 }); panels(S, f, a.w, .08, .46, '#2f506b', '#1d3447'); panels(S, f, b.w, .08, .46, '#b59d78', '#8a7452');
+    bench(S, f, a.w[0].a + .1, a.w[0].b - .1, .1); clay(S, f, L - .24, .26); tins(S, f, b.w[0].a + .1, .2, { n: 2 }); lantern(S, f, L / 2 + .02, 2.35);
     if (S.mid) { const c = f.at(a.d[0].b + .16, .14); k.cyl(...c, .085, .085, 1.5, 2.3, '#f3f1ea', { seg: 12, cap: false }); k.dome(...c, .1, 2.3, .09, '#b9bdc0', { seg: 10, rings: 3, metal: true }); k.cyl(...c, .1, .1, 1.42, 1.5, '#b9bdc0', { seg: 10, metal: true }); for (let j = 0; j < 4; j++) k.cyl(...c, .088, .088, 1.56 + j * .18, 1.62 + j * .18, j % 2 ? '#27539a' : '#c8202c', { seg: 12, cap: false }); }
     S.awning(0, 0, 2.42, 3.02, .8, { col: '#8c2f2a', stripe: '#f4ead6', every: .3, scallop: .07, s0: L / 2 + .12, s1: L - .12 }); wares(S, 0, b.w[0], 'bread'); cornice(S, 3.97, '#e8e2d2', 'small'); pool(S);
-  }],
+  }, .1, true],
   [H.tresca, .36, (S, G, f, L) => {
     const q = shell(S, { text: 'w1 w1 d1.6 w1 w1', wall: '#8d4a39', fin: SURF.BRICK, sign: '#8d4a39', signFin: SURF.BRICK, frame: '#17161a', pier: .5, cols: 2, sill: .7, band: 3.95, room: [.08, .224, .353] });
     q.w.forEach((p, i) => { const v = S.awning(0, 0, 2.35, 3.35, .8, { col: '#141316', s0: p.a - .12, s1: p.b + .12, v: .28 }); valance(S, v, 'TRESCA', { font: 'cinzel', y: 2.5, h: .15, col: GOLD, track: .16, w: 1.7 }); blooms(S, f, p.a, p.b, .68, .02, { kind: i % 2 ? 'white' : 'red', hang: true, box: '#17161a' }); });
     const d = q.d[0], m = (d.a + d.b) / 2; if (S.mid) { S.box(d.a - .25, d.b + .25, 0, .85, 3.1, 3.22, '#17161a', { f }); for (const s of [d.a - .2, d.b + .2]) S.box(s - .05, s + .05, .72, .82, 0, 3.1, '#17161a', { f }); }
     raised(S, f, m, 3.5, .5, 'cinzel', 'TRESCA', { h: .3, w: 2, col: GOLD, side: '#6b5220', track: .1, halo: '#ffcf80' }); aboard(S, f, d.b + .85, .1, chalk('Tresca', GOLD, 'cinzel')); menus(S, f, [d.a - .24]); lantern(S, f, d.a - .24, 2.3); lantern(S, f, d.b + .24, 2.3); pool(S);
-  }],
+    fascia(S, f, .3, L - .3, 3.68, 3.93, '#1b1a1d', '#3a2f28', { d: .1 }); lamps(S, f, 4, 4.0, { reach: .42 }); drain(S, f, .14); meters(S, f, q.w[0].b + .14, 1); clay(S, f, d.a - .5, .3, { r: .2, tall: .6 }); clay(S, f, d.b + .5, .3, { r: .2, tall: .6 });
+  }, .1, true],
   [H.bricco, .36, (S, G, f, L) => {
     const e = S.F[1], o = { wall: '#5e3a26', sign: '#4a1519', frame: '#7a4d31', pier: .3, head: 2.85, base: '#40271a' };
     const a = shell(S, { ...o, i: 0, text: 'f1 d1.2 f1' }), b = shell(S, { ...o, i: 1, text: 'f1 f1', seed: 2 }); cornice(S, 3.97, '#351013', 'wood');
-    raised(S, f, f.L / 2, 3.5, .02, 'abril', 'Bricco', { h: .46, w: 4, col: '#f7f1e2', side: '#8a7d68', track: .04, halo: '#ffe2b0' }); raised(S, e, e.L / 2, 3.5, .02, 'abril', 'Boutique Italian Cuisine', { h: .24, w: 5, col: '#f7f1e2', side: '#8a7d68' });
+    raised(S, f, f.L / 2, 3.46, .05, 'abril', 'Bricco', { h: .38, w: 4, col: '#f7f1e2', side: '#8a7d68', track: .04, halo: '#ffe2b0' }); raised(S, e, e.L / 2, 3.46, .05, 'abril', 'Boutique Italian Cuisine', { h: .22, w: 5, col: '#f7f1e2', side: '#8a7d68' });
     S.awning(0, 1, 2.45, 3.08, .9, { col: '#efe3c8', v: .24, s0: .2, s1: e.L - .2 });
     for (const [w, s] of [[f, .3], [e, e.L - .3]]) blade(S, w, s, .12, .74, 2.0, 4.05, (c, W, H) => { rect(c, 0, 0, W, H, '#5a3320'); c.save(); c.translate(W / 2, H / 2); c.rotate(-Math.PI / 2); paint(c, 'abril', 'Bricco', 0, 0, W * .5, H * .8, '#f7f1e2'); c.restore(); }, { t: .05, lit: .5 });
     bistro(S, f, 1.3, .52, {}); bistro(S, e, 1.6, .52, {}); bistro(S, e, 4.4, .52, {}); pot(S, f, f.L - .3, .28, { plant: 'cone', tall: 1.2 }); pot(S, e, .3, .28, { plant: 'cone', tall: 1.2 }); pool(S); pool(S, '#ffd39a', .42, 1);
-  }],
+    for (const [w, q] of [[f, a], [e, b]]) { fascia(S, w, .1, w.L - .1, 3.14, 3.82, '#4a1519', '#7a4d31', { d: .015 }); piers(S, w, between(q.P, 0, w.L), { col: '#6b432c', w: .22 }); for (const s of between(q.P, 0, w.L)) bracket(S, w, s, 3.46, 3.92, '#5a3521', { w: .18, d: .26 }); dentils(S, w, 3.83, '#7a4d31'); }
+    crates(S, e, 2.9, .06, 2, ['#c8323a', '#e07a2a']); drain(S, e, e.L - .1);
+  }, .1, true],
   [H.h249, .34, (S, G, f, L) => {
-    const q = shell(S, { text: 'w1.3 d1', wall: '#38524a', sign: '#f0ead8', frame: '#38524a', pier: .28, cols: 2, room: SHELVES, base: '#263a34' });
+    const q = shell(S, { text: 'w1.3 d1', wall: '#38524a', sign: '#e9d9b4', frame: '#38524a', pier: .28, cols: 2, room: SHELVES, base: '#263a34' });
     piers(S, f, between(q.P, 0, L), { col: '#38524a', w: .2 }); cornice(S, 3.97, '#38524a', 'wood'); raised(S, f, L / 2, 3.5, .02, 'baskerville', 'LIBRI & CARTE', { h: .22, w: 4, col: '#7a2b26' }); wares(S, 0, q.w[0], 'books'); lamps(S, f, 2, 3.98, { reach: .42 }); pool(S, '#ffd39a', .3);
-  }],
+    for (const s of [.1, L - .1]) bracket(S, f, s, 3.4, 3.92, '#38524a', { w: .18 }); panels(S, f, q.w, .08, .46, '#46645a', '#2a3f38');
+    const m = q.w[0].a + .25; if (S.mid) { S.box(m, m + 1.1, .14, .5, .3, .36, '#7a5a38', { f }); S.box(m, m + 1.1, .14, .18, .36, .95, '#7a5a38', { f }); for (const s of [m, m + 1.06]) S.box(s, s + .04, .14, .5, 0, .95, '#6b4d2f', { f }); S.box(m, m + 1.1, .14, .4, .62, .66, '#7a5a38', { f }); }
+    if (S.near) for (let y = 0; y < 2; y++) for (let j = 0; j < 14; j++) S.box(m + .07 + j * .069, m + .125 + j * .069, .19, .36 - (j * 7 % 3) * .02, .36 + y * .3, .55 + y * .3 + (j * 5 % 4) * .018, ['#8c3b32', '#2e4a5e', '#c9b48a', '#4a5a3a', '#6b3d57', '#d6c7a4'][(j + y * 2) % 6], { f });
+  }, .1, true],
   [H.paradiso, .34, (S, G, f, L) => {
     const q = shell(S, { text: 'f1 d1.1 f1', wall: '#1d5a3c', sign: '#174a31', frame: '#d9c48c', pier: .24, head: 2.8, base: '#123a26' });
     board(S, f, .2, L - .2, 3.14, 3.88, '#174a31', '#c8202c', { d: .08 }); raised(S, f, L / 2, 3.52, .11, 'baskerville', 'Caffé Paradiso', { h: .3, w: 4.6, col: '#fdf6e4', side: '#7f1a1f', halo: '#d8ffd8' });
     G.tube(facing(f, L / 2, 3.52, .1), [[-L / 2 + .28, -.3], [L / 2 - .28, -.3], [L / 2 - .28, .3], [-L / 2 + .28, .3]], { col: '#ff5a4a', r: .014, closed: true });
     S.awning(0, 0, 2.42, 3.05, .85, { col: '#c8202c', stripe: '#f4efe2', every: .3, s0: .15, s1: L - .15 }); blade(S, f, .2, .1, .8, 2.95, 3.95, (c, W, H) => { rect(c, 0, 0, W / 3, H, '#1f7a45'); rect(c, W / 3, 0, W / 3, H, '#f4f1e8'); rect(c, W * 2 / 3, 0, W / 3, H, '#c8202c'); paint(c, 'josefin', 'ARYA', W / 2, H * .5, H * .16, W * .9, '#1a1a1a'); }, { lit: .7 });
     bistro(S, f, 1.2, .5, { cloth: null, chair: '#1d5a3c' }); glassText(S, 0, q.w[1], 1.45, .4, [['norican', 'Espresso . Gelato', .5, .5, .4, .94, '#f7efd8']]); pool(S);
-  }],
+    for (const s of [.1, L - .1]) bracket(S, f, s, 3.4, 3.94, '#174a31', { w: .18 }); cornice(S, 3.97, '#174a31', 'wood'); piers(S, f, between(q.P, 0, L), { col: '#1d5a3c', w: .18 }); tins(S, f, q.d[0].b + .3, .16, { n: 3, red: ['#c8202c', '#e0b64a', '#1f7a45'] }); drain(S, f, L - .02);
+  }, .1, true],
 ]);
 
 const easternRow = k => row(k, [
   [H.h267, .34, (S, G, f, L) => {
-    const q = shell(S, { text: 'w1 d1.05 w1', wall: '#efe9dc', sign: '#efe9dc', frame: '#a63a2c', pier: .26, cols: 1, room: CASES, base: '#a63a2c' });
-    const v = S.awning(0, 0, 2.45, 3.35, .85, { col: '#a63a2c', s0: .1, s1: L - .1, v: .3, scallop: .08, every: .36 }); valance(S, v, 'BISCOTTI . CANNOLI . TORRONE', { font: 'fjalla', y: 2.66, h: .12, col: '#fdf3df', w: 5 });
-    raised(S, f, L / 2, 3.66, .02, 'leckerli', 'Dolce Vita', { h: .26, w: 4, col: '#a63a2c' }); wares(S, 0, q.w[0], 'bread'); wares(S, 0, q.w[1], 'bread'); pool(S);
-  }],
+    const q = shell(S, { text: 'w1 d1.05 w1', wall: '#e2cfa8', sign: '#e6d5b0', frame: '#a63a2c', pier: .26, cols: 1, room: CASES, base: '#a63a2c' });
+    const v = S.awning(0, 0, 2.45, 3.2, .85, { col: '#a63a2c', s0: .1, s1: L - .1, v: .3, scallop: .08, every: .36 }); valance(S, v, 'BISCOTTI . CANNOLI . TORRONE', { font: 'fjalla', y: 2.66, h: .12, col: '#fdf3df', w: 5 });
+    raised(S, f, L / 2, 3.55, .04, 'leckerli', 'Dolce Vita', { h: .27, w: 4, col: '#a63a2c', side: '#5d1c15', halo: '#ffd0a0' }); wares(S, 0, q.w[0], 'bread'); wares(S, 0, q.w[1], 'bread'); pool(S);
+    cornice(S, 3.97, '#dcc79c', 'wood'); for (const s of [.1, L - .1]) bracket(S, f, s, 3.42, 3.94, '#dcc79c', { w: .18 }); panels(S, f, q.w, .08, .46, '#b8483a', '#8a2f24'); piers(S, f, between(q.P, 0, L), { col: '#d8c393', w: .2 }); clay(S, f, .2, .26); tins(S, f, q.w[1].a + .2, .18, { n: 3 }); clay(S, f, L - .2, .26);
+  }, .1, true],
   [H.eastern, .34, (S, G) => {
     const f = S.F[2], L = f.L, o = { wall: '#c8c1b2', fin: SURF.ASHLAR, sign: '#c8c1b2', signFin: SURF.ASHLAR, frame: '#3a4148', metal: true, pier: .55, sill: .55, cols: 2, room: CASES }, q = shell(S, { ...o, i: 2, text: 'd1.8 w1 w1' }), r = shell(S, { ...o, i: 0, text: 'w1 w1 w1', seed: 1 }); S.skin(1, 0, 3.95, [], '#c8c1b2', { finish: SURF.ASHLAR }); board(S, S.F[0], 2.4, S.F[0].L - 2.4, 3.2, 3.7, '#1f4b8a', '#dfe3e6', { d: .08, lip: .03 }); raised(S, S.F[0], S.F[0].L / 2, 3.44, .11, 'fira', 'Eastern Bank', { h: .22, w: 3.4, col: '#fff', depth: .03 });
     cornice(S, 3.96, '#c8c1b2', 'bold'); board(S, f, 1, L - 1, 3.16, 3.76, '#1f4b8a', '#dfe3e6', { d: .08, lip: .03 }); raised(S, f, L / 2, 3.46, .11, 'fira', 'Eastern Bank', { h: .28, w: 5.4, col: '#fff', depth: .03 }); pool(S, '#eef2ff', .3, 2); pool(S, '#eef2ff', .25, 0);

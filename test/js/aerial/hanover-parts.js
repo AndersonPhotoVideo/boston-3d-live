@@ -1,4 +1,5 @@
 import { LETTERS } from './northend-letters.js';
+import { fascia, bracket, drain, meters, tins, clay, crates, bench } from './worn.js';
 import { Shop, paint, facing, along, shift, rect, rim, menu, beam, front, xyz, SURF, CAFE, CASES, SHELVES } from './northend-parts.js';
 
 LETTERS.slab = { cap: 350, g: {
@@ -10,16 +11,18 @@ LETTERS.slab = { cap: 350, g: {
 } };
 
 export const GOLD = '#e2b84f', BRASS = '#c9a75a', IRON = '#1b1b1c', STONE = '#b9b2a4', LEAF = ['#3f5f35', '#4c6b3a', '#2f4d2c'];
+export { fascia, bracket, drain, meters, tins, clay, crates, bench };
 export { Shop, paint, facing, along, shift, rect, rim, menu, beam, front, xyz, SURF, CAFE, CASES, SHELVES };
 
 export function row(k, list) {
-  let S = null, G = null, P = null;
-  for (const [line, deep, draw, gap = .1] of list) {
-    S = new Shop(k, line, deep, gap);
-    if (G) { S.signs = G; S.panes = P; } else { G = S.signs; P = S.panes; }
+  let S = null, G = null; const P = [];
+  for (const [line, deep, draw, gap = .1, worn = false] of list) {
+    S = new Shop(k, line, deep, gap); S.worn = worn;
+    if (G) S.signs = G; else G = S.signs;
+    S.panes = P[+worn] ||= S.panes;
     draw(S, G, S.f, S.L);
   }
-  S.done();
+  S.done(P[1], P[0]);
 }
 
 export function plan(s0, s1, text, pier = .3, end = pier) {
@@ -63,7 +66,7 @@ export function panels(S, f, list, y0, y1, col, edge = col) {
   }
 }
 const MOULD = { small: [[0, -.08], [.07, -.08], [.12, .04], [0, .06]], wood: [[0, -.2], [.06, -.2], [.1, -.06], [.24, .04], [.24, .12], [0, .12]], bold: [[0, -.3], [.1, -.28], [.14, -.12], [.32, .02], [.32, .14], [0, .14]] };
-export const cornice = (S, y, col, kind = 'wood', line = S.line) => S.k.sweep(line, y, MOULD[kind], col, { closed: false });
+export const cornice = (S, y, col, kind = 'wood', line = S.line) => S.k.sweep(line, y, MOULD[kind], col, { closed: false, finish: S.worn ? SURF.WORN : 0 });
 export function dentils(S, f, y, col, s0 = .1, s1 = f.L - .1, step = .2) { if (S.near) for (let s = s0; s < s1; s += step) S.box(s, s + step * .5, .02, .12, y, y + .09, col, { f }); }
 
 export function board(S, f, s0, s1, y0, y1, col, edge, { d = .1, lip = .05 } = {}) {

@@ -3,6 +3,7 @@ import { front, xyz } from './theatres-parts.js';
 import { LETTERS } from './northend-letters.js';
 import { onTod, untilGone } from '../night.js';
 import { applySurface } from '../surfaces.js';
+import { canvasAwning } from './worn.js';
 
 // Building blocks for the North End shopfronts (northend-shops.js).
 //   Shop    the cladding of a ground floor: a skin standing D metres out from the map's wall, with real openings cut in it, so shop windows
@@ -197,12 +198,12 @@ export class Signs {
 export const CAFE = [.08, .092, .216, .224, .353], CASES = [.118, .129, .255, .263], SHELVES = [.041, .051, .18];
 // One pane of shop glass from s0 to s1, uv in metres from its lower left corner. The traced room belongs to the glass shader, so panes get a
 // mesh of their own with one shared material (as Newbury Street's shops do) instead of going into the kit's wall batch.
-let paneMat = null;
-function paneMaterial(T) {          // Newbury's glass with two changes: rooms lit warm and low like a cafe, and the pane's own normal, which does not shimmer
+let paneMat = null, warmMat = null;
+function paneMaterial(T, day = [.4, .37, .33], night = [.78, .5, .25]) {          // Newbury's glass with two changes: rooms lit warm and low like a cafe, and the pane's own normal, which does not shimmer
   const m = applySurface(T, new T.MeshStandardMaterial({ vertexColors: true, roughness: .06, metalness: .02 }), 'glass'), base = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (sh, r) => {
-    base(sh, r);
-    sh.fragmentShader = sh.fragmentShader.replace('sEmit = room * (0.38 + 2.2 * uNight)', 'sEmit = room * mix(vec3(0.4, 0.37, 0.33), vec3(0.78, 0.5, 0.25), uNight)')
+    base(sh, r); sh.uniforms.uRoomDay = { value: day }; sh.uniforms.uRoomNight = { value: night };
+    sh.fragmentShader = sh.fragmentShader.replace('sEmit = room * (0.38 + 2.2 * uNight)', 'sEmit = room * mix(uRoomDay, uRoomNight, uNight)').replace('#include <common>', 'uniform vec3 uRoomDay, uRoomNight;\n#include <common>')
       .replace('vec3 nW = normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7));', 'vec3 nW = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);');
   };
   m.customProgramCacheKey = () => key() + '-northend'; return m;
@@ -223,10 +224,11 @@ export class Shop {
       const a = W[Math.max(0, i - 1)].n, b = W[Math.min(m - 1, i)].n, t = D / (1 + a[0] * b[0] + a[1] * b[1]); return [p[0] + (a[0] + b[0]) * t, p[1] + (a[1] + b[1]) * t];
     });
     this.line = out; this.F = out.slice(1).map((b, i) => front(out[i], b)); this.f = this.F[0]; this.L = this.f.L;
-    this.signs = new Signs(k); this.panes = new k.batches.body.constructor(false); this.near = k.lod === 0; this.mid = k.lod < 2;
+    this.signs = new Signs(k); this.panes = new k.batches.body.constructor(false); this.near = k.lod === 0; this.mid = k.lod < 2; this.worn = false;
   }
   // A block standing on or out from a wall piece. Drawn face by face, because kit.box drops the corners of anything thinner than its tidy-up distance.
   box(s0, s1, d0, d1, y0, y1, col, { f = this.f, finish = 0, metal = false, bottom = y0 > .4 } = {}) {
+    if (this.worn && !metal && (!finish || finish === SURF.PAINT)) finish = SURF.WORN;
     const k = this.k, P = (s, d, y) => xyz(f, s, d, y), n = [f.n[0], 0, f.n[1]], u = [f.u[0], 0, f.u[1]], neg = v => v.map(c => -c), q = (a, b, c, e, m) => k.poly([a, b, c, e], col, finish, m, metal);
     q(P(s0, d1, y0), P(s1, d1, y0), P(s1, d1, y1), P(s0, d1, y1), n); q(P(s0, d0, y0), P(s0, d1, y0), P(s0, d1, y1), P(s0, d0, y1), neg(u)); q(P(s1, d1, y0), P(s1, d0, y0), P(s1, d0, y1), P(s1, d1, y1), u);
     q(P(s0, d1, y1), P(s1, d1, y1), P(s1, d0, y1), P(s0, d0, y1), [0, 1, 0]); if (bottom) q(P(s0, d0, y0), P(s1, d0, y0), P(s1, d1, y0), P(s0, d1, y0), [0, -1, 0]);
@@ -234,6 +236,7 @@ export class Shop {
   }
   // Cladding of wall piece i from s0 to s1, y0 to y1, with openings [s0, s1, y0, y1] cut in it.
   skin(i, y0, y1, ops, col, { finish = 0, s0 = 0, s1 = this.F[i].L, reveal = col, ends = true } = {}) {
+    if (this.worn && (!finish || finish === SURF.PAINT)) finish = SURF.WORN;
     const k = this.k, f = this.F[i], D = this.D, n = [f.n[0], 0, f.n[1]], u = [f.u[0], 0, f.u[1]], P = (s, y, d) => xyz(f, s, d, y), neg = v => v.map(c => -c);
     const xs = [...new Set([s0, s1, ...ops.flatMap(o => [o[0], o[1]])])].sort((a, b) => a - b), ys = [...new Set([y0, y1, ...ops.flatMap(o => [o[2], o[3]])])].filter(y => y >= y0 && y <= y1).sort((a, b) => a - b);
     for (let j = 0; j < ys.length - 1; j++) {
@@ -278,6 +281,7 @@ export class Shop {
   }
   // Cloth awning along wall pieces i0..i1 (mitred at the corners): from the wall at y1 down to y0 + v, d out, with a valance v deep.
   awning(i0, i1, y0, y1, d, { col, stripe = null, v = .26, s0 = 0, s1 = this.F[i1].L, under = '#2a2422', bow = 0, scallop = 0, every = .3 } = {}) {
+    if (this.worn && this.mid) return canvasAwning(this, beam, i0, i1, y0, y1, d, { col, stripe, v, s0, s1, bow, scallop, every });
     const k = this.k, A = this.F[i0], B = this.F[i1], pts = [A.at(s0), ...this.line.slice(i0 + 1, i1 + 1), B.at(s1)], W = pts.slice(1).map((b, i) => front(pts[i], b)), m = W.length;
     const edge = (i, o) => { const a = W[Math.max(0, i - 1)].n, b = W[Math.min(m - 1, i)].n, t = o / (1 + a[0] * b[0] + a[1] * b[1]); return [pts[i][0] + (a[0] + b[0]) * t, pts[i][1] + (a[1] + b[1]) * t]; };
     const steps = bow && this.mid ? 4 : 1, prof = Array.from({ length: steps + 1 }, (_, j) => { const t = j / steps; return bow ? [d * Math.sin(t * Math.PI / 2), y0 + v + (y1 - y0 - v) * Math.cos(t * Math.PI / 2)] : [d * t, y1 + (y0 + v - y1) * t]; });
@@ -316,10 +320,9 @@ export class Shop {
     this.box(s - r * .5, s + r * .5, d, d + r * .4, y - r * .5, y + r * .5, ring, { f, metal: true }); this.signs.bulb(c[0], c[1], c[2], r, col, .9);
     if (this.near) { for (const t of [[-1, 0, 1, 0], [0, -1, 0, 1]]) beam(k, xyz(f, s + t[0] * r, d + r * 1.75, y + t[1] * r), xyz(f, s + t[2] * r, d + r * 1.75, y + t[3] * r), .02, ring, { metal: true }); this.signs.halo(facing(f, s, y, d + r * 2), 1.2, 1.2, '#ffdca0', .6); }
   }
-  done() {
-    const k = this.k, T = k.T; this.signs.done(); if (!this.panes.i.length) return;
-    paneMat ||= paneMaterial(T);
-    const m = new T.Mesh(this.panes.geometry(), paneMat); m.name = 'northend-panes'; m.receiveShadow = true; k.extras.push(m);
+  done(warm = this.worn ? this.panes : null, plain = this.worn ? null : this.panes) {
+    const k = this.k, T = k.T; this.signs.done(); paneMat ||= paneMaterial(T); warmMat ||= paneMaterial(T, [.52, .4, .25], [.95, .56, .24]);
+    for (const [panes, mat] of [[plain, paneMat], [warm, warmMat]]) if (panes?.i.length) { const m = new T.Mesh(panes.geometry(), mat); m.name = 'northend-panes'; m.receiveShadow = true; k.extras.push(m); }
   }
 }
 export { beam, front, xyz, SURF };
