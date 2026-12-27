@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { rest, through } from './sight.js';
 import { createWet, WET_MIX, WET_PARS } from './wet.js';
+import { createBloom, BLOOM_PARS, BLOOM_MIX } from './bloom.js';
 
 // The share of the depth range the near scene keeps; the rest is for the far city (js/aerial/far.js reserve()).
 export const DEPTH = .9;
@@ -438,6 +439,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
             uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1}, uSpan:{value:1}, uTaps:{value:4},
             ...(scales?{toneMappingExposure:{value:1}}:{}) };   // kept in step with the camera in render()
   const wet=!mobile&&hdr&&new URLSearchParams(location.search).get('wet')!=='off'?createWet(renderer,camera,u,DEPTH):null;
+  const bloom=hdr?createBloom(renderer,u,mobile):null;
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,
@@ -445,11 +447,10 @@ export function composite(renderer,scene,camera,mobile,sharp) {
     void main(){p=uv*scale; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
     ${scales?'#include <tonemapping_pars_fragment>':''}
-    #define WIDE_N ${mobile?4:8}
     uniform sampler2D tColor, tDepth;
     uniform vec2 scale, texel, clip;
     uniform float uHaze, uHazeSlow, uSat, uGlowAt, uGlowGain, uWide, uWideAt, uSpan, uTaps;
-    uniform vec3 uHazeCol;${wet?WET_PARS:''}
+    uniform vec3 uHazeCol;${wet?WET_PARS:''}${bloom?BLOOM_PARS:''}
     varying vec2 p;
     vec2 bound(vec2 q){return clamp(q,.5*texel,scale-.5*texel);}
     float z(vec2 q) {
@@ -489,16 +490,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
       }
       ${wet?WET_MIX:''}
       c+=max(vec3(0.),(a+b+d+e)*.25-vec3(uGlowAt))*uGlowGain;
-      if(uWide>0.){
-        // Night: light from lamps and lit windows spills past the pixel. Two rings of taps, no extra pass.
-        vec3 g=vec3(0.);
-        for(int i=0;i<WIDE_N;i++){
-          float an=float(i)*(6.2831853/float(WIDE_N));
-          vec2 dv=vec2(cos(an),sin(an))*texel*uSpan;
-          g+=max(vec3(0.),rgb(p+dv*6.)-vec3(uWideAt))+.7*max(vec3(0.),rgb(p+dv*17.)-vec3(uWideAt));
-        }
-        c+=g*(uWide/float(WIDE_N));
-      }
+${bloom?BLOOM_MIX.slice(1):''}
       c*=1.-ao*.112;
       if(uHaze>0.&&depth<clip.y*.99)c=mix(c,uHazeCol,1.-exp(-(depth<450.?depth:450.+(depth-450.)*uHazeSlow)*uHaze));   // thinner far off in the evening and at night, or the skyline drowns
       vec2 v=p/scale-.5;
@@ -603,7 +595,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
       }
     }
     size(scales?now:1);
-    wet?.size(x,y);
+    wet?.size(x,y); bloom?.size(x,y);
   }
   function render() {
     u.clip.value.set(camera.near,camera.far);
@@ -611,7 +603,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
     if(target) renderer.setRenderTarget(target);
     through(()=>renderer.render(scene,camera));
     if(target){
-      wet?.draw(performance.now());
+      wet?.draw(performance.now()); bloom.draw();
       renderer.setRenderTarget(shown||null);
       renderer.render(screen,ortho);
       if(shown){renderer.setRenderTarget(null);renderer.render(finish,ortho);}
