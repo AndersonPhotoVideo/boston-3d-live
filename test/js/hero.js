@@ -31,7 +31,7 @@ html:is(.bars,.titled,.menu,.choosing) #dodgeBtn{display:none!important}`; docum
   return {
     S, cam, dodge, duck, struck, get aim() { return S.aim; }, get ready() { return S.aim > .72 && !(S.busy > 0 && S.play === 'roll'); },
     step(dt) {
-      const on = live(), gun = on && guns.now >= 0; document.body.classList.toggle('third', on); S.cool -= dt; S.t += dt; if (S.busy > 0) S.busy -= dt; if (S.play && S.t > S.secs) { S.play = ''; state.burst = null; } if (!on) { S.scope = S.crouch = false; S.play = ''; state.burst = null; S.hop = S.vy = 0; }
+      const on = live(), gun = on && guns.now >= 0; document.body.classList.toggle('third', on); S.cool -= dt; S.t += dt; if (S.busy > 0) S.busy -= dt; if (S.play && S.t > S.secs) { S.play = ''; state.burst = null; } if (!on) { S.scope = S.crouch = false; S.play = ''; state.burst = null; S.hop = S.vy = S.rise = 0; }
       if (S.rise > 0 && (S.rise -= dt) <= 0) S.vy = 3.3; if (S.vy || S.hop > 0) { S.hop += S.vy * dt; S.vy -= 10.5 * dt; if (S.hop <= 0) { S.hop = 0; S.vy = 0; if (on) act('land', .4, .1); } }
       const up = gun && !(S.play === 'roll' && S.t < .6) && (S.scope || guns.held || guns.since < .8 || guns.mark?.hostile) && !guns.loading ? 1 : 0; S.aim += (up - S.aim) * (1 - exp(-dt * 15)); if (S.aim < .003) S.aim = 0;
       const wish = state.wish ? hypot(state.wish.x, state.wish.z) : 0, off = walker.body ? near(state.yaw - walker.body.h) : 0; S.turn = gun && wish < .1 && Math.abs(off) > (S.turn ? .05 : .55); S.strafe = gun && wish > .1 && wish < 2.6;

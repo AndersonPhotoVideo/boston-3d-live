@@ -150,7 +150,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
       stuck += dt;
       if (stuck > .28) {
         const o = S().outline, h = c.heading, s = sin(h), k = -cos(h), r = o.hw + .35, a = W.collide(c.x + s * (o.hl - o.hw + .2), c.z + k * (o.hl - o.hw + .2), r); let nx = a.hit ? a.nx : 0, nz = a.hit ? a.nz : 0;
-        if (!a.hit && cars.sim) { box.x = c.x + s * .4; box.z = c.z + k * .4; box.h = h; for (const q of [...cars.sim.list, ...cars.list]) if (!q.driven && abs(q.x - c.x) + abs(q.z - c.z) < 14 && overlap(box, q, .15)) { nx = touch.nx; nz = touch.nz; if (clock > plowAt) { plowAt = clock + .3; const heft = min(1.4, (S().rig.dyn.M || 1450) / (q.mass || (q.hl > 4 ? 9000 : 1500))) * 3.4; q.knock((s * .8 - nx * .4) * heft, (k * .8 - nz * .4) * heft, c.x + s * o.hl, c.z + k * o.hl); } break; } }
+        if (!a.hit && cars.sim) { box.x = c.x + s * .4; box.z = c.z + k * .4; box.h = h; for (const q of [...cars.sim.list, ...cars.next(c.x, c.z, 14), ...cars.list]) if (!q.driven && abs(q.x - c.x) + abs(q.z - c.z) < 14 && overlap(box, q, .15)) { nx = touch.nx; nz = touch.nz; if (clock > plowAt) { plowAt = clock + .3; const heft = min(1.4, (S().rig.dyn.M || 1450) / (q.mass || (q.hl > 4 ? 9000 : 1500))) * 3.4; q.knock((s * .8 - nx * .4) * heft, (k * .8 - nz * .4) * heft, c.x + s * o.hl, c.z + k * o.hl); } break; } }
         if (nx || nz) {
           const steer = abs(inp.steerCmd) > .2 ? -sign(inp.steerCmd) : 0, side = steer || (-nx * k + nz * s >= 0 ? 1 : -1), rate = min(1, (stuck - .2) * 4);
           c.heading += side * 2.1 * dt * rate; c.x += (nx * 1.5 + -k * side * .6) * dt * rate; c.z += (nz * 1.5 + s * side * .6) * dt * rate;
@@ -186,8 +186,10 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
     else if (w) { w.hold += dt; if (w.hold > .7) { if (w.told) G.emit('wrongway', { on: false, seconds: +w.seconds.toFixed(1), metres: Math.round(w.metres), points: Math.round(w.metres * 1.5) }); trick.wrong = null; } }
   }
 
+  let rise = 0;
   hook.view = dt => {
     const c = S().car, calm = G.reduced ? .15 : 1; shakeT += dt * 31; kick = max(0, kick - dt * 1.8);
+    const chase = S().camMode === 0, up = cars.over(chase ? camera.position : null, rise); rise += (up - rise) * (1 - exp(-dt * (up > rise ? 7 : 2))); if (!chase) rise = 0; if (rise > .01) { camera.position.y += rise; camera.rotateX(-Math.atan(rise / 10)); }
     const aim = me.boosting ? 13 : 0; hook.fov += ((aim + kick * 5) * calm - hook.fov) * (1 - exp(-dt * (me.boosting ? 7 : 3)));
     if (shake > .004) { const k = shake * shake * calm * .55 + shake * .06 * calm, t = shakeT; camera.position.x += sin(t * 1.3) * k * .5; camera.position.y += sin(t * 1.9 + 1) * k * .6; camera.position.z += sin(t * 1.6 + 2) * k * .5; camera.rotateZ(sin(t * 1.1 + .5) * k * .1); }
     shake = max(0, shake - dt * (me.boosting ? 1.2 : 1.7));

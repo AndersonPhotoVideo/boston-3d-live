@@ -1,4 +1,4 @@
-const LEAST = .7, MOST = 1.5, NOTCH = .05, START = 1.2, PACE = 1000 / 30;
+const LEAST = .7, MOST = 1.5, NOTCH = .05, START = 1.2, PACE = 1000 / 30, KEPT = 'boston.sharp';
 const LIDS = [MOST, MOST, MOST, 1.2, 1, .9];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const at = (list, q = .5) => { if (!list.length) return 0; const s = [...list].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; };
@@ -16,7 +16,8 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
   const asked = params.get('sharp'), pinned = Number(asked) > 0 ? clamp(Number(asked), LEAST, MOST) : 0;
   const forced = params.has('ease') ? clamp(Math.round(Number(params.get('ease')) || 0), 0, 5) : -1, haste = clamp(Number(params.get('haste')) || 1, 1, 20);
   const free = mobile && post.scales && !pinned, bell = new MessageChannel(), eye = camera.position.clone(), way = camera.quaternion.clone();
-  let size = pinned || START, due = 0, capped = false, shown = 0;
+  const kept = () => { try { return clamp(Number(localStorage.getItem(KEPT)) || START, LEAST, MOST); } catch { return START; } };
+  let size = pinned || (free ? kept() : START), noted = size, wentAt = -1e9, due = 0, capped = false, shown = 0;
   let last = null, quiet = 0, beatAt = 0, frames = [];
   const beats = [];
   let movedAt = 0, raisedAt = -1e9, lid = MOST, lidTill = 0, lids = 0, trial = null, back = 0, backGap = 0, deaf = 0, deafs = 0, pressedAt = 0;
@@ -43,6 +44,7 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
   function open(now) {
     const t = performance.now(), p = last;
     const turned = Math.abs(way.dot(camera.quaternion)), leapt = eye.distanceToSquared(camera.position) > 150 || turned < .92;
+    if (turned < .999999 || eye.distanceToSquared(camera.position) > 4e-5) wentAt = now;
     eye.copy(camera.position); way.copy(camera.quaternion);
     if (leapt || busy()) { quiet = now + 1500; frames = []; }
     if (p?.done) {
@@ -75,12 +77,14 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
   function picture(now, b) {
     const beat = holding(mode()) ? PACE : 1000 / 60, near = beats.slice(-3), gap = mean(near.map(q => q.gap)), script = mean(near.map(q => q.script)), full = mean(near.map(q => q.full));
     if (near.length < 3 || near[0].at < now - 4000) return;
+    if (size !== noted && now - movedAt > 8000) { noted = size; try { localStorage.setItem(KEPT, size.toFixed(2)); } catch {} }
+    const going = now - wentAt < 250;
     if (now > lidTill) lid = MOST;
     const late = gap > beat * 1.15, wall = Math.max(1, Math.ceil(script * 1.15 / beat)) * beat, pressed = gap > wall * 1.15 && gap - script > 7, sure = pressed && full < gap * .75;
     const filled = late && !pressed && gap - full < 4, unsure = late && !pressed && gap - full > 7, prompt = gap < beat * 1.06 && mean(near.map(q => q.high)) < beat * 1.35;
     const roof = Math.min(LIDS[ease()], filled ? 1.35 : MOST, lid);
     const since = now - movedAt, step = d => { fit(size + d * NOTCH); movedAt = now; };
-    if (back) { if (since > 900) { if (size + .001 < Math.min(back, LIDS[ease()]) && gap < backGap * 1.08) step(1); else back = 0; } return; }
+    if (back) { if (since > 900 && going) { if (size + .001 < Math.min(back, LIDS[ease()]) && gap < backGap * 1.08) step(1); else back = 0; } return; }
     if (size > LIDS[ease()] + .001) { if (since > 900) step(-1); return; }
     if (pressed) pressedAt = now; else if (now - pressedAt > 2500) trial = null;
     if (trial && trial.down < 2) trial.gap = Math.max(trial.gap, gap);
@@ -96,7 +100,7 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
       return;
     }
     if (unsure && size > START + .001 && since > 2400) { settle(now); step(-1); return; }
-    if ((prompt || filled) && size + NOTCH <= roof + .001 && since > 1600) { step(1); raisedAt = now; }
+    if ((prompt || filled) && size + NOTCH <= roof + .001 && since > 1600 && going) { step(1); raisedAt = now; }
   }
 
   function cadence(now) {

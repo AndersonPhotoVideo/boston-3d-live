@@ -8,6 +8,7 @@ export const SURF = {
   NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
   WINDOW: 11, SHOP: 12, FLEMISH: 13, CLAPBOARD: 14, RUSTIC: 15, CONCRETE: 16, SHUTTER: 17, OFFICE: 18,
   PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25, LACQUER: 27, LIMESTONE: 31, WORN: 28, CANVAS: 29,
+  LEADED: 26, QUARRY: 30,
 };
 
 // Look tuning, read once from the URL so one build can render A/B with no code change.
@@ -994,6 +995,69 @@ const PANE = /* glsl */`
     }
 `;
 
+const QUARRY = /* glsl */`
+    if (k == 30) {
+      vec2 q = p + 0.03 * (vein - 0.5) + 0.018 * (mineral.rg - 0.5);
+      float y = q.y / 0.54, j = floor(y), e0 = sJog(j, 3.7), e1 = sJog(j + 1.0, 3.7);
+      if (y < e0) { j -= 1.0; e1 = e0; e0 = sJog(j, 3.7); } else if (y >= e1) { j += 1.0; e0 = e1; e1 = sJog(j + 1.0, 3.7); }
+      float wide = 0.72 + 0.62 * sHash(vec2(j * 1.7, 2.3)), slide = 17.0 * sHash(vec2(j, 9.1));
+      float x = q.x / wide + slide, i = floor(x), row = j * 3.1 + 11.7, f0 = sJog(i, row), f1 = sJog(i + 1.0, row);
+      if (x < f0) { i -= 1.0; f1 = f0; f0 = sJog(i, row); } else if (x >= f1) { i += 1.0; f0 = f1; f1 = sJog(i + 1.0, row); }
+      vec2 lo = vec2((f0 - slide) * wide, e0 * 0.54), hi = vec2((f1 - slide) * wide, e1 * 0.54), cell = vec2(i, j);
+      float cut = sHash(cell + vec2(0.31, 5.2));
+      if (cut > 0.52) {
+        float m = mix(lo.y, hi.y, cut > 0.76 ? 0.38 : 0.6);
+        if (q.y > m) { lo.y = m; cell += 0.37; } else hi.y = m;
+        float half2 = sHash(cell + 7.7);
+        if (half2 > 0.4 && hi.x - lo.x > 0.62) {
+          float n = mix(lo.x, hi.x, 0.24 + 0.52 * half2);
+          if (q.x > n) { lo.x = n; cell += 0.19; } else hi.x = n;
+        }
+      }
+      float id = sHash(cell + 0.73), id2 = fract(id * 57.3 + 0.21), id3 = fract(id * 131.9 + 0.47);
+      vec2 a = max(q - lo, 0.0), b = max(hi - q, 0.0), w2 = fw + 0.0015;
+      float gap = min(min(a.x, b.x), min(a.y, b.y)), wv = max(w2.x, w2.y), see = 1.0 - smoothstep(0.16, 0.62, max(fw.x / 0.7, fw.y / 0.36));
+      float joint = clamp((0.013 + 0.5 * wv - gap) / wv, 0.0, min(1.0, 0.026 / wv));
+      float bev = 0.045 + 0.06 * id2, rough = texture2D(uMineral, q * 0.31 + id * 7.0).r - 0.5;
+      vec2 rim = (1.0 - smoothstep(0.0, bev, a)) - (1.0 - smoothstep(0.0, bev, b));
+      vec2 crag = texture2D(uMineral, q * 0.42 + vec2(id, id2) * 5.0).ba - 0.5, crag2 = texture2D(uMineral, q * vec2(0.83, 1.31) + vec2(id2, id) * 3.0).ba - 0.5;
+      vec3 tint = id < 0.4 ? vec3(1.03, 1.0, 0.92) : id < 0.76 ? vec3(0.97, 1.0, 1.04) : vec3(1.04, 0.96, 0.9);
+      vec3 stone = c * tint * (0.82 + 0.38 * id3) * (1.0 + 0.95 * rough + 0.55 * grain + 0.5 * (crag2.x + crag2.y));
+      stone *= 1.0 + 0.16 * (1.0 - smoothstep(0.0, 0.05, b.y)) - 0.42 * (1.0 - smoothstep(0.0, 0.1, a.y + 0.05 * rough));
+      stone = mix(stone, c * vec3(0.5, 0.47, 0.44), 0.8 * joint);
+      c = mix(c * 0.9, stone, see);
+      vec2 broad = texture2D(uMineral, worldGrain * 0.023 + 0.17).rg;
+      float soot = smoothstep(0.42, 0.72, texture2D(uMineral, p * vec2(0.31, 0.027) + 0.41).r + 0.35 * (broad.g - 0.5));
+      c *= mix(vec3(0.8, 0.775, 0.745), vec3(1.16, 1.16, 1.15), smoothstep(0.3, 0.7, broad.r)) * (1.0 - 0.24 * soot);
+      sSlope = see * (0.8 * rim + 0.42 * (vec2(id2, id3) - 0.5) + 1.7 * crag + 1.5 * crag2) + 0.6 * slope;
+      sHeight = 0.006 * see * rough;
+      sRough = 0.87 + 0.1 * grain;
+      sRelief = uReliefStone;
+      sContact *= 1.0 - see * (0.5 * joint + 0.2 * (1.0 - smoothstep(0.0, 0.07, a.y)));
+      k = 0;
+    }
+`;
+const LEADED = /* glsl */`
+    if (leaded) {
+      vec2 q = sUV, fine = vec2(0.125, 0.165), e = q / fine, cell = floor(e), d = min(fract(e), 1.0 - fract(e)) * fine;
+      vec2 g = abs(fract(q / vec2(0.5, 0.66) + 0.5) - 0.5) * vec2(0.5, 0.66), w = fw + 0.001;
+      vec2 cames = clamp((0.0065 + 0.5 * w - d) / w, vec2(0.0), min(vec2(1.0), 0.013 / w)), irons = clamp((0.016 + 0.5 * w - g) / w, vec2(0.0), min(vec2(1.0), 0.032 / w));
+      float lead = max(max(cames.x, cames.y), max(irons.x, irons.y)), near = 1.0 - smoothstep(0.35, 1.1, max(fw.x / fine.x, fw.y / fine.y));
+      float id = sHash(cell + 0.61), hue = fract(id * 43.7 + 0.19), seed = sHash(floor(q / vec2(0.5, 0.66) + 0.5) + 3.1);
+      vec3 pot = hue < 0.62 ? vec3(0.105, 0.128, 0.116) : hue < 0.8 ? vec3(0.088, 0.116, 0.13) : hue < 0.91 ? vec3(0.128, 0.114, 0.083) : hue < 0.96 ? vec3(0.112, 0.074, 0.066) : vec3(0.155, 0.17, 0.155);
+      vec3 mean = vec3(0.106, 0.122, 0.115), day = mix(mean, pot * (0.78 + 0.44 * id), near) * (0.8 + 0.4 * seed);
+      float edge2 = 1.0 - abs(dot(normalize(vSWorld - cameraPosition), normalize(cross(dFdx(vSWorld), dFdy(vSWorld)) + vec3(1e-7))));
+      day += vec3(0.1, 0.125, 0.125) * (0.35 + 0.65 * vein.r) * (0.35 + 1.3 * edge2 * edge2) * mix(1.0, 0.7 + 0.6 * id, near);
+      c = mix(day, vec3(0.017, 0.018, 0.019), 0.93 * lead);
+      sEmit *= mix(vec3(1.0), 0.35 + pot * 6.5, 0.75 * near) * (1.0 - 0.95 * lead);
+      sMetal = 0.0;
+      sRough = 0.24 + 0.1 * hue + 0.4 * lead;
+      sSlope = near * 0.13 * (vec2(id, hue) - 0.5);
+      sHeight = 0.0;
+    }
+`;
+const JOG = 'float sJog(float n, float salt) { return n + 0.42 * (sHash(vec2(n, salt)) - 0.5); }\n';
+
 const GLASS_VISIBILITY = /* glsl */`
   {
     vec3 ray = reflect(normalize(vSWorld - cameraPosition), inverseTransformDirection(normal, viewMatrix));
@@ -1060,7 +1124,15 @@ export function closes(sh, left = .15) {
 // Compile only the relevant family per material. In particular the large
 // ground plane and every street ribbon never evaluate facade or window code.
 function pattern(kind) {
-  if (kind === 'attr'||kind==='masonry') return `
+  if (kind === 'attr') return `
+    bool leaded = k == 26;
+    if (leaded) k = 11;
+    if (k == 8) { ${BARK} }
+    else if (k >= 5 && k <= 10) { ${GROUND} }
+    else if (k == 11 || k == 12) { ${GLASS} ${LEADED} }
+    else { ${QUARRY} ${WALL} }
+  `;
+  if (kind==='masonry') return `
     if (k == 8) { ${BARK} }
     else if (k >= 5 && k <= 10) { ${GROUND} }
     else if (k == 11 || k == 12) { ${GLASS} }
@@ -1113,7 +1185,7 @@ export function applySurface(THREE, mat, kind) {
         #endif
         vSWorld = (modelMatrix * surfacePos).xyz;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + gleam + varyings + GLSL)
+      .replace('#include <common>', '#include <common>\n' + gleam + varyings + GLSL + (kind === 'attr' ? JOG : ''))
       .replace('#include <envmap_physical_pars_fragment>', '#include <envmap_physical_pars_fragment>\n' + GLEAM_FN)
       .replace('#include <color_fragment>', `#include <color_fragment>
         int k = ${k};
@@ -1128,7 +1200,7 @@ export function applySurface(THREE, mat, kind) {
       .replace('#include <aomap_fragment>', INDIRECT)
       .replace('#include <opaque_fragment>', PHONE ? '#include <opaque_fragment>' : SHEEN);
   };
-  mat.customProgramCacheKey = () => 'boston-surface-4-' + kind + (gleamOn() ? '-g' : '');
+  mat.customProgramCacheKey = () => 'boston-surface-5-' + kind + (gleamOn() ? '-g' : '');
   mat.needsUpdate = true;
   mat.unpacks = attr;
   return mat;

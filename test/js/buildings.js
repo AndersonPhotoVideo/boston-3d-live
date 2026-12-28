@@ -4,6 +4,7 @@
 // LOD 1 (mid):  same massing (bays, mansards, dormers, cornices, chimneys) with flush window panes.
 // LOD 2 (far):  the plain world tiles (world.buildingGroup).
 import { applySurface, SURF, TUNING } from './surfaces.js';
+import { carve } from './passage.js';
 import { HEROES, dress, whole, roofTop, Kit, createMaterials, townOf } from './aerial/index.js';
 import { frontages } from './aerial/frontages.js';
 import { elevation, relief } from './elevations.js';
@@ -517,7 +518,10 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
     return Math.abs(size) > .74 * best;
   }
+  let asPlanned = false;
+  const shown = b => b.now ? { ...b, ...b.now, now: null } : b;
   function plan(b) {
+    if (!asPlanned) b = shown(b);
     chinaEdge = false;
     const r = rng(b.id * 2654435761 + 977);
     const raw = b.ring, ring = [];
@@ -707,6 +711,8 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   function draw(b, lod, T, P = b.detached ? null : plan(b)) {
     if (!P) return;
+    b = shown(b);
+    if (b.through) (T.open ??= []).push(b.through);
     const r = rng(P.seed * 7919 + 13);
     elevation(b,P,house);
     // Only apply relief after the fabric builder accepts a wall. Upper
@@ -1012,13 +1018,13 @@ export function* buildingSteps(THREE, world, opts = {}) {
         if (o.kind==='win') {
           if (mobile) rect(T.body,f,a-.1,b+.1,y,y+.21,.12,accent);
           else {
-            box(T.body,f,a-.13,b+.13,y,y+.23,0,.2,accent,true);
-            box(T.body,f,a-.17,b+.17,o.v0-.17,o.v0,0,.27,accent,true);
+            box(T.body,f,a-.135,b+.135,y-.012,y+.23,0,.2,accent,true);
+            box(T.body,f,a-.17,b+.17,o.v0-.17,o.v0+.012,0,.27,accent,true);
             if (P.detail.seed%2) box(T.body,f,(a+b)/2-.12,(a+b)/2+.12,y-.04,y+.32,.15,.24,P.trim,true);
           }
         } else {
           for(const u of [a-.11,b+.11])box(T.body,f,u-.1,u+.1,o.v0,y,0,.23,accent);
-          box(T.body,f,a-.31,b+.31,y,y+.23,0,.42,accent,true);
+          box(T.body,f,a-.31,b+.31,y-.012,y+.23,0,.42,accent,true);
         }
       }
     }
@@ -1445,7 +1451,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   // ?facades=data swaps a building's kit, and the new kit has other stoops and fences. Street trees, lamps and props are
   // placed around those obstacles, so they would all move. The old kit's obstacles stay as `ghost`s: placement sees them (collide),
   // the walker does not (moveWalker), so the street furniture lands exactly where it does by default.
-  const dataGhosts = [];
+  const dataGhosts = [], passing = [];
   const ghosts = [];   // Chinatown: the stoop, bay and fence footprints the shopfronts no longer have
   let turn = 0;
   yield;
@@ -1460,10 +1466,11 @@ export function* buildingSteps(THREE, world, opts = {}) {
       continue;
     }
     if (!mapped && !['civic', 'northend', 'common', 'beacon'].includes(opts.district)) continue;
-    const P = plan(b);
+    asPlanned = !!b.now; const P = plan(b); asPlanned = false;
     planShops(b, P);
     if (!mapped) continue; // roadless edges never supplied obstacles
-    (b.sealed ? ghosts : obstacles).push(...P.obstacles);
+    if (b.now) { const now = new Set(plan(b).obstacles.map(o => JSON.stringify(o))); for (const o of P.obstacles) if (now.has(JSON.stringify(o))) obstacles.push(o); else passing.push(o); }
+    else (b.sealed ? ghosts : obstacles).push(...P.obstacles);
     for (const e of P.edges) if (e.fac?.nb) shopBays.push(...nb.bays(e));
     if (b.styleDice !== undefined && b.facadeTag !== undefined) {
       const now = { style: b.style, kit: b.kit, fam: b.fam, wood: b.wood, tint: b.tint };
@@ -1489,6 +1496,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
     retired.clear();
     world.ghostObstacles = ghosts.map(o => world.addObstacle(o));
+    for (const o of passing) world.openUp(world.addObstacle(o));
     for (const o of dataGhosts) world.addObstacle(o).ghost = true;
   }
 
@@ -1523,15 +1531,15 @@ export function* buildingSteps(THREE, world, opts = {}) {
   const begin = lod => ({ lod, parts: [], made: [], ...fresh(lod) });
   const PARTS = [['body', () => M.body, true], ['glass', () => M.glass, true], ['iron', () => M.iron, !mobile], ['shop', () => nb.materials.shop, true], ['sign', () => nb.materials.sign, true]];
   function pack(T, all) {
-    const next = fresh(T.lod);
+    const next = fresh(T.lod), cut = g => T.open ? carve(THREE, g, T.open, SY) : g;
     for (const [name, mat, shadow] of PARTS) {
       const gb = T[name];
       if (gb.empty || !all && gb.count < FULL) continue;
       T[name] = next[name];
-      T.parts.push(g => { const m = new THREE.Mesh(gb.geo(), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.used / 3; });
+      T.parts.push(g => { const m = new THREE.Mesh(cut(gb.geo()), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.used / 3; });
     }
     const kit = T.kit;
-    if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); stats.tris += kit.triangles; }); }
+    if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); for (const m of g.children) if (m.isMesh && !m.isInstancedMesh) cut(m.geometry); stats.tris += kit.triangles; }); }
   }
   function assemble(T) {
     const g = new THREE.Group(); T.parts.shift()(g); opts.onTile?.(g);

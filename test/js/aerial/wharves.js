@@ -219,7 +219,7 @@ function townhouses(k) {
       glazed(k, sea, s - 1.3, s + 1.3, eave + .75, 10.9, -.86, 3);
       if (k.lod < 2) { slab(k, sea, s - w / 2 + .5, s + w / 2 - .5, 0, 1.5, 2.95, 3.1, white, { bottom: true }); pane(k, sea, s - w / 2 + .5, s + w / 2 - .5, 3.95, 4.05, white, { d: 1.5 }); if (!k.lod) for (let q = 0; q <= 10; q++) { const t = s - w / 2 + .55 + (w - 1.1) * q / 10; pane(k, sea, t - .025, t + .025, 3.1, 3.95, white, { d: 1.48 }); } }
       const land = sea === f ? back : f;
-      if (k.lod < 2) { pane(k, land, s - w / 4 - .75, s - w / 4 + .75, 0, 2.75, white, { d: .05 }); pane(k, land, s - w / 4 - .48, s - w / 4 + .48, 0, 2.2, ['#23382f', '#5a2222', '#22303f', '#2b2b2b'][i % 4], { d: .08 }); }
+      if (k.lod < 2) { pane(k, land, s - w / 4 - .75, s - w / 4 + .75, 0, 2.75, white, { d: .06 }); pane(k, land, s - w / 4 - .48, s - w / 4 + .48, 0, 2.2, ['#23382f', '#5a2222', '#22303f', '#2b2b2b'][i % 4], { d: .08 }); }
     }
     for (const g of [front(B, C), front(D, A)]) {
       const s = g.L / 2;

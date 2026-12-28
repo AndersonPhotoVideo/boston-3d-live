@@ -15,7 +15,7 @@ import { applySurface } from '../surfaces.js';
 import { zakim } from '../river-parks.js';
 import { stopAtFar } from './far.js';
 import { MAPS, KEYS, out, within, margin, convert, crossing, storeys, southTerrace, dormitory } from './maps.js';
-import { unruled } from '../seam.js';
+import { unruled, mixOf } from '../seam.js';
 import { narrowed } from '../narrow-rows.js';
 import { VERGES } from '../road-verges.js';
 import { surveyed } from './surveyed.js';
@@ -36,6 +36,7 @@ export const mapData = async key => {
   const [text, all, meters] = await Promise.all([mapText(key), fixes(), meterSpots(key)]), t = text.trim();
   const data = surveyed(usual(correct(JSON.parse(key === 'backbay' ? t.slice('window.BACKBAY='.length, -1) : t), all[key]), key), (x, z) => out(MAPS[key], x, z));
   data.meters = meters;
+  data.roads.forEach((r, i) => { r.at = i; });
   return data;
 };
 // A building OpenStreetMap gives no height got its map's usual one (_tools/districts.py), so the same house
@@ -79,6 +80,7 @@ function correct(data, fix) {
   if (!fix) return data;
   for (const [i, w] of fix.roads || []) data.roads[i][1] = w;
   for (const [i, h, minH, levels] of fix.set) { const b = data.buildings[i]; b[0] = h; b[1] = minH; b[4] = levels; }
+  for (const row of fix.through || []) data.buildings[row[0]][11] = row;
   const drop = new Set(fix.drop), add = [...fix.add], raw = data.buildings.length;
   for (const [i, n] of fix.tuck || []) { const list = i < raw ? data.buildings : add, k = i < raw ? i : i - raw; list[k] = tucked(list[k], n * .04); }
   for (const i of fix.sealed || []) (i < raw ? data.buildings[i] : add[i - raw])[9] = 1;
@@ -243,7 +245,7 @@ export function createStitch(T, scene, { mobile, wire, linked }) {
   // From the street the neighbours show this far past the edge of the map. Phones build only this band.
   const reach = mobile ? 420 : 700;
   const made = new Map(), failed = new Set(), spot = [0, 0];
-  let materials, pavement, current = null, joined = [], busy = false, lift = 0, air = null, airAt = null;
+  let materials, pavement, current = null, joined = [], whole = [], busy = false, lift = 0, air = null, airAt = null;
   const cut = { cutMate: { value: [new T.Vector4(), new T.Vector4()] }, cutPlan: { value: new T.Vector4() }, cutBox: { value: new T.Vector4() }, cutTurn: { value: new T.Vector3(1, 0, 1) } };
   function surfaces() {
     if (materials) return;
@@ -352,16 +354,16 @@ void main() {
     e.group.updateMatrixWorld(true);
     // A building the current map holds is drawn by it in detail; one that a loaded map earlier in the list holds, by that one.
     let skip = 1 << KEYS.indexOf(current);
-    for (const k of joined) skip |= 1 << KEYS.indexOf(k);
+    for (const k of whole) skip |= 1 << KEYS.indexOf(k);
     skip |= skip << KEYS.length;
     KEYS.slice(0, KEYS.indexOf(e.key)).forEach((k, i) => { if (made.has(k)) skip |= 1 << i; });
     for (const t of e.tiles) {
-      t.userData.off = !!(t.userData.mask & skip) || !!t.userData.lent && (current === 'backbay' || joined.includes('backbay'));
+      t.userData.off = !!(t.userData.mask & skip) || !!t.userData.lent && (current === 'backbay' || whole.includes('backbay'));
       if (t.userData.flat) t.traverse(o => { if (o.isMesh) o.renderOrder = ['beacon', 'common', 'civic'].includes(current) ? -6.5 : -4.5; });   // under the draped hill
     }
     const twin = current === 'backbay';
-    for (const h of e.heroes?.list || []) h.base = !(twin && twinHeroes.has(h.h.name)) && !within(here, ...convert(e.key, current, h.x, h.z)) && !joined.some(k => within(MAPS[k], ...convert(e.key, k, h.x, h.z)));
-    e.group.visible = e.key !== current && !joined.includes(e.key);
+    for (const h of e.heroes?.list || []) h.base = !(twin && twinHeroes.has(h.h.name)) && !within(here, ...convert(e.key, current, h.x, h.z)) && !whole.some(k => within(MAPS[k], ...convert(e.key, k, h.x, h.z)));
+    e.group.visible = e.key !== current && !whole.includes(e.key);
   }
   async function load(e, s, aloft) {
     busy = true;
@@ -389,7 +391,14 @@ void main() {
     if (!current) return;
     const m = MAPS[current];
     cut.cutPlan.value.set(m.e, m.s, 0, 0);
-    cut.cutMate.value.forEach((v, i) => { const o = joined[i] && MAPS[joined[i]], b = o?.box; if (b) v.set(b[0] + o.e, b[1] + o.s, b[2] + o.e, b[3] + o.s); else v.set(0, 0, 0, 0); });
+    cut.cutMate.value.forEach((v, i) => { const o = whole[i] && MAPS[whole[i]], b = o?.box; if (b) v.set(b[0] + o.e, b[1] + o.s, b[2] + o.e, b[3] + o.s); else v.set(0, 0, 0, 0); });
+  }
+  function hand() {
+    const now = joined.filter(k => mixOf(k) >= 1);
+    if (now.join() === whole.join()) return;
+    whole = now;
+    seat();
+    for (const e of made.values()) place(e);
   }
   return {
     root,
@@ -412,12 +421,12 @@ void main() {
     },
     join(keys) {
       joined = keys;
-      seat();
-      for (const e of made.values()) place(e);
+      hand();
     },
     // Once a frame. y: height above the ground. outer: the horizon boxes, by district.
     update(camera, pixels, y, flying, outer) {
       if (!current) return;
+      hand();
       const p = camera.position, edge = margin(MAPS[current], p.x, p.z);
       lift = flying ? smooth(y, 5, 36) : 0;
       // Phones fly over the horizon boxes as before; up to rooftop height they show the street past the edge.

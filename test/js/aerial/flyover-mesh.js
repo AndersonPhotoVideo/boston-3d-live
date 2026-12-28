@@ -109,7 +109,7 @@ export function createFlyovers(T, { mobile, light }) {
       quad(K, at(j, .5, 0), at(i, .5, 0), at(i, .34, .3), at(j, .34, .3), [n[0], n[1], .5], SLABS, SURF.CONCRETE); quad(K, at(j, .34, .3), at(i, .34, .3), at(i, .3, PARAPET), at(j, .3, PARAPET), [n[0], n[1], 0], STONE, SURF.CONCRETE);
       if (fill) { const g = k => at(k, .08, P[k][2] < 0 ? -6.5 - P[k][2] : -P[k][2] - .2); quad(K, g(j), g(i), at(i, .08, -SLAB), at(j, .08, -SLAB), o, WALL, SURF.ASHLAR); }
       else {
-        quad(K, at(j, 0, -SLAB), at(i, 0, -SLAB), at(i, .4, -SLAB), at(j, .4, -SLAB), [0, 0, -1], SLABS);
+        quad(K, at(j, 0, -SLAB), at(i, 0, -SLAB), at(i, .4, -SLAB - .03), at(j, .4, -SLAB - .03), [0, 0, -1], SLABS);
         quad(K, at(j, .36, -GIRDER), at(i, .36, -GIRDER), at(i, .36, -SLAB), at(j, .36, -SLAB), o, GREEN); quad(K, at(j, .16, -GIRDER), at(i, .16, -GIRDER), at(i, .6, -GIRDER), at(j, .6, -GIRDER), [0, 0, -1], GREEN);
         quad(K, at(j, .16, -GIRDER), at(i, .16, -GIRDER), at(i, .16, -GIRDER + .06), at(j, .16, -GIRDER + .06), o, GREEN); quad(K, at(j, .16, -GIRDER + .06), at(i, .16, -GIRDER + .06), at(i, .36, -GIRDER + .06), at(j, .36, -GIRDER + .06), [0, 0, 1], GREEN);
       }

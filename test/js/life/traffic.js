@@ -4,7 +4,7 @@
 import { laneGraph } from './traffic-graph.js';
 import { createSim } from './traffic-sim.js';
 import { carSteps, KINDS } from './traffic-cars.js';
-import { strike, pushOut } from './traffic-crash.js';
+import { strike, pushOut, gapTo } from './traffic-crash.js';
 import { onTod, tod } from '../night.js';
 import { MAPS, margin } from '../aerial/maps.js';
 import { painted } from '../aerial/decks.js';
@@ -68,19 +68,21 @@ export function* trafficSteps(T, ctx) {
 
   // Cars are solid to whoever walks: pushed out to the side, but never into a wall.
   let drawn = () => true;
+  const solid = c => c.fade > .3 && (c.mode || drawn(c.x, c.z)), none = [], near = (x, z, far) => { let out = none; for (const k of sim.kin) if (k.on && Math.abs(k.x - x) + Math.abs(k.z - z) < far && k.solid()) out = [...out, k]; return out; };
   const walk = world.moveWalker;
   world.moveWalker = (state, dx, dz, radius = .31) => {
     walk(state, dx, dz, radius);
     for (let i = 0; i < sim.list.length + sim.guests.length; i++) {
       const c = sim.list[i] || sim.guests[i - sim.list.length];
-      if (Math.abs(c.x - state.x) + Math.abs(c.z - state.z) < 12 && Math.abs(c.y - height(state.x, state.z)) < 2.5 && (i >= sim.list.length || drawn(c.x, c.z)) && pushOut(c, state, radius)) walk(state, 0, 0, radius);
+      if (Math.abs(c.x - state.x) + Math.abs(c.z - state.z) < 12 && Math.abs(c.y - height(state.x, state.z)) < 2.5 && (i >= sim.list.length || solid(c)) && pushOut(c, state, radius)) walk(state, 0, 0, radius);
     }
+    for (const k of near(state.x, state.z, 12)) if (Math.abs(k.y - height(state.x, state.z)) < 2.5 && pushOut(k, state, radius)) walk(state, 0, 0, radius);
   };
 
   return {
-    group: cars.group, list: sim.list, hit(x, z, r) { const c = sim.hit(x, z, r); return c && drawn(c.x, c.z) ? c : null; }, update, sim, cars,
+    group: cars.group, list: sim.list, hit(x, z, r) { const c = sim.hit(x, z, r); return c && solid(c) ? c : near(x, z, 12 + r).find(k => gapTo(k, x, z) < r) || null; }, update, sim, cars,
     // js/drive/session.js: your car against these, after its own step; the speed of a fresh blow, else 0. And where you left it.
-    strike: (car, me, fromX, fromZ) => strike(car, me, sim.list, fromX, fromZ, drawn), setStill: sim.setStill, berth, setDrawn(f) { drawn = f; },
+    strike(car, me, fromX, fromZ) { const own = strike(car, me, sim.list, fromX, fromZ, solid), next = near(car.x, car.z, 40); if (!next.length) return own; const v = strike(car, me, next, fromX, fromZ, () => true); for (const k of next) k.settle(); return Math.max(own, v); }, setStill: sim.setStill, berth, setDrawn(f) { drawn = f; },
     dispose() { world.moveWalker = walk; sim.dispose(); },
   };
 }

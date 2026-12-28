@@ -463,12 +463,12 @@ export function* createNewbury(THREE, h) {
   }
   function glazed(T, f, o, wallCol) {
     const nb = o.nb, p = o.part, st = nb.style, fine = nb.room === undefined, fr = (fine ? lacquer : frames)[st], dg = -.26, trim = T.trim, room = nb.room ?? nb.type + 10;
-    const { u0, u1, v0, v1 } = o, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1;
+    const { u0, u1, v0, v1 } = o, sgn = (vU(f)[0] * -vN(f)[2] + vU(f)[2] * vN(f)[0]) > 0 ? 1 : -1, e = o.shallow === undefined ? 0 : .01, s0 = u0 + e, s1 = u1 - e, top = v1 - e;
     // reveal
-    poly(T.body, [W(f, u0, 0, v0), W(f, u0, dg, v0), W(f, u0, dg, v1), W(f, u0, 0, v1)], vU(f), trim);
-    poly(T.body, [W(f, u1, 0, v0), W(f, u1, dg, v0), W(f, u1, dg, v1), W(f, u1, 0, v1)], neg(vU(f)), trim);
-    poly(T.body, [W(f, u0, 0, v1), W(f, u1, 0, v1), W(f, u1, dg, v1), W(f, u0, dg, v1)], [0, -1, 0], trim);
-    poly(T.body, [W(f, u0, 0, v0), W(f, u1, 0, v0), W(f, u1, dg, v0), W(f, u0, dg, v0)], UP, GRANITE);
+    poly(T.body, [W(f, s0, 0, v0), W(f, s0, dg, v0), W(f, s0, dg, v1), W(f, s0, 0, v1)], vU(f), trim);
+    poly(T.body, [W(f, s1, 0, v0), W(f, s1, dg, v0), W(f, s1, dg, v1), W(f, s1, 0, v1)], neg(vU(f)), trim);
+    poly(T.body, [W(f, u0, 0, top), W(f, u1, 0, top), W(f, u1, dg, top), W(f, u0, dg, top)], [0, -1, 0], trim);
+    poly(T.body, [W(f, u0, 0, v0 + e), W(f, u1, 0, v0 + e), W(f, u1, dg, v0 + e), W(f, u0, dg, v0 + e)], UP, GRANITE);
     const riser = nb.kind === 'cafe' ? .38 : .62, vg = v0 + riser, vt = Math.min(v1 - .42, v0 + 2.5), theme = fine ? stock(nb.theme, nb.sign) : nb.theme;
     const runs = p.doorU === undefined ? [[u0, u1]] : [[u0, p.doorU - p.doorW / 2], [p.doorU + p.doorW / 2, u1]];
     const ref = sgn > 0 ? 0 : 1;

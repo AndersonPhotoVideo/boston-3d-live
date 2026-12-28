@@ -6,6 +6,7 @@ import { streetView, uploadInstances } from './furniture.js';
 import { finish } from './steps.js';
 import { soften, reach } from './dissolve.js';
 import { share } from './squeeze.js';
+import { swap } from './street-share.js';
 
 export function createProps(THREE, BGU, world, opts = {}) { return finish(propsSteps(THREE, BGU, world, opts)); }
 // The same, a piece at a time (js/steps.js).
@@ -13,7 +14,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   const SY = 0.15, group = new THREE.Group(); group.name = 'BackBayProps';
   const rng = seed => { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const r = rng(4242);
-  const mobile = !!opts.mobile, keep = opts.keepClear || [];
+  const mobile = !!opts.mobile, keep = opts.keepClear || [], owed = opts.street || null;
   const view = streetView(THREE, mobile);
   const elevation = opts.elevation || (() => 0);
   function clear(x, z, radius) {
@@ -46,9 +47,8 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     iron: new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.6, metalness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
   };
   const batches = [];
-  const inst = (geo, mat, list, shadow = true, distance = 110, radius = 4, slope = false) => {
-    soften(mat);
-    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+  const lay = batch => {
+    const { list, slope } = batch;
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), p = new V3();
     const normal = new V3(), tilt = new THREE.Quaternion();
     const transforms = new Float32Array(list.length * 16);
@@ -64,13 +64,19 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
       p.set(it.x, (it.y ?? SY) + elevation(anchor.x, anchor.z), it.z);
       mtx.compose(p, q, s).toArray(transforms, i * 16);
     }
+    batch.transforms = transforms;
+    if (batch.active) batch.active = new Uint32Array(list.length);
+  };
+  const inst = (geo, mat, list, shadow = true, distance = 110, radius = 4, slope = false) => {
+    soften(mat);
+    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
     mesh.count = 0; mesh.castShadow = shadow; mesh.receiveShadow = true;
     // The shared instance buffer's bounds are stale after compaction. Cull the
     // individual anchors explicitly instead of testing a district-sized sphere.
     mesh.frustumCulled = false;
     group.add(mesh);
-    const batch = { mesh, list, transforms, radius, distance: distance * (mobile ? 0.74 : 1),
-      active: mat === M.lens ? new Uint32Array(list.length) : null };
+    const batch = { mesh, list, slope, radius, distance: distance * (mobile ? 0.74 : 1), active: mat === M.lens };
+    lay(batch);
     batches.push(batch);
     return batch;
   };
@@ -114,7 +120,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     usedJ.add(c.j); c.used = 'sign';
     signPosts.push({ x: c.x, z: c.z, blades: names.map(e => ({ name: abbrev(e.pc.name), d: e.d })) });
   }
-  const names = [...new Set(signPosts.flatMap(p => p.blades.map(b => b.name)))];
+  const names = [...new Set([...signPosts, ...owed?.signs || []].flatMap(p => p.blades.map(b => b.name)))];
   if (names.length) {
     // Single POT atlas. Select a smaller cell for districts with many street
     // names rather than exceeding the 2048 texture budget.
@@ -140,10 +146,10 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     });
     const atlasTex = new THREE.CanvasTexture(atlas);
     atlasTex.colorSpace = THREE.SRGBColorSpace; atlasTex.anisotropy = mobile ? 2 : 4; share(atlasTex);
-    const blades = [];
-    for (const p of signPosts) {
-      p.blades.forEach((b, k) => blades.push({ x:p.x, z:p.z, y:SY + 2.875 + k*0.26, anchor:p,
+    const blades = signPosts.blades = [], plates = signPosts.plates = p => p.blades.map((b, k) => ({ x:p.x, z:p.z, y:SY + 2.875 + k*0.26, anchor:p,
         rot:rotTo(b.d), cell:cells.get(b.name), sx:Math.max(1, Math.min(1.5, b.name.length/12)) }));
+    for (const p of signPosts) {
+      blades.push(...plates(p));
       p.solid = obstacle(p.x, p.z, 0.12);
     }
     const blade = new THREE.BoxGeometry(1.03, 0.24, 0.035);
@@ -180,16 +186,19 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
       base[0] = at[0]; base[1] = at[1];
     }
     const anchor = { x: base[0], z: base[1] };
-    sigPole.push(anchor);
-    sigArm.push({ anchor, x: base[0], z: base[1], y: SY + 5.9, rot: rotTo(n), sx: reach });
-    obstacle(base[0], base[1], 0.2);
+    mast(anchor, n, reach, s, e.d);
+  }
+  function mast(anchor, n, reach, sig, d) {
+    sigPole.push(Object.assign(anchor, { rise: sig }));
+    sigArm.push({ anchor, x: anchor.x, z: anchor.z, y: SY + 5.9, rot: rotTo(n), sx: reach });
+    anchor.solid = obstacle(anchor.x, anchor.z, 0.2);
     const heads = reach > 6 ? [reach * 0.55, reach - 0.5] : [reach - 0.4];
     for (const at of heads) {
-      const hx = base[0] + n[0] * at, hz = base[1] + n[1] * at, face = [-e.d[0], -e.d[1]];
+      const hx = anchor.x + n[0] * at, hz = anchor.z + n[1] * at, face = [-d[0], -d[1]];
       const rot = Math.atan2(face[0], face[1]);      // head local +Z faces `face`
       const it = { anchor, x: hx, z: hz, y: SY + 5.05, rot };
       sigHead.push(it);
-      for (let k = 0; k < 3; k++) lensItems[k].push({ ...it, y: SY + 5.05 + (1 - k) * 0.3 + 0.0, sig: s });
+      for (let k = 0; k < 3; k++) lensItems[k].push({ ...it, y: SY + 5.05 + (1 - k) * 0.3 + 0.0, sig });
     }
   }
   const HOUSING = [0.62, 0.5, 0.08], BLACK = [0.02, 0.02, 0.02], POLE = [0.13, 0.13, 0.12];
@@ -199,7 +208,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     box(0.06, 0.5, 0.06, 0, 0.68, 0, POLE),
   ]);
   const lensGeo = new THREE.CircleGeometry(0.11, 16).translate(0, 0, 0.132);
-  if (sigPole.length) {
+  if (sigPole.length || owed?.poles.length) {
     inst(merge([cyl(0.13, 0.1, 6.1, 0, 12, POLE), cyl(0.2, 0.18, 0.5, 0, 12, POLE)]), M.body, sigPole, true, 195, 12);
     inst(merge([box(1, 0.13, 0.13, 0.5, 0, 0, POLE)]), M.body, sigArm, true, 195, 12);
     inst(headGeo, M.body, sigHead, true, 195, 12);
@@ -385,6 +394,31 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   update(0);
   // Every signalled arm of every junction, for js/life: lamp(clock) is 0 red, 1 amber, 2 green, the same as the lens shows.
   const signals = signalArms.map(s => ({ J: s.j.J, piece: s.e.pc, d: s.e.d, t: s.e.t, lamp: t => lampOf(s.axis, t + s.off) }));
-  const pits = function* (trees, grass, grounds) { const p = yield* pitSteps(THREE, BGU, world, { trees, grass, grounds, keep, elevation, inst, body: M.body }); bandsFor = ''; stats.pits = p; return p; };
-  return { group, update, setReach, stats, signals, knock, pits, furniture: { hyd, bins, meters, signPosts } };
+  function adopt(mine) {
+    if (!owed) return;
+    const put = (list, more, half) => { swap(list, mine); for (const it of more) { if (half) it.solid = obstacle(it.x, it.z, half); list.push(it); } };
+    put(hyd, owed.hyd, .2); put(bins, owed.bins, .4); put(meters, owed.meters, .08);
+    put(holes, owed.holes); put(drains, owed.drains); put(signPosts, owed.signs, .12);
+    if (signPosts.plates) signPosts.blades.splice(0, Infinity, ...signPosts.flatMap(signPosts.plates));
+    for (const list of [sigPole, sigArm, sigHead, ...lensItems]) swap(list, mine);
+    for (const p of owed.poles) mast({ x: p.x, z: p.z }, p.n, p.reach, p, [p.n[1], -p.n[0]]);
+    for (const s of signalArms) if (!mine(...s.j.J)) {
+      const o = owed.arms.find(a => Math.hypot(a.J[0] - s.j.J[0], a.J[1] - s.j.J[1]) < 2.5 && a.d[0] * s.e.d[0] + a.d[1] * s.e.d[1] > .9);
+      if (o) { s.was ??= [s.off, s.axis]; s.off = o.off; s.axis = o.axis; }
+    }
+    for (const b of batches) {
+      if (b.pit) continue;
+      const { mesh, list } = b;
+      lay(b);
+      if (mesh.instanceMatrix.count < list.length) {
+        mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16);
+        if (mesh.geometry.attributes.cellOrigin) mesh.geometry.setAttribute('cellOrigin', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
+        if (b.active) { mesh.instanceColor = null; mesh.setColorAt(0, new THREE.Color(0, 0, 0)); }
+      }
+      if (list === hyd || list === bins || list === meters || list === signPosts) list.forEach((it, i) => { it.solid.breakable = { item: it, batch: b, i }; });
+    }
+    knockDirty = true;
+  }
+  const pits = function* (trees, grass, grounds, mine) { const p = yield* pitSteps(THREE, BGU, world, { trees, grass, grounds, keep, elevation, inst, body: M.body, mine, owed: owed?.pits }); bandsFor = ''; stats.pits = p; return p; };
+  return { group, update, setReach, stats, signals, knock, pits, adopt, furniture: { hyd, bins, meters, signPosts, holes, drains, sigArm }, arms: signalArms };
 }

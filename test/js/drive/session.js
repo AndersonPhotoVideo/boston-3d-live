@@ -8,7 +8,7 @@ import { real } from './body.js';
 import { findVehicle } from '../vehicles/index.js';
 import { createRace } from './race.js';
 import { carRadio } from '../radio.js';
-import { crossing, link, within, MAPS } from '../aerial/maps.js';
+import { convert, crossing, link, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
 import { createSmoke } from './smoke.js';
 
@@ -41,7 +41,7 @@ export async function sample({ scene, renderer, light }, id) {
   return group;
 }
 
-export async function attach({ scene, camera, renderer, getCity, getState }) {
+export async function attach({ scene, camera, renderer, getCity, getState, getMates }) {
   const env = {
     collide(x, z, r) {
       const c = getCity(), th = car.heading, sn = Math.sin(th), cs = Math.cos(th); post = false;
@@ -186,7 +186,6 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
 
   const race = createRace(THREE, scene, getCity);
   let active = false, camMode = 0, shot = null, visualY = 0;
-  // The car left where you got out: { key, world, x, z, heading, obstacle }. Solid to the walker, hidden in other districts.
   let parked = null;
   // Short camera glide into and out of the car: { t, dur, pos, quat, fov }.
   let glide = null;
@@ -293,7 +292,15 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     camLook.z = smooth(camLook.z, lz, 8, dt);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
-    applyFov(58 + spd * 10 + (hook?.fov || 0), 0.15);
+    applyFov(58 + spd * 10 + (hook?.fov || 0), chaseNear(dt));
+  }
+  let roomy = 0;
+  function chaseNear(dt) {
+    const { x, y, z } = camera.position, { world } = getCity(), sim = traffic()?.sim;
+    const tight = glide || y - ground(x, z) < 0.7 || y - visualY > 3.4 || world.collide(x, z, 0.65).hit || world.buildingAt(x, z)
+      || sim?.hit(x, z, 0.65) || sim?.guests.some(c => Math.abs(c.x - x) + Math.abs(c.z - z) < c.hl + c.hw + 1);
+    roomy = tight ? 0 : roomy + dt;
+    return roomy > 0.4 ? 0.3 : 0.15;
   }
   function placeHood() {
     hood.getWorldPosition(_p);
@@ -369,7 +376,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     glideFrom(dt);
   }
   function startGlide(dur) {
-    glide = still ? null : { t: 0, dur, pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov };
+    glide = still ? null : { t: 0, dur, pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: Math.atan(Math.tan(camera.fov * Math.PI / 360) / camera.zoom) * 360 / Math.PI };
   }
   // Blend from the remembered camera to wherever the camera was just put.
   function glideFrom(dt) {
@@ -390,15 +397,38 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   }
   // Moving cars (js/life/traffic.js), where the district has them.
   const traffic = () => getCity()?.life?.traffic;
-  // Where the car was left, so that traffic drives round it.
-  function leaveInRoad() {
-    const { x, z, heading: h } = parked;
-    traffic()?.setStill?.({ x: x + Math.sin(h) * outline.mid, z: z - Math.cos(h) * outline.mid, h, hl: outline.hl, hw: outline.hw });
+  function park() {
+    const c = getCity();
+    parked = { key: c.key, home: c.key, world: c.world, x: car.x, z: car.z, heading: car.heading, here: true, marks: new Map() };
+    spread(c);
+  }
+  function spread(c) {
+    const others = getMates?.() || [], { marks } = parked;
+    if (marks.size === others.length + 1 && marks.has(c.world) && others.every(m => marks.has(m.city.world))) return;
+    const towns = [c, ...others.map(m => m.city)];
+    for (const [world, mark] of marks) if (!towns.some(t => t.world === world)) { lift(mark); marks.delete(world); }
+    for (const t of towns) {
+      if (marks.has(t.world)) continue;
+      const [x, z] = t.key === parked.key ? [parked.x, parked.z] : convert(parked.key, t.key, parked.x, parked.z);
+      if (!within(MAPS[t.key], x, z, -60)) { marks.set(t.world, null); continue; }
+      const h = parked.heading + MAPS[t.key].angle - MAPS[parked.key].angle, flow = t.life?.traffic;
+      flow?.setStill?.({ x: x + Math.sin(h) * outline.mid, z: z - Math.cos(h) * outline.mid, h, hl: outline.hl, hw: outline.hw });
+      marks.set(t.world, { flow, obstacle: t.world.addObstacle?.(footprint(x, z, h)) });
+    }
+  }
+  function lift(mark) {
+    if (mark?.obstacle) mark.obstacle.minH = 99;
+    mark?.flow?.setStill?.(null);
   }
   function unpark() {
-    if (parked?.obstacle) parked.obstacle.minH = 99;   // lifted over car and walker: no longer solid
-    traffic()?.setStill?.(null);
+    if (parked) for (const mark of parked.marks.values()) lift(mark);
     parked = null;
+  }
+  function rehome(c) {
+    const from = parked.key, to = c.key, turn = MAPS[to].angle - MAPS[from].angle, move = p => { [p.x, p.z] = convert(from, to, p.x, p.z); };
+    move(parked); move(car); move(carGroup.position);
+    parked.heading += turn; car.heading += turn; carGroup.rotation.y -= turn; parked.key = to;
+    if (bodily?.live) { bodily.move(bodily.y, car.x, car.z); bodily.turn(turn); move(bodily.out); bodily.out.yaw -= turn; }
   }
   // Headlights reach farther and brighter at night (the time of day lives in js/tod.js; 0 by day).
   let night = 0, lit = false;
@@ -663,13 +693,10 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     radioPower(false);
     race.hide();
     // The car stays where it stopped, engine off, solid to walk into.
-    const c = getCity();
     unpark();
     car.vx = car.vy = car.yawRate = 0;
     if (bodily) { bodily.flip = 0; if (bodily.up > 0.8) bodily.wild = false; }
-    parked = { key: c.key, world: c.world, x: car.x, z: car.z, heading: car.heading };
-    parked.obstacle = c.world.addObstacle?.(footprint(car.x, car.z, car.heading));
-    leaveInRoad();
+    park();
     car.pose.heave = car.pose.pitch = car.pose.roll = 0;
     car.comp.fill(0);
     syncCar(0);
@@ -692,12 +719,13 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
   function idle(dt) {
     if (active) return;
     const c = getCity();
-    const here = !!parked && !!c && parked.key === c.key;
-    if (here && parked.world !== c.world) {   // back in the district where it was left: it was rebuilt, make the car solid again
+    if (parked && c) {
+      if (parked.key !== c.key) rehome(c);
       parked.world = c.world;
-      parked.obstacle = c.world.addObstacle?.(footprint(parked.x, parked.z, parked.heading));
-      leaveInRoad();
+      spread(c);
+      parked.here = parked.home === c.key || within(MAPS[c.key], parked.x, parked.z) || !!getMates?.().some(m => m.city.key === parked.home);
     }
+    const here = !!parked && !!c && parked.here;
     if (carGroup.visible !== here) carGroup.visible = here;
     if (glide) glideFrom(dt || 0.016);
   }
@@ -741,11 +769,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     paintHud(false);
   }
   function stand(at) {
-    const c = getCity();
-    unpark(); vehicle.reset(at);
-    parked = { key: c.key, world: c.world, x: at.x, z: at.z, heading: at.heading };
-    parked.obstacle = c.world.addObstacle?.(footprint(at.x, at.z, at.heading));
-    leaveInRoad(); visualY = 0; syncCar(0); lights(false); carGroup.visible = true;
+    unpark(); vehicle.reset(at); park(); visualY = 0; syncCar(0); lights(false); carGroup.visible = true;
   }
   function drop(r) {
     r.engine?.stop?.(); r.engine = null; r.carGroup.removeFromParent();
@@ -777,7 +801,7 @@ export async function attach({ scene, camera, renderer, getCity, getState }) {
     get hook() { return hook; }, set hook(h) { hook = h; },
     get rig() { return rig; }, get outline() { return outline; }, get active() { return active; }, get camMode() { return camMode; },
     get vehicle() { return vehicle; }, get y() { return visualY; }, get spec() { return spec; }, get night() { return night; },
-    get parked() { return parked && { key: parked.key, x: parked.x, z: parked.z, heading: parked.heading }; },
+    get parked() { return parked && { key: parked.key, x: parked.x, z: parked.z, heading: parked.heading, here: parked.here }; },
     nearParked: (x, z, reach) => !!nearParked(x, z, reach),
     get car() { return car; },
     get input() { return input; },

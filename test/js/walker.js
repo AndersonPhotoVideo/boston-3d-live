@@ -60,7 +60,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
   });
 
   let floor = 0;
-  const solid = (world, x, y, z) => { const b = world.buildingAt(x, z); return !!b && (b.h ?? 1e9) > y - floor - .2; };
+  const solid = (world, x, y, z) => { const b = world.buildingAt(x, z); return !!b && (b.h ?? 1e9) > y - floor - .2 || !!world.bulk?.(x, z); };
   function clear(world, x, y, z, dx, dy, dz, far, gap) {
     if (world.reach) return max(0, world.reach(x, y, z, dx, dy, dz, far + gap) - gap);
     for (let s = .15; s < far + gap; s += .15) if (solid(world, x + dx * s, y + dy * s, z + dz * s)) return max(0, s - .15 - gap);

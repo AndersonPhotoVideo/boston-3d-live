@@ -12,6 +12,7 @@ import { finish, pace } from './steps.js';
 import { paving, outline, leave, placeRamps, drawKerbs, levels, pack } from './kerbs.js';
 import { isNarrow, laneStep } from './narrow-rows.js';
 import { JOINS } from './kerb-joins.js';
+import { blocks, carve, lining, remade } from './passage.js';
 import { VERGES } from './road-verges.js';
 import { refine } from './crest.js';
 import { share } from './squeeze.js';
@@ -74,7 +75,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   };
   const cloneMat = m => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; };
   const layerMat = (m, order) => { const c = cloneMat(m); c.depthWrite = !!opts.district; if (opts.district) c.depthFunc = THREE.AlwaysDepth; c.userData.order = order; return c; };
-  const kerbMat = m => { const c = cloneMat(m); c.vertexColors = true; c.color.multiplyScalar(2); return c; };
+  const kerbMat = m => { const c = cloneMat(m); c.vertexColors = true; c.color.multiplyScalar(2); c.polygonOffset = true; c.polygonOffsetFactor = -1; c.polygonOffsetUnits = -8; return c; };
   const decalMat = m => { const c = cloneMat(m); c.polygonOffset = true; c.polygonOffsetFactor = -2; c.polygonOffsetUnits = -8; return c; };
 
   // ---------- small geometry builder ----------
@@ -194,12 +195,12 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   // The bridges over the Charles (aerial/decks.js) count as decks too.
   const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, replaced(opts.district, held), held)));
   yield;
-  B.roads.forEach(([t, w, ni, fl, flat, lanes, turns, zebra], ri) => {
+  B.roads.forEach(([t, w, ni, fl, flat, lanes, turns, zebra, cont], ri) => {
     if (fl & 12) return;
     const type = TYPES[t];
     const line = pts(flat);
     if (line.length < 2) return;
-    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), bridge: opts.district === 'backbay' && !!(fl & 2), line, service: type === 'service', ri, lanes, turns, zebra });
+    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), bridge: opts.district === 'backbay' && !!(fl & 2), line, service: type === 'service', ri, lanes, turns, zebra, cont });
     else if (PATHS.has(type)) ways.push({ type, w, name: B.names[ni], path: true, line, ri });
   });
   const drive = ways.filter(w => !w.path);
@@ -255,18 +256,20 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     let cur = [w.line[0]];
     for (let i = 1; i < w.line.length; i++) {
       cur.push(w.line[i]);
-      if (i < w.line.length - 1 && isJunction(key(w.line[i]))) { pieces.push({ ...w, line: cur }); cur = [w.line[i]]; }
+      if (i < w.line.length - 1 && isJunction(key(w.line[i]))) { pieces.push({ ...w, line: cur }); cur = [w.line[i]]; w.cont = false; }
     }
     pieces.push({ ...w, line: cur });
   }
+  pieces.forEach((pc, i) => { if (pc.cont) { pc.back = pieces[i - 1]; pc.back.on = pc; } });
+  const stretch = (pc, of) => { let sum = of(pc); for (let q = pc.back; q; q = q.back) sum += of(q); for (let q = pc.on; q; q = q.on) sum += of(q); return sum; };
   const ends = new Map(); // node key -> [{piece, atStart, dirAway}]
   const dirAway = (line, atStart) => {
     const l = atStart ? line : [...line].reverse();
     const target = cut(l, 0, Math.min(8, lengths(l).at(-1)));
     return norm(sub(target.at(-1), l[0]));
   };
+  for (const pc of pieces) pc.L = lengths(pc.line).at(-1);
   for (const pc of pieces) {
-    pc.L = lengths(pc.line).at(-1);
     for (const atStart of [true, false]) {
       const k = key(atStart ? pc.line[0] : pc.line.at(-1));
       if (!ends.has(k)) ends.set(k, []);
@@ -289,7 +292,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         const R = o.pc.service || e.pc.service ? 1.5 : 3.5;
         if (s > 0.25) t = Math.max(t, o.pc.w / 2 / s + R);
       }
-      e.t = Math.min(t || e.pc.w / 2, e.pc.L * 0.45);
+      e.t = Math.min(t || e.pc.w / 2, stretch(e.pc, p => p.L) * 0.45);
       e.cross = !e.pc.service && (e.pc.w >= 7 || e.pc.lanes > 1 || e.pc.zebra) && major >= 3 && !(e.pc.lanes && /motorway/.test(e.pc.type));
     }
     junctions.push({ J, list, k });
@@ -310,6 +313,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     if (t0 + t1 > pc.L - 0.5) { const s = (pc.L - 0.5) / (t0 + t1 || 1); t0 *= s; t1 *= s; }
     return { t0, t1, line: t0 || t1 ? cut(pc.line, t0, pc.L - t1) : pc.line };
   };
+  if (opts.frame === 'lines') { for (const pc of pieces) pc.drawn = trimmed(pc).line; return { pieces, junctions, overpass }; }
   const KC = 24, laneGrid = new Map();
   // Index drawn geometry only. Splitting the routing graph here would move
   // the parking and planting samples. Grade-separated decks never clip paint.
@@ -399,7 +403,10 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         // markings stop short of crosswalks
         const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
         if (Lm - ms - me > 2 && (pc.w >= 7 || pc.lanes)) {
-          for (const ml of outsideRuns(pc,cut(line, ms, Lm - me))) {
+          const paint = cut(line, ms, Lm - me);
+          for (const ml of outsideRuns(pc,paint)) {
+            const past = pc.back && !t0 && len(sub(ml[0], paint[0])) < .01 ? pc.back.paint || 0 : 0, long = past + lengths(ml).at(-1), on = !!pc.on && !t1 && len(sub(ml.at(-1), paint.at(-1))) < .01;
+            if (on) pc.paint = long;
             if (lengths(ml).at(-1) < (landing(opts.district, ...ml[0]) ? 4 : 2)) continue;
             if (memorial(pc)) {
               for (const side of [-1, 1]) {
@@ -410,13 +417,13 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
             if (!pc.oneway || memorial(pc) && pc.w >= 13 && pc.line[0][0] < 0) {
               ribbon(gYellow, fine(ml), 0.06, 0.18, 0.005, ro);
               ribbon(gYellow, fine(ml), -0.18, -0.06, 0.005, ro);
-              if (pc.w >= (memorial(pc) ? 13 : 14)) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
+              if (pc.w >= (memorial(pc) ? 13 : 14)) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o, past, on);
             } else if (pc.lanes) {
               const step = laneStep(pc);
-              for (let k = 1; k < pc.lanes; k++) dashes(gWhite, ml, (k - pc.lanes / 2) * step);
-              if (pc.turns && t1 && lengths(ml).at(-1) > 14) pc.turns.split('|').forEach((q, k) => arrow(ml, (k + .5 - pc.lanes / 2) * step, q));
+              for (let k = 1; k < pc.lanes; k++) dashes(gWhite, ml, (k - pc.lanes / 2) * step, past, on);
+              if (pc.turns && t1 && long > 14) pc.turns.split('|').forEach((q, k) => arrow(ml, (k + .5 - pc.lanes / 2) * step, q));
               if (!memorial(pc) && /motorway|trunk|_link/.test(pc.type)) for (const [g, o] of [[gYellow, .4 - pc.w / 2], [gWhite, pc.w / 2 - .4]]) ribbon(g, fine(ml), o - .06, o + .06, .005, ro);
-            } else if (pc.w >= (memorial(pc) ? 7 : 10)) dashes(gWhite, ml, 0);
+            } else if (pc.w >= (memorial(pc) ? 7 : 10)) dashes(gWhite, ml, 0, past, on);
           }
         }
       }
@@ -460,9 +467,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     if (on) face([-.34, 2.5], [.34, 2.5], [0, 3.7]);
     for (const [k, s] of [['l', -1], ['r', 1]]) if (turns.includes(k)) { face([0, 1.7], [s * .6, 1.7], [s * .6, 2], [0, 2]); face([s * .55, 1.35], [s * .55, 2.35], [s * 1.2, 1.85]); }
   }
-  function dashes(gb, line, o) {
+  function dashes(gb, line, o, past = 0, on = false) {
     const L = lengths(line).at(-1);
-    for (let s = 1.5; s + 3 < L; s += 12) ribbon(gb, cut(line, s, s + 3), o - 0.06, o + 0.06, 0.005);
+    for (let s = 1.5 - past % 12; on ? s < L : s + 3 < L; s += 12) if (Math.min(L, s + 3) - Math.max(0, s) > .05) ribbon(gb, cut(line, Math.max(0, s), Math.min(L, s + 3)), o - 0.06, o + 0.06, 0.005);
   }
   // A zebra and its stop bar occupy the first five metres beyond the mouth.
   // Reserve both ends on short links so opposite sets never overlap.
@@ -503,7 +510,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         .some(([o, p0_, p1_, h]) => { if (o === a.pc || o.w < a.pc.w) return false; const ab = sub(p1_, p0_), t = Math.max(0, Math.min(1, dot(sub(ca.P, p0_), ab) / (dot(ab, ab) || 1))); return len(sub(ca.P, add(p0_, mul(ab, t)))) < h - 0.3; });
       // mouths that nearly coincide (arms at a narrow gap, or two junctions on a very short block) would stack their crossings: keep the first
       const stacked = placed.some(q => Math.hypot(q[0] - ca.P[0], q[1] - ca.P[1]) < 4.5);
-      if (a.cross && (splitNetwork || lengths(a.pc.drawn).at(-1) >= (placedArms.has(a.pc) ? 10 : 5)) && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); placedArms.add(a.pc); for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 2), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.75, 1, 1.5], [.7, .7, 1.1]], pad: true }); }
+      if (a.cross && (splitNetwork || stretch(a.pc, p => lengths(p.drawn).at(-1)) >= (placedArms.has(a.pc) ? 10 : 5)) && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); placedArms.add(a.pc); for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 2), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.75, 1, 1.5], [.7, .7, 1.1]], pad: true }); }
       if (a.pc.service && major(list)) for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 1.5), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.6, .8, 1.2], [.5, .5, .9]] });
     }
     const c = gRoad.v(J[0], 0, J[1], 0, 1, 0, J[0], J[1]);
@@ -577,9 +584,10 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       return !boxes.some(b => b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 && q.some(p => inside(p, b.r))) && !stuff.some(p => inside(p, plate));
     };
     ramps = yield* placeRamps(chains, wants, free);
-    yield* drawKerbs(chains, { kerb: gKerb, cut: gCut, gutter: gGutter, mobile: !!opts.mobile, step: opts.elevation ? 4 : 0 });
+    if (!opts.frame) yield* drawKerbs(chains, { kerb: gKerb, cut: gCut, gutter: gGutter, mobile: !!opts.mobile, step: opts.elevation ? 4 : 0 });
   }
   const street = { level: levels(strips, later ? [] : road.tris.map(t => t.p), ramps), ramps };
+  if (opts.frame) return { pieces, junctions, overpass, street };
 
   // ---------- ground layers ----------
   const group = new THREE.Group();
@@ -587,7 +595,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const allx = [], allz = [];
   for (const b of B.buildings) for (let i = 0; i < b[8].length; i += 2) { allx.push(b[8][i]); allz.push(b[8][i + 1]); }
   const bounds = { x0: Math.min(...allx), x1: Math.max(...allx), z0: Math.min(...allz), z1: Math.max(...allz) };
-  const groundGeo = (opts.elevation ? new THREE.PlaneGeometry(1040, 1040, 84, 84) : new THREE.PlaneGeometry(9000, 9000)).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0);
+  const cells = opts.mobile ? 75 : 150;
+  const groundGeo = (opts.elevation ? new THREE.PlaneGeometry(1040, 1040, 84, 84) : new THREE.PlaneGeometry(9000, 9000, cells, cells)).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0);
   { const p = groundGeo.attributes.position, uv = groundGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); }
   const add3 = (geo, mat, name, order) => {
     const m = new THREE.Mesh(geo, mat); m.name = name; m.receiveShadow = true;
@@ -596,7 +605,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   };
   const ground = add3(groundGeo, layerMat(M.ground), 'ground', -6);
   // The draped hill ground ends just past the map (the hill is flat by then). A flat sheet under it carries the pavement on to the horizon.
-  if (opts.elevation) { const g = new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0), p = g.attributes.position;
+  if (opts.elevation) { const g = new THREE.PlaneGeometry(9000, 9000, cells, cells).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i));
     add3(g, ground.material, 'ground far', -7); }
   const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
@@ -665,14 +674,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
 
   const centroid = r => { let x = 0, z = 0; const n = r.length - 1 || 1; for (let i = 0; i < n; i++) { x += r[i][0]; z += r[i][1]; } return [x / n, z / n]; };
-  const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat, sealed, was], id) => {
+  const blds = (opts.narrowed ? [] : B.buildings).map(([h, minH, roof, roofH, levels, colour, material, isPart, flat, sealed, was, through], id) => {
     const ring = pts(flat);
     const roll = (h === 0 && minH === 15 && !levels || was && was[0] === 15 && !was[1]) && rand();   // hero placeholder: the draw its building would have made
     let lv = levels, H = h;
     if (!levels && h === 15) { lv = rand() < 0.55 ? 4 : 5; if (MAPS[opts.district]) lv = storeys(opts.district, flat); H = lv * 3.6 + 1.2; }   // the same in every map that holds it
     const old = was && (was[0] === 15 && !was[1] ? MAPS[opts.district] ? storeys(opts.district, flat) : roll < 0.55 ? 4 : 5 : 0);
     const before = was && { h: old ? old * 3.6 + 1.2 : was[0], levels: old || was[1], roof: was[2], roofH: was[3] };
-    return { id, ring, before, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, sealed, c: centroid(ring) };
+    return { id, ring, before, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, sealed, through, c: centroid(ring) };
   });
   const partGrid = new Map();
   for (const b of blds) if (b.isPart) { const k = Math.floor(b.c[0] / 50) + ',' + Math.floor(b.c[1] / 50); (partGrid.get(k) || partGrid.set(k, []).get(k)).push(b); }
@@ -713,7 +722,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
     if (!b.sealed && !tiles.has(tk)) tiles.set(tk, new GB(true));
     b.look = opts.looks?.get(b.id);
-    const gb = b.sealed || b.look ? new GB(true) : tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
+    if (b.through) b.now = remade(b);
+    const gb = b.sealed || b.look || b.now ? new GB(true) : tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
     const y0 = SIDEWALK_Y + b.minH, y1 = SIDEWALK_Y + b.h;
     b.edges = [];
     let u = 0;
@@ -731,8 +741,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const roofCol = col.map(c => c * 0.75);
     const idx = open.map(p => gb.v(p[0], y1, p[1], 0, 1, 0, p[0], p[1], roofCol));
     for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) gb.tri(idx[t[0]], idx[t[1]], idx[t[2]], 0, 1, 0);
-    if (b.look && !b.look.gone && !b.sealed) {
-      const L = b.look, to = tiles.get(tk), way = area(L.here) > 0, tint = L.tone, dark = tint.map(c => c * .75), a0 = SIDEWALK_Y + L.minH, a1 = SIDEWALK_Y + L.h;
+    if (b.now || b.look && !b.look.gone && !b.sealed) {
+      const L = b.now ? { ...b.now, here: b.now.ring, tone: col } : b.look, to = tiles.get(tk), way = area(L.here) > 0, tint = L.tone, dark = tint.map(c => c * .75), a0 = SIDEWALK_Y + L.minH, a1 = SIDEWALK_Y + L.h;
       let s = 0;
       for (let i = 0; i < L.here.length - 1; i++) {
         const p = L.here[i], q = L.here[i + 1], d = sub(q, p), l = len(d);
@@ -748,8 +758,15 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     kept.push(b);
   }
   const buildingGroup = new THREE.Group(); buildingGroup.name = 'buildings';
+  const open = new Map(), under = new GB(true);
+  for (const b of kept) if (b.through) {
+    const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
+    (open.get(tk) || open.set(tk, []).get(tk)).push(b.through);
+    lining(under, b, SIDEWALK_Y);
+  }
+  if (!under.empty) { const m = new THREE.Mesh(under.geo(), M.building); m.name = 'passages'; m.castShadow = m.receiveShadow = true; group.add(m); }
   for (const [tk, gb] of tiles) {
-    const m = new THREE.Mesh(gb.geo(), M.building); m.name = 'bld-' + tk; m.castShadow = m.receiveShadow = true;
+    const m = new THREE.Mesh(carve(THREE, gb.geo(), open.get(tk) || [], SIDEWALK_Y), M.building); m.name = 'bld-' + tk; m.castShadow = m.receiveShadow = true;
     buildingGroup.add(m);
     yield;
   }
@@ -757,7 +774,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
 
   // ---------- spatial hashes: road centrelines and building edges ----------
   const RC = 25, roadHash = new Map();
-  pieces.forEach((pc, pi) => {
+  const mapRoads = () => { roadHash.clear(); pieces.forEach((pc, pi) => {
     for (let i = 0; i < pc.line.length - 1; i++) {
       const a = pc.line[i], b = pc.line[i + 1];
       for (let x = Math.floor(Math.min(a[0], b[0]) / RC); x <= Math.floor(Math.max(a[0], b[0]) / RC); x++)
@@ -765,7 +782,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
           const k = x * 65536 + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
         }
     }
-  });
+  }); };
+  mapRoads();
   function nearestRoadPoint(x, z, nameFilter) {
     let best = -1, side = 0, along = 0, bd = Infinity;
     for (let r = 0; r <= 8 && (best < 0 || bd > (r - 1) * RC); r++) {
@@ -789,7 +807,10 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   }
   yield;
   const EC = 20, edgeHash = new Map(), frameOf = ring => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { x0, x1, z0, z1 }; }, frames = new Map();
-  kept.forEach(b => b.edges.forEach(e => {
+  const outward = ring => { const ccw = area(ring) > 0; return ring.slice(1).flatMap((p1, i) => { const p0 = ring[i], d = sub(p1, p0), l = len(d); return l < .05 ? [] : [{ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l }]; }); };
+  const solids = kept.slice(), footprints = [], shutNow = [];
+  for (const b of kept) if (b.through) { const old = Object.create(b, { minH: { value: b.minH, writable: true } }), now = blocks(b, outward); solids[solids.indexOf(b)] = old; solids.push(...now); shutNow.push(old); footprints.push(...now); } else footprints.push(b);
+  solids.forEach(b => b.edges.forEach(e => {
     for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
       for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
         const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([b, e, frames.get(b) || frames.set(b, frameOf(b.ring)).get(b)]);
@@ -800,7 +821,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   // inside, so the view from there is windows, lintels and jambs hanging in the air with no wall behind them.
   yield;
   const bldHash = new Map();
-  for (const b of kept) {
+  for (const b of solids) {
     if (b.minH > 1.9) continue;   // overhangs and bridges: the walker passes under them
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const p of b.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
@@ -808,7 +829,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       for (let z = Math.floor(z0 / EC); z <= Math.floor(z1 / EC); z++) { const k = x * 65536 + z; (bldHash.get(k) || bldHash.set(k, []).get(k)).push(b); }
   }
   function buildingAt(x, z) {
-    for (const b of bldHash.get(Math.floor(x / EC) * 65536 + Math.floor(z / EC)) || []) if (inside([x, z], b.ring)) return b;
+    for (const b of bldHash.get(Math.floor(x / EC) * 65536 + Math.floor(z / EC)) || []) if (b.minH < 9 && inside([x, z], b.ring)) return b;
     return null;
   }
   // Put a walker that stands inside a building on the nearest open ground: for every wall near (its own and its
@@ -853,7 +874,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         if (!cell) continue;
         for (let k = 0, n = cell.length; k < n; k++) {
           const b = cell[k][0], e = cell[k][1], f0 = cell[k][2];
-          if (b.minH > 2.5 || b.broken) continue;
+          if (b.minH > 2.5 || b.broken || b.ghost && smash) continue;
           const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
           const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
           const dx = px - (ax + ux * t), dz = pz - (az + uz * t), far = dx * dx + dz * dz;
@@ -992,9 +1013,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   }
 
   return {
-    group, buildingGroup, bounds, materials: M,
+    group, buildingGroup, bounds, materials: M, footprints, openUp(more) { if (more) shutNow.push(more); else for (const o of shutNow) o.minH = 99; },
     pieces, junctions, buildings: kept, vacant, facades,
-    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, street, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
+    nearestRoadPoint, mapRoads, collide, moveWalker, ejectWalker, buildingAt, pavementY, street, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
     stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
   };
 }

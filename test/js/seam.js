@@ -41,6 +41,13 @@ export function seamGap(a, b, x, z) {
   }
   return best;
 }
+export function hostOf(lead, x, z, whole, rise) {
+  const own = ownerAt(lead, x, z);
+  if (own === lead) return null;
+  const up = rise(own, x, z), off = Math.abs(rise(lead, x, z) - up) > .5;
+  if (whole.includes(own) && (off || seamGap(lead, own, x, z) > 5)) return own;
+  return off ? whole.find(k => Math.abs(rise(k, x, z) - up) < .5) || null : null;
+}
 
 export const world = {
   uCutOn: { value: 0 }, uCutWorld: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutWide: { value: 1 }, uCutLead: { value: new THREE.Vector4() },
@@ -137,7 +144,7 @@ const maskFor = async (key, mobile) => {
 export async function createSide(key, mobile) {
   await loadSeams();
   if (!matesOf(key).length) return null;
-  const [image, edge, looks] = await Promise.all([maskFor(key, mobile), json('data/city/edge/' + key + '.json'), json('data/city/looks/' + key + '.json')]);
+  const [image, edge, looks, street] = await Promise.all([maskFor(key, mobile), json('data/city/edge/' + key + '.json'), json('data/city/looks/' + key + '.json'), json('data/city/street/' + key + (mobile ? '-m' : '') + '.json').catch(() => null)]);
   const m = MAPS[key], cell = mobile ? 1 : .5, map = new THREE.DataTexture(image.data, image.width, image.height, THREE.RedFormat);
   map.flipY = false; map.generateMipmaps = false; map.minFilter = map.magFilter = THREE.NearestFilter; map.unpackAlignment = 1; map.needsUpdate = true;
   const u = {
@@ -215,7 +222,7 @@ export async function createSide(key, mobile) {
   const at = new THREE.Vector3();
   const look = () => { const e = eyeUniform.value, v = at.set(e.x, e.z, 1).applyMatrix3(u.uCutInto.value); eye.value.set(v.x, e.y, v.y, e.w); };
   const dispose = () => { for (const m of held_) { forget(m); const [f, k] = me.first.get(m); m.onBeforeCompile = f; m.customProgramCacheKey = named(k); owned.delete(m); m.dispose(); } held_.clear(); map.dispose(); for (const m of solids) m.dispose(); for (const m of [...alphas.values(), ...copies.values()]) m.dispose(); };
-  return Object.assign(me, { key, ...borrow(key, looks), wire, light, place, look, holds, dispose, road: edgeRoads(key, edge) });
+  return Object.assign(me, { key, ...borrow(key, looks), wire, light, place, look, holds, dispose, road: edgeRoads(key, edge), street });
 }
 
 function edgeRoads(key, edge) {

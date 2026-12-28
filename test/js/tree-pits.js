@@ -1,3 +1,5 @@
+import { swap } from './street-share.js';
+
 const SY = .15, IRON = [.011, .012, .014], IRON_WORN = [.03, .024, .02];
 const SIZES = [[2.3, 1.44], [2.05, 1.3], [1.75, 1.2], [1.4, 1.1], [1.08, .98]], ROUND = 2.1;
 const PLANTED = /Newbury|Commonwealth|Marlborough|Beacon Street|Mount Vernon|Chestnut|Pinckney|Charles Street|Hanover|Tremont|Boylston/;
@@ -118,9 +120,10 @@ function shapes(T, BGU) {
   k = { soil: [soilGeometry(T, false), soilGeometry(T, true)], near: [fence(T, false, true), fence(T, true, true)], far: [fence(T, false, false), fence(T, true, false)], piece: [0, 1].map(r => [0, 1, 2, 3].map(q => panel(T, !!r, q))), plants: planting(T, BGU) };
   kit.set(T, k); return k;
 }
+const outline = (x, z, d, L, W, round) => (round ? Array.from({ length: 8 }, (_, k) => { const a = (k + .5) * Math.PI / 4; return [Math.cos(a) * ROUND / 2, Math.sin(a) * ROUND / 2]; }) : [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * L / 2, b * W / 2])).map(([a, b]) => [x + d[0] * a + d[1] * b, z + d[1] * a - d[0] * b]);
 const holds = (x, z, ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 
-export function* pitSteps(T, BGU, world, { trees, grass, grounds = [], keep = [], elevation = () => 0, inst, body }) {
+export function* pitSteps(T, BGU, world, { trees, grass, grounds = [], keep = [], elevation = () => 0, inst, body, mine = null, owed = null }) {
   const G = shapes(T, BGU), soil = [[], []], iron = [[], []], green = [], rad = [.36, .27, .2];
   const boxes = grounds.map(r => [Math.min(...r.map(p => p[0])), Math.max(...r.map(p => p[0])), Math.min(...r.map(p => p[1])), Math.max(...r.map(p => p[1])), r]);
   const lawn = (x, z) => !!grass?.(x, z), own = (x, z) => boxes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3] && holds(x, z, b[4]));
@@ -154,9 +157,21 @@ export function* pitSteps(T, BGU, world, { trees, grass, grounds = [], keep = []
     if (!fenced) continue;
     const it = { x: px, z: pz, y, rot, sx: r ? 1 : size[0] / SIZES[0][0], sz: r ? 1 : size[1] / SIZES[0][1] }; t.pit = it;
     const ring = r ? Array.from({ length: 8 }, (_, k) => { const a = (k + .5) * Math.PI / 4; return P(Math.cos(a) * ROUND / 2, Math.sin(a) * ROUND / 2); }) : [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => P(a * size[0] / 2, b * size[1] / 2));
-    it.solid = world.addObstacle(ring); it.k = iron[r].push(it) - 1;
+    soil[r].at(-1).fence = it; it.solid = world.addObstacle(ring); it.k = iron[r].push(it) - 1;
     const dice = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
-    if (!r && dice < (PLANTED.test(road.name || '') ? .55 : .16)) green.push({ x: px, z: pz, y, rot, sx: it.sx, sz: it.sz, anchor: it });
+    if (!r && dice < (PLANTED.test(road.name || '') ? .55 : .16)) green.push(it.plant = { x: px, z: pz, y, rot, sx: it.sx, sz: it.sz, anchor: it });
+  }
+  if (owed) {
+    for (const list of [...soil, ...iron, green]) swap(list, mine);
+    for (const { round: r, kind, ...at } of owed) {
+      soil[r].push(at);
+      if (!kind) continue;
+      const it = { ...at, sx: r ? 1 : at.sx / SIZES[0][0], sz: r ? 1 : at.sz / SIZES[0][1] };
+      at.fence = it; iron[r].push(it);
+      it.solid = world.addObstacle(outline(at.x, at.z, [Math.cos(at.rot), -Math.sin(at.rot)], at.sx, at.sz, r));
+      if (kind > 1) green.push(it.plant = { ...it, anchor: it });
+    }
+    for (const list of iron) list.forEach((it, k) => { it.k = k; });
   }
   yield;
   const mat = soilMaterial(T), leaf = new T.MeshStandardMaterial({ vertexColors: true, roughness: .85, side: T.DoubleSide }), out = [];
@@ -168,5 +183,6 @@ export function* pitSteps(T, BGU, world, { trees, grass, grounds = [], keep = []
     out.push(near, far);
   }
   if (green.length) out.push(inst(G.plants.clone(), leaf, green, false, 62, 2, true));
+  for (const b of out) b.pit = true;
   return { soil: soil[0].length + soil[1].length, fences: iron[0].length + iron[1].length, planted: green.length, all: [...soil[0], ...soil[1]] };
 }

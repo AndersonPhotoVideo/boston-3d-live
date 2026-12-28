@@ -97,7 +97,7 @@ function crown(k) {
     for (const [a, b] of [[-31, -23.9], [-23.9, -19.6], [19.6, 23.9], [23.9, 31]]) { const f = front(at(a), at(b)); open(f, .4, f.L - .4); }
     line.forEach((p, i) => { if (!streets.includes(p)) return; const f = front(p, line[(i + 1) % line.length]); if (f.L > 12) for (let s = 3; s + 5 < f.L; s += 9) open(f, s, s + 5); });
   }
-  slab(k, T, X(-7.6), X(7.6), -2, .7, COLS, CORN - .5, stone, { finish: SURF.ASHLAR, bottom: true });
+  slab(k, T, X(-7.6), X(7.6), -2, .7, COLS - .02, CORN - .5, stone, { finish: SURF.ASHLAR, bottom: true });
   slab(k, T, X(-8.1), X(8.1), -2, 1.25, CORN - .5, CORN, trim, { finish: SURF.LIMESTONE, bottom: true });
   const P = (x, y, d) => xyz(T, X(x), d, y), n3 = (x, y, d) => [T.u[0] * x + T.n[0] * d, y, T.u[1] * x + T.n[1] * d], out = n3(0, 0, 1), apex = CORN + 2.6;
   k.poly([P(-7.8, CORN, .75), P(7.8, CORN, .75), P(0, apex, .75)], stone, SURF.ASHLAR, out);

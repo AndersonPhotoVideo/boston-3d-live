@@ -2,7 +2,7 @@ import { chapels, southTrim, arlingtonStreet } from './chapels.js';
 import { OLD_SOUTH_PORCH, oldSouthMass, oldSouthPart, oldSouthPiers, oldSouthTrim } from './oldsouth.js';
 import { buildCivic } from './civic.js';
 import { sculpt } from './relief.js';
-import { detailTrinity } from './trinity.js';
+import { trinityChurch, trinityWalls, trinityFloor, trinityBulk } from './trinity.js';
 import { buildLibrary } from './library.js';
 import { finish } from './steps.js';
 // Back Bay landmarks: hand-checked massing for the skyline and Copley Square buildings.
@@ -158,11 +158,6 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     const g = gbFor(wm), gr = gbFor(roofM);
     const shaped = p.roof && p.roof !== 'flat';
     const o = obb(p.roofRing || r);
-    // The transept ridges run back into the crossing along the short axis.
-    if(p.crossRidge) {
-      const {u,v,a,b}=o;
-      Object.assign(o,{u:v,v:[-u[0],-u[1]],a:b,b:a});
-    }
     let rh = p.roofH ?? (p.roof === 'dome' || p.roof === 'round' ? o.b : shaped ? Math.min(o.b * 0.8, 8) : 0);
     if (!shaped) rh = 0;
     const y0 = SY + (p.minH || 0), yTop = SY + p.h, y1 = Math.max(y0 + 0.5, yTop - rh);
@@ -180,8 +175,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     if (!shaped) return;
     const yR = y1 + rh;
     if (p.roof === 'pyramidal') {
-      // Boundary nodes are not necessarily spaced evenly around a roof.
-      const c = lm.slug==='trinity-church' ? o.c : centroid(r);
+      const c = centroid(r);
       for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; gr.poly([[a[0], y1, a[1]], [b[0], y1, b[1]], [c[0], yR, c[1]]], roofCol, rs); fixUp(gr); }
     } else if (p.roof === 'dome' || p.roof === 'round') {
       dome(gr, o.c[0], o.c[1], o.a, o.b, o.u, y1, rh, roofCol, rs, 24, 8);
@@ -331,30 +325,8 @@ export function* landmarkSteps(THREE, world, opts = {}) {
       else if (f.type === 'sign') for (const m of citgoSign(THREE, f, { SY, g: gbFor(metal), lin, rot: 15.945 })) extra.push(m);
     }
   }
-  // One local frame for every part of Trinity's crossing. The mapped
-  // perimeter includes intermediate points along its west edge.
-  const crossing=obb(open(LANDMARKS.find(m=>m.slug==='trinity-church').parts.find(p=>p.id==='way/240278719').ring));
-  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
-  const towerRing=inset=>corners.map(([s,t])=>at(crossing,s*(crossing.a-inset),t*(crossing.b-inset)));
-  // The porch has its own pitched and carved profile. Keep the OSM
-  // footprints as collision walls, excluding the old box infill from the mesh.
   function revised(p,lm) {
-    if(lm.slug===LIBRARY)return null;
-    if(lm.slug==='trinity-church') {
-      if(['714','715','716','717','718','720','722'].includes(p.id.slice(-3)))return null;
-      const h=p.h===45?34:p.h===64?54:p.h;
-      const part={...p,h,roofH:h===34?8.5:p.roofH,wall:'#aa8d79',surf:15,roofColour:'#714032',roofMat:'slate'};
-      // The L-shaped garden walk is open below its timber fascia.
-      if(p.id==='way/240387884')Object.assign(part,{minH:4.05,roof:null,roofColour:'#534843'});
-      if(p.id==='way/240387882')Object.assign(part,{roofColour:'#704338',roofH:4.1});
-      if(p.id==='way/240278719')part.ring=towerRing(0);
-      if(p.id==='way/240278712'||p.id==='way/240278713')
-        Object.assign(part,{crossRidge:true,h:30.8,roofH:7.8,roofColour:'#474546'});
-      if(p.id==='way/240387883')Object.assign(part,{h:26.15,roofH:4.4,roofColour:'#424748'});
-      if(p.id==='way/240387877'||p.id==='way/240387881')
-        Object.assign(part,{roofH:4.3,roofColour:'#424748'});
-      return part;
-    }
+    if(lm.slug===LIBRARY||lm.slug==='trinity-church')return null;
     if(lm.slug==='old-south-church')return oldSouthPart(p);
     if(lm.slug==='arlington-street-church')return {...p,roofRing:[[565.4,-54.24],[595.33,-56.43],[597.01,-33.53],[567.08,-31.34]]};
     // Mother Church: the 1906 extension is pale Bedford limestone, the 1894 church grey Concord granite (Tylers_205854).
@@ -371,12 +343,14 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     yield;
     stats.landmarks++;
     for (const p of lm.parts) { const v=revised(p,lm); if(v){emitPart(v,lm); stats.parts++;} }
-    if (world && world.addObstacle) for (const p of lm.parts) if ((p.minH || 0) < 2.5) for (const ring of p.id === OLD_SOUTH_PORCH ? oldSouthPiers() : [open(p.ring)]) { world.addObstacle(ring); stats.obstacles++; }
+    if (world && world.addObstacle && lm.slug !== 'trinity-church') for (const p of lm.parts) if ((p.minH || 0) < 2.5) for (const ring of p.id === OLD_SOUTH_PORCH ? oldSouthPiers() : [open(p.ring)]) { world.addObstacle(ring); stats.obstacles++; }
+    if (world && world.addObstacle && lm.slug === 'trinity-church') for (const ring of trinityWalls(lm.parts)) { world.addObstacle(open(ring)); stats.obstacles++; }
+    if (world && world.pavementY && lm.slug === 'trinity-church') { const base = world.pavementY; world.pavementY = (x, z, ref) => { const h = trinityFloor(x, z); return h > 0 ? .15 + h : base(x, z, ref); }; world.bulk = trinityBulk; }
   }
   // features need OSM ids for part selection
   for (const lm of selected) { yield; lm._ids = lm.parts.map(p => p.id); if(lm.slug!=='trinity-church'&&lm.slug!==LIBRARY)features(lm); }
   yield;
-  const tools=sculpt({g:gbFor(body),lin,cyl,THREE,extra,landmarks:!opts.monuments&&!opts.only,crossing,replaced:opts.replaced});
+  const tools=sculpt({g:gbFor(body),lin,cyl,THREE,extra,landmarks:!opts.monuments&&!opts.only,replaced:opts.replaced});
   if(opts.monuments){
     buildCivic(tools,{world,g:gbFor(body),lin,cyl,dome,monuments:opts.monuments});
     stats.landmarks=2;
@@ -402,29 +376,14 @@ export function* landmarkSteps(THREE, world, opts = {}) {
     south.addLevel(new THREE.Group(),100,.08);
     extra.push(south);
     yield;
-    // A separate, tightly bounded buffer keeps this detail out of other views.
-    const trim=new GB();
-    yield* detailTrinity(sculpt({g:trim,lin,cyl,THREE,extra,landmarks:false}),{
-      lin,cyl,g:trim,mobile:opts.mobile,parts:LANDMARKS.find(m=>m.slug==='trinity-church').parts
-    });
-    yield;
-    const ornament=new THREE.Mesh(trim.geo(),body);
-    ornament.name='Trinity · carved masonry and glazing';
-    ornament.castShadow=ornament.receiveShadow=true;
-    extra.push(ornament);
-    yield;
-    if(selected.some(l=>l.slug===LIBRARY))extra.push(yield* buildLibrary(THREE,{GB,lin,mobile:opts.mobile}));
-    yield;
-    for(const [x,z] of towerRing(.62)){
-      const b=gbFor(body);
-      cyl(b,x,z,.42,1.48,26.2,28,lin('#693b31'),16,3,false);
-      cyl(b,x,z,1.48,1.48,28,40.4,lin('#9e7768'),16,15,false);
-      cyl(b,x,z,1.52,1.7,40.13,40.4,lin('#663225'),16,0,false);
-      for(const y of [29,33.1,37.7,39.94])cyl(b,x,z,1.53,1.54,y,y+.19,lin('#693b31'),16);
-      cyl(b,x,z,1.7,1.7,40.4,40.81,lin('#663225'),16);
-      cyl(b,x,z,1.7,.045,40.81,45.7,lin('#733627'),16,4);
-      cyl(b,x,z,.081,.065,45.67,46.45,lin('#382f26'),8);
+    for(const [name,part] of yield* trinityChurch(THREE,{lin,mobile:opts.mobile})){
+      const mesh=new THREE.Mesh(part.geo(),body);
+      mesh.name=`Trinity · ${name}`;
+      mesh.castShadow=mesh.receiveShadow=true;
+      extra.push(mesh);
+      yield;
     }
+    if(selected.some(l=>l.slug===LIBRARY))extra.push(yield* buildLibrary(THREE,{GB,lin,mobile:opts.mobile}));
   }
   const group = new THREE.Group(); group.name = 'BackBayLandmarks';
   yield;

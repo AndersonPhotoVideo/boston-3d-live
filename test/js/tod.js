@@ -107,6 +107,10 @@ function sample(at, out) {
   return LINE[t < .5 ? i : i + 1][2];
 }
 const KEYS = Object.keys(GOLDEN);
+function sunAt(at) {
+  const i = spanAt(at), a = LINE[i], b = LINE[i + 1], t = b[0] > a[0] ? (at - a[0]) / (b[0] - a[0]) : 0, way = mix(a[4], b[4], t) * Math.PI / 180;
+  return [Math.cos(way), mix(a[3].angle, b[3].angle, t), Math.sin(way)];
+}
 const clone = p => Object.fromEntries(KEYS.map(k => [k, Array.isArray(p[k]) ? p[k].slice() : p[k]]));
 const dist = (a, b) => {
   let d = 0;
@@ -160,6 +164,7 @@ export function createTimeOfDay({ light, post, renderer, mobile }) {
     if (running && !held) {
       at = (at + dt * rate / 60) % ROUND;
       if (!moving && !indoors && (due -= dt) <= 0) { due = mobile ? .2 : .1; const was = mode; mode = sample(at, cur); if (was !== mode) sync(); apply(); }
+      else if (!moving && !indoors && !mobile) light.sweep(...sunAt(at));
       else if (moving) mode = sample(at, want);
     }
     if (!moving) return;

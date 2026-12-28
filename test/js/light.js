@@ -290,16 +290,19 @@ export function lightCity(scene, renderer, mobile) {
   let wideTime = 0, wideYaw = 0, stale = true;
   // Centre a light's shadow map on a point, in whole shadow-map pixels, or every shadow edge jumps each time it follows the viewer.
   function aim(light,x,y,z,radius,reach,size) {
-    const texel=2*radius/size, side=new T.Vector3(0,1,0).cross(shade).normalize(), rise=shade.clone().cross(side);
-    const at=new T.Vector3(x,y,z), a=at.dot(side), b=at.dot(rise);
+    const texel=2*radius/size, head=light.shadow.camera.up, side=head.clone().cross(shade);
+    if(side.lengthSq()<.04)side.set(0,1,0).cross(shade);
+    const rise=shade.clone().cross(side.normalize());head.copy(rise);
+    const at=new T.Vector3(x,y,z), pin=light.userData.pin||=at.clone(), way=at.clone().sub(pin), a=way.dot(side), b=way.dot(rise);
     at.addScaledVector(side,Math.round(a/texel)*texel-a).addScaledVector(rise,Math.round(b/texel)*texel-b);
+    pin.copy(at);
     light.target.position.copy(at);
     light.position.copy(at).addScaledVector(shade,reach);
   }
   function widen(x,y,z,yaw) {
     const now=performance.now(), since=now-wideTime, moved=Math.hypot(x-wideAt.x,z-wideAt.z), slip=wideDir.dot(shade), lit=slip<.9999, turned=Math.cos(yaw-wideYaw)<.86;   // trees are only drawn the way you look
     const ease=1+(api.rest||0);
-    if (!(moved>(ease>1?80:60) || lit&&since>120 || slip<.9999999&&since>4000 || turned&&since>400*ease || stale&&since>2500*ease)) return;
+    if (!(moved>(ease>1?80:60) || lit&&since>120 || slip<.9999999&&since>4000 || !mobile&&since>500&&swept(wideDir)>.8 || turned&&since>400*ease || stale&&since>2500*ease)) return;
     wideAt.set(x,y,z); wideDir.copy(shade); wideTime=now; wideYaw=yaw; stale=false;
     const c=wide.shadow.camera, reach=WIDE+360;
     c.left=c.bottom=-WIDE; c.right=c.top=WIDE; c.far=reach*2; c.updateProjectionMatrix();
@@ -379,15 +382,19 @@ export function lightCity(scene, renderer, mobile) {
     aim(sun,x,y,z,radius,reach,size);
     renderer.shadowMap.needsUpdate=true;
   }
-  const still = new T.Vector3(), up = new T.Vector3(0,1,0), TICK = mobile ? 1000 : 200;
-  let twist = 0, shadeAt = 0;
+  const still = new T.Vector3(), up = new T.Vector3(0,1,0);
+  let twist = 0, shadeAt = 0, leanAt = -Infinity;
+  const swept = from => Math.acos(Math.min(1,from.dot(dir)))*60/Math.max(.004,dir.y*dir.y);
   function point(a) { twist = a; dir.copy(still).applyAxisAngle(up, a); uniforms.skySpin.value.set(Math.cos(a),Math.sin(a)); }
-  function turn(a) { point(a); shade.copy(dir); lastX = Infinity; }
+  function turn(a) { for (const l of [sun,wide]) l.shadow.camera.up.applyAxisAngle(up, a-twist); point(a); shade.copy(dir); lastX = Infinity; }
+  function lean(a) { if (Math.abs(a-twist) < 1e-4) return; point(a); leanAt = performance.now(); }
   function follow(now) {
-    const slip = shade.dot(dir);
-    if (slip > .99999999 || !now && slip > .99995 && performance.now()-shadeAt < TICK) return;
-    shade.copy(dir); shadeAt = performance.now(); lastX = Infinity;
+    const slip = shade.dot(dir), t = performance.now();
+    if (slip > 1-1e-14 || !now && (mobile ? slip > .99999999 || slip > .99995 && t-shadeAt < (t-leanAt < 500 ? 120 : 1000) : swept(shade) < (large ? .4 : .027))) return;
+    shade.copy(dir); shadeAt = t; lastX = Infinity;
   }
+  function carry(to) { for (const l of [sun,wide]) { const p = l.userData.pin; if (p) [p.x,p.z] = to(p.x,p.z); } }
+  function sweep(hx,angle,hz) { still.set(hx, Math.tan(angle*Math.PI/180), hz).normalize();point(twist); }
   function setAngle(angle) {
     still.set(-.942,Math.tan(angle*Math.PI/180),.336).normalize();turn(twist);
     sun.color.set(0xffd7ab).lerp(new T.Color(0xfff6e8),angle/65);
@@ -399,7 +406,7 @@ export function lightCity(scene, renderer, mobile) {
   // sun or moon elevation in degrees; the colour and intensity ramps follow it exactly as setAngle always did.
   const hi = new T.Color(), v3 = (u, a) => uniforms[u].value.fromArray(a);
   function look(p) {
-    still.set(p.hx, Math.tan(p.angle*Math.PI/180), p.hz).normalize();point(twist);
+    sweep(p.hx, p.angle, p.hz);
     sun.color.setRGB(...p.sunLo).lerp(hi.setRGB(...p.sunHi), p.angle/65);
     sun.intensity = p.sunI0 + p.angle*p.sunIk;
     fill.color.setRGB(...p.fillSky); fill.groundColor.setRGB(...p.fillGround);
@@ -416,7 +423,7 @@ export function lightCity(scene, renderer, mobile) {
       flood.b[i].set(f ? f.rgb[0]*f.i*amount : 0, f ? f.rgb[1]*f.i*amount : 0, f ? f.rgb[2]*f.i*amount : 0, 0);
     }
   }
-  const api={wire,position,turn,still,get twist(){return twist;},water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD,rest:0};
+  const api={wire,position,turn,lean,carry,sweep,still,get twist(){return twist;},water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD,rest:0};
   return api;
 }
 

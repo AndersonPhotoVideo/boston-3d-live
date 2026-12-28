@@ -448,7 +448,7 @@ export function createSim(graph, opts) {
     if (fits(c, x, z, h)) { c.vx = (x - c.x) / dt; c.vz = (z - c.z) / dt; c.x = x; c.z = z; c.h = h; c.gone += d; c.spin -= d; c.jam = 0; c.steer += (-c.side * .3 - c.steer) * Math.min(1, dt * 4); }
     else { c.vx = c.vz = c.push = 0; c.jam += dt; if (met && !met.mode && met.v < .1) met.asked = now; }
     c.brake = false; c.dive = c.roll = 0;
-    if (c.gone > 5 || c.jam > 1.2) { c.vx = c.vz = 0; c.mode = 2; c.still = 0; c.timer = .3; recover(c); if (!c.mode) c.blocked = 4; }
+    if (c.gone > 5 || c.jam > 1.2) { c.vx = c.vz = 0; c.mode = 2; c.still = 0; c.timer = .3; rejoin(c); if (!c.mode) c.blocked = 4; }
   }
   // Held against a car for a moment, yours shoves it along: at walking pace, for it has its brakes on. What it meets is
   // shoved in turn, or it slips off to the side.
@@ -474,6 +474,7 @@ export function createSim(graph, opts) {
   }
   // Off the lane: knocked, standing, shoved or backing. The road may rise or fall under it.
   function loose(c, dt) {
+    if (!(dt > 0)) return;
     if (c.mode !== 1 && c.mode !== 3 && now - c.leanAt < .2 && now - c.leanFrom > .3) { c.mode = 3; c.jam = 0; c.push = .3; c.hazard = c.brake = true; }
     const was = opts.height && opts.height(c.x, c.z);
     if (c.mode === 3) shoved(c, dt); else if (c.mode === 4) reverse(c, dt); else slide(c, dt);
@@ -501,7 +502,7 @@ export function createSim(graph, opts) {
     c.front = null; c.mode = 1; c.timer = 0; c.still = 0; c.hazard = true; c.brake = true; c.v = 0; c.a = 0; c.lat = c.latTo = 0; c.passTill = -1; c.blink = 0;
   }
   function slide(c, dt) {
-    if (c.mode === 2) { c.still += dt; c.timer -= dt; if (c.over) return; if (c.rock) c.roll = c.rock *= Math.exp(-dt * 5); if (c.timer < 0) { c.timer = 1.5; recover(c); } return; }
+    if (c.mode === 2) { c.still += dt; c.timer -= dt; if (c.over) return; if (c.rock) c.roll = c.rock *= Math.exp(-dt * 5); if (c.timer < 0) { c.timer = 1.5; rejoin(c); } return; }
     const flying = c.toss && tosser.step(c, dt, false), sp = Math.hypot(c.vx, c.vz), n = flying ? c.toss.still ? 0 : 1 : Math.max(0, sp - (c.over ? 4.5 : 7.5) * dt), k = sp > 0 ? n / sp : 0;
     if (!flying) { c.vx *= k; c.vz *= k; c.w *= Math.exp(-dt * (real.on ? 1.9 : 2.6)); c.h = wrap(c.h + c.w * dt); c.x += c.vx * dt; c.z += c.vz * dt; }
     if (opts.collide && !flying) for (let e = -1; e < 2; e += 2) {   // both ends against walls
@@ -509,16 +510,16 @@ export function createSim(graph, opts) {
       if (!f.hit) continue;
       c.x = f.x - ox; c.z = f.z - oz; if (real.on) { const l = Math.hypot(f.nx, f.nz) || 1, qx = c.x + ox - f.nx / l * c.hw, qz = c.z + oz - f.nz / l * c.hw, v = scrape(c, f.nx, f.nz, qx, qz); if (v > 1.5) sim.onHit?.(blowOn(c, qx, qz, f.nx / l, f.nz / l, v, 'wall', null)); continue; } const vn = c.vx * f.nx + c.vz * f.nz; if (vn < 0) { c.vx -= 1.2 * vn * f.nx; c.vz -= 1.2 * vn * f.nz; }
     }
-    for (let i = 0; i < list.length; i++) {   // into the next car: some of it carries on
-      const o = list[i]; if (o === c || !overlap(c, o, .02)) continue;
+    for (let i = 0; i < list.length + kin.length; i++) {   // into the next car: some of it carries on
+      const o = list[i] || kin[i - list.length]; if (o === c || o.on === false || o.of && o.of === c.twin || !overlap(c, o, .02) || o.of && !o.solid()) continue;
       const nx = touch.nx, nz = touch.nz; c.x += nx * touch.depth; c.z += nz * touch.depth; if (flying) { c.toss.x = c.x; c.toss.z = c.z; }
       if (real.on) {
         const v = collideCars(c, o, nx, nz); if (v < .6) continue; const a = result.a, b = result.b, ax = a.dx, az = a.dz, aw = a.dw, px = result.x, pz = result.z;
-        knock(o, b.dx, b.dz, px, pz, -b.dw, c); c.vx += ax; c.vz += az; c.w = clamp(c.w - aw, -6, 6); if (flying) c.toss.hit(px, c.toss.cy, pz, ax * c.toss.M, 0, az * c.toss.M);
+        o.knock(b.dx, b.dz, px, pz, -b.dw, c); c.vx += ax; c.vz += az; c.w = clamp(c.w - aw, -6, 6); if (flying) c.toss.hit(px, c.toss.cy, pz, ax * c.toss.M, 0, az * c.toss.M);
         const dv = Math.hypot(ax, az); if (dv > 1) sim.onHit?.(blowOn(c, px, pz, nx, nz, dv, 'car', o)); continue;
       }
       const vn = (c.vx - o.vx) * nx + (c.vz - o.vz) * nz;
-      if (vn < -.6) { c.vx -= vn * .6 * nx; c.vz -= vn * .6 * nz; knock(o, vn * .5 * nx, vn * .5 * nz, c.x, c.z); }
+      if (vn < -.6) { c.vx -= vn * .6 * nx; c.vz -= vn * .6 * nz; o.knock(vn * .5 * nx, vn * .5 * nz, c.x, c.z); }
     }
     if (you.on && you.car && level(c) && overlap(c, you, .02)) { c.x += touch.nx * touch.depth; c.z += touch.nz * touch.depth; }
     if (real.on && !flying) { c.rockV += (-c.rock * 90 - c.rockV * 5) * dt; c.rock = clamp(c.rock + c.rockV * dt, -.13, .13); c.roll = c.over ? 0 : c.rock; c.dive = 0; } else c.dive = c.roll = 0;
@@ -527,6 +528,7 @@ export function createSim(graph, opts) {
   }
   // Back onto the nearest lane it still more or less points along, or onto the turn it was knocked into: past its line it
   // counts as standing in the junction, and clears it first (gates).
+  function rejoin(c) { if (c.torn && sim.mine && !sim.mine(c.x, c.z)) return; recover(c); if (!c.mode) c.seamAt = 0; }
   function recover(c) {
     const k = kinds[c.kind], fx = c.x + Math.sin(c.h) * (c.hl - c.nose), fz = c.z - Math.cos(c.h) * (c.hl - c.nose), loose = c.still > 25;
     let best = null, bs = 0, bl = 0, cost = 9;

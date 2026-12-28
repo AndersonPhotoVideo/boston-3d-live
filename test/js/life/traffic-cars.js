@@ -109,7 +109,7 @@ function carMaterial(T, shared, cabin, privacy) {
       flat varying vec4 vPaint, vState;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = iR*normal.x + iU*normal.y + iB*normal.z;')
       .replace('#include <begin_vertex>', `
-      vKind = int(aKind.x*255. + .5); vOpen = aKind.y; vHurt = aKind.z; vTall = aKind.w; vPaint = iCol; vState = iState;
+      vKind = int(aKind.x*255. + .5); vOpen = aKind.y; vHurt = aKind.z; vTall = aKind.w; vPaint = iCol; if (vPaint.w > 1.5) vPaint.w -= 2.; vState = iState;
       vLocal = position*${UNIT};
       if (vKind == SIGN && iState.w < .5) vLocal = vec3(0., .5, 0.);   // the roof sign: only on taxis
       vec3 away = (inverse(modelMatrix)*vec4(cameraPosition, 1.)).xyz - iP;
@@ -261,7 +261,7 @@ function carMaterial(T, shared, cabin, privacy) {
       reflectedLight.indirectDiffuse *= vOpen; reflectedLight.indirectSpecular *= .25 + .75*vOpen; reflectedLight.directSpecular *= smoothstep(.2, .7, vOpen); reflectedLight.directDiffuse *= .35 + .65*smoothstep(.1, .6, vOpen);`);
     if (inside) s.fragmentShader = '#define NEAR\n' + s.fragmentShader;
   };
-  m.userData.cutAt = 'iP';
+  m.userData.cutAt = 'iP*step(iCol.w, 1.5)';
   m.customProgramCacheKey = () => 'traffic-car' + (inside ? '-near' : '');
   return m;
 }
@@ -277,7 +277,7 @@ function groundMaterial(T, shared) {
     bool out1(float bit) { return mod(floor(iD.w/bit + .01), 2.) > .5; }
     void main() {
       what = int(position.z + .5); vec3 f = iF.xyz, r = normalize(vec3(-f.z, 0., f.x)), u = cross(r, f), at = iA.xyz;
-      vec2 c = position.xy; box = iC.xyz; amount = vec4(iA.w, iF.w, iC.w, 0.); bool off = false;
+      vec2 c = position.xy; box = iC.xyz; amount = vec4(iA.w > 1.5 ? iA.w - 2. : iA.w, iF.w, iC.w, 0.); bool off = false;
       vec3 sun = transpose(mat3(modelMatrix))*uSun, seen = (inverse(modelMatrix)*vec4(cameraPosition, 1.)).xyz;
       float low = max(sun.y, .05), run = min(iC.z*length(sun.xz)/low, 6.5); vec2 away = -normalize(sun.xz)*run;
       slip = vec2(dot(away, r.xz), dot(away, normalize(f.xz)));
@@ -373,7 +373,7 @@ export function* carSteps(T, { max, mobile }) {
   const below = new T.InstancedInterleavedBuffer(new Float32Array(max * 16), 16, 1).setUsage(T.DynamicDrawUsage), under = below.array;
   ['iA', 'iF', 'iC', 'iD'].forEach((key, i) => quad.setAttribute(key, new T.InterleavedBufferAttribute(below, 4, i * 4)));
   quad.boundingSphere = everywhere; quad.instanceCount = 0;
-  const flat = groundMaterial(T, shared); flat.side = T.DoubleSide; flat.userData.cutAt = 'iA.xyz';
+  const flat = groundMaterial(T, shared); flat.side = T.DoubleSide; flat.userData.cutAt = 'iA.xyz*step(iA.w, 1.5)';
   const ground = new T.Mesh(quad, flat); ground.name = 'Traffic: shadows and lamps'; ground.frustumCulled = false; ground.renderOrder = 2; ground.matrixAutoUpdate = false;
   group.add(ground);
 
@@ -408,13 +408,13 @@ export function* carSteps(T, { max, mobile }) {
       const d = Math.hypot(x - eye.x, y + 1 - eye.y, z - eye.z); let l = level[id];
       l = level[id] = d < steps[0] - (l === 0 ? -2 : 0) ? 0 : d < steps[1] + (l === 1 || l === 0 ? 5 : 0) || c.torn && d < 110 ? 1 : 2;
       const on = (clock * 1.45 + id * .37) % 1 < .52, left = on && (c.hazard || c.blink < 0) ? 1 : 0, right = on && (c.hazard || c.blink > 0) ? 1 : 0;
-      const stop = c.brake ? 1 : 0, type = c.kind === TAXI ? 1 : c.kind === BUS ? 2 : c.livery || 0, tint = id * 3;
+      const stop = c.brake ? 1 : 0, type = c.kind === TAXI ? 1 : c.kind === BUS ? 2 : c.livery || 0, tint = id * 3, fade = c.mode ? c.fade + 2 : c.fade;
       // The body leans and dips on its springs; the wheels stay on the road.
       const p = -c.dive, cp = Math.cos(p), sp = Math.sin(p), cq = Math.cos(c.roll), sq = Math.sin(c.roll);
       const Fx = fx * cp + ux * sp, Fy = fy * cp + uy * sp, Fz = fz * cp + uz * sp, Ux = ux * cp - fx * sp, Uy = uy * cp - fy * sp, Uz = uz * cp - fz * sp;
       const own = c.torn && l < 2 ? c.torn.shell(l) : null;
-      put(own || shells[l][k.body], rx * cq + Ux * sq, ry * cq + Uy * sq, rz * cq + Uz * sq, Ux * cq - rx * sq, Uy * cq - ry * sq, Uz * cq - rz * sq, -Fx, -Fy, -Fz, x, y, z, tint, c.fade, stop, left, right, type);
-      if (own) c.torn.hang(put, own.a, tint, c.fade, type);
+      put(own || shells[l][k.body], rx * cq + Ux * sq, ry * cq + Uy * sq, rz * cq + Uz * sq, Ux * cq - rx * sq, Uy * cq - ry * sq, Uz * cq - rz * sq, -Fx, -Fy, -Fz, x, y, z, tint, fade, stop, left, right, type);
+      if (own) c.torn.hang(put, own.a, tint, fade, type);
       const set = l === 0 ? wheels[0] : l === 1 || k.body === BUS && !mobile ? wheels[1] : null;
       if (set) {
         const size = b.R / WHEEL_R, roll = c.spin / b.R, cr = Math.cos(roll) * size, sr = Math.sin(roll) * size;
@@ -422,11 +422,11 @@ export function* carSteps(T, { max, mobile }) {
           const side = q & 1 ? 1 : -1, turn = q < 2 ? c.steer : 0, ct = Math.cos(turn), st = Math.sin(turn), ahead = b.hl - (q < 2 ? b.nose : b.nose + b.base);
           const gx = fx * ct + rx * st, gy = fy * ct + ry * st, gz = fz * ct + rz * st, ox = (rx * ct - fx * st) * size * -side, oy = (ry * ct - fy * st) * size * -side, oz = (rz * ct - fz * st) * size * -side;
           put(set, ox, oy, oz, ux * cr + gx * sr, uy * cr + gy * sr, uz * cr + gz * sr, (gx * cr - ux * sr) * side, (gy * cr - uy * sr) * side, (gz * cr - uz * sr) * side,
-            x + fx * ahead + rx * side * b.track + ux * b.R, y + fy * ahead + ry * side * b.track + uy * b.R, z + fz * ahead + rz * side * b.track + uz * b.R, tint, c.fade, stop, 0, 0, type);
+            x + fx * ahead + rx * side * b.track + ux * b.R, y + fy * ahead + ry * side * b.track + uy * b.R, z + fz * ahead + rz * side * b.track + uz * b.R, tint, fade, stop, 0, 0, type);
         }
       }
       const o = shadows++ * 16;
-      under[o] = c.x; under[o + 1] = tip || high ? c.floorY ?? y - high : y; under[o + 2] = z; under[o + 3] = c.fade; under[o + 4] = fx; under[o + 5] = fy; under[o + 6] = fz; under[o + 7] = sun(c);
+      under[o] = c.x; under[o + 1] = tip || high ? c.floorY ?? y - high : y; under[o + 2] = z; under[o + 3] = fade; under[o + 4] = fx; under[o + 5] = fy; under[o + 6] = fz; under[o + 7] = sun(c);
       under[o + 8] = k.hl; under[o + 9] = k.hw; under[o + 10] = k.H; under[o + 11] = stop; under[o + 12] = k.lamp[0]; under[o + 13] = k.lamp[1]; under[o + 14] = k.lamp[2]; under[o + 15] = c.torn ? c.torn.lamps : 0;
     }
     for (let i = 0; i < sets.length; i++) { const s = sets[i]; s.g.instanceCount = s.n; if (s.n) send(s.buffer, s.n * STRIDE); }
