@@ -306,7 +306,7 @@ function floodlit(key,data){
   }[key]||[];
   if(key==='kendall')lights.push({x:-251.9,y:34,z:270,r:70,rgb:[1,.86,.62],i:4.5},{x:-342.4,y:22,z:332.2,r:44,rgb:[1,.84,.6],i:3.5});
   const dome=data.stateDome;
-  if(dome&&(key==='common'||key==='beacon'))lights.push({x:dome[8][0],y:26,z:dome[8][1],r:95,rgb:[1,.78,.42],i:24});   // State House and its gilded dome
+  if(dome&&(key==='common'||key==='beacon'))lights.push({x:dome[8][0],y:26,z:dome[8][1],r:95,rgb:[1,.78,.42],i:5});   // State House and its gilded dome
   for(const f of lights)addFlood(f);
 }
 // A district, built a piece at a time (js/steps.js) and kept off screen: the one on screen keeps drawing meanwhile.

@@ -109,10 +109,10 @@ export function createMarks(G) {
   function ring(spot, { r = 4.5, colour = '#ffd23c', tall = 3 } = {}) {
     const f = looks(), g = new T.Group(), wall = geo.wall ||= new T.CylinderGeometry(1, 1, 1, 36, 1, true).translate(0, .5, 0), disc = geo.disc ||= new T.RingGeometry(.82, 1, 40).rotateX(-PI / 2).translate(0, .08, 0);
     const a = flat(colour, { map: f.shade, transparent: true, opacity: .5, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }), b = flat(colour, { transparent: true, opacity: .85, depthWrite: false }), w = new T.Mesh(wall, a), d = new T.Mesh(disc, b); w.scale.set(r, tall, r); d.scale.set(r, 1, r); g.add(w, d); g.name = 'Hustle ring'; g.renderOrder = 4;
-    const p = G.pin(g, spot), o = { spot, w, d, a, tall, g, move(s) { o.spot = s; p.move(s); }, free() { live.delete(o); p.free(); a.dispose(); b.dispose(); } }; live.add(o); return o;
+    const p = G.pin(g, spot), o = { spot, w, d, a, r, tall, g, move(s) { o.spot = s; p.move(s); }, free() { live.delete(o); p.free(); a.dispose(); b.dispose(); } }; live.add(o); return o;
   }
   return { gate, chevrons, ring, update(dt) {
     time += dt; const k = .5 + .5 * sin(time * 3.4); if (trail?.mesh.visible) trail.mesh.material.opacity = .55 + .35 * k;
-    for (const o of live) { const d = G.dist(o.spot); o.g.visible = d < 420; if (!o.g.visible) continue; o.w.scale.y = o.tall * (.85 + .15 * k + min(1, max(0, (d - 16) / 70)) * 6); o.a.opacity = d < 4 ? .2 : .3 + .22 * k; }
+    for (const o of live) { const d = G.dist(o.spot); o.g.visible = d < 420; if (!o.g.visible) continue; const far = min(1, max(0, (d - 16) / 70)), slim = o.r * (1 - .8 * far); o.w.scale.set(slim, o.tall * (.85 + .15 * k + far * 6), slim); o.a.opacity = d < 4 ? .2 : .3 + .22 * k; }
   } };
 }

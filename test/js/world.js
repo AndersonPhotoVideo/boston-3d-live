@@ -14,7 +14,7 @@ import { isNarrow, laneStep } from './narrow-rows.js';
 import { JOINS } from './kerb-joins.js';
 import { blocks, carve, lining, remade } from './passage.js';
 import { VERGES } from './road-verges.js';
-import { refine } from './crest.js';
+import { refine, sheet } from './crest.js';
 import { share } from './squeeze.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps(THREE, BGU, B, opts)); }
@@ -605,9 +605,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   };
   const ground = add3(groundGeo, layerMat(M.ground), 'ground', -6);
   // The draped hill ground ends just past the map (the hill is flat by then). A flat sheet under it carries the pavement on to the horizon.
-  if (opts.elevation) { const g = new THREE.PlaneGeometry(9000, 9000, cells, cells).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i));
-    add3(g, ground.material, 'ground far', -7); }
+  if (opts.elevation) add3(yield* sheet(THREE, 9000, cells, SIDEWALK_Y, opts.elevation), ground.material, 'ground far', -7);
   const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
   if (port) {

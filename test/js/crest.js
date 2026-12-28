@@ -55,6 +55,46 @@ export function* refine(T, geometry, height, slack = .02) {
   return geometry;
 }
 
+export function* sheet(T, size, cells, y, height, slack = .15) {
+  const p = [], uv = [], index = [], seen = new Map(), todo = [], leaves = [], wide = size / cells;
+  const v = (x, z) => {
+    const id = x + ',' + z;
+    if (!seen.has(id)) { seen.set(id, p.length / 3); p.push(x, y, z); uv.push(x, z); }
+    return seen.get(id);
+  };
+  for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) todo.push([i * wide - size / 2, j * wide - size / 2, wide]);
+  let turn = 0;
+  while (todo.length) {
+    if (++turn % 400 === 0) yield;
+    const [x, z, w] = todo.pop(), a = height(x, z), b = height(x + w, z), c = height(x, z + w), d = height(x + w, z + w);
+    let off = false;
+    for (let i = 0; i <= 8 && !off && w > 6; i++) for (let j = 0; j <= 8 && !off; j++) {
+      const s = i / 8, t = j / 8, at = s + t < 1 ? a + (b - a) * s + (c - a) * t : d + (c - d) * (1 - s) + (b - d) * (1 - t);
+      off = Math.abs(height(x + w * s, z + w * t) - at) > slack;
+    }
+    if (off) { const h = w / 2; todo.push([x, z, h], [x + h, z, h], [x, z + h, h], [x + h, z + h, h]); continue; }
+    leaves.push([x, z, w]);
+    v(x, z); v(x, z + w); v(x + w, z + w); v(x + w, z);
+  }
+  const edge = (ax, az, bx, bz) => {
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    return seen.has(mx + ',' + mz) ? [...edge(ax, az, mx, mz), ...edge(mx, mz, bx, bz)] : [v(ax, az)];
+  };
+  for (const [x, z, w] of leaves) {
+    if (++turn % 400 === 0) yield;
+    const ring = [...edge(x, z, x, z + w), ...edge(x, z + w, x + w, z + w), ...edge(x + w, z + w, x + w, z), ...edge(x + w, z, x, z)];
+    if (ring.length === 4) { index.push(ring[0], ring[1], ring[3], ring[1], ring[2], ring[3]); continue; }
+    const mid = p.length / 3;
+    p.push(x + w / 2, y, z + w / 2); uv.push(x + w / 2, z + w / 2);
+    ring.forEach((a, i) => index.push(mid, a, ring[(i + 1) % ring.length]));
+  }
+  const g = new T.BufferGeometry(), up = new Float32Array(p.length);
+  for (let i = 1; i < up.length; i += 3) up[i] = 1;
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(up, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
 export function crest(T, group) {
   const mesh = n => group.getObjectByName(n), ground = mesh('ground'), far = mesh('ground far');
   const pass = (of, name, order, state, move = '') => {
