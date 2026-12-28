@@ -430,7 +430,7 @@ function* readySteps(c,x,z,yaw,budget){
   yield;
   // The roads, coast and far blocks seen from the edge of the map (world.js), drawn now if you arrive within sight of them.
   if(margin(MAPS[c.key],x,z)<(mobile?420:700)){
-    if(ready)c.world.horizon?.(()=>5)?.then(()=>{
+    if(ready)c.world.horizon?.(()=>Math.min(5,spare()))?.then(()=>{
       if(city!==c&&!mates.some(m=>m.city===c)&&next?.city!==c)return;
       c.world.group.getObjectByName('Distant Boston')?.traverse(o=>{for(const m of [o.material].flat())for(const v of [...Object.values(m||{}),...Object.values(m?.uniforms||{}).map(u=>u?.value)])if(v?.isTexture&&!v.isRenderTargetTexture&&v.version>0)renderer.initTexture(v);});
     });
@@ -531,9 +531,11 @@ function pieces(root,most=mobile?40000:90000){
 let next=null, releasing=0, jobs=0;
 function drop(c){
   releasing++;
-  pace(releaseSteps(c),()=>SLICE).catch(fail).finally(()=>releasing--);
+  pace(releaseSteps(c),spare).catch(fail).finally(()=>releasing--);
 }
 const SLICE=mobile?14:7, HURRY=mobile?22:12, RUSH=mobile?45:28, LOADING=70;   // milliseconds of building a frame: walking along, waiting at the edge, behind the loading screen
+let busy=0;
+const spare=()=>mobile?SLICE:Math.min(SLICE,Math.max(2.5,13-busy));
 const byCar=()=>!!(state.drive&&session);
 // The bar on the loading screen. Each part of a load owns a stretch of it and fills it by the steps it has done, out of the
 // number it took last time (counts are kept per district; the first visit uses a typical one). It never runs backwards.
@@ -574,7 +576,7 @@ function prepare(key,x,z,yaw){
   window.blackbox?.mark('getting '+key+' ready');
   const old=next, job={id:++jobs,key,city:null,rush:false,failed:null,stale:false,byCar:byCar()};
   next=job;
-  const budget=()=>!ready?LOADING:job.rush?state.drive&&session&&Math.abs(session.car.vx)<1?LOADING:RUSH:job.hurry?HURRY:SLICE;
+  const budget=()=>!ready?LOADING:job.rush?state.drive&&session&&Math.abs(session.car.vx)<1?LOADING:RUSH:job.hurry?HURRY:spare();
   job.done=(async()=>{
     let c=old?.city;
     if(c&&old.key!==key){await pace(releaseSteps(c),budget);c=old.city=null;}
@@ -700,7 +702,7 @@ function beside(m,dt,v){
   return changed;
 }
 const joinAt=()=>mobile?Math.min(520,240+speed*8):640;
-const partAt=()=>mobile?620:820;
+const NEARBY=430, partAt=()=>mobile?620:820;
 // The neighbour you are heading into, if you will reach the edge soon: where you would come out in it, or null.
 let speed=0, facing=0, lastX=0, lastZ=0, goX=0, goZ=0, softFor=null;
 function beyond(x,z,gap=60,early=false){
@@ -1081,6 +1083,7 @@ function draw(){
 const gov=createGovernor({post,light,renderer,camera,params,mobile,saved:()=>game?.store?.ui,busy:()=>!!(next&&!next.city&&!next.failed||releasing||pending||game?.paused||game?.busy==='cut'||game?.mods?.story?.kit?.cut?.on)});
 function frame(now){
   requestAnimationFrame(frame);
+  const began=performance.now();
   if(ready&&gov.wait(now))return;
   window.blackbox?.drew(now);
   const dt=Math.min(.055,(now-last)/1000);
@@ -1107,14 +1110,14 @@ function frame(now){
       const m=mates.filter(m=>!stay(m)&&!seats.some(n=>n.key===m.city.key)).sort((a,b)=>apart(b)-apart(a))[0];
       if(m&&firm(m))leave(m);
     }
-    if(next?.city&&mates.length<room&&seats.some(n=>n.key===next.key)){const c=next.city;next=null;join(c);}
+    if(next?.city&&mates.length<room&&seats.some(n=>n.key===next.key&&(mobile||state.fly||n.gap<NEARBY||n.on?.out<speed*10))){const c=next.city;next=null;join(c);}
     const own=mates.length?hostOf(city.key,p.x,p.z,mates.map(m=>m.city.key).filter(k=>mixOf(k)>=1),rise):null, [mx,mz]=own?convert(city.key,own,p.x,p.z):[0,0];
     const to=own&&within(MAPS[own],mx,mz,45)?{key:own,x:mx,z:mz,turn:MAPS[own].angle-MAPS[city.key].angle}:!within(MAPS[city.key],p.x,p.z,40)?covered(into.key,p)||beyond(p.x,p.z):null;
     if(to){if(state.drive)state.yaw=p.heading;cross(to);}
     else{
       for(const m of mates)m.entering=false;
       const gate=want?.on?.to;
-      if(next&&!next.city){next.hurry=want?.key===next.key&&!!want.on&&Math.min(want.on.out,want.on.deep>60?want.on.far:Infinity)<speed*(state.drive?20:14);if(want&&want.key!==next.key&&!(list.find(n=>n.key===next.key)?.cost<want.cost+150))next.stale=true;}
+      if(next&&!next.city){next.hurry=want?.key===next.key&&!!want.on&&Math.min(want.on.out,want.on.deep>60?want.on.far:Infinity)<speed*(state.drive?mobile?20:8:14);if(want&&want.key!==next.key&&!(list.find(n=>n.key===next.key)?.cost<want.cost+150))next.stale=true;}
       if(calm&&!sat(want.key)&&!(mobile&&mates.length)&&!(next&&!next.city&&!next.failed||releasing)&&(next?.key!==want.key||next.city&&next.byCar!==byCar())){
         const [x,z]=gate?[gate.x,gate.z]:convert(city.key,want.key,p.x,p.z);
         prepare(want.key,x,z,(state.drive?p.heading:state.yaw)+MAPS[want.key].angle-MAPS[city.key].angle);
@@ -1124,7 +1127,7 @@ function frame(now){
   }
   showCoords(now);rename(now);remember(now);
   draw();
-  gov.close();
+  gov.close();busy=performance.now()-began;
 }
 // Where you are, always on screen (Tyler's bug screenshots): district, x and z in that district's metres, height, facing.
 // The same numbers reproduce the view: open #<place>, then boston.state = {x, z, alt, yaw}. A click hides it for this visit.
