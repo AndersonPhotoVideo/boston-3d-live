@@ -77,12 +77,12 @@ export function createRaces(G, { marks, count, record, prizes, board }) {
     run.t += dt; const { x, z } = G.me, next = c.gates[run.gate]; run.i = c.find(x, z, run.i - 6, min(next.i + 8, run.i + 40)); const d = hypot(next.x - x, next.z - z);
     marks.chevrons().set(c, run.i);
     for (const r of run.rivals) {
-      const p = r.path; if (r.done && r.i >= p.n - 3) continue; if (r.car.gone || r.car.wrecked) { if (!r.out) { r.out = true; ui()?.toast?.(`${r.name} is out. Tragic.`, { icon: 'car' }); } continue; }
+      const p = r.path; if (r.done && r.i >= p.n - 3) continue; if (r.car.gone || r.car.wrecked) { if (!r.out) { r.out = true; ui()?.toast?.(`${r.name} is out. Tragic.`, { icon: 'car', soft: true }); } continue; }
       if (r.car.job === 'follow' && r.car.path !== p) r.car.path = p; const was = r.i; r.i = p.i; if (r.i > (r.peak ?? -1) || r.i < was - 12) { r.peak = r.i; r.still = 0; } else r.still += dt;
       if (r.still > 4 || p.off > 22) unstick(run, r); if (!r.done && r.i >= c.end * p.n / c.n) { r.done = run.t; run.late++; }
     }
     const was = run.place; run.place = 1 + run.rivals.filter(r => !r.out && (r.done ? true : r.i / r.path.n > run.i / c.n)).length;
-    if (run.mode === 'race' && run.t > 4 && was !== run.place) { const up = run.place < was; const gap = q => q.i / q.path.n - run.i / c.n, r = run.rivals.filter(q => !q.out && !q.done && (up ? gap(q) < 0 : gap(q) > 0)).sort((a, b) => abs(gap(a)) - abs(gap(b)))[0]; if (r && G.time - (run.spoke || 0) > 5) { run.spoke = G.time; const list = up ? r.who.cry : r.who.says; ui()?.toast?.(`${r.name}: "${list[floor(random() * list.length)]}"`, { icon: 'speech', tone: up ? 'good' : 'bad', ms: 2600 }); } sound(up ? 'whoosh' : 'boo', { vol: .3 }); }
+    if (run.mode === 'race' && run.t > 4 && was !== run.place) { const up = run.place < was; const gap = q => q.i / q.path.n - run.i / c.n, r = run.rivals.filter(q => !q.out && !q.done && (up ? gap(q) < 0 : gap(q) > 0)).sort((a, b) => abs(gap(a)) - abs(gap(b)))[0]; if (r && G.time - (run.spoke || 0) > 5) { run.spoke = G.time; const list = up ? r.who.cry : r.who.says; ui()?.toast?.(`${r.name}: "${list[floor(random() * list.length)]}"`, { icon: 'speech', tone: up ? 'good' : 'bad', ms: 2600, soft: true }); } sound(up ? 'whoosh' : 'boo', { vol: .3 }); }
     if (d < 14 || run.i >= next.i && c.off < 16) pass(run);
     if (now !== run || run.state !== 'run') return; goal(run);
     away = G.me.car || run.saving ? 0 : away + dt; if (away > 12) { stop('walked'); return; }
@@ -99,7 +99,7 @@ export function createRaces(G, { marks, count, record, prizes, board }) {
   function pass(run) {
     const n = run.gate++; run.splits[n] = run.t; if (run.gate >= run.c.gates.length) return finish(run);
     const b = best(run.id)[run.mode === 'race' ? 'splits' : 'laps']; let more = ''; if (b?.[n]) { const q = run.t - b[n]; more = ` ${q > 0 ? '+' : '−'}${abs(q).toFixed(1)}`; }
-    sound('coin', { rate: 1.3, vol: .5 }); ui()?.flash?.('rgba(255,190,40,.16)'); if (more) ui()?.toast?.(`Checkpoint${more}`, { icon: 'flag', tone: more.includes('+') ? 'bad' : 'good', ms: 1300 }); const M = G.mods.motors; if (M && M.tank != null) M.tank = M.tank + .12; aim(run); G.emit('checkpoint', { id: run.id, n: run.gate, of: run.c.gates.length, t: run.t });
+    sound('coin', { rate: 1.3, vol: .5 }); ui()?.flash?.('rgba(255,190,40,.16)'); if (more) ui()?.toast?.(`Checkpoint${more}`, { icon: 'flag', tone: more.includes('+') ? 'bad' : 'good', ms: 1300, soft: true }); const M = G.mods.motors; if (M && M.tank != null) M.tank = M.tank + .12; aim(run); G.emit('checkpoint', { id: run.id, n: run.gate, of: run.c.gates.length, t: run.t });
   }
   function clean() { gates?.forEach(g => g.set(null)); marks.chevrons().set(null); const U = ui(); U?.timer?.(null); U?.objective?.(null); U?.map?.mark?.('race', null); U?.map?.route?.(null); U?.prompt?.('race-reset', null); show(''); G.held = false; stuck = away = 0; G.mods.sound?.music?.(null); G.mods.law?.hold?.(false); }
   async function finish(run) {

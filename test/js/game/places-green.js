@@ -76,9 +76,9 @@ export function createGreen(G, P, T) {
     },
     rows, smoke, own, add,
     welcome(p) {
-      if (!CARD[p.id]) return; if (mem.carded[p.id]) { if (G.busy || G.params.has('hush')) return; setTimeout(() => { if (P.now?.id !== p.id || P.busy || G.busy) return; if (p.id === 'hi') say('sage', pick(HI), { ms: 2800 }); else say('barb', pick(DEAR), { ms: 2800 }); }, 900); return; }
+      if (!CARD[p.id]) return; if (mem.carded[p.id]) { if (G.busy || G.params.has('hush')) return; setTimeout(() => { if (P.now?.id !== p.id || P.busy || G.busy) return; if (p.id === 'hi') say('sage', pick(HI), { ms: 2800, soft: true }); else say('barb', pick(DEAR), { ms: 2800, soft: true }); }, 900); return; }
       setTimeout(() => { if (P.now?.id === p.id && !G.busy) carded(p); }, 1100);
     },
-    tick(dt) { if (out && !G.me.inside && !G.me.car && !G.busy && G.dist(out) > 3.6) { out = null; hint(); } for (let i = slow.length; i--;) { const s = slow[i]; if (G.busy === 'cut' || (s.wait -= dt) > 0) continue; slow.splice(i, 1); night.smoke(s.secs); if (!ui()?.talking && G.busy !== 'places') say('mack', s.line, { ms: 3000 }); } },
+    tick(dt) { if (out && !G.me.inside && !G.me.car && !G.busy && G.dist(out) > 3.6) { out = null; hint(); } for (let i = slow.length; i--;) { const s = slow[i]; if (G.busy === 'cut' || (s.wait -= dt) > 0) continue; slow.splice(i, 1); night.smoke(s.secs); if (!ui()?.talking && G.busy !== 'places') say('mack', s.line, { ms: 3000, soft: true }); } },
   };
 }

@@ -25,7 +25,7 @@ export function create(G) {
   }
   function finish(hard) {
     if (!now) return; const e = byId.get(now.id), fresh = !save.seen[e.id], t = now.t; now = null; K.end(hard); wait = 60 + random() * 60; if (hard && t < 5) return; save.seen[e.id] = (save.seen[e.id] || 0) + 1; G.dirty(); G.emit('chaos', { id: e.id, title: e.title, rare: !!e.rare, on: false });
-    if (!fresh) return; const n = seen(), bonus = e.rare ? 100 : 15; G.after(1.6, () => { G.pay(bonus, 'Weird thing no. ' + n); ui()?.toast?.(`Weird thing ${n} of ${EVENTS.length}: ${e.title}`, { icon: e.icon, tone: 'good', ms: 3600 }); });
+    if (!fresh) return; const n = seen(), bonus = e.rare ? 100 : 15; G.after(1.6, () => { G.pay(bonus, 'Weird thing no. ' + n); ui()?.toast?.(`Weird thing ${n} of ${EVENTS.length}: ${e.title}`, { icon: e.icon, tone: 'good', ms: 3600, soft: true }); });
     if (n === EVENTS.length && !save.all) { save.all = true; G.after(5.5, () => { G.pay(1000, 'Seen everything'); ui()?.banner?.('SEEN EVERYTHING', 'Nothing in this city can surprise you now. Something will.', { stats: [['Weird things', n + ' of ' + EVENTS.length], ['Bonus', '$1,000']], medal: 'gold' }); }); }
   }
   function choose() {

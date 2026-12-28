@@ -20,7 +20,7 @@ export function create(G) {
 
   let capped = -99; const REPLY = new Set(['horn', 'dhorn', 'bump']), heard = () => voice.allowed() && voice.awake;
   function room(tag) {
-    const U = G.mods.ui; if (!cfg.bubbles) return false; if (document.body.classList.contains('armed') || (U?.heat || 0) >= 2 || (U?.secondsLeft ?? 99) < 20) return false;
+    const U = G.mods.ui; if (!cfg.bubbles || !U?.chatty && (RANK[tag] || 1) < 4) return false; if (document.body.classList.contains('armed') || (U?.heat || 0) >= 2 || (U?.secondsLeft ?? 99) < 20) return false;
     return REPLY.has(tag) || abs(G.me.speed) < 17.9 && G.time - capped > (heard() ? 8 : 5);
   }
   const replying = () => !!G.mods.ui?.replying;
@@ -46,7 +46,7 @@ export function create(G) {
   const quiet = () => !cfg.on || story() || !!(G.mods.chaos?.kit?.scene || G.mods.chaos?.kit?.says) || (G.mods.ui?.screen || 'play') !== 'play';
 
   function start(line, mouths, { why = line.tag, behind = false, near = false, from = 0 } = {}) {
-    const cap = near ? cfg.bubbles && !document.body.classList.contains('armed') && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
+    const cap = near ? cfg.bubbles && !!G.mods.ui?.chatty && !document.body.classList.contains('armed') && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
     now = { line, mouths, why, cap, behind, turn: from - 1, t: 0, bubble: null, clip: null, rank: RANK[line.tag] || 1, kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
     for (const m of mouths) if (m.o && typeof m.o === 'object') tired.set(m.o, G.time);
     turn(); return line.key;

@@ -46,7 +46,7 @@ export function create(G) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   G.courseLength = {}; for (const id in LINES) { const l = LINES[id]; let n = 0; for (let i = 4; i < l.length; i += 4) n += hypot(l[i] - l[i - 4], l[i + 1] - l[i - 3]); G.courseLength[id] = max(200, n - (8 + TAIL) * STEP); }
   const board = { sum: k => save.sum[k] || 0, best: k => save.best[k] || 0 };
-  function record(k, v) { if (v > (save.best[k] || 0)) { const had = save.best[k]; save.best[k] = v; G.dirty(); if (had && BOARD.some(b => b[0] === k) && v > had * 1.05) { const b = BOARD.find(q => q[0] === k); G.emit('best', { id: k, value: v }); G.after(1.2, () => ui()?.toast?.(`${b[1]}: ${b[2](v)}`, { icon: 'trophy', tone: 'good' })); } } if (k === 'combo') prizes.check(); }
+  function record(k, v) { if (v > (save.best[k] || 0)) { const had = save.best[k]; save.best[k] = v; G.dirty(); if (had && BOARD.some(b => b[0] === k) && v > had * 1.05) { const b = BOARD.find(q => q[0] === k); G.emit('best', { id: k, value: v }); G.after(1.2, () => ui()?.toast?.(`${b[1]}: ${b[2](v)}`, { icon: 'trophy', tone: 'good', soft: true })); } } if (k === 'combo') prizes.check(); }
   function count(k, n = 1) {
     save.sum[k] = (save.sum[k] || 0) + n; G.dirty(); today(); if (ON.dares) for (const d of save.list) { if (d.k !== k || d.done) continue; d.n += n; if (d.n >= d.goal) { d.done = true; const pay = d.pay; G.after(.8, () => { G.pay(pay, 'Daily dare'); G.mods.sound?.play?.('pass', { vol: .6 }); ui()?.toast?.(`Dare done: ${label(d)}. $${pay}`, { icon: 'check', tone: 'good', ms: 3600 }); all(); }); } }
   }

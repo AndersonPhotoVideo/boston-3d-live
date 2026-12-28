@@ -54,7 +54,7 @@ export function create(G) {
 
   async function resume() {
     const l = save.live; if (!l || current || !book.has(l.id) || l.stage >= book.get(l.id).stages.length) { save.live = null; return false; }
-    kit.toast('Right where you left off', { icon: 'reload', ms: 2600 }); return start(l.id, l.stage, l);
+    kit.toast('Right where you left off', { icon: 'reload', ms: 2600, soft: true }); return start(l.id, l.stage, l);
   }
   async function start(id, from = 0, kept = null) {
     const M = book.get(id); if (!M || current || !G.claim('story')) return false;
@@ -130,7 +130,7 @@ export function create(G) {
       if (G.busy || current || calling || G.me.inside) { if (++tries < 40) G.after(6, go); return; }
       calling = true; save.calls[call.id] = 1; G.dirty(); kit.sfx('phone');
       try {
-        if (!kit.bot) { G.mods.ui?.toast?.(call.name + ' is calling', { icon: 'phone', ms: 2200 }); await G.wait(1.6); }
+        if (!kit.bot) { G.mods.ui?.toast?.(call.name + ' is calling', { icon: 'phone', ms: 2200, soft: true }); await G.wait(1.6); }
         for (const l of call.lines) { if (current || G.busy) break; await kit.line(...l); }
       } finally { calling = false; }
     };
@@ -147,7 +147,7 @@ export function create(G) {
   function wonder(dt) {
     if (current || G.busy || !started || calling) { idle = 0; return; }
     idle += dt; if (idle < nag) return; idle = 0; nag = 150 + Math.random() * 90; const m = next()[0];
-    const l = m ? pick(NAGS[m.by] || NAGS.fitzy) : pick(FINDS); kit.line(l[0], l[1].replace('%', m?.title || 'nothing'), {});
+    const l = m ? pick(NAGS[m.by] || NAGS.fitzy) : pick(FINDS); kit.line(l[0], l[1].replace('%', m?.title || 'nothing'), { soft: true });
   }
 
   function app(root) {
@@ -165,7 +165,7 @@ export function create(G) {
 
   const news = () => { G.mods.ui?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }) ?? G.mods.ui?.phone?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }); };
   G.on('ready', news);
-  G.on('play', e => { if (started) return; started = true; stale = true; if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (!save.done.prologue && !G.params.has('nostory') && !G.host.tour) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
+  G.on('play', e => { if (started) return; started = true; stale = true; if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (!save.done.prologue && !G.params.has('nostory') && !G.host.tour?.at) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
   const lost = why => () => { if (current && !kit.cut.on) kit.fail(why); };
   G.on('busted', lost('Busted. Sergeant Duggan says hi. And that you smell like crullers.')); G.on('wasted', lost('Wicked hurt. The ambulance ride cost more than the car.'));
   G.on('wreck', e => { if (current && !kit.cut.on && (!e || e.mine !== false && !e.car)) kit.fail(pick(['You broke it. The car, and also the plan.', 'That car is now modern art.'])); });

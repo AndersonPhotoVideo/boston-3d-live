@@ -1243,5 +1243,5 @@ const indoors=inside.PLACES.find(p=>'#inside-'+p.id===location.hash);
 let tour=null;
 const near=s=>Object.entries(places).filter(([,p])=>p[2]===s.k).sort(([,a],[,b])=>Math.hypot(a[3]-s.x,a[4]-s.z)-Math.hypot(b[3]-s.x,b[4]-s.z))[0][0];
 const openAt=s=>s.inside?go(doorstep(inside.PLACES.find(p=>p.id===s.inside))):go(near(s),{x:s.x,z:s.z,heading:s.yaw*180/Math.PI,street:s.title});
-const first=()=>tour?openAt(tour.at):indoors?go(doorstep(indoors)).then(()=>visit(indoors.id)):go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start);
+const first=()=>tour?.at?openAt(tour.at):indoors?go(doorstep(indoors)).then(()=>visit(indoors.id)):go(Object.hasOwn(places,location.hash.slice(1))?location.hash.slice(1):'trinity',start);
 openTour().then(t=>{tour=t;return back?go(back.id,back.drive?{x:back.x,z:back.z,heading:back.yaw*180/Math.PI,street:places[back.id][1]}:null).then(()=>{if(!back.drive)Object.assign(state,{x:back.x,z:back.z,yaw:back.yaw,fly:back.fly,alt:back.alt});}).catch(e=>{console.error(e);return first();}):first();}).then(()=>{requestAnimationFrame(frame);return startGame().catch(e=>{console.error(e);document.documentElement.classList.remove('game');});}).catch(fail);

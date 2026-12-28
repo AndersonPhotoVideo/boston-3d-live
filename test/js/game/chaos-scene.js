@@ -18,7 +18,7 @@ export function scene(K, e, { at, leash = 34, limit = 175 } = {}) {
     far: (a, b = G.me) => a ? hypot(a.x - b.x, a.z - b.z) : 1e9,
     until: (fn, most = 1e9) => new Promise(ok => waits.push({ fn, t: most, ok })),
     pause: s => S.until(() => false, s),
-    say(a, key, { over: talkOver = false } = {}) { if (!a || a.freed || a.gone || a.down) return S.pause(.1); if (K.speaker && !(brisk && K.speaker === a)) return S.until(() => !K.speaker, 5).then(() => S.say(a, key, { over: talkOver })); brisk = false; const id = a.id_, q = K.say(a, FOLK[id].says[key], { who: id, clip: CLIPS[id + '.' + key] || null }); if (!q) return S.pause(.6); return talkOver ? Promise.resolve() : S.until(() => q.out || q.t <= .05).then(() => S.pause(.12)); },
+    say(a, key, { over: talkOver = false } = {}) { if (!a || a.freed || a.gone || a.down) return S.pause(.1); if (K.speaker && !(brisk && K.speaker === a)) return S.until(() => !K.speaker, 5).then(() => S.say(a, key, { over: talkOver })); brisk = false; const id = a.id_, q = K.say(a, FOLK[id].says[key], { who: id, clip: CLIPS[id + '.' + key] || null, must: true }); if (!q) return S.pause(.6); return talkOver ? Promise.resolve() : S.until(() => q.out || q.t <= .05).then(() => S.pause(.12)); },
     async reply(options, secs = 10) { K.prompt(null); const n = await (ui()?.reply?.(options, { secs }) ?? Promise.resolve(-1)); await S.until(() => true); brisk = n >= 0; return n; },
     async meet(a, { near = 15, label = 'Talk', icon = 'action', reach = 4.2 } = {}) {
       main = a; await S.until(() => S.far(a) < near && !G.mods.talk?.now); a.face?.('you'); a.watch?.('you'); let hail = 0, go = false, last = -99, n = 0;

@@ -39,7 +39,7 @@ const geyser = {
     const lane_ = clamp(L.w / 4, 1.4, 3), holes = [0, 1, 2].map(i => { const s = min(L.len - 4, first + i * (car ? 13 : 8)), p = L.at(s, (i % 2 ? -1 : 1) * lane_ * (car ? .55 : 1)), lid = K.thing('lid', p.x, p.z, { r: .45, mid: .03, h: random() * 6, clang: 'crash', drag: 1.4, last: 12 }); return { i, s, x: p.x, z: p.z, y: lid.y, lid, at: 1.5 + (car ? i : 2 - i) * .95, k: 0, spout: null, on: 0 }; });
     let cab = null, got = 0, wet = false, flown = false; if (!car) { const h = holes[1], p = L.at(h.s); cab = K.car(pick(['taxi', 'hatch', 'sedan']), h.x, h.z, p.h + (h.i % 2 ? PI : 0)); if (cab) { cab.park?.(); cab.hazard = true; } }
     const hiss = K.loop('fire', holes[1], .5);
-    K.toast('The manholes are rattling.', 'question', 'bad', 2200);
+    K.warn('The manholes are rattling.', 'question', 2200);
     const blow = h => {
       h.on = 5.5; K.sound('boom', h, { vol: .8, rate: 1.3 }); K.sound('splash', h, { vol: 1 }); K.shake(.4); h.spout = K.thing('spout', h.x, h.z, { mid: 0, stretch: true, dead: true, last: .1 }); h.spout.mesh.scale.setScalar(.01);
       h.lid.toss((random() - .5) * 3, 13 + random() * 3, (random() - .5) * 3, 16); h.lid.onTouch = (how, v, t) => { if (t.age < 1 || t.up_ || t.vy > 1 || t.y > G.me.y + 1.4) return; t.up_ = true; got++; K.win(35, 'Scrap manhole cover', 60); K.sound('coin', t); if (how === 'foot') t.free(); };

@@ -14,22 +14,22 @@ html.answering:not(.talking,.bars,.menu,.peek) :is(#g-act,#g-also){visibility:hi
 
 export function createTalk(G, ui) {
   const { root, make, write, pop, face, nameOf, colourOf, dollars } = ui, html = document.documentElement;
-  const box = make('div', '', '<div class="bust"></div><div class="speech"><b></b><p></p><div class="picks"></div></div>'); box.id = 'g-say'; box.hidden = true; box.setAttribute('role', 'status');
+  const box = make('div', '', '<div class="bust"></div><div class="speech"><b></b><p></p><div class="picks"></div></div>' + ui.SHUT); box.id = 'g-say'; box.hidden = true; box.setAttribute('role', 'status');
   const [bust, speech] = box.children, [name, line, picks] = speech.children;
   let queue = [], now = null;
-  function say(who, text, { ms, choices = null, mood = '' } = {}) { return new Promise(done => { queue.push({ who, text: G.mods.sound?.tapes?.wording?.(who, String(text)) ?? String(text), ms, choices, mood, done }); if (!now) next(); }); }
+  function say(who, text, { ms, choices = null, mood = '', soft = false } = {}) { if (soft && !ui.chatty) { const t = String(text), V = G.mods.sound, heard = V?.tapes?.wording?.(who, t) ?? t; if (!now && V?.tapes?.find?.(who, heard)) V.speak(heard, { who }); return Promise.resolve(0); } return new Promise(done => { queue.push({ who, text: G.mods.sound?.tapes?.wording?.(who, String(text)) ?? String(text), ms, choices, mood, done }); if (!now) next(); }); }
   function next() {
     if (queue.length && held()) { if (now || !box.hidden) { now = null; box.hidden = true; html.classList.remove('talking', 'choosing'); } return; }
     const c = now = queue.shift() || null; if (!c) { box.classList.add('gone'); setTimeout(() => { if (!now) { box.hidden = true; box.classList.remove('gone'); html.classList.remove('talking', 'choosing'); } }, 160); return; }
     const same = !box.hidden && box.dataset.who === c.who && !box.classList.contains('gone'); box.classList.remove('gone'); box.hidden = false; box.dataset.who = c.who; html.classList.add('talking'); html.classList.toggle('choosing', !!c.choices);
     if (!same) { bust.innerHTML = face(c.who); pop(box, 'enter'); } write(name, nameOf(c.who)); name.style.background = colourOf(c.who); write(line, c.text); if (same) pop(line, 'turn');
-    picks.replaceChildren(); c.age = 0; c.life = c.choices ? Infinity : (c.ms ?? Math.max(1900, 1100 + c.text.length * 52)) / 1000; bust.classList.add('talk'); c.mouth = Math.min(c.life - .3, .4 + c.text.length * .045);
+    picks.replaceChildren(); c.age = 0; c.born = performance.now(); c.life = c.choices ? Infinity : (c.ms ?? Math.max(1900, 1100 + c.text.length * 52)) / 1000; bust.classList.add('talk'); c.mouth = Math.min(c.life - .3, .4 + c.text.length * .045);
     c.choices?.forEach((t, i) => { const b = make('button', 'pick', '<kbd></kbd><span></span>', picks); b.firstChild.textContent = i + 1; b.lastChild.textContent = t; b.dataset.pick = i; b.onclick = e => { e.stopPropagation(); ui.tick(); end(i); }; });
     if (c.choices) { ui.letGo(); if (!ui.touch) picks.firstChild?.focus({ preventScroll: true }); }
     c.secs = G.mods.sound?.speak?.(c.text, { who: c.who }) || 0; if (c.secs && !c.choices) c.life = Math.max(1.2, c.secs + .3);
   }
   function end(i = 0) { const c = now; if (!c) return; now = null; G.mods.sound?.hush?.(); if (c.choices) document.activeElement?.blur?.(); c.done(i); if (!queue.length) html.classList.remove('choosing'); queueMicrotask(() => { if (!now) next(); }); }
-  box.addEventListener('click', () => { if (now && !now.choices && now.age > .25) { ui.buzz(6); end(); } });
+  box.addEventListener('click', () => { if (now && !now.choices && performance.now() - now.born > 250) { ui.buzz(6); end(); } });
   document.addEventListener('pointerdown', e => { if (ui.quiet && now && !now.choices && now.age > .35 && !e.target.closest?.('#g-say,.layer,#g-skip')) end(); }, true);
   const tap = new Set(['Enter', 'NumpadEnter']);
   function talkKey(e) {

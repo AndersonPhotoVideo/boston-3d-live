@@ -23,7 +23,14 @@ export function create(G) {
   function buzz(ms = 12) { if (!cfg.haptics) return; try { if (navigator.vibrate) navigator.vibrate(ms); else click?.click(); } catch {} }
   const tick = () => { sound('tick'); buzz(8); };
 
-  const ui = { root, G, cfg, make, write, pop, sound, buzz, tick, icon, face, nameOf, colourOf, cast, touch, screen: 'load', quiet: false };
+  const SHUT = '<i class="shut" aria-hidden="true"><kbd>Enter</kbd><u>×</u></i>', notes = new Map();
+  function dismiss(e, ms) {
+    const shut = () => { if (!notes.delete(e)) return; e.classList.add('gone'); setTimeout(() => e.remove(), 220); };
+    notes.set(e, shut); e.addEventListener('pointerdown', v => v.stopPropagation()); e.addEventListener('click', v => { v.stopPropagation(); shut(); }); setTimeout(shut, ms); return shut;
+  }
+  function clearNote() { for (const [e, shut] of [...notes].reverse()) { if (!e.isConnected) { notes.delete(e); continue; } if (!e.getClientRects().length) continue; shut(); return true; } return false; }
+
+  const ui = { root, G, cfg, SHUT, dismiss, make, write, pop, sound, buzz, tick, icon, face, nameOf, colourOf, cast, touch, screen: 'load', quiet: false };
 
   const holds = new Set(); let mineToFree = false;
   function hold(name, on) {
@@ -167,9 +174,9 @@ export function create(G) {
     if (!e) { e = make('div', 'gauge', '<span class="soft"></span><i><u></u></i>', $('g-meters')); gauges.set(id, e); }
     const label = o.label || '', key = label.replace(/\d+/g, '#') + (o.tone || ''); if (e.dataset.key !== key) { e.dataset.key = key; stay(e.children[0], /\d/.test(label) ? Infinity : 4); } e.setAttribute('aria-label', label + ' ' + (o.text ?? '')); e.dataset.tone = o.tone || 'gold'; write(e.children[0], label); e.children[1].firstChild.style.transform = `scaleX(${Math.max(0, Math.min(1, o.value || 0)).toFixed(3)})`;
   }
-  function toast(text, { icon: name = '', tone = 'info', ms = 2800 } = {}) {
-    if (ui.screen === 'explore') return; const box = $('g-toasts'), e = make('div', 'toast ' + tone, `${icon(name)}<span></span>`, layers.length ? root : box); e.lastChild.textContent = text; if (layers.length) e.classList.add('over');
-    while (box.children.length > 1) box.firstChild.remove(); wake(); setTimeout(() => { e.classList.add('gone'); setTimeout(() => e.remove(), 220); }, ms); return e;
+  function toast(text, { icon: name = '', tone = 'info', ms = 2800, soft = false } = {}) {
+    if (ui.screen === 'explore' || soft && !ui.chatty) return; const box = $('g-toasts'), e = make('div', 'toast ' + tone, `${icon(name)}<span></span>${SHUT}`, layers.length ? root : box); e.querySelector('span').textContent = text; if (layers.length) e.classList.add('over');
+    while (box.children.length > 1) box.firstChild.remove(); wake(); dismiss(e, ms); return e;
   }
 
   const offers = new Map(); let now = null, turn = 0;
@@ -200,7 +207,7 @@ export function create(G) {
   function fade(on, s = .4) { curtain.style.transitionDuration = s + 's'; void curtain.offsetWidth; curtain.classList.toggle('on', !!on); const mine = ++shut; return new Promise(ok => setTimeout(() => ok(mine === shut), s * 1000 + 30)); }
   function flash(colour = '#fff') { if (G.reduced) return; spark.style.background = colour; pop(spark, 'go'); }
 
-  Object.defineProperties(ui, { difficulty: { get: () => cfg.difficulty }, objectiveText: { get: () => goal?.text ?? null }, heat: { get: () => shown.heat }, secondsLeft: { get: () => clock && !clock.up ? clock.s : null } });
+  Object.defineProperties(ui, { chatty: { get: () => cfg.chat === 'all' }, difficulty: { get: () => cfg.difficulty }, objectiveText: { get: () => goal?.text ?? null }, heat: { get: () => shown.heat }, secondsLeft: { get: () => clock && !clock.up ? clock.s : null } });
   Object.assign(ui, { toast, objective, timer, meter, prompt, bars, fade, flash, stars, health, hold, letGo, dollars, mark: map.mark, route: map.route,
     boost(o) { boost = o || null; $('g-nitro').hidden = !o; if (o) $('g-nitro').style.setProperty('--full', Math.max(0, Math.min(1, o.value ?? 1))); }, guns(on) { html.classList.toggle('unarmed', !on); } });
   Object.defineProperties(ui, Object.getOwnPropertyDescriptors(createTalk(G, ui))); ui.phone = createPhone(G, ui); ui.menus = createMenus(G, ui, { restore });
@@ -228,6 +235,7 @@ export function create(G) {
     }
     if (ui.screen !== 'play') return;
     if (ui.talkKey(e)) { stop(); return; }
+    if (/Enter$/.test(e.code) && !e.repeat && clearNote()) { stop(); return; }
     if (ui.quiet) { stop(); return; }
     if (extra && e.code === 'Key' + extra.key) { stop(); if (!e.repeat) also.click(); return; }
     if (['KeyO', 'KeyF', 'KeyV', 'KeyX'].includes(e.code) || e.code === 'KeyT' && html.classList.contains('unarmed')) { stop(); return; }

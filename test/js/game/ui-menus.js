@@ -22,8 +22,8 @@ export function createMenus(G, ui, { restore }) {
     const s = G.state; wheel = s.drive; if (wheel) host.exitDrive();
     centre = { k: G.key, x: s.x, z: s.z, yaw: s.yaw, car: wheel }; spin = s.yaw + 2.4;
     const live = G.mods.story?.live;
-    if (host.crashed && cfg.started && (live?.falls || 0) < 3) { start(true, true, centre).then(() => { if (host.tour) G.host.trip = guide(G, host.tour); ui.fade(false, .6); }); html.classList.add('up'); return; }
-    if (host.tour) { const s = host.tour.at; start(false, true, s.inside ? { ...centre, car: false } : { k: s.k, x: s.x, z: s.z, yaw: s.yaw, car: !!s.car, mark: s.mark }).then(async () => { if (s.inside) { await host.visit(s.inside); if (s.stand) host.inside.stand(...s.stand); } G.host.trip = guide(G, host.tour); ui.fade(false, .4); }); html.classList.add('up'); return; }
+    if (host.crashed && cfg.started && (live?.falls || 0) < 3) { start(true, true, centre).then(() => { if (host.tour) G.host.trip ||= guide(G, host.tour); ui.fade(false, .6); }); html.classList.add('up'); return; }
+    if (host.tour?.at) { const s = host.tour.at; start(false, true, s.inside ? { ...centre, car: false } : { k: s.k, x: s.x, z: s.z, yaw: s.yaw, car: !!s.car, mark: s.mark }).then(async () => { if (s.inside) { await host.visit(s.inside); if (s.stand) host.inside.stand(...s.stand); } G.host.trip = guide(G, host.tour); ui.fade(false, .4); }); html.classList.add('up'); return; }
     if (G.params.get('title') === '0' || G.params.has('mods') && G.params.get('title') !== '1') { start(false, true); html.classList.add('up'); return; }
     show();
   }
@@ -72,7 +72,7 @@ export function createMenus(G, ui, { restore }) {
     G.state.takeoff ||= { x: spot.x, z: spot.z, yaw: spot.yaw || 0, pitch: 0 };
     try { await G.teleport({ k: spot.k, x: spot.x, z: spot.z }, spot.yaw || 0); } catch (e) { console.error(e); }
     if (G.state.fly) { G.state.fly = false; host.modes(); }
-    ui.screen = 'play'; cfg.started = true; G.dirty(); leaving = false;
+    ui.screen = 'play'; cfg.started = true; G.dirty(); leaving = false; if (host.tour && !host.tour.at) host.trip ||= guide(G, host.tour);
     const car = here ? here.car : again && !G.mods.story?.live && cfg.spot?.car;
     G.emit('play', { again, first }); if (window.blackbox?.fell && !told) { told = true; G.after(2, window.blackbox.offer); }
     if (car && !G.busy) try { if (here) seat(G, here); await host.enterDrive(); } catch (e) { console.error(e); }
@@ -95,7 +95,7 @@ export function createMenus(G, ui, { restore }) {
   function pause() {
     if (pauseEl || ui.screen !== 'play' || ui.top) return;
     const el = pauseEl = make('div', 'sheet pausing', '<div class="stopsign"><header>Double-parked<em>game paused</em></header></div>', null);
-    line(el.firstChild, [['Back to it', '', resume, true], ['Map', '', () => { resume(); ui.map.open(); }], ['Phone', '', () => { resume(); ui.phone.open(); }], ['Settings', '', settingsSheet], ['Quit to title', 'Your stuff is saved', quit]]);
+    line(el.firstChild, [['Back to it', '', resume, true], ['Map', '', () => { resume(); ui.map.open(); }], ['Phone', '', () => { resume(); ui.phone.open(); }], ...(host.trip ? [["What's new", 'Jump to a place that changed', () => { resume(); host.trip.pick(); }]] : []), ['Settings', '', settingsSheet], ['Quit to title', 'Your stuff is saved', quit]]);
     const quick = make('div', 'quick', '', null); const snd = G.keep('sound', { on: true, music: true, speech: true, vol: .8 }), click = id => () => { resume(); document.getElementById(id).click(); }, car = G.me.car; for (const [name, pic, run] of [car && !ui.touch && ['Get out', 'out', () => { resume(); ui.getOut(); }], ['Sound', 'horn', b => { snd.on = !snd.on; paint(b); G.dirty(); G.mods.sound?.apply?.(); G.emit('settings', { ui: cfg, sound: snd }); }], ['Camera', 'camera', click('g-cam')], car && ['Unstuck', 'road', click('g-road')]].filter(Boolean)) { const b = make('button', 'quickly', ui.icon(pic) + '<span></span>', quick); b.lastChild.textContent = name; if (name === 'Sound') paint(b); b.onclick = () => { ui.sound('tick'); ui.buzz(15); run(b); }; } function paint(b) { b.setAttribute('aria-pressed', snd.on); b.lastChild.textContent = snd.on ? 'Sound on' : 'Sound off'; } el.firstChild.firstChild.after(quick);
     const d = G.mods.garage?.dream; if (d) { const b = make('button', 'dream', '<span class="what"><b></b><small></small></span><i><u></u></i>', null); b.querySelector('b').textContent = 'The blue ' + d.name; b.querySelector('small').textContent = d.part < 1 ? `${ui.dollars(d.cash)} of ${ui.dollars(d.price)}` : 'You can afford it. Go.'; b.querySelector('u').style.width = d.part * 100 + '%'; b.onclick = () => { ui.sound('tick'); resume(); G.mods.garage.open(d.id); }; el.firstChild.append(b); }
     ui.layer(el, { name: 'pause', close: resume }); G.mods.sound?.quiet?.(true);
@@ -132,6 +132,7 @@ export function createMenus(G, ui, { restore }) {
     flip('Music', () => snd.music, v => { snd.music = v; });
     flip('Voices', () => snd.speech, v => { snd.speech = v; }, 'Your browser reads the lines out loud, badly');
     if (G.store.talk) flip('Street captions', () => G.store.talk.bubbles, v => { G.store.talk.bubbles = v; }, 'What strangers say, written over their heads');
+    pick('Little messages', [['key', 'Important'], ['all', 'All']], () => cfg.chat || 'key', v => { cfg.chat = v; }, 'Important leaves out the jokes and small talk. Tap any message to close it');
     pick('How hard', [[0, 'Tourist'], [1, 'Local'], [2, 'Masshole']], () => cfg.difficulty, v => { cfg.difficulty = v; G.emit('difficulty', v); });
     pick(ui.touch ? 'Look speed' : 'Mouse speed', [['s', 'Slow'], ['m', 'Medium'], ['f', 'Fast']], () => cfg.look, v => { cfg.look = v; });
     if (ui.touch) {

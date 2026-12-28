@@ -167,7 +167,7 @@ export function createNorthend(G, P, S) {
   return {
     act: (id, a) => ACT[id]?.[a], label: a => seat && /sit$/.test(a.id) ? 'Stand up' : a.label, get seated() { return !!seat; }, get shift() { return shift; }, play: H,
     async snack() { if (!(mem.cannoli > 0) || busy) return; busy = true; mem.cannoli--; G.dirty(); await H.eat('cannoli', 3); heal(35); toast(mem.cannoli ? `${mem.cannoli} left.` : 'That was the last one.', 'heart', 'good'); busy = false; },
-    greet(p, n) { extra?.free(); extra = stays(p.id); if (p.id === 'modern' && mem.number) { mem.serving += 3 + floor(random() * 6); G.dirty(); } const h = flags().holy && HOLY[p.id] || HELLO[p.id]; if (G.busy || G.params.has('hush')) return; setTimeout(() => { if (P.now?.id === p.id && !P.busy && !G.busy) say(h[0], h[1][(n - 1) % h[1].length], { ms: 3000 }); }, 900); },
+    greet(p, n) { extra?.free(); extra = stays(p.id); if (p.id === 'modern' && mem.number) { mem.serving += 3 + floor(random() * 6); G.dirty(); } const h = flags().holy && HOLY[p.id] || HELLO[p.id]; if (G.busy || G.params.has('hush')) return; setTimeout(() => { if (P.now?.id === p.id && !P.busy && !G.busy) say(h[0], h[1][(n - 1) % h[1].length], { ms: 3000, soft: true }); }, 900); },
     bye() { up(); if (shift) P.busy = false; run?.stop(); run = null; shift = null; extra?.free(); extra = null; },
     tick(dt) { if ((wait -= dt) > 0) return; wait = .2; const t = mem.cannoli > 0 ? target() : null, k = t ? t.ped || t.folk || t.actor : null; if (k === offered) return; offered = k; G.mods.ui?.prompt?.('cannoli', t ? { label: 'Give a cannoli', icon: 'food', near: 1.1, run: () => hand(t) } : null); },
   };

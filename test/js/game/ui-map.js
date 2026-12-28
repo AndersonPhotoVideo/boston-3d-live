@@ -177,7 +177,7 @@ export function createMap(G, ui) {
     }
     road.i = bi; road.at = run[bi] + bt * ((run[bi + 1] ?? run[bi]) - run[bi]); road.off = best;
     const rest = hypot(goal[0] - me.e, goal[1] - me.s);
-    if (rest < 14 && mine) { route(null); ui.toast('You made it. Double-park anywhere.', { icon: 'flag', tone: 'good' }); return; }
+    if (rest < 14 && mine) { route(null); ui.toast('You made it. Double-park anywhere.', { icon: 'flag', tone: 'good', soft: true }); return; }
     if (G.time - asked > (road.direct ? 6 : 1.5) && (best > 32 || road.direct && data)) plan();
   }
   const pointAt = d => { const { path, run } = road; let i = road.i; while (i < path.length - 2 && run[i + 1] < d) i++; const t = (d - run[i]) / (run[i + 1] - run[i] || 1), a = path[i], b = path[i + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, atan2(b[0] - a[0], a[1] - b[1])]; };

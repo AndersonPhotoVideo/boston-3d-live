@@ -25,7 +25,7 @@ export function createMeter(G, { count, record }) {
     if (!m.chain) { m.total = 0; m.mult = 1; m.kinds.clear(); }
     m.kinds.add(kind); m.chain++; m.total += round(points); m.mult = min(10, m.mult + (fresh ? .5 : .2)); m.mult = round(m.mult * 10) / 10; m.left = HOLD; m.last = `${text} +${round(points)}`;
     sound('tick', { rate: min(2, .9 + m.chain * .07), vol: .5 }); count(kind, 1); paint(true); G.emit('trick', { kind, points: round(points), chain: m.chain, mult: m.mult, worth: worth() });
-    const r = rank(); if (r !== shown && m.chain > 2) { shown = r; ui()?.toast?.(r + '!', { icon: 'horn', tone: 'good', ms: 1400 }); sound('cheer', { vol: .25 }); }
+    const r = rank(); if (r !== shown && m.chain > 2) { shown = r; ui()?.toast?.(r + '!', { icon: 'horn', tone: 'good', ms: 1400, soft: true }); sound('cheer', { vol: .25 }); }
   }
   const rank = () => RANKS[min(RANKS.length - 1, floor(max(0, worth()) ** .5 / 4.2))];
   function bank() {
@@ -34,7 +34,7 @@ export function createMeter(G, { count, record }) {
   }
   function lose(why) {
     if (!m.chain) return; const n = worth(); m.chain = 0; shown = ''; if (box) { box.classList.add('lost'); word.textContent = 'Gone'; const e = box; setTimeout(() => { e.classList.remove('lost'); if (!m.chain) e.hidden = true; }, 900); }
-    if (n >= 5) { ui()?.toast?.(`Lost $${n}. ${LOST[floor(Math.random() * LOST.length)]}`, { tone: 'bad', icon: 'car' }); sound('fail', { vol: .45 }); } G.emit('combolost', { cash: n, why });
+    if (n >= 5) { ui()?.toast?.(`Lost $${n}. ${LOST[floor(Math.random() * LOST.length)]}`, { tone: 'bad', icon: 'car', soft: true }); sound('fail', { vol: .45 }); } G.emit('combolost', { cash: n, why });
   }
   G.on('nearmiss', e => add('nearmiss', max(12, e.points), WORDS.nearmiss(e.gap)));
   G.on('drift', e => { add('drift', min(420, e.points), `${WORDS.drift} ${foot(e.metres)}`); count('driftm', e.metres); record('drift', e.metres); });

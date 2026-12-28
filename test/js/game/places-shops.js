@@ -33,7 +33,7 @@ export const GADGETS = [
 ];
 
 export function createShops(G, P) {
-  const { sound, inside } = P, ui = () => G.mods.ui, ask = async (t, l, o) => (await ui()?.ask?.(t, l, o)) ?? -1, toast = (t, icon = 'star', tone = 'info') => ui()?.toast?.(t, { icon, tone }), say = (who, t, o) => ui()?.say?.(who, t, o);
+  const { sound, inside } = P, ui = () => G.mods.ui, ask = async (t, l, o) => (await ui()?.ask?.(t, l, o)) ?? -1, toast = (t, icon = 'star', tone = 'info', soft = false) => ui()?.toast?.(t, { icon, tone, soft }), say = (who, t, o) => ui()?.say?.(who, t, o);
   const mem = G.keep('shops', { safe: 0, day: 0, junk: 0, gear: {}, jukes: 0, round: 0 }), heal = amount => G.emit('heal', { amount }), crowd = () => inside.crowd;
   const fx = createFx(G), night = createBuzz(G, { toast, sound, say });
   let ray = 0, hush = null, mine = null, buzz = null, party = 0;
@@ -176,7 +176,7 @@ export function createShops(G, P) {
 
   return {
     act: (id, a) => NORTH.has(id) ? async () => (await northend()).act(id, a)?.() : ACT[id]?.[a], label: (id, a) => north?.label(a) ?? a.label, northend, gadget, gear: mem.gear, mem, green, tkey, get drunk() { return night.drunk; }, night, tipsy,
-    greet(p, n) { if (NORTH.has(p.id)) northend().then(o => { if (P.now?.id === p.id) o.greet(p, n); }, e => console.error('north end', e)); const h = HELLO[p.id]; bars.welcome(p, n); green.welcome(p); fx.on(p.id, inside.on?.group); tune(TUNE[p.id] || null); if (BUZZ[p.id]) buzz = G.mods.sound?.loop?.('crowd', { vol: BUZZ[p.id] }); if (!h || G.busy || G.params.has('hush')) return; const id = p.id, t = h[1][(n - 1) % h[1].length]; setTimeout(() => { if (P.now?.id === id && !P.busy && !G.busy) say(h[0], t, { ms: 2600 }); }, 900); },
+    greet(p, n) { if (NORTH.has(p.id)) northend().then(o => { if (P.now?.id === p.id) o.greet(p, n); }, e => console.error('north end', e)); const h = HELLO[p.id]; bars.welcome(p, n); green.welcome(p); fx.on(p.id, inside.on?.group); tune(TUNE[p.id] || null); if (BUZZ[p.id]) buzz = G.mods.sound?.loop?.('crowd', { vol: BUZZ[p.id] }); if (!h || G.busy || G.params.has('hush')) return; const id = p.id, t = h[1][(n - 1) % h[1].length]; setTimeout(() => { if (P.now?.id === id && !P.busy && !G.busy) say(h[0], t, { ms: 2600, soft: true }); }, 900); },
     bye(p) { north?.bye(); home.leave(); fx.off(); tune(null); mine = null; buzz?.stop(); buzz = null; party = 0; },
     tick(dt) {
       fx.tick(dt); home.tick(); if (north) north.tick(dt); else if (mem.cannoli > 0) northend().catch(() => {});
