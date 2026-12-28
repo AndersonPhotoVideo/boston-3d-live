@@ -373,7 +373,7 @@ function* districtSteps(key,data,seam=null){
   if(streets.narrow)yield* streets.narrow(streets);
   yield* roadSideSteps(T,world,streets.group);
   yield;
-  const props=yield* propsSteps(T,BGU,world,{...opts,meters:data.meters,bridge:key==='backbay'&&[[-267,277],[-185,294]]});
+  const props=yield* propsSteps(T,BGU,world,{...opts,meters:data.meters,moreSigns:key==='northend'||key==='civic',bridge:key==='backbay'&&[[-267,277],[-185,294]]});
   yield;
   heroes.settle(streets);   // the walls of ghost heroes (aerial/index.js) only stand once the street furniture is placed; hero after() hooks run here too
   floods.push(...collectFloods(()=>statueObstacles(world,key)));   // statues become solid and the big ones get a night uplight, after the trees, lamps and benches are placed (js/aerial/statues-west.js)

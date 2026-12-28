@@ -2,39 +2,10 @@ import { rect, tidy, SURF, PROFILE, arch, beam, reveal } from './kit.js';
 import { pointed } from './stonework.js';
 import { front, pane, slab, face, xyz, archBand } from './theatres-parts.js';
 import { place, shop, label, masonry } from './avenue.js';
+import { cyclo, cyclorama } from './cyclorama.js';
 
 const buff='#d6c3a4', iron='#263131', slate='#44444a', red='#944936';
-const cyclo=[[51.8,-192.2],[75.1,-129.4],[36.4,-115.5],[13.4,-178.2]];
 const church=[[233.6,272.1],[228,285.5],[242.2,291.4],[235.2,308.1],[221,302.2],[215.5,315.2],[201.3,309.3],[206.8,296.3],[161.9,277.7],[158.2,286.7],[146.9,282],[157.4,256.8],[162,258.8],[166,249.2],[173.4,252.2],[169.6,261.3],[213.7,279.6],[219.3,266.2]];
-
-// OSM 182804474. The Tremont headhouse stands in front of the drum.
-function cyclorama(k){
-  const f=front(cyclo[2],cyclo[1]), m=f.L/2, c=f.at(m,-42);
-  const head=tidy([f.a,f.b,f.at(f.L,-25),f.at(0,-25)]);
-  k.prism(head,0,12.4,masonry(red,4.5,6),slate);
-  k.sweep(head,12.4,PROFILE.cornice,buff);
-  k.cyl(...c,20,20,0,14,red,{finish:SURF.BRICK,seg:36});
-  k.cyl(...c,20.4,20.4,13.5,14.5,buff,{seg:36});
-  k.dome(...c,20.2,14.5,6.3,'#939696',{seg:36});
-  k.cyl(...c,2,2,20.5,21.8,iron);
-  k.dome(...c,2.2,21.8,.9,'#718e88');
-  for(let i=-3;i<=3;i++){
-    const s=m+i*5.5, w=i?3.1:5.1, h=i?6.3:10, [x,z]=f.at(s,.21);
-    slab(k,f,s-w/2-.5,s+w/2+.5,0,.17,0,11.6,red,{finish:SURF.BRICK});
-    arch(k,x,1,z,w,h,f.n,'#334451');
-    archBand(k,f,s,1+h-w/2,w/2,w/2+.34,.2,.46,buff);
-    for(const j of [-1,1])slab(k,f,s+j*(w/2+.15)-.15,s+j*(w/2+.15)+.15,.16,.4,0,1+h-w/2,buff);
-    for(let j=-1;j<=1;j++)pane(k,f,s+j*w/4-.05,s+j*w/4+.05,1,h,buff,{d:.25});
-    for(let y=2;y<h;y+=1.6)pane(k,f,s-w/2,s+w/2,y,y+.09,buff,{d:.26});
-  }
-  slab(k,f,m-2.6,m+2.6,0,.4,0,3,iron);
-  for(const u of [-1.8,-.6,.6,1.8]){
-    pane(k,f,m+u-.51,m+u+.51,.27,2.74,'#415563',{d:.42,finish:SURF.WINDOW});
-    slab(k,f,m+u-.41,m+u+.41,.42,.5,1.1,1.16,buff);
-  }
-  face(k,f,m,3.46,.49,6.1,.82,label('BOSTON CENTER FOR THE ARTS',iron,buff));
-  for(const s of [m-4,m+4])slab(k,f,s-.49,s+.49,0,.86,0,14,buff);
-}
 
 function cathedral(k){
   const wall='#8c7862', light='#c4bcab', buff='#c8ab78', plum='#7a5648', night='#20262c', roof='#4b4e52';
@@ -203,6 +174,6 @@ export const southEnd=[
   shop('FIVE HORSES TAVERN',[228.8,-213.2],[233.3,-218],'#22302a','#e2c27a',{home:'northeastern',frame:'#3a2a1d',blade:'5 HORSES',offset:.24}),
   shop('MIDA',[236.2,81.6],[218.5,95.5],'#1f2a33','#f1e6cf',{home:'northeastern',frame:'#2c2b2a',offset:.24}),
   shop("WALLY'S CAFE",[91.3,-94.6],[86.8,-98.8],'#201f1b','#edbf65',{home:'northeastern',blade:'JAZZ',door:'#b31c17',offset:.24}),
-  place('Cyclorama',cyclo,23,cyclorama,'southend'),
+  place('Cyclorama',cyclo,24.3,cyclorama,'southend'),
   place('Cathedral of the Holy Cross',church,51.8,cathedral,'southend'),park
 ];

@@ -120,6 +120,32 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     usedJ.add(c.j); c.used = 'sign';
     signPosts.push({ x: c.x, z: c.z, blades: names.map(e => ({ name: abbrev(e.pc.name), d: e.d })) });
   }
+  if (opts.moreSigns) {
+    const namesAt = j => [...new Map(j.list.filter(e => e.pc.name && !e.pc.service).map(e => [e.pc.name, e])).values()].slice(0, 2);
+    const plant = (j, x, z) => signPosts.push({ x, z, blades: namesAt(j).map(e => ({ name: abbrev(e.pc.name), d: e.d })) });
+    const groups = new Map();
+    for (const c of corners) groups.has(c.j) ? groups.get(c.j).push(c) : groups.set(c.j, [c]);
+    for (const [j, list] of groups) {
+      yield;
+      if (namesAt(j).length < 2) continue;
+      if (!usedJ.has(j)) {
+        const tries = [];
+        for (const c of list) {
+          for (const back of [1, 1.4, 1.8, 2.05]) tries.push([c.x - c.out[0] * back, c.z - c.out[1] * back, back]);
+          for (const [e, side] of [[c.a, 1], [c.b, -1]]) for (const off of [.4, .3]) for (let s = .5; s < 9; s += .5) {
+            const h = side * (e.pc.w / 2 + off), n = perp(e.d);
+            tries.push([j.J[0] + e.d[0] * (e.t + s) + n[0] * h, j.J[1] + e.d[1] * (e.t + s) + n[1] * h, 2 + s]);
+          }
+        }
+        const at = tries.sort((p, q) => p[2] - q[2]).find(p => clear(p[0], p[1], .16) && !signPosts.some(q => Math.hypot(q.x - p[0], q.z - p[1]) < 5));
+        if (at) { usedJ.add(j); plant(j, at[0], at[1]); }
+      } else if (j.list.some(e => !e.pc.service && e.pc.w >= 9)) {
+        const first = signPosts.filter(p => Math.hypot(p.x - j.J[0], p.z - j.J[1]) < 32);
+        const far = list.filter(c => !c.used && clear(c.x, c.z, .29)).map(c => [c, Math.min(...first.map(p => Math.hypot(p.x - c.x, p.z - c.z)))]).sort((p, q) => q[1] - p[1])[0];
+        if (far && far[1] > 11) { far[0].used = 'sign'; plant(j, far[0].x, far[0].z); }
+      }
+    }
+  }
   const names = [...new Set([...signPosts, ...owed?.signs || []].flatMap(p => p.blades.map(b => b.name)))];
   if (names.length) {
     // Single POT atlas. Select a smaller cell for districts with many street
