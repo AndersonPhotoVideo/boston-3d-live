@@ -18,7 +18,7 @@ export function createMap(G, ui) {
   const into = (e, s, k = G.key) => { const m = MAPS[k], c = cos(m.angle), n = sin(m.angle); e = (e - m.e) / m.k; s -= m.s; return [c * e - n * s, n * e + c * s]; };
   const flat = spot => out(MAPS[spot.k], spot.x, spot.z);
   const spotAt = (e, s) => {
-    for (const k of [G.key, ...G.KEYS]) { const [x, z] = into(e, s, k); if (G.within(MAPS[k], x, z, 5)) return { k, x, z }; }
+    for (const k of [G.city.world.district?.(e, s) || G.key, ...G.KEYS]) { const [x, z] = into(e, s, k); if (G.within(MAPS[k], x, z, 5)) return { k, x, z }; }
     return null;
   };
   const me = { e: 0, s: 0, h: 0 };

@@ -150,8 +150,12 @@ export function createKit(G) {
 
   kit.seat = async (spot, yaw = 0) => {
     const p = G.here(spot), s = G.session;
-    if (G.key !== spot.k && !G.within(G.MAPS[G.key], p.x, p.z, 0)) { await G.teleport(spot, yaw); return; }
+    if ((!G.city.one || spot.k === 'dorchester') && G.key !== spot.k && !G.within(G.MAPS[G.key], p.x, p.z, 0)) { await G.teleport(spot, yaw); return; }
     const y = yaw + p.turn;
+    if (G.city.one && Math.hypot(p.x - G.me.x, p.z - G.me.z) > 90) {
+      if (!G.me.car || !s) { await G.teleport(spot, yaw); return; }
+      await G.host.fillDestination({ x: p.x, z: p.z, yaw: y });
+    }
     if (G.me.car && s) { s.car.vx = s.car.vy = s.car.yawRate = 0; s.adopt(p.x, p.z, y); G.state.x = p.x; G.state.z = p.z; G.state.yaw = y; }
     else Object.assign(G.state, { x: p.x, z: p.z, yaw: y, pitch: 0 });
   };

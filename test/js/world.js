@@ -771,175 +771,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   group.add(buildingGroup);
 
   // ---------- spatial hashes: road centrelines and building edges ----------
-  const RC = 25, roadHash = new Map();
-  const mapRoads = () => { roadHash.clear(); pieces.forEach((pc, pi) => {
-    for (let i = 0; i < pc.line.length - 1; i++) {
-      const a = pc.line[i], b = pc.line[i + 1];
-      for (let x = Math.floor(Math.min(a[0], b[0]) / RC); x <= Math.floor(Math.max(a[0], b[0]) / RC); x++)
-        for (let z = Math.floor(Math.min(a[1], b[1]) / RC); z <= Math.floor(Math.max(a[1], b[1]) / RC); z++) {
-          const k = x * 65536 + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
-        }
-    }
-  }); };
-  mapRoads();
-  function nearestRoadPoint(x, z, nameFilter) {
-    let best = -1, side = 0, along = 0, bd = Infinity;
-    for (let r = 0; r <= 8 && (best < 0 || bd > (r - 1) * RC); r++) {
-      const cx = Math.floor(x / RC), cz = Math.floor(z / RC);
-      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
-        const cell = roadHash.get((cx + i) * 65536 + cz + j);
-        if (cell) for (let n = 0; n < cell.length; n++) {
-          const pi = cell[n][0], si = cell[n][1], pc = pieces[pi];
-          if (nameFilter && pc.name !== nameFilter) continue;
-          const a = pc.line[si], b = pc.line[si + 1], ux = b[0] - a[0], uz = b[1] - a[1];
-          const t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / ((ux * ux + uz * uz) || 1)));
-          const d = Math.hypot(x - (a[0] + ux * t), z - (a[1] + uz * t));
-          if (d < bd) { bd = d; best = pi; side = si; along = t; }
-        }
-      }
-    }
-    if (best < 0) return null;
-    const pc = pieces[best], a = pc.line[side], ab = sub(pc.line[side + 1], a), q = add(a, mul(ab, along)), dir = norm(ab);
-    return { x: q[0], z: q[1], dist: bd, dir, name: pc.name, width: pc.w, oneway: pc.oneway, type: pc.type, heading: Math.atan2(dir[0], -dir[1]) };
-  }
-  yield;
-  const EC = 20, edgeHash = new Map(), frameOf = ring => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { x0, x1, z0, z1 }; }, frames = new Map();
-  const outward = ring => { const ccw = area(ring) > 0; return ring.slice(1).flatMap((p1, i) => { const p0 = ring[i], d = sub(p1, p0), l = len(d); return l < .05 ? [] : [{ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l }]; }); };
-  const solids = kept.slice(), footprints = [], shutNow = [];
-  for (const b of kept) if (b.through) { const old = Object.create(b, { minH: { value: b.minH, writable: true } }), now = blocks(b, outward); solids[solids.indexOf(b)] = old; solids.push(...now); shutNow.push(old); footprints.push(...now); } else footprints.push(b);
-  solids.forEach(b => b.edges.forEach(e => {
-    for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
-      for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
-        const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([b, e, frames.get(b) || frames.set(b, frameOf(b.ring)).get(b)]);
-      }
-  }));
-  // Footprints by cell. The walker starts outside every solid and moveWalker keeps it there, but a spawn,
-  // a district crossing or a teleport can set it down inside one. Wall faces point outward and are culled from
-  // inside, so the view from there is windows, lintels and jambs hanging in the air with no wall behind them.
-  yield;
-  const bldHash = new Map();
-  for (const b of solids) {
-    if (b.minH > 1.9) continue;   // overhangs and bridges: the walker passes under them
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const p of b.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
-    for (let x = Math.floor(x0 / EC); x <= Math.floor(x1 / EC); x++)
-      for (let z = Math.floor(z0 / EC); z <= Math.floor(z1 / EC); z++) { const k = x * 65536 + z; (bldHash.get(k) || bldHash.set(k, []).get(k)).push(b); }
-  }
-  function buildingAt(x, z) {
-    for (const b of bldHash.get(Math.floor(x / EC) * 65536 + Math.floor(z / EC)) || []) if (b.minH < 9 && inside([x, z], b.ring)) return b;
-    return null;
-  }
-  // Put a walker that stands inside a building on the nearest open ground: for every wall near (its own and its
-  // neighbours', since row houses share walls) take the closest spot just outside it, and keep the nearest one that
-  // is outside every footprint. A walker who is outside every footprint is never touched. Returns true if it moved.
-  function ejectWalker(state, radius = .31) {
-    let x = state.x, z = state.z, moved = false;
-    if (buildingAt(x, z)) {
-      const near = new Set(), cx = Math.floor(x / EC), cz = Math.floor(z / EC);
-      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (const b of bldHash.get((cx + i) * 65536 + cz + j) || []) near.add(b);
-      const cands = [];
-      for (const b of near) for (const e of b.edges) {
-        const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub([x, z], e.p0), ab) / (dot(ab, ab) || 1))), q = add(e.p0, mul(ab, t));
-        cands.push([len(sub([x, z], q)), q[0] + e.out[0] * (radius + .05), q[1] + e.out[1] * (radius + .05)]);
-      }
-      cands.sort((p, q) => p[0] - q[0]);
-      for (const c of cands) if (!buildingAt(c[1], c[2])) { x = c[1]; z = c[2]; moved = true; break; }
-    }
-    if (moved) {   // then clear of the stoops, fences and bays in front of that wall
-      const c = collide(x, z, radius);
-      if (c.hit && !buildingAt(c.x, c.z)) { x = c.x; z = c.z; }
-    }
-    if (moved) { state.x = x; state.z = z; }
-    return moved;
-  }
-  // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
-  function holds(x, z, ring) {
-    let c = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i], b = ring[j];
-      if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
-    }
-    return c;
-  }
-  function collide(x, z, r, smash) {
-    let px = x, pz = z, sx = 0, sz = 0, hit = false, last = null, within = false;
-    for (let iter = 0; iter < 3; iter++) {
-      const cx = Math.floor(px / EC), cz = Math.floor(pz / EC);
-      let moved = false;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        const cell = edgeHash.get((cx + i) * 65536 + cz + j);
-        if (!cell) continue;
-        for (let k = 0, n = cell.length; k < n; k++) {
-          const b = cell[k][0], e = cell[k][1], f0 = cell[k][2];
-          if (b.minH > 2.5 || b.broken || b.ghost && smash) continue;
-          const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
-          const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
-          const dx = px - (ax + ux * t), dz = pz - (az + uz * t), far = dx * dx + dz * dz;
-          if (b !== last) { last = b; within = px >= f0.x0 && px <= f0.x1 && pz >= f0.z0 && pz <= f0.z1 && holds(px, pz, b.ring); }
-          const inBld = within;
-          if (!inBld && far > (r + .01) * (r + .01)) continue;
-          const d = Math.hypot(dx, dz);
-          if (!inBld && !(d < r)) continue;
-          if (b.breakable && smash) { b.broken = true; smash(b); continue; }
-          const wall = inBld || !(d > 1e-6), f = 1 / d, nx = wall ? e.out[0] : dx * f, nz = wall ? e.out[1] : dz * f;
-          const push = inBld ? d + r : r - d;
-          if (inBld && d > 6) continue;
-          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true; last = null;
-        }
-      }
-      if (!moved) break;
-    }
-    const l = Math.hypot(sx, sz) || 1;
-    return { x: px, z: pz, hit, nx: sx / l, nz: sz / l };
-  }
-
-  // A short walking step starts outside solids. Resolve against nearby segments,
-  // never teleport across a concave polygon or allocate vectors in the input loop.
-  function moveWalker(state, dx, dz, radius = .31) {
-    let x = state.x + dx, z = state.z + dz;
-    for (let pass = 0; pass < 3; ++pass) {
-      let hit = false;
-      const cx = Math.floor(x/EC), cz = Math.floor(z/EC);
-      for (let i = -1; i <= 1; ++i) for (let j = -1; j <= 1; ++j) {
-        const cell = edgeHash.get((cx+i)*65536+cz+j);
-        if (!cell) continue;
-        for (let k = 0; k < cell.length; ++k) {
-          if (cell[k][0].minH > 1.9 || cell[k][0].ghost || cell[k][0].broken) continue;   // ghost: ?facades=data keeps the old kit's footprint for placing street furniture only
-          const e = cell[k][1], ax = e.p0[0], az = e.p0[1], ux = e.p1[0]-ax, uz = e.p1[1]-az;
-          const t = Math.max(0, Math.min(1, ((x-ax)*ux + (z-az)*uz) / (ux*ux+uz*uz)));
-          const vx = x-ax-ux*t, vz = z-az-uz*t, d2 = vx*vx + vz*vz;
-          if (d2 >= radius*radius) continue;
-          if (d2 < 1e-10) return;
-          const push = radius / Math.sqrt(d2) - 1;
-          x += vx*push; z += vz*push; hit = true;
-        }
-      }
-      if (!hit) break;
-    }
-    if ((x-state.x)**2 + (z-state.z)**2 < .25) { state.x = x; state.z = z; }
-  }
-  function pavementY(x,z,ref) {
-    return street.level(x, z, ref !== undefined);
-  }
-
-  // extra solid footprints (bays, stoops, fences); ring [[x,z],...] open or closed
-  function addObstacle(ring) {
-    const r = key(ring[0]) === key(ring[ring.length - 1]) ? ring : [...ring, ring[0]];
-    const ccw = area(r) > 0, o = { minH: 0, ring: r, edges: [] }, frame = frameOf(r);
-    for (let i = 0; i < r.length - 1; i++) {
-      const p0 = r[i], p1 = r[i + 1], d = sub(p1, p0), l = len(d);
-      if (l < 0.02) continue;
-      o.edges.push({ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l });
-    }
-    o.edges.forEach(e => {
-      for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
-        for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
-          const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([o, e, frame]);
-        }
-    });
-    return o;
-  }
+  const { footprints, shutNow, nearestRoadPoint, mapRoads, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, edgeHash, junctionOf } = yield* streetQueries(pieces, junctions, kept, street);
 
   // street-facing walls, for the facade pass (S3)
   const facades = [];
@@ -983,16 +815,6 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       if ((along - c0) * (along - c1) > 0) continue;
       const t = (along - c0) / ((c1 - c0) || 1), q = add(a, mul(sub(b, a), t));
       if (!best || pc.w > best.width) best = { x: q[0], z: q[1], dir: norm(sub(b, a)), width: pc.w, oneway: pc.oneway };
-    }
-    return best;
-  }
-  function junctionOf(nameA, nameB) {
-    let best = null;
-    for (const j of junctions) {
-      const names = new Set(j.list.map(e => e.pc.name));
-      if (names.has(nameA) && names.has(nameB)) {
-        if (!best || j.list.length > best.n) best = { x: j.J[0], z: j.J[1], n: j.list.length };
-      }
     }
     return best;
   }
@@ -1298,4 +1120,198 @@ function flightContext(T, B, opts, group, ground) {
       context.add(mesh);
     }
   }
+}
+
+export function* streetQueries(pieces, junctions, kept, street) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+  const mul = (a, s) => [a[0] * s, a[1] * s];
+  const len = a => Math.hypot(a[0], a[1]);
+  const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+  const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
+  const RC = 25, roadHash = new Map();
+  const mapRoads = () => { roadHash.clear(); pieces.forEach((pc, pi) => {
+    for (let i = 0; i < pc.line.length - 1; i++) {
+      const a = pc.line[i], b = pc.line[i + 1];
+      for (let x = Math.floor(Math.min(a[0], b[0]) / RC); x <= Math.floor(Math.max(a[0], b[0]) / RC); x++)
+        for (let z = Math.floor(Math.min(a[1], b[1]) / RC); z <= Math.floor(Math.max(a[1], b[1]) / RC); z++) {
+          const k = x * 65536 + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
+        }
+    }
+  }); };
+  mapRoads();
+  function nearestRoadPoint(x, z, nameFilter) {
+    let best = -1, side = 0, along = 0, bd = Infinity;
+    for (let r = 0; r <= 8 && (best < 0 || bd > (r - 1) * RC); r++) {
+      const cx = Math.floor(x / RC), cz = Math.floor(z / RC);
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const cell = roadHash.get((cx + i) * 65536 + cz + j);
+        if (cell) for (let n = 0; n < cell.length; n++) {
+          const pi = cell[n][0], si = cell[n][1], pc = pieces[pi];
+          if (nameFilter && pc.name !== nameFilter) continue;
+          const a = pc.line[si], b = pc.line[si + 1], ux = b[0] - a[0], uz = b[1] - a[1];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / ((ux * ux + uz * uz) || 1)));
+          const d = Math.hypot(x - (a[0] + ux * t), z - (a[1] + uz * t));
+          if (d < bd) { bd = d; best = pi; side = si; along = t; }
+        }
+      }
+    }
+    if (best < 0) return null;
+    const pc = pieces[best], a = pc.line[side], ab = sub(pc.line[side + 1], a), q = add(a, mul(ab, along)), dir = norm(ab);
+    return { x: q[0], z: q[1], dist: bd, dir, name: pc.name, width: pc.w, oneway: pc.oneway, type: pc.type, heading: Math.atan2(dir[0], -dir[1]) };
+  }
+  yield;
+  const EC = 20, edgeHash = new Map(), frameOf = ring => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { x0, x1, z0, z1 }; }, frames = new Map();
+  const outward = ring => { const ccw = area(ring) > 0; return ring.slice(1).flatMap((p1, i) => { const p0 = ring[i], d = sub(p1, p0), l = len(d); return l < .05 ? [] : [{ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l }]; }); };
+  const solids = kept.slice(), footprints = [], shutNow = [];
+  for (const b of kept) if (b.through) { const old = Object.create(b, { minH: { value: b.minH, writable: true } }), now = blocks(b, outward); solids[solids.indexOf(b)] = old; solids.push(...now); shutNow.push(old); footprints.push(...now); } else footprints.push(b);
+  for (const b of solids) b.edges ??= outward(b.ring);
+  solids.forEach(b => b.edges.forEach(e => {
+    for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
+      for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
+        const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([b, e, frames.get(b) || frames.set(b, frameOf(b.ring)).get(b)]);
+      }
+  }));
+  // Footprints by cell. The walker starts outside every solid and moveWalker keeps it there, but a spawn,
+  // a district crossing or a teleport can set it down inside one. Wall faces point outward and are culled from
+  // inside, so the view from there is windows, lintels and jambs hanging in the air with no wall behind them.
+  yield;
+  const bldHash = new Map();
+  for (const b of solids) {
+    if (b.minH > 1.9) continue;   // overhangs and bridges: the walker passes under them
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of b.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    for (let x = Math.floor(x0 / EC); x <= Math.floor(x1 / EC); x++)
+      for (let z = Math.floor(z0 / EC); z <= Math.floor(z1 / EC); z++) { const k = x * 65536 + z; (bldHash.get(k) || bldHash.set(k, []).get(k)).push(b); }
+  }
+  function buildingAt(x, z) {
+    for (const b of bldHash.get(Math.floor(x / EC) * 65536 + Math.floor(z / EC)) || []) if (b.minH < 9 && inside([x, z], b.ring)) return b;
+    return null;
+  }
+  // Put a walker that stands inside a building on the nearest open ground: for every wall near (its own and its
+  // neighbours', since row houses share walls) take the closest spot just outside it, and keep the nearest one that
+  // is outside every footprint. A walker who is outside every footprint is never touched. Returns true if it moved.
+  function ejectWalker(state, radius = .31) {
+    let x = state.x, z = state.z, moved = false;
+    if (buildingAt(x, z)) {
+      const near = new Set(), cx = Math.floor(x / EC), cz = Math.floor(z / EC);
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (const b of bldHash.get((cx + i) * 65536 + cz + j) || []) near.add(b);
+      const cands = [];
+      for (const b of near) for (const e of b.edges) {
+        const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub([x, z], e.p0), ab) / (dot(ab, ab) || 1))), q = add(e.p0, mul(ab, t));
+        cands.push([len(sub([x, z], q)), q[0] + e.out[0] * (radius + .05), q[1] + e.out[1] * (radius + .05)]);
+      }
+      cands.sort((p, q) => p[0] - q[0]);
+      for (const c of cands) if (!buildingAt(c[1], c[2])) { x = c[1]; z = c[2]; moved = true; break; }
+    }
+    if (moved) {   // then clear of the stoops, fences and bays in front of that wall
+      const c = collide(x, z, radius);
+      if (c.hit && !buildingAt(c.x, c.z)) { x = c.x; z = c.z; }
+    }
+    if (moved) { state.x = x; state.z = z; }
+    return moved;
+  }
+  // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
+  function holds(x, z, ring) {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  }
+  function collide(x, z, r, smash) {
+    let px = x, pz = z, sx = 0, sz = 0, hit = false, last = null, within = false;
+    for (let iter = 0; iter < 3; iter++) {
+      const cx = Math.floor(px / EC), cz = Math.floor(pz / EC);
+      let moved = false;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const cell = edgeHash.get((cx + i) * 65536 + cz + j);
+        if (!cell) continue;
+        for (let k = 0, n = cell.length; k < n; k++) {
+          const b = cell[k][0], e = cell[k][1], f0 = cell[k][2];
+          if (b.minH > 2.5 || b.broken || b.ghost && smash) continue;
+          const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
+          const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
+          const dx = px - (ax + ux * t), dz = pz - (az + uz * t), far = dx * dx + dz * dz;
+          if (b !== last) { last = b; within = px >= f0.x0 && px <= f0.x1 && pz >= f0.z0 && pz <= f0.z1 && holds(px, pz, b.ring); }
+          const inBld = within;
+          if (!inBld && far > (r + .01) * (r + .01)) continue;
+          const d = Math.hypot(dx, dz);
+          if (!inBld && !(d < r)) continue;
+          if (b.breakable && smash) { b.broken = true; smash(b); continue; }
+          const wall = inBld || !(d > 1e-6), f = 1 / d, nx = wall ? e.out[0] : dx * f, nz = wall ? e.out[1] : dz * f;
+          const push = inBld ? d + r : r - d;
+          if (inBld && d > 6) continue;
+          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true; last = null;
+        }
+      }
+      if (!moved) break;
+    }
+    const l = Math.hypot(sx, sz) || 1;
+    return { x: px, z: pz, hit, nx: sx / l, nz: sz / l };
+  }
+
+  // A short walking step starts outside solids. Resolve against nearby segments,
+  // never teleport across a concave polygon or allocate vectors in the input loop.
+  function moveWalker(state, dx, dz, radius = .31) {
+    let x = state.x + dx, z = state.z + dz;
+    for (let pass = 0; pass < 3; ++pass) {
+      let hit = false;
+      const cx = Math.floor(x/EC), cz = Math.floor(z/EC);
+      for (let i = -1; i <= 1; ++i) for (let j = -1; j <= 1; ++j) {
+        const cell = edgeHash.get((cx+i)*65536+cz+j);
+        if (!cell) continue;
+        for (let k = 0; k < cell.length; ++k) {
+          if (cell[k][0].minH > 1.9 || cell[k][0].ghost || cell[k][0].broken) continue;   // ghost: ?facades=data keeps the old kit's footprint for placing street furniture only
+          const e = cell[k][1], ax = e.p0[0], az = e.p0[1], ux = e.p1[0]-ax, uz = e.p1[1]-az;
+          const t = Math.max(0, Math.min(1, ((x-ax)*ux + (z-az)*uz) / (ux*ux+uz*uz)));
+          const vx = x-ax-ux*t, vz = z-az-uz*t, d2 = vx*vx + vz*vz;
+          if (d2 >= radius*radius) continue;
+          if (d2 < 1e-10) return;
+          const push = radius / Math.sqrt(d2) - 1;
+          x += vx*push; z += vz*push; hit = true;
+        }
+      }
+      if (!hit) break;
+    }
+    if ((x-state.x)**2 + (z-state.z)**2 < .25) { state.x = x; state.z = z; }
+  }
+  function pavementY(x,z,ref) {
+    return street.level(x, z, ref !== undefined);
+  }
+
+  // extra solid footprints (bays, stoops, fences); ring [[x,z],...] open or closed
+  function addObstacle(ring) {
+    const r = key(ring[0]) === key(ring[ring.length - 1]) ? ring : [...ring, ring[0]];
+    const ccw = area(r) > 0, o = { minH: 0, ring: r, edges: [] }, frame = frameOf(r);
+    for (let i = 0; i < r.length - 1; i++) {
+      const p0 = r[i], p1 = r[i + 1], d = sub(p1, p0), l = len(d);
+      if (l < 0.02) continue;
+      o.edges.push({ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l });
+    }
+    o.edges.forEach(e => {
+      for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
+        for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
+          const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([o, e, frame]);
+        }
+    });
+    return o;
+  }
+
+  function junctionOf(nameA, nameB) {
+    let best = null;
+    for (const j of junctions) {
+      const names = new Set(j.list.map(e => e.pc.name));
+      if (names.has(nameA) && names.has(nameB)) {
+        if (!best || j.list.length > best.n) best = { x: j.J[0], z: j.J[1], n: j.list.length };
+      }
+    }
+    return best;
+  }
+  return { footprints, shutNow, nearestRoadPoint, mapRoads, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, edgeHash, junctionOf };
 }

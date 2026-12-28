@@ -64,6 +64,14 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
       p.set(it.x, (it.y ?? SY) + elevation(anchor.x, anchor.z), it.z);
       mtx.compose(p, q, s).toArray(transforms, i * 16);
     }
+    if (opts.spatial) {
+      const grid = batch.grid = new Map();
+      batch.local = [];
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i].anchor || list[i], k = Math.floor(p.x / 80) * 65536 + Math.floor(p.z / 80);
+        (grid.get(k) || grid.set(k, []).get(k)).push(i);
+      }
+    }
     batch.transforms = transforms;
     if (batch.active) batch.active = new Uint32Array(list.length);
   };
@@ -127,6 +135,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     for (const c of corners) groups.has(c.j) ? groups.get(c.j).push(c) : groups.set(c.j, [c]);
     for (const [j, list] of groups) {
       yield;
+      if (typeof opts.moreSigns === 'function' && !opts.moreSigns(...j.J)) continue;
       if (namesAt(j).length < 2) continue;
       if (!usedJ.has(j)) {
         const tries = [];
@@ -247,11 +256,6 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   const ON = [new THREE.Color(5, 0.25, 0.15), new THREE.Color(5, 2.6, 0.2), new THREE.Color(0.3, 4.5, 1.8)];
   const OFF = [new THREE.Color(0.08, 0.01, 0.01), new THREE.Color(0.08, 0.05, 0.0), new THREE.Color(0.0, 0.06, 0.03)];
   // 46 s cycle: axis 0 green 20, yellow 3, all-red 2, axis 1 green 16, yellow 3, all-red 2
-  const lampOf = (axis, t) => {
-    const c = ((t % 46) + 46) % 46;
-    const g0 = c < 20 ? 2 : c < 23 ? 1 : 0, g1 = c >= 25 && c < 41 ? 2 : c >= 41 && c < 44 ? 1 : 0;
-    return axis === 0 ? g0 : g1;
-  };
   let lastPhaseT = -1;
   let reachNow = 1, reachTo = 1, bandsFor = 0;
   const setReach = (k, now) => { reachTo = k; if (now) reachNow = k; };
@@ -268,7 +272,19 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
         const {mesh, list, transforms, active, distance, radius} = batches[k], dist2 = (distance*reachNow + slack)**2 - above*above;
         const cell = mesh.geometry.attributes.cellOrigin;
         mesh.count = 0;
-        if (all || dist2 > 0) for (let i=0; i<list.length; i++) {
+        const {grid, local} = batches[k];
+        if (grid && !all) {
+          const r = distance * reachNow + slack;
+          local.length = 0;
+          for (let a = Math.floor((x-r)/80); a <= Math.floor((x+r)/80); a++)
+            for (let b = Math.floor((z-r)/80); b <= Math.floor((z+r)/80); b++) {
+              const items = grid.get(a*65536+b);
+              if (items) local.push(...items);
+            }
+        }
+        const nearby = grid && !all ? local : null;
+        if (all || dist2 > 0) for (let q=0; q<(nearby || list).length; q++) {
+          const i = nearby ? nearby[q] : q;
           const it = list[i], anchor = it.anchor || it;
           const d2 = (anchor.x-x)**2 + (anchor.z-z)**2;
           if (anchor.knocked || (!all && (d2 > dist2 || !view.visible(anchor, d2, radius)))) continue;
@@ -448,3 +464,9 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   const pits = function* (trees, grass, grounds, mine) { const p = yield* pitSteps(THREE, BGU, world, { trees, grass, grounds, keep, elevation, inst, body: M.body, mine, owed: owed?.pits }); bandsFor = ''; stats.pits = p; return p; };
   return { group, update, setReach, stats, signals, knock, pits, adopt, furniture: { hyd, bins, meters, signPosts, holes, drains, sigArm }, arms: signalArms };
 }
+
+export function lampOf(axis, t) {
+    const c = ((t % 46) + 46) % 46;
+    const g0 = c < 20 ? 2 : c < 23 ? 1 : 0, g1 = c >= 25 && c < 41 ? 2 : c >= 41 && c < 44 ? 1 : 0;
+    return axis === 0 ? g0 : g1;
+  };

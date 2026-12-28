@@ -14,7 +14,7 @@ const DESKTOP = { max: 64, reach: 230, metres: 34 }, PHONE = { max: 32, reach: 1
 
 export function* trafficSteps(T, ctx) {
   const { key, world, height, props, streets, mobile } = ctx, size = mobile ? PHONE : DESKTOP, map = MAPS[key];
-  const graph = yield* laneGraph(world, height, { signals: props.signals, painted: line => painted(key, line), edge: (x, z) => margin(map, x, z), solid: (x, z, r) => world.collide(x, z, r).hit });
+  const graph = ctx.lanes || (yield* laneGraph(world, height, { signals: props.signals, painted: line => painted(key, line), edge: (x, z) => margin(map, x, z), solid: (x, z, r) => world.collide(x, z, r).hit }));
   yield;
   // A house between two places on the street: what is behind it cannot be seen.
   const hides = (ax, az, bx, bz) => {
@@ -23,7 +23,7 @@ export function* trafficSteps(T, ctx) {
     return false;
   };
   let clock = 0;
-  const sim = createSim(graph, { ...size, kinds: KINDS, seed: 7719, collide: world.collide, height, hides, level: () => tod.cur?.cars ?? 1 });
+  const sim = createSim(graph, { ...size, spatial: !!ctx.lanes, kinds: KINDS, seed: 7719, collide: world.collide, height, hides, level: () => tod.cur?.cars ?? 1 });
   const cars = yield* carSteps(T, { max: size.max, mobile });
   onTod('traffic-' + key, cars.tod);
 
@@ -37,7 +37,7 @@ export function* trafficSteps(T, ctx) {
   // Where your car comes to the road: in a lane, pointing the way that lane goes, clear of the cars, the lines and the junctions.
   function berth(x, z, yaw) {
     const fx = Math.sin(yaw), fz = -Math.cos(yaw); let best = null, cost = 60;
-    for (const l of graph.links) {
+    for (const l of graph.nearby?.(x, z, cost) || graph.links) {
       if (!l.edge || l.slim || l.halt < 24) continue;
       for (let i = 1; i < l.n - 1; i++) {
         const px = l.x[i], pz = l.z[i], s = i * l.ds, d = Math.hypot(px - x, pz - z); if (d > cost || s < 8 || s > l.halt - 10) continue;

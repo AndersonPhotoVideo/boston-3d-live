@@ -47,7 +47,7 @@ export function createRace(THREE, scene, getCity) {
   function rebuild() {
     clear();
     const city = getCity();
-    if (!city || city.key !== 'backbay') { group.visible = false; return false; }
+    if (!city || !city.one && city.key !== 'backbay') { group.visible = false; return false; }
     const world = city.world;
     const pts = CORNERS.map(([a, b]) => world.junctionOf(a, b)).filter(Boolean);
     if (pts.length !== 4) { group.visible = false; return false; }
@@ -109,7 +109,7 @@ export function createRace(THREE, scene, getCity) {
   }
   function update(car, x0, z0) {
     const city = getCity();
-    if (!city || city.key !== 'backbay') { group.visible = false; return; }
+    if (!city || (city.one ? city.world.district(car.x, car.z) : city.key) !== 'backbay') { group.visible = false; return; }
     if (built !== city.world) rebuild();
     if (!gates.length) return;
     group.visible = true;

@@ -33,7 +33,7 @@ let live = null;                                               // the district w
 
 export function* peopleSteps(T, ctx) {
   const { key, world, mobile } = ctx, kind = mobile ? 'phone' : 'desktop', signals = ctx.props?.signals || [];
-  const G = yield* graphSteps(world, signals), D = yield* drawSteps(T, mobile), I = yield* itemSteps(T, mobile, D);
+  const G = ctx.walks || (yield* graphSteps(world, signals)), D = yield* drawSteps(T, mobile), I = yield* itemSteps(T, mobile, D);
   const { X, Z, NX, NZ, LO, HI, SEG, near, edges, nodes } = G, figs = D.meta.figures, bodies = D.bodies, data = D.data;
   D.group.add(I.group);
   const floorAt = (x, z) => ctx.height(x, z) + world.pavementY(x, z);
@@ -106,7 +106,7 @@ export function* peopleSteps(T, ctx) {
   // ---------- peopling the district ----------
   let total = 0, made = 0;
   for (const e of G.live) if (e.kind !== CROSS) total += e.len * e.w;
-  const scale = min(mobile ? 1.1 : 2.2, MOST[kind] / total);   // up to 2.2 per unit of walkway (downtown is busy); MOST still caps the district
+  const scale = min(mobile ? 1.1 : 2.2, (ctx.walks ? mobile ? 10500 : 19000 : MOST[kind]) / total);   // up to 2.2 per unit of walkway (downtown is busy); MOST still caps the district
   for (const e of G.live) {
     if (e.kind === CROSS) continue;
     if (++made % 40 === 0) yield;
@@ -419,6 +419,32 @@ export function* peopleSteps(T, ctx) {
 
   // ---------- every frame ----------
   const self = { key, all, at: { x: 0, z: 0 }, time: 0 };
+  const zones = ctx.walks && new Map(), local = [];
+  let focusX = Infinity, focusZ = Infinity, refreshAt = 0;
+  function file(a) {
+    const k = floor(a.x / 96) * 65536 + floor(a.z / 96);
+    if (a.zone === k) return;
+    zones.get(a.zone)?.delete(a.id);
+    (zones.get(k) || zones.set(k, new Set()).get(k)).add(a.id);
+    a.zone = k;
+  }
+  if (zones) for (const a of all) file(a);
+  function focus(x, z, r) {
+    if ((focusX-x)**2 + (focusZ-z)**2 < 225 && clock < refreshAt) return;
+    for (const i of local) {
+      const a = all[i];
+      file(a);
+      a.seen = false; a.row = -1;
+      if ((a.x-x)**2 + (a.z-z)**2 > r*r) a.warm = false;
+    }
+    focusX = x; focusZ = z; refreshAt = clock + 2;
+    local.length = 0;
+    for (let i = floor((x-r)/96); i <= floor((x+r)/96); i++)
+      for (let j = floor((z-r)/96); j <= floor((z+r)/96); j++) {
+        const bucket = zones.get(i*65536+j);
+        if (bucket) for (const id of bucket) local.push(id);
+      }
+  }
   function update(dt, view) {
     const t0 = performance.now(), p = view.player, cam = view.camera, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, see = SEE[kind]; dt = max(.001, min(dt, .06)); clock = view.clock; frame++;
     if (born) { born = false; if (live && live !== self && live.key !== key && t0 - live.time < 4000) handOver(live); }
@@ -433,7 +459,9 @@ export function* peopleSteps(T, ctx) {
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
     // who is near; the rest are moved on a share at a time
     cells.fill(0); nActive = 0; list.length = 0; const share = 24, ring = (see + 12) ** 2, high = cy > 8 ? cy * cy : 0;
-    for (let i = 0; i < N; i++) {
+    if (zones) focus(cx, cz, see + 65);
+    for (let k = 0; k < (zones ? local.length : N); k++) {
+      const i = zones ? local[k] : k;
       const a = all[i], dx = a.x - cx, dz = a.z - cz; a.d2 = dx * dx + dz * dz + high;
       if (a.d2 < ring) {
         ball.center.set(a.x, a.y + .95 + a.high, a.z); a.seen = frustum.intersectsSphere(ball); if ((!a.seen || a.d2 > see * see) && !a.body) a.on = a.rank < level;   // the night sends people home only while nobody looks
@@ -448,6 +476,10 @@ export function* peopleSteps(T, ctx) {
     used[0] = used[1] = used[2] = 0; const n0 = NEAR[kind] ** 2, n1 = MID[kind] ** 2, first = D.first, most = D.rows; let drawn = 0;
     for (let i = 0; i < nActive; i++) {
       const a = all[act[i]]; a.px = a.x; a.pz = a.z; a.row = -1;
+      if (zones && !a.seen && a.d2 > 6400 && a.does === GO) {
+        if ((frame + a.id) % 4 === 0) drift(a, dt * 4);
+        a.warm = false; continue;
+      }
       if (car.on && a.d2 < 6400 && a.does !== DOWN) {
         if (!overlaps(a, .22) || !meet(a, dt)) { if (a.does !== DODGE && a.wary < 2 && threat(a) < NOTICE[a.wary]) scare(a); else if (a.wary && !a.fear && a.does === GO && threat(a) < .35) { a.flinch = .3; a.lookIn = 1; } }   // too late: no more than a start
       }

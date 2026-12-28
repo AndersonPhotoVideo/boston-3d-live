@@ -284,6 +284,10 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
         let best = null, close = 99;
         for (const g of rings.children) {
           const { place, id, d, front, beam } = g.userData, dx = state.x - d.x, dz = state.z - d.z, r = hypot(dx, dz); g.visible = (!d.game || !!window.boston?.game) && (front ? r < 420 : walking && r < 45); if (!g.visible) continue;
+          if (city.one && g.userData.tile !== city.road.version) {
+            g.userData.tile = city.road.version;
+            g.position.y = city.road.level(d.x, d.z) + (d.lift || .04);
+          }
           for (const m of beam) { m.visible = !front && walking && r < 45; m.scale.set(pulse, 1, pulse); }
           if (!walking) continue;
           if (r < 7) near = place.label;

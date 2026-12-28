@@ -90,8 +90,8 @@ export function create(G) {
   function driver(reach, ahead = -1, test) { let best = null, least = reach; for (const c of cars()) { if (test && !test(c)) continue; const { d, f } = toward(c); if (d < least && f > ahead) { least = d; best = c; } } return best; }
 
   function mood() {
-    const k = WHERE[G.key] || G.key, bag = [['pass', 1], [k, by.has(k) ? .95 : 0]], cash = G.cash;
-    if (G.host.tod?.night > .5) bag.push(['night', .55]); if (SIGHTS.has(G.key)) bag.push(['tourist', .22]); if (CAMPUS.has(G.key)) bag.push(['college', .24]);
+    const k = WHERE[G.district] || G.district, bag = [['pass', 1], [k, by.has(k) ? .95 : 0]], cash = G.cash;
+    if (G.host.tod?.night > .5) bag.push(['night', .55]); if (SIGHTS.has(G.district)) bag.push(['tourist', .22]); if (CAMPUS.has(G.district)) bag.push(['college', .24]);
     if (G.raining) bag.push(['rain', .8]); if (cash > 25000) bag.push(['rich', .3]); else if (cash < 15) bag.push(['broke', .3]); if (silly) bag.push(['naked', .6]); if (G.stats.played > 240) bag.push(['names', .09]); if (wanted) bag.push(['cop', .5]); const night = G.mods.places?.shops?.night; if (night?.level > 1) bag.push(['drunk', .9]); else if (night?.high > 0) bag.push(['high', .8]);
     return bag;
   }

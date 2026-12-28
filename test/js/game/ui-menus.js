@@ -103,7 +103,7 @@ export function createMenus(G, ui, { restore }) {
   function resume() { if (!pauseEl) return; const el = pauseEl; pauseEl = null; G.mods.sound?.quiet?.(false); ui.unlayer(el); }
   async function quit() {
     const c = { k: G.me.k, x: G.me.x, z: G.me.z, yaw: G.me.yaw, car: G.me.car };
-    if (!G.busy && !G.me.inside) cfg.spot = c;
+    if (!G.busy && !G.me.inside) cfg.spot = G.city.one ? G.saveSpot() : c;
     G.dirty(); resume();
     if (G.busy) { location.reload(); return; }
     await ui.fade(true, .35);

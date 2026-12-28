@@ -7,6 +7,8 @@ export const STEP = 3, TAIL = 20;
 const SHIFTS = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(k => [-k * .5, k * .5]);
 
 export function districtOf(G, e, s) {
+  const owner = G.city.world.district?.(e, s);
+  if (owner) return owner;
   let best = null, top = 2;
   for (const k of G.KEYS) { const [x, z] = G.convert('common', k, e, s), m = margin(G.MAPS[k], x, z); if (m > top) { top = m; best = k; } }
   return best;

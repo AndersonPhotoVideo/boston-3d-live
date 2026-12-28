@@ -113,6 +113,7 @@ export function create(G) {
     let best = null, d = r; const away = o => { const dx = o.x - x, dz = o.z - z; return (1 - (dx * sin(yaw) - dz * cos(yaw)) / (hypot(dx, dz) || 1)) * .9; };
     const look = (from, o, gap) => { if (gap >= r) return; let rank = gap; if (yaw != null) { const turned = away(o); if (gap > 1.6 && turned > .99) return; rank += turned; if (o.left && !o.valet) rank -= YOURS; if (target && target.o === o) rank -= .5; } if (rank < d + (yaw != null ? 1.8 : 0) && (!best || rank < best.rank)) best = { from, o, gap, rank }; };
     const s = G.session, p = s?.parked, own = p && p.key === G.key && !ride.me.wrecked && !ride.me.countdown; if (own) { parkedBox.x = p.x; parkedBox.z = p.z; parkedBox.h = p.heading; parkedBox.hl = s.outline.hl; parkedBox.hw = s.outline.hw; if (!G.mods.ui) look('mine', p, gapTo(parkedBox, x, z) - .3); }
+    if (own && G.city.one && G.mods.ui && yaw != null && s.nearParked(x, z, 5) && gapTo(parkedBox, x, z) < 1.4) return null;
     for (const c of cars.list) if (!c.driven && !c.wrecked && !(c.burn > 0) && !c.locked) look('actor', c, gapTo(c, x, z));
     if (cars.sim) for (const c of cars.sim.list) if (c.v < 10) look('traffic', c, gapTo(c, x, z));
     if (best && own && G.mods.ui && yaw != null && s.nearParked(x, z, 5) && gapTo(parkedBox, x, z) + away(p) - YOURS < best.rank + (target ? 0 : .3)) return null;

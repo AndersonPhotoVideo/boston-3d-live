@@ -558,7 +558,7 @@ export function createSim(graph, opts) {
   const shows = c => { const dx = Math.sin(c.h) * c.hl, dz = -Math.cos(c.h) * c.hl; return inSight(c.x, c.z) || inSight(c.x + dx, c.z + dz) || inSight(c.x - dx, c.z - dz); };
   function around(x, z) {   // the lanes within reach of you
     nearX = x; nearZ = z; near.length = 0; mass = 0;
-    for (const l of lanes) {
+    for (const l of graph.nearby?.(x, z, span) || lanes) {
       if (l.x0 === undefined) {
         l.x0 = l.z0 = Infinity; l.x1 = l.z1 = -Infinity; l.mass = l.edge.weight * Math.max(0, l.halt - 8);
         for (let i = 0; i < l.n; i++) { l.x0 = Math.min(l.x0, l.x[i]); l.x1 = Math.max(l.x1, l.x[i]); l.z0 = Math.min(l.z0, l.z[i]); l.z1 = Math.max(l.z1, l.z[i]); }
@@ -588,6 +588,7 @@ export function createSim(graph, opts) {
     const shown = !fresh && rules.hide && (inSight(x, z) || inSight(x - dx * k.hl * 2, z - dz * k.hl * 2));
     if (shown && d < Math.min(fadeFrom, reach * .78) + pace * 2.6) return;
     const c = pool.pop(); if (!c) return;
+    if (opts.spatial) c.deferred = 0;
     c.front = null; c.kind = kind; c.hl = k.hl; c.hw = k.hw; c.nose = k.nose; c.link = l; c.s = s; c.live = true; c.fade = shown ? 0 : 1; c.fadeTo = 1; c.tint = r(); c.temper = .9 + r() * .2; c.spin = r() * 6;
     c.mode = c.held = c.still = c.blocked = c.hold = c.a = c.w = c.steer = c.roll = c.dive = c.blink = c.odo = c.tryAt = c.look = 0;
     c.lat = c.latTo = 0; c.passTill = -1; c.hazard = c.brake = false; c.changeAt = now + 2 + r() * 6; c.born = now; c.route.length = 0; l.cars.push(c);
@@ -642,7 +643,13 @@ export function createSim(graph, opts) {
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       if (!c.mode && c.v < .6 && now - c.leanAt < .2 && now - c.leanFrom > .3) { off(c); c.mode = 2; }
-      if (c.mode) loose(c, dt); else drive(c, dt);
+      if (opts.spatial && !c.mode && !c.held && (frameNo + c.id) % 2 && (c.x-p.x)**2 + (c.z-p.z)**2 > 8100 && !eye.sees(c.x,c.z)) {
+        c.deferred = dt;
+        continue;
+      }
+      let step = dt;
+      if (opts.spatial && c.deferred) { step += c.deferred; c.deferred = 0; }
+      if (c.mode) loose(c, step); else drive(c, step);
     }
   }
   function setStill(b) { still.on = !!b; if (b) { still.x = b.x; still.z = b.z; still.h = b.h; still.hl = b.hl; still.hw = b.hw; } }

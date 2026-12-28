@@ -30,7 +30,7 @@ export function carve(T, geometry, passages, ground) {
   if (!holes.length || !geometry.index) return geometry;
   const names = Object.keys(geometry.attributes).sort((a, b) => (b === 'position') - (a === 'position')), from = names.map(n => geometry.attributes[n]), P = geometry.attributes.position.array, I = geometry.index.array;
   const read = i => from.flatMap(a => Array.from(a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize)));
-  const kept = [], more = [], count = geometry.attributes.position.count;
+  const kept = [], more = [], born = [], count = geometry.attributes.position.count;
   for (let i = 0; i < I.length; i += 3) {
     const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], x0 = Math.min(P[a], P[b], P[c]), x1 = Math.max(P[a], P[b], P[c]), z0 = Math.min(P[a + 2], P[b + 2], P[c + 2]), z1 = Math.max(P[a + 2], P[b + 2], P[c + 2]), y = Math.min(P[a + 1], P[b + 1], P[c + 1]);
     const near = holes.filter(h => y < h.top - .01 && x0 < h.x1 && x1 > h.x0 && z0 < h.z1 && z1 > h.z0);
@@ -45,7 +45,7 @@ export function carve(T, geometry, passages, ground) {
       list = next;
     }
     if (!cut) { kept.push(I[i], I[i + 1], I[i + 2]); continue; }
-    for (const poly of list) { const n = count + more.length; more.push(...poly); for (let k = 1; k < poly.length - 1; k++) kept.push(n, n + k, n + k + 1); }
+    for (const poly of list) { const n = count + more.length; more.push(...poly); born.push(...poly.map(() => I[i])); for (let k = 1; k < poly.length - 1; k++) kept.push(n, n + k, n + k + 1); }
   }
   if (kept.length === I.length && !more.length) return geometry;
   let at = 0;
@@ -57,6 +57,7 @@ export function carve(T, geometry, passages, ground) {
     geometry.setAttribute(names[n], new T.BufferAttribute(array, size, a.normalized));
   });
   geometry.setIndex(new T.BufferAttribute(count + more.length > 65535 ? new Uint32Array(kept) : new Uint16Array(kept), 1));
+  geometry.userData.born = born;
   geometry.computeBoundingSphere();
   return geometry;
 }

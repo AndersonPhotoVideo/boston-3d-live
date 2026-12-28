@@ -199,7 +199,12 @@ export function* waterfront(world,data,group){
     mesh.receiveShadow=true;group.add(mesh);world.shoreMeshes.push(mesh);
     yield;
   }
+  world.recordShore?.(contacts,bridge);
   world.updateWater=connectWater(world,contacts);
+  return waterTest(data,bridge,parks);
+}
+
+export function waterTest(data,bridge=[],parks=regions(data.parks.map(p=>p[2]))){
   const river=regions(data.river),ponds=regions(data.water);
   return (x,z)=>{
     if(!covers(ponds,x,z)&&(!covers(river,x,z)||covers(parks,x,z)))return false;
@@ -262,6 +267,24 @@ export function reflection(renderer,world,camera,light,mobile,key='',beyond=null
   skyDome.scale.setScalar(1500);skyDome.frustumCulled=false;skyDome.renderOrder=-10;skyDome.visible=false;scene.add(skyDome);
   const heroProxies=new Map(),heroMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,color:0xa6b6c9});
   function mirrorHeroes(){
+    if(world.reflectors){
+      for(const proxy of heroProxies.values())proxy.visible=false;
+      world.reflectors((mesh,kind)=>{
+        let proxy=heroProxies.get(mesh);
+        if(!proxy){
+          proxy=new T.Mesh(mesh.geometry,kind==='building'?mat:kind==='shore'?shore:heroMat);
+          proxy.matrixAutoUpdate=false;
+          heroProxies.set(mesh,proxy);
+          scene.add(proxy);
+        }
+        proxy.visible=true;
+        proxy.geometry=mesh.geometry;
+        proxy.matrix.copy(mesh.matrixWorld);
+        proxy.matrixWorldNeedsUpdate=true;
+      });
+      for(const [mesh,proxy] of heroProxies)if(!proxy.visible){scene.remove(proxy);heroProxies.delete(mesh);}
+      return;
+    }
     const heroes=world.heroes;
     if(!heroes)return;
     heroes.group.updateMatrixWorld(true);

@@ -1,3 +1,5 @@
+import { convert, MAPS } from '../aerial/maps.js';
+
 const spin = 180 / Math.PI;
 const shop = (id, label, street, home, x, z, yaw, front, load, o = {}) => {
   const turn = (yaw + 180) / spin, s = o.door || 0;
@@ -32,3 +34,18 @@ export const PLACES = [
   shop('barbs', "Aunt Barb's Garden Club", 'Massachusetts Avenue, Central Square', 'cambridgeport', 380.1, -623.35, 37.93, 'barbs', () => import('./barbs.js'), { door: 1.6, push: .35, game: true }),
   shop('clinic', 'Kneeland Street Clinic', 'Kneeland Street', 'chinatown', -313.71, -196.75, 8.78, 'clinic', () => import('./clinic.js'), { door: -2.4, push: .35, game: true }),
 ];
+
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('city') === 'one') {
+  for (const p of PLACES) {
+    const home = p.home, door = Object.values(p.doors)[0];
+    if (home === 'dorchester') continue;
+    p.origin = { home, x: door.x, z: door.z };
+    for (const q of [p, ...Object.values(p.doors)]) {
+      [q.x, q.z] = convert(home, 'common', q.x, q.z);
+      if (q.yaw !== undefined) q.yaw -= MAPS[home].turn || 0;
+    }
+    p.turn -= MAPS[home].angle;
+    p.home = 'common';
+    p.twin = null;
+  }
+}

@@ -63,6 +63,11 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     },
     contain(x, z) {
       const city = getCity(), B = city.world.bounds;
+      if (city.one) {
+        const open = (a, b) => city.world.district(a, b) || city.world.buried?.(a, b) || city.world.deckHeights(a, b).length;
+        if (open(x, z)) return { x, z, clamped: false };
+        if (car && Number.isFinite(car._px) && open(car._px, car._pz)) return { x: car._px, z: car._pz, clamped: true };
+      }
       // Free anywhere on a map: this district's own box, or any neighbour's. The old test (the data's edge, else 60 m inside
       // a neighbour) left a band between the two where the car stopped dead: the invisible walls on Boylston, Comm Ave and
       // Beacon Street at Fenway. The handover itself (walk.js cross) happens further on, once the next district is ready.
@@ -410,7 +415,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     for (const t of towns) {
       if (marks.has(t.world)) continue;
       const [x, z] = t.key === parked.key ? [parked.x, parked.z] : convert(parked.key, t.key, parked.x, parked.z);
-      if (!within(MAPS[t.key], x, z, -60)) { marks.set(t.world, null); continue; }
+      if (!t.one && !within(MAPS[t.key], x, z, -60)) { marks.set(t.world, null); continue; }
       const h = parked.heading + MAPS[t.key].angle - MAPS[parked.key].angle, flow = t.life?.traffic;
       flow?.setStill?.({ x: x + Math.sin(h) * outline.mid, z: z - Math.cos(h) * outline.mid, h, hl: outline.hl, hw: outline.hw });
       marks.set(t.world, { flow, obstacle: t.world.addObstacle?.(footprint(x, z, h)) });

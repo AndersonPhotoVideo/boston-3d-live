@@ -251,6 +251,7 @@ export function create(G) {
     else if (e.code === 'KeyR' && !G.me.car) { stop(); G.host.guns?.reload?.(); }
     else if (e.code === 'KeyH') { stop(); held = true; honk(true); }
     else if (e.code === 'ShiftLeft' && G.me.car && boost) { boost.run?.(true); }
+    else if (e.code === 'KeyG' && G.city.one && !G.session && !G.me.car && !G.me.inside && !G.busy && G.me.free) { stop(); G.host.setDrive(true); }
     else if (e.code === 'KeyG' && !G.me.car && G.mods.motors && !G.host.session?.()?.nearParked?.(G.me.x, G.me.z, 25)) { stop(); toast('No car of yours around. Borrow one.', { icon: 'car', tone: 'bad' }); }
   }, true);
   addEventListener('keyup', e => { if (held && e.code === 'KeyH') { held = false; honk(false); } if (e.code === 'ShiftLeft') boost?.run?.(false); }, true);
@@ -296,7 +297,7 @@ export function create(G) {
     if (roof !== !!G.me.inside) { roof = !!G.me.inside; html.classList.toggle('indoors', roof); if (roof) { map.unpeek(); if (document.body.classList.contains('armed')) G.host.guns.pick(-1); } }
     if (seat !== G.me.car) { seat = G.me.car; html.classList.toggle('driving', seat); if (seat && running) run(false); if (seat) { walkman = false; tunes = null; if (mute = G.store.sound?.on === false) G.session?.hush?.(true); } }
     if (seat) { const v = Math.round(Math.abs(G.me.speed) * 2.237), fast = v > 15; if (v !== mph) { mph = v; speed.children[0].textContent = v; html.classList.toggle('fast', fast); } }
-    if ((saved -= dt) <= 0) { saved = 5; if (G.me.free && !G.me.inside && !G.busy) { cfg.spot = { k: G.me.k, x: +G.me.x.toFixed(1), z: +G.me.z.toFixed(1), yaw: +G.me.yaw.toFixed(2), car: G.me.car }; } }
+    if ((saved -= dt) <= 0) { saved = 5; if (G.me.free && !G.me.inside && !G.busy) { const p = G.saveSpot(); cfg.spot = { ...p, x: +p.x.toFixed(1), z: +p.z.toFixed(1), yaw: +p.yaw.toFixed(2) }; } }
   }
   G.on('ready', () => { map.load().catch(e => console.warn('game map', e)); ui.menus.arrive(); });
   return Object.assign(ui, { update });
