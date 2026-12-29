@@ -84,7 +84,7 @@ const boxes = (m, rest = 4) => {
 };
 
 const ramraid = {
-  id: 'ramraid', title: 'Ram Raid', by: 'fitzy', icon: 'target', after: ['dunked'], at: m => m.off(STORE, 1, -13), pitch: 'Computer memory costs more than cocaine now. We own a donut truck.', par: [230, 360], clean: [8, 18], pay: 9000, tod: 'golden',
+  id: 'ramraid', title: 'Ram Raid', by: 'fitzy', icon: 'target', after: ['dunked'], at: m => m.off(STORE, 1, -13), pitch: 'Computer memory costs more than cocaine now. We own a donut truck.', par: [230, 360], clean: [8, 18], pay: 9000, hard: 1.05, tod: 'golden',
   moral: 'The line is still there. They think you were the pre-sale.', unlock: { id: 'ram', text: 'Nine grand. Fitzy says there are bigger jobs. Fitzy says a lot.' },
   stages: [
     async m => {
@@ -153,7 +153,7 @@ const cash = (m, seats) => {
 };
 
 const laundry = {
-  id: 'laundry', title: 'Money Laundering', by: 'dot', icon: 'cash', after: ['shill', 'mass'], at: m => m.off(FED(m).r, 6.4, -9), pitch: 'Fitzy is four grand short. Nana has been watching a bank for forty years.', par: [420, 620], clean: [12, 26], pay: 80000, cap: 150000, take: (m, first) => dollars(m, m.v.end) * (first ? 1 : .4), tod: 'golden',
+  id: 'laundry', title: 'Money Laundering', by: 'dot', icon: 'cash', after: ['shill', 'mass'], at: m => m.off(FED(m).r, 6.4, -9), pitch: 'Fitzy is four grand short. Nana has been watching a bank for forty years.', par: [420, 620], clean: [12, 26], pay: 80000, hard: 1.3, cap: 150000, take: (m, first) => dollars(m, m.v.end) * (first ? 1 : .25), tod: 'golden',
   end(m) { m.game.host.inside.place?.id === 'fed' && leave(m); m.indoors(null); },
   moral: 'Cold water next time. Ben Franklin shrank.', unlock: { id: 'laundered', text: 'Six figures, still damp. There is a blue car with your name on it.' },
   then: { id: 'after-laundry', name: 'Nana Dot', lines: [['dot', 'Mack. You bought the car yet? Buy the car.'], ['dot', 'I\'m eighty-one. I want to feel something. Give me a ride.']] },
@@ -248,7 +248,7 @@ function creep(m, h, guards, { tour, safe, range = 7.2, rate = .5 } = {}) {
 }
 
 const shill = {
-  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [300, 450], clean: [9, 20], pay: 22000, tod: 'golden',
+  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [300, 450], clean: [9, 20], pay: 22000, hard: 1.2, tod: 'golden',
   moral: 'Steve is expected back from lunch any minute.', unlock: { id: 'kenny', text: 'Kenny Lau has your number now. You did not give it to him.' },
   end(m) { m.indoors(null); const I = m.game.host.inside; if (I.place?.id === 'statehouse') I.leave('front'); },
   stages: [
@@ -327,7 +327,7 @@ const shill = {
         S.close(k, { t: 2, act: () => m.sfx('deny'), say: ['fitzy', 'Mack? Why is his coffee still WARM?'] }),
         { from: [-.8, 1.9, 1.7], to: [-.4, 1.75, 2.1], look: [0, 1.4, 0], fov: 46, free: true, t: 2.4, act: () => { m.ui?.flash?.('#ff2a1a'); k.face(h.at(-24, -40.5)); m.act(k, 'hands'); }, say: ['cop', 'ALL UNITS! Somebody in this building is GETTING SOMETHING DONE!'] },
         { from: [.4, 1.2, -8.5], to: [.4, 1.3, -7.8], look: [.4, 1.3, -20], fov: 44, free: true, t: 2.4, act: () => run.forEach((a, i) => a.to(h.at(-20 + i * 1.3, -40.5 + (i - 1) * .7), { speed: 3.4 })), say: ['kenny', 'Now walk. Don\'t run. Nobody runs in there. That\'s the whole problem.'] },
-        S.close(k, { side: -1, d: 1.5, t: 1.6, act: () => m.act(k, 'idle'), say: ['fitzy', 'RUN! RUN LIKE IT\'S A PENSION!'] }),
+        S.close(k, { side: -1, d: 1.5, t: 1.6, act: () => m.act(k, 'idle'), say: ['fitzy', 'RUN, you lazy bastard! RUN!'] }),
       ], { face: EAST + h.turn }); m.v.alarm = yell;
     },
     async m => {
@@ -347,7 +347,7 @@ const shill = {
       await h.walk([6.4, -8.4], { text: 'Get back to Doric Hall', sub: 'Down the side aisle', r: 1.7 });
       m.chat([['kenny', 'Take the front doors. They only open for governors. Walk out like you quit.']], 0); m.each(() => { if (h.on && h.mine()[1] > 9) h.leaving = true; });
       await h.walk([0, 10.8], { text: 'Burst out the front doors', sub: 'Only governors use these', done: () => !h.on || h.mine()[1] > 9.9 && abs(h.mine()[0]) < 2.4 }); h.leaving = true; m.sfx('door'); bell?.stop(); if (h.on) { await m.ui?.fade?.(true, .12); m.game.host.inside.leave('front'); m.ui?.fade?.(false, .35); } m.sfx('cheer', { vol: .5 }); m.free(m.v.crew); m.v.crew = [];
-      m.chat([['fitzy', 'The FRONT doors?! Mack, that\'s like peeing on a flag!']], 0); await m.wait(.4); const r = BEACON(m);
+      m.chat([['fitzy', 'The FRONT doors?! Mack, that\'s like pissin\' on a flag!']], 0); await m.wait(.4); const r = BEACON(m);
       m.goal('Get to the car', 'Down the steps'); m.mark(m.off(r, -6.4, 4), { r: 3, icon: 'car' }); await m.until(() => m.far(m.off(r, -6.4, 4)) < 5, { kind: 'go', spot: m.off(r, -6.4, 4), thing: m.off(r, -6.4, 4), r: 5, foot: true }); m.unmark();
     },
     async m => {
@@ -454,7 +454,7 @@ function dusk(m, h) {
 }
 
 const mass = {
-  id: 'mass', title: 'Mass Destruction', by: 'prof', icon: 'heart', after: ['ramraid'], at: m => m.off(MEMORIAL(m), 8, 0), pitch: 'Break the professor\'s robot out of MIT before they erase him at six.', par: [420, 600], clean: [8, 18], pay: 15000, tod: 'golden',
+  id: 'mass', title: 'Mass Destruction', by: 'prof', icon: 'heart', after: ['ramraid'], at: m => m.off(MEMORIAL(m), 8, 0), pitch: 'Break the professor\'s robot out of MIT before they erase him at six.', par: [420, 600], clean: [8, 18], pay: 15000, hard: 1.15, tod: 'golden',
   moral: 'Brenda the forklift has asked for his number.', unlock: { id: 'gerald', text: 'Gerald says hi. Your brakes are fine. He checked.' },
   end(m) { m.indoors(null); const I = m.game.host.inside; if (I.place?.id === 'mit') I.leave('front'); },
   stages: [
@@ -493,7 +493,7 @@ const mass = {
       const h = await campus(m, ...(m.v.leg ? [2.9, [0, -71.7, -39.6][m.v.leg], WEST] : [0, -92.4, PI])); m.music('tension');
       const guards = [h.guard('cop', [[.3, -66.5, undefined, 2.4], [.3, -81.5, PI, 2.6]], { speed: 1.15, shift: 1 }), h.guard('cop3', [[-.3, -36.5, undefined, 2], [-.3, -60, undefined, 2.4]], { speed: 1.15, shift: 0 }), h.guard('cop2', [[0, -21.4, 0, 2.6], [0, -34.2, undefined, 1.6]], { speed: 1.05 })];
       const kids = [h.guard('student', [[-1.2, -80, 0, 4], [-1.2, -70, PI, 5]], { speed: .9, solid: false }), h.guard('jogger2', [[1.2, -54, PI, 5], [1.2, -42, EAST, 6]], { speed: .9, solid: false }), h.guard('local', [[6.2, -41.8, 0, 9], [6.9, -48.2, 0, 7]], { speed: .8, solid: false }), h.guard('tourist', [[-1.2, -36, WEST, 6], [-1.2, -25, WEST, 6]], { speed: .9, solid: false })];
-      const eyes = smarts(m, h, guards, { kids }); m.chat([['fitzy', 'How long IS this hallway?!'], ['prof', 'It is called the Infinite Corridor. We are scientists, not poets.'], ['prof', 'You also have pizza. Throw it and stand back. They have not eaten since the grant ran out.']], .6);
+      const eyes = smarts(m, h, guards, { kids }); m.chat([['fitzy', 'How long IS this fuckin\' hallway?!'], ['prof', 'It is called the Infinite Corridor. We are scientists, not poets.'], ['prof', 'You also have pizza. Throw it and stand back. They have not eaten since the grant ran out.']], .6);
       m.each(() => { for (const g of kids) if (m.far(g.a) < 3 && g.mode === 'beat') m.bark('nerd', ['Are you the new TA? Blink if you\'ve slept.', 'Don\'t go in there. Greg\'s in there.', 'I\'ve been walking this hallway since sophomore year.', 'Is this the exam? Is this ALL the exam?'], 11); });
       await h.walk([0, -71.4], { text: 'Sneak down the Infinite Corridor', sub: 'Cut through the classroom, or hide at a board', done: () => h.mine()[1] > -72, r: 1.4 }); m.v.leg ||= 1;
       await h.walk([0, -39.4], { text: 'Sneak down the Infinite Corridor', sub: 'Next one. The lounge has two doors.', done: () => h.mine()[1] > -40, r: 1.4 }); m.v.leg = 2;
@@ -539,7 +539,7 @@ const mass = {
       [[1.45, -70], [-1.45, -65.5], [1.45, -58]].forEach(([x, z], i) => h.actor(['local', 'student', 'tourist'][i], x, z, PI + (i % 2 ? -.2 : .2), { play: 'phone', solid: false }));
       h.chase(first, { slick: pool, speed: 3.4, why: 'Tackled in the Infinite Corridor. It really did feel infinite.' }); let leaks = 0, sunny = false;
       m.button('leak', { label: 'Make him leak', near: .9, cool: 5, icon: 'heart', when: () => leaks < 4 && h.on, run: () => { leaks++; pool.push(h.spill(pet.pos[0], pet.pos[1], 1.05)); m.sfx('splash', { vol: .5 }); if (leaks === 1) m.chat([['gerald', 'I AM LEAKING ON PURPOSE. IT IS ONLY COOLANT. TELL THEM I AM SORRY ABOUT THEIR HIPS.']], 0); else m.bark('fitzy', ['He\'s PISSING on them! Good boy! GOOD BOY!', 'How much does he HOLD?!'], 5); } });
-      h.onSlip = () => { m.v.slips = (m.v.slips || 0) + 1; m.bark('fitzy', ['HA! Look at him go! That\'s PHYSICS!', 'Down goes the master\'s degree!'], 6); };
+      h.onSlip = () => { m.v.slips = (m.v.slips || 0) + 1; m.bark('fitzy', ['HA! Right on his ass! That\'s PHYSICS!', 'Down goes the master\'s degree!'], 6); };
       m.each(() => {
         const [x, z] = h.mine(), wake = (g, quick) => { if (g.mode === 'beat') { g.a.halt(); g.mode = 'hunt'; g.step = 0; g.quick = quick; first.push(g); m.bark('cop', ['Stop! That robot is GRANT FUNDED!', 'Freeze! I will taze you AND grade you!'], 5); } };
         if (z > -34 && z < -21) wake(side[0], .8); if (z > -16.5) last.forEach((g, i) => wake(g, .82 - i * .1)); if (z > -58 && z < -47 && !sunny) { sunny = true; m.chat([['nerd', 'DOWN IN FRONT! The sun only lines up with the hallway TWICE A YEAR!']], 0); }

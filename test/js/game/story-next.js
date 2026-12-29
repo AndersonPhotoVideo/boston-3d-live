@@ -1,7 +1,7 @@
 export const NEXT = {
   fitzy: {
     'So we get fifty grand. Or we piss him off so bad he leaves Boston.': 'So either we find fifty grand, or we make him so miserable he goes home and forgets I exist.',
-    'NOM. That\'s a direct quote.': 'He waved! He\'s got powder all over his badge, and he WAVED!',
+    'Another one! It\'s like feedin\' ducks, but with guns!': 'He waved! He\'s got powder all over his badge, and he WAVED!',
     'Six more. They\'re from Tuesday. He\'s a horse.': 'Six more. They\'re a little stale. He\'s a horse, Mack, he\'s not gonna say anything.',
     'So I borrowed his favourite recliner. It\'s going on YOUR roof.': 'So I took his recliner. The movers get fired if it\'s gone. Wherever that chair goes, they go.',
     'Beat him, and yell at the houses. Six signatures stops the condos.': 'So you race him past every window on the list. Six people sign, and the board can\'t say yes.',

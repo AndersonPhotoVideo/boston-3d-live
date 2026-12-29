@@ -34,7 +34,7 @@ const LINE = [{ like: 'local', fig: 'm6', top: 0x3b6ea0 }, { like: 'student', fi
 const SHOP = [[.6, -1.4], [0, -2.6], [0, -4], [0, -5.4], [0, -6.8]];
 
 const holy = {
-  id: 'holycannoli', title: 'Holy Cannoli', by: 'dot', icon: 'food', after: ['saver'], at: m => door(m, 'mikes').at(-1.6, 2.4), pitch: 'Two bakeries, two witnesses, one box of pastry that ended a wedding.', par: [330, 480], clean: [8, 18], pay: 350,
+  id: 'holycannoli', title: 'Holy Cannoli', by: 'dot', icon: 'food', after: ['saver'], at: m => door(m, 'mikes').at(-1.6, 2.4), pitch: 'Two bakeries, two witnesses, one box of pastry that ended a wedding.', par: [330, 480], clean: [8, 18], pay: 1500, hard: 0.92,
   moral: 'The judge can see Nana on January ninth. The wrecking ball is booked for the 24th.',
   unlock: { id: 'cannoli', text: 'You skip the line at both bakeries now. One free cannoli a day at each.' }, end: goHome('nana'),
   stages: [
@@ -76,7 +76,7 @@ const holy = {
     },
     async m => {
       const d = await outside(m, 'mikes', .1, 1.8), P = await toys(m), to = door(m, 'modern').at(.9, 2), have = m.v.boxes = 5; m.music('comedy');
-      const tow = m.own(P.tower(have, { loose: m.v.loose || 0, ease: m.ease, onShaky: () => m.bark('mack', ['Easy. Easy. Walk it back.', 'Okay, okay, okay, okay.', 'Lean with it. Not that much.'], 5), onDrop: n => { m.v.boxes = n; m.bark('passer', n > 3 ? ['Oh no. Oh, that was a full one.', 'Is anybody going to eat that?'] : ['Somebody help them! Not me, I\'m eating.'], 1); if (n < 3) m.fail('You dropped three boxes on Hanover Street. The pigeons are writing you a letter.', 'dot'); } })); void d;
+      const tow = m.own(P.tower(have, { loose: m.v.loose || 0, ease: m.ease, onShaky: () => m.bark('mack', ['Easy. Easy, you son of a bitch.', 'Okay, okay, okay, okay.', 'Lean with it. Not that much.'], 5), onDrop: n => { m.v.boxes = n; m.bark('passer', n > 3 ? ['Oh no. Oh, that was a full one.', 'Is anybody going to eat that?'] : ['Somebody help them! Not me, I\'m eating.'], 1); if (n < 3) m.fail('You dropped three boxes on Hanover Street. The pigeons are writing you a letter.', 'dot'); } })); void d;
       let hint = 0; m.each(dt => { m.meter('tower', { label: tow.count + ' boxes', value: clamp(.5 + tow.lean / .6, 0, 1), tone: abs(tow.lean) > .17 ? 'bad' : 'good' }); for (const a of m.game.life?.people?.all || []) if (!a.body && hypot(a.x - m.me.x, a.z - m.me.z) < .62) { if ((hint -= dt) < 0) { hint = 1.2; tow.shove((random() - .5) * .5); m.bark('passer', ['Sorry! Is that Mike\'s? Is that ALL Mike\'s?', 'Watch the boxes!'], 6); } } });
       m.chat([['dot', 'I can see you from the corner. Slow down. If it leans, step under it.']]);
       await m.go(to, { text: 'Carry the boxes to Modern', sub: 'Walk slowly. Step toward the side it leans to.', r: 3, foot: true }); m.v.boxes = tow.count; m.meter('tower', null); tow.free();
@@ -96,7 +96,7 @@ const holy = {
     },
     async m => {
       if (!m.again || !m.me.car) { await outside(m, 'modern', .9, 2); await m.hold(m.mount(['glazed', 'southie-smidge'])); const r = m.road(door(m, 'modern').at(.9, 6)), l = m.lane(r.spot, r.yaw); await m.hold(m.drive(l.spot, l.yaw)); } m.indoors(null); m.music('comedy');
-      m.onBump = v => { if (v > 5) m.bark('mack', ['The cannoli felt that.', 'It\'s fine. They\'re stackable.'], 5); };
+      m.onBump = v => { if (v > 5) m.bark('mack', ['Fuck. I killed it.', 'It\'s fine. They\'re stackable.'], 5); };
       m.chat([['dot', 'Gus is here. Carla\'s here. They\'re in my hallway looking at different walls.'], ['mack', 'Did you tell them why?'], ['dot', 'I told them there was dessert.']]);
       await m.go(m.road(door(m, 'nana').at(0, 3)).spot, { text: 'Drive to Nana\'s', sub: 'Hull Street. Mind the pastry.', r: 11, slow: 5, car: true, leash: 2, keep: m.markAt });
     },
@@ -136,13 +136,13 @@ const ASKS = [
 ];
 const CLUB = [[0, -6.2], [-.6, -8.2], [-.6, -10], [-.5, -11.4], [.6, -12.4]], CELLAR = m => m.road(ne(110, 130)), HALL = m => m.road(cv(243, -503));
 const cigar = {
-  id: 'closebut', title: 'Close, But No Cigar', by: 'fitzy', icon: 'star', after: ['teaparty'], at: m => door(m, 'sigari').at(1.5, 2.3), pitch: 'Fitzy met some connected guys. They have two hundred and twelve of something.', par: [330, 480], clean: [6, 14], pay: 600,
+  id: 'closebut', title: 'Close, But No Cigar', by: 'fitzy', icon: 'star', after: ['teaparty'], at: m => door(m, 'sigari').at(1.5, 2.3), pitch: 'Fitzy met some connected guys. They have two hundred and twelve of something.', par: [330, 480], clean: [6, 14], pay: 3000, hard: 1.02,
   moral: 'They were chairs the whole time. Nobody lied to anybody.', unlock: { id: 'chair', text: 'You have your own leather chair now, and a cigar a day in it.' }, end: goHome('sigari'),
   stages: [
     async m => {
       const { S } = m.cut, d = await outside(m, 'sigari', 1.5, 2.3), f = m.get('f', () => m.actor('fitzy', d.at(.8, 1.7), d.yaw)), k = m.get('k', () => m.actor('mack', d.at(2.2, 1.7), d.yaw)); f.face(k.spot); k.face(f.spot);
       await m.scene({ at: d.at(1.5, 1.7), yaw: d.yaw + PI }, [
-        S.two(f, k, { t: 2.6, music: 'heist', act: () => m.act(f, 'talk'), say: ['fitzy', 'Okay, don\'t look at the door. The guys downstairs are connected.'] }), S.close(k, { t: 1.5, say: ['mack', 'Connected to what?'] }),
+        S.two(f, k, { t: 2.6, music: 'heist', act: () => m.act(f, 'talk'), say: ['fitzy', 'Okay, don\'t look at the door. Six old Italian guys, one basement, no windows. They\'re connected.'] }), S.close(k, { t: 1.5, say: ['mack', 'Connected to what?'] }),
         S.close(f, { t: 2.2, act: () => m.act(f, 'shrug'), say: ['fitzy', 'I don\'t know! That\'s how connected they are!'] }),
         S.close(f, { side: -1, t: 3, say: ['fitzy', 'They got a problem with Chip, and they need somebody with a truck who doesn\'t ask questions.'] }),
         S.close(k, { side: -1, t: 1.6, say: ['mack', 'What did you tell them?'] }), S.close(f, { t: 2, say: ['fitzy', 'That you ask one. Tops.'] }),
@@ -183,13 +183,13 @@ const cigar = {
     },
     async m => {
       if (!m.again || !m.me.car) { await outside(m, 'sigari', 0, 2); await m.hold(m.mount(['southie-smidge', 'glazed'])); const r = m.road(door(m, 'sigari').at(0, 6)), l = m.lane(r.spot, r.yaw); await m.hold(m.drive(l.spot, l.yaw)); } m.indoors(null); m.music('heist');
-      m.chat([['fitzy', 'So what is it? What\'s in the cellar? Is it bodies?'], ['mack', 'It\'s chairs.'], ['fitzy', 'Chairs. Right. "Chairs." I got you.'], ['mack', 'No, Fitzy. For sitting.'], ['fitzy', 'I said I got you.']]);
+      m.chat([['fitzy', 'So what is it? What\'s in the cellar? Is it bodies?'], ['mack', 'It\'s fuckin\' chairs.'], ['fitzy', 'Chairs. Right. "Chairs." I got you.'], ['mack', 'No, Fitzy. For sitting.'], ['fitzy', 'I said I got you.']]);
       const r = CELLAR(m); await m.go(r.spot, { text: 'Drive to the cellar', sub: 'Charter Street', r: 11, slow: 5, car: true, leash: 2, keep: m.markAt });
     },
     async m => {
       const P = await toys(m), r = CELLAR(m), van = m.get('van', () => { const l = m.lane(r.spot, r.yaw); return m.car(['southie-smidge', 'van'], l.spot, l.yaw); }), y = van.yaw || r.yaw, base = { spot: { ...van.spot }, yaw: y }, pile = m.open(m.off(base, 5.2, -5.5), .6), back = m.off(base, 0, -4.4), stacks = [0, 1, 2, 3].map(i => m.prop('foldchairs', m.off({ spot: pile, yaw: y }, .1 + (i % 2) * .75, (i > 1 ? .6 : 0)), { yaw: y + PI / 2 })); m.music('comedy');
       if (m.me.car) await m.hold(m.walk(m.off(base, 3.2, -4.6), y)); else await m.hold(m.walk(m.off(base, 3.2, -4.6), y)); const f = m.actor('fitzy', m.off(base, 2.4, -2.2), y - PI / 2); f.face(pile);
-      let n = 0; const total = [106, 142, 177, 212]; m.chat([['fitzy', 'Huh. They\'re chairs.'], ['mack', 'I told you.'], ['fitzy', 'I thought it was a code! I had a whole speech for if we got caught!']]);
+      let n = 0; const total = [106, 142, 177, 212]; m.chat([['fitzy', 'Huh. They\'re chairs.'], ['mack', 'I told you.'], ['fitzy', 'I thought it was code! I was ready to go to fuckin\' PRISON!']]);
       for (const s of stacks) { await m.use(pile, 'Pick up a stack', { r: 2, text: 'Load the chairs', sub: 'Gene and Richie did the first hundred', foot: true }); s.hide(true); m.sfx('tick', { rate: .5 }); const a = m.own(P.armful([[0, .42, -.5]], .8)); a.add('foldchairs'); await m.use(back, 'Load the van', { r: 2, foot: true }); a.free(); m.sfx('crash', { vol: .25, rate: 1.6 }); m.meter('chairs', { label: total[n] + ' chairs', value: total[n] / 212, tone: 'gold' }); n++; }
       m.v.chairs = 212; m.meter('chairs', null); await m.talk([['fitzy', 'Two hundred and twelve. I counted. I got two hundred and nine, but I believe you.']]); m.free(van, f, stacks); m.drop('van');
       await m.hold(m.mount(['southie-smidge', 'glazed'])); await m.hold(m.drive(base.spot, y));
@@ -217,7 +217,7 @@ const cigar = {
 
 const FLOOR = [[1.2, -1.2], [1.05, -2.6], [1.05, -4.2], [1.05, -5.6], [-.5, -5.9], [-1.4, -2.6], [-1.4, -4]];
 const eighty = {
-  id: 'eightysixed', title: 'Eighty-Sixed', by: 'fitzy', icon: 'food', after: ['dunked'], at: m => door(m, 'giacomos').at(-.6, 2.3), pitch: 'Fitzy ate for four. The restaurant is cash only. You have arms.', par: [270, 400], clean: [6, 14], pay: 400,
+  id: 'eightysixed', title: 'Eighty-Sixed', by: 'fitzy', icon: 'food', after: ['dunked'], at: m => door(m, 'giacomos').at(-.6, 2.3), pitch: 'Fitzy ate for four. The restaurant is cash only. You have arms.', par: [270, 400], clean: [6, 14], pay: 2000, hard: 0.97,
   moral: 'She said yes. Fitzy is telling people he introduced them.', unlock: { id: 'shift', text: 'Nunzia will put you on the floor any night. You keep the tips.' }, end: goHome('giacomos'),
   stages: [
     async m => {

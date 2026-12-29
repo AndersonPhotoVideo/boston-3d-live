@@ -34,6 +34,7 @@ export function createKit(G) {
     return Promise.resolve(said ?? fallbackLine(who, text, ms));
   };
   kit.hush = () => { guard(() => kit.ui?.hush?.()); if (caption) caption.hidden = true; };
+  kit.ready = (shots, most = .8) => { const lines = shots.filter(s => s?.say).slice(0, 3).map(s => s.say), p = !bot && lines.length && kit.snd?.tapes?.prime?.(lines); if (!p) return; let t = most, done = false; p.then(() => { done = true; }, () => { done = true; }); return kit.until(dt => done || (t -= dt) <= 0); };
   kit.cut = createCut(G, kit);
 
   let goes = 0;
@@ -70,7 +71,7 @@ export function createKit(G) {
     for (let i = 0; i < n; i++) { const q = w.nearestRoadPoint(x + sin(y) * 4 * s, z - cos(y) * 4 * s); if (!q || q.dist > 8) break; let t = q.heading; if (cos(t - y) < 0) t += PI; if (cos(t - y) < .2) break; x = q.x; z = q.z; y = t; }
     return { spot: G.there(x + cos(y) * side, z + sin(y) * side, spot.k), yaw: y - p.turn, width: r?.width || 8 };
   };
-  kit.scene = async (where, shots, o = {}) => { const key = 'saw ' + shots.find(s => s?.say)?.say[1]; if (kit.skipCuts && (!o.fresh || o.fresh[key])) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.heard(); await kit.hold(kit.cut.run(where, shots, o)); if (o.fresh) o.fresh[key] = true; check(); };
+  kit.scene = async (where, shots, o = {}) => { const key = 'saw ' + shots.find(s => s?.say)?.say[1]; if (kit.skipCuts && (!o.fresh || o.fresh[key])) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.heard(); await kit.ready(shots, o.wait); await kit.hold(kit.cut.run(where, shots, { firm: kit.firm, ...o })); if (o.fresh) o.fresh[key] = true; check(); };
   kit.dark = (mode = 'night') => { if (G.host.tod.mode !== mode) G.host.tod.set(mode, bot, false); };
   let mine = null, peek = 0, shy = false;
   const arms = hex => G.host.guns?.hands?.().then(h => h.sleeves?.(hex), () => {});
@@ -233,7 +234,7 @@ export function createKit(G) {
 
   const strike = kit.strike = (a, n = 34, push = 2) => guard(() => { const p = h(a), dx = p.x - G.me.x, dz = p.z - G.me.z, l = hypot(dx, dz) || 1; a.hurtBy ? a.hurtBy(n, dx / l, dz / l, { push }) : a.hit(n / 100); });
   kit.brawl = async (list, { text = 'Fight!', sub, gun } = {}) => {
-    goals(text, sub); for (const a of list) guard(() => kit.cast?.brawl?.(a, gun ? { gun: true } : { fists: true })); const own = !kit.cast?.punch && !kit.cast?.fists;
+    goals(text, sub); if (!bot && kit.ease > 0) for (const a of list) if (a.hp > 0) a.hp = Math.round(a.hp * clamp(kit.ease, .75, 1.3)); for (const a of list) guard(() => kit.cast?.brawl?.(a, gun ? { gun: true } : { fists: true })); const own = !kit.cast?.punch && !kit.cast?.fists;
     const close = () => list.filter(a => !a.down && a.hp > 0).sort((a, b) => kit.far(a) - kit.far(b))[0], hit = () => { const a = close(); if (!a || kit.far(a) > 2.8) return; kit.sfx('punch'); strike(a, 34); };
     const b = own ? kit.button('punch', { label: 'Punch', run: hit, cool: .35, when: () => { const a = close(); return !!a && kit.far(a) < 2.8; } }) : null; let shown = null;
     await kit.until(() => { const a = close(); if (a && G.me.car && kit.far(a) < 16) kit.ui?.alight?.(); if (a !== shown) { shown = a; if (a) kit.mark(a, { r: 1.4, ring: false, icon: 'target', colour: '#ff4a3d', route: false }); } return !a; }, { kind: 'brawl', list, hit: a => strike(a, 9999) });

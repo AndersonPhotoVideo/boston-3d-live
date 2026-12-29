@@ -9,12 +9,12 @@ const JOE = m => m.place('joes', 'civic', 55.4, 105.4);
 const TRUCK = ['glazed', 'southie-smidge'], G_car = m => m.game.me.car, lightRoads = (m, k) => m.each(() => { const s = m.game.life?.traffic?.sim; if (s) { s.light = k(); s.lightFor = 3; } });
 
 const prologue = {
-  id: 'prologue', title: 'Donut Disturb', by: 'fitzy', icon: 'donut', at: bb(78, 35), pitch: 'Fitzy has a truck. Do not ask about the truck.', par: [270, 420], clean: [8, 18], pay: 250, moral: 'You delivered nothing, to nobody, at great speed.',
+  id: 'prologue', title: 'Donut Disturb', by: 'fitzy', icon: 'donut', at: bb(78, 35), pitch: 'Fitzy has a truck. Do not ask about the truck.', par: [270, 420], clean: [8, 18], pay: 500, hard: 0.85, moral: 'You delivered nothing, to nobody, at great speed.',
   unlock: { id: 'nana', text: 'Nana\'s kitchen is home now. Save, eat, repeat.' },
   then: { id: 'after0', name: 'Nana Dot', lines: [['dot', 'Mack? Some bastard moved my cone.'], ['dot', 'I know you\'re right outside. I like the phone.']] },
   stages: [
     async m => {
-      const { S } = m.cut, G = m.game; lightRoads(m, () => .1); if (m.ui && !m.bot && !m.again) { m.ui.bars(true); m.ui.fade(true, .01); await m.hold(m.cast?.dressed?.('fitzy', 'mack', 'cop') || Promise.resolve()); }
+      const { S } = m.cut, G = m.game; lightRoads(m, () => .1); if (m.ui && !m.bot && !m.again) { m.ui.bars(true); m.ui.fade(true, .01); await m.hold(m.cast?.dressed?.('fitzy', 'mack', 'cop') || Promise.resolve()); await m.ready([{ say: ['fitzy', 'Mack! Thank Christ. Don\'t look at the truck.'] }, { say: ['fitzy', 'You looked at the fuckin\' truck.'] }], 9); }
       const { spot: at, yaw } = m.v.lane ||= m.lane(bb(70, 25), 86 * D); m.dark('day');
       const truck = m.get('van', () => m.car(TRUCK, at, yaw)), fitzy = m.get('fitzy', () => m.actor('fitzy', bb(71.6, 31), 180 * D)), mack = m.get('mack', () => m.actor('mack', bb(72.4, 33.3), -20 * D)), cop = m.get('cop', () => m.actor('cop', bb(63.6, 32.2), 90 * D));
       if (m.ui && !m.bot && !m.again) { await m.wait(.15); m.ui.fade(false, .5); }
@@ -41,12 +41,12 @@ const prologue = {
       const lost = new Map(), rejoin = (a, dt, reach, wait, back, side = 0) => { const n = m.far(a) > reach ? (lost.get(a) || 0) + dt : 0; lost.set(a, n < wait ? n : 0); if (n < wait) return false; const s = m.behind(back, side), p = m.here(s); if (a.place) a.place(s, G.me.yaw); else Object.assign(a, { x: p.x, z: p.z, h: G.me.yaw + p.turn, v: 0, vx: 0, vz: 0, path: null }); return true; };
       m.button('dozen', { label: 'Drop a dozen', run: drop, cool: 1.7, when: () => full().length > 0 || hungry });
       add(30, 0, .35); m.chat([['fitzy', 'Drive! DRIVE, for Christ\'s sake!'], ['fitzy', 'Wait. Chuck the donuts at \'em! They\'re cops, Mack, they can\'t fuckin\' help it!']]);
-      const lines = ['It\'s working! He pulled over! He\'s got a napkin!', 'Two down! That one\'s taking a box for his wife!'];
+      const lines = ['It\'s workin\'! He pulled over! He brought his own fuckin\' napkin!', 'Two down! He says it\'s for his wife! It ain\'t for his wife!'];
       m.each(dt => {
         if (abs(G.me.speed) > 4 || fed) for (const o of cops) if (!o.off) { o.off = true; o.c.chase({ aggression: o.a }); }
         for (const o of full()) if (rejoin(o.c, dt, 110, 6, 30)) o.off = false;
         loose -= dt; if (!m.cut.on && abs(G.me.speed) > 6 && random() < dt * 1.1) { const y = G.me.yaw; m.props.toss('donut', 1, { x: G.me.x - sin(y) * 3, y: G.ground(G.me.x, G.me.z) + 2.4, z: G.me.z + cos(y) * 3 }, { v: 3, up: 4, scale: 1.7, life: 6 }); }
-        for (const o of full()) if (!hungry && loose > 0 && m.far(o.c) < 45) { o.on = false; loose = 0; o.c.stop?.(); o.c.park?.(); o.c.siren?.(false); const s = o.c.spot; G.after(.8, () => { if (!m.ended) { const a = m.actor('cop', m.off(o.c, 2.2, .5)); a.hold?.('donut'); m.act(a, 'cheer'); } }); m.sfx('cheer', { at: s }); m.chat([['fitzy', lines[fed++] || 'NOM. That\'s a direct quote.']]); break; }
+        for (const o of full()) if (!hungry && loose > 0 && m.far(o.c) < 45) { o.on = false; loose = 0; o.c.stop?.(); o.c.park?.(); o.c.siren?.(false); const s = o.c.spot; G.after(.8, () => { if (!m.ended) { const a = m.actor('cop', m.off(o.c, 2.2, .5)); a.hold?.('donut'); m.act(a, 'cheer'); } }); m.sfx('cheer', { at: s }); m.chat([['fitzy', lines[fed++] || 'Another one! It\'s like feedin\' ducks, but with guns!']]); break; }
       });
       const far = () => m.far(bb(867, -300));
       const go = m.go(bb(861, -376), { text: 'Floor it to Charles Street', sub: 'Feed the cops', r: 16, car: true }); go.catch(() => {});
@@ -88,7 +88,7 @@ const prologue = {
 
 const JUNK = [['toilet', ne(-60, 262), 'Prince Street', 'THAT\'S A FAMILY TOILET!'], ['santa', ne(-40, 135), 'Hull Street', 'NOT SANTA! He\'s load-bearing!'], ['ironing', ne(-60, 180), 'Sheafe Street', 'I was still using that, ya animal!'], ['weatherman', ne(110, 130), 'Charter Street', 'PUT THE WEATHERMAN DOWN!'], ['chair', ne(180, 190), 'Hanover Street', 'My chair! That chair has seniority!']];
 const saver = {
-  id: 'saver', title: 'Space Saver', by: 'dot', icon: 'ticket', after: ['prologue'], at: m => m.road(NANA(m)).spot, pitch: 'Somebody moved Nana\'s cone. There are rules.', par: [330, 480], clean: [22, 40], pay: 300, moral: 'It is legally parked. God help us all.',
+  id: 'saver', title: 'Space Saver', by: 'dot', icon: 'ticket', after: ['prologue'], at: m => m.road(NANA(m)).spot, pitch: 'Somebody moved Nana\'s cone. There are rules.', par: [330, 480], clean: [22, 40], pay: 1000, hard: 0.9, moral: 'It is legally parked. God help us all.',
   unlock: { id: 'cone', text: 'Nana owes you a favour. Two new jobs on the map.' },
   then: { id: 'after1', name: 'Fitzy', lines: [['fitzy', 'Joe needs a driver. It\'s coffee this time. Actual coffee.'], ['fitzy', 'And Chip\'s movers are in town. I got an idea. It\'s a low fuckin\' bridge.']] },
   stages: [
@@ -136,7 +136,7 @@ const saver = {
         if (look > 0) { look -= dt; if (!m.bot && !m.me.car && abs(m.me.speed) > .5 && look < 2) busted += dt * m.ease; if (look <= 0) { m.act(duggan, 'phone'); next = 4 + random() * 5; m.bark('duggan', ['Yes I\'ll hold. I\'ve BEEN holding.', 'No, HE kept the boat. I kept the kayak.', 'What do you mean it\'s billable?'], 1); } }
         else { next -= dt; if (next < 0) { look = 2.7; duggan.halt?.(); duggan.face(m.mine()); m.act(duggan, 'idle'); m.sfx('star', { vol: .5 }); m.toast('FREEZE!', { tone: 'bad', ms: 1300 }); } else if ((trail += dt) > 1) { trail = 0; if (m.gap(duggan, horse) > 11) duggan.to(m.off(horse, 1.5, -8), { speed: 1.7 }); } busted = max(0, busted - dt * .1); }
         m.meter('dug', { label: 'Duggan notices', value: busted, tone: busted > .5 ? 'bad' : 'warn' }); if (busted >= 1) m.fail('Duggan noticed the horse moving. It took her a while.', 'duggan');
-        if (crullers <= 0 && m.gap(horse, m.v.bay) > 5 && !horse.busy && (dry += dt) > 2) { dry = 0; spare++; crullers = 6; m.chat([['fitzy', ['Found six more. Do not ask where they were.', 'Six more. These ones are Nana\'s. Run.', 'Six more. They\'re from Tuesday. He\'s a horse.'][(spare - 1) % 3]]]); m.goal('Lead Biscuit to Nana\'s spot', '6 crullers left. Freeze when Duggan looks.'); }
+        if (crullers <= 0 && m.gap(horse, m.v.bay) > 5 && !horse.busy && (dry += dt) > 2) { dry = 0; spare++; crullers = 6; m.chat([['fitzy', ['Found six more. They were in my pants. Don\'t make it weird.', 'Six more. These ones are Nana\'s. Run.', 'Six more. They\'re from Tuesday. He\'s a horse.'][(spare - 1) % 3]]]); m.goal('Lead Biscuit to Nana\'s spot', '6 crullers left. Freeze when Duggan looks.'); }
       });
       await m.until(() => m.gap(horse, m.v.bay) < 5, { kind: 'lead', thing: horse, to: m.v.bay, press: drop }); m.meter('dug', null); m.style = { score: spare ? 0 : clamp((crullers + 4) / 10, 0, 1), label: 'Crullers left', text: String(max(0, crullers)) };
       m.v.parked = true;
@@ -156,7 +156,7 @@ const saver = {
 };
 
 const dunked = {
-  id: 'dunked', title: 'Dunked', by: 'fitzy', icon: 'food', after: ['saver'], at: JOE, pitch: 'Forty large regulars. No lids. Hockey moms.', par: [210, 320], clean: [5, 12], pay: 350, moral: 'Maureen gave you four stars. It is her highest ever.',
+  id: 'dunked', title: 'Dunked', by: 'fitzy', icon: 'food', after: ['saver'], at: JOE, pitch: 'Forty large regulars. No lids. Hockey moms.', par: [210, 320], clean: [5, 12], pay: 1500, hard: 0.95, moral: 'Maureen gave you four stars. It is her highest ever.',
   unlock: { id: 'zamkey', text: 'Maureen slipped you a key. It says "ZAMBONI" on it.' },
   stages: [
     async m => {
@@ -200,7 +200,7 @@ const dunked = {
 
 const LOW = bb(-905, -412);
 const storrowed = {
-  id: 'storrowed', title: 'Storrowed', by: 'fitzy', icon: 'car', after: ['saver'], at: bb(-179, -374), pitch: 'Chip\'s movers have a tall truck. Boston has a low bridge.', par: [150, 240], clean: [5, 12], pay: 400, moral: 'The bridge remains undefeated since 1951.',
+  id: 'storrowed', title: 'Storrowed', by: 'fitzy', icon: 'car', after: ['saver'], at: bb(-179, -374), pitch: 'Chip\'s movers have a tall truck. Boston has a low bridge.', par: [150, 240], clean: [5, 12], pay: 1500, hard: 0.92, moral: 'The bridge remains undefeated since 1951.',
   unlock: { id: 'recliner', text: 'You keep the recliner. It keeps you, really.' },
   then: { id: 'after3', name: 'Fitzy', lines: [['fitzy', 'No couches, no showroom. He cancelled Saturday! Nana made me say it twice.'], ['fitzy', 'Chip\'s got a ship coming in. Four tons of oat milk. In OUR harbor.'], ['fitzy', 'I know a guy with costumes. Don\'t say no yet.']] },
   stages: [

@@ -16,7 +16,7 @@ export function createTalk(G, ui) {
   const { root, make, write, pop, face, nameOf, colourOf, dollars } = ui, html = document.documentElement;
   const box = make('div', '', '<div class="bust"></div><div class="speech"><b></b><p></p><div class="picks"></div></div>' + ui.SHUT); box.id = 'g-say'; box.hidden = true; box.setAttribute('role', 'status');
   const [bust, speech] = box.children, [name, line, picks] = speech.children;
-  let queue = [], now = null;
+  let queue = [], now = null, film = false; G.on('cut', e => { film = !!(e.on && e.firm); });
   function say(who, text, { ms, choices = null, mood = '', soft = false } = {}) { if (soft && !ui.chatty) { const t = String(text), V = G.mods.sound, heard = V?.tapes?.wording?.(who, t) ?? t; if (!now && V?.tapes?.find?.(who, heard)) V.speak(heard, { who }); return Promise.resolve(0); } return new Promise(done => { queue.push({ who, text: G.mods.sound?.tapes?.wording?.(who, String(text)) ?? String(text), ms, choices, mood, done }); if (!now) next(); }); }
   function next() {
     if (queue.length && held()) { if (now || !box.hidden) { now = null; box.hidden = true; html.classList.remove('talking', 'choosing'); } return; }
@@ -29,15 +29,15 @@ export function createTalk(G, ui) {
     c.secs = G.mods.sound?.speak?.(c.text, { who: c.who }) || 0; if (c.secs && !c.choices) c.life = Math.max(1.2, c.secs + .3);
   }
   function end(i = 0) { const c = now; if (!c) return; now = null; G.mods.sound?.hush?.(); if (c.choices) document.activeElement?.blur?.(); c.done(i); if (!queue.length) html.classList.remove('choosing'); queueMicrotask(() => { if (!now) next(); }); }
-  box.addEventListener('click', () => { if (now && !now.choices && performance.now() - now.born > 250) { ui.buzz(6); end(); } });
-  document.addEventListener('pointerdown', e => { if (ui.quiet && now && !now.choices && now.age > .35 && !e.target.closest?.('#g-say,.layer,#g-skip')) end(); }, true);
+  box.addEventListener('click', () => { if (now && !film && !now.choices && performance.now() - now.born > 250) { ui.buzz(6); end(); } });
+  document.addEventListener('pointerdown', e => { if (ui.quiet && now && !film && !now.choices && now.age > .35 && !e.target.closest?.('#g-say,.layer,#g-skip')) end(); }, true);
   const tap = new Set(['Enter', 'NumpadEnter']);
   function talkKey(e) {
     if (slam) { if (tap.has(e.code) || e.code === 'KeyE' || e.code === 'Escape') { if (!e.repeat) slam.shut(); return true; } }
     if (!now && wait) { const d = /^Digit([1-9])$/.exec(e.code); if (d && d[1] <= wait.n) { if (!e.repeat) chips.children[d[1] - 1].click(); return true; } return false; }
     if (!now) return false;
     if (now.choices) { const list = [...picks.children], at = list.indexOf(document.activeElement), d = /^Digit([1-9])$/.exec(e.code); if (d && list[d[1] - 1]) { list[d[1] - 1].click(); return true; } if (['ArrowDown', 'KeyS', 'ArrowRight', 'KeyD'].includes(e.code)) { list[(at + 1) % list.length].focus(); return true; } if (['ArrowUp', 'KeyW', 'ArrowLeft', 'KeyA'].includes(e.code)) { list[(at - 1 + list.length) % list.length].focus(); return true; } if (tap.has(e.code) || e.code === 'KeyE' || e.code === 'Space') { if (!e.repeat) list[Math.max(0, at)].click(); return true; } return !['Escape', 'KeyP'].includes(e.code); }
-    if (tap.has(e.code) || ui.quiet && (e.code === 'Space' || e.code === 'KeyE')) { if (!e.repeat && now.age > .15) end(); return true; }
+    if (tap.has(e.code) || ui.quiet && (e.code === 'Space' || e.code === 'KeyE')) { if (!e.repeat && !film && now.age > .15) end(); return true; }
     return false;
   }
   function talkTick(dt, paused) { if (!paused) { replyTick(dt); if (!now && queue.length && !held()) next(); } if (!now || paused) return; now.age += dt; if (now.secs) { const heard = G.mods.sound.aloud(now.text); bust.classList.toggle('talk', heard); if (heard) now.heard = true; else if (now.heard && !G.mods.sound.speaking(now.text)) { now.heard = false; now.life = Math.min(now.life, Math.max(1.2, now.age + .3)); } } else if (now.age > now.mouth) bust.classList.remove('talk'); if (now.age > now.life && !G.mods.sound?.speaking?.(now.text)) end(); else if (now.age > now.life + 4) end(); }

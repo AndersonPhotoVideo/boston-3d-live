@@ -6,7 +6,7 @@ const fw = (x, z) => ({ k: 'fenway', x, z }), bb = (x, z) => ({ k: 'backbay', x,
 
 const RIDE = [ne(52, 176), ne(-93, 103), ne(-100, -25), ne(-147, 4), ne(-237, 91), ne(-288, 76), ne(-380, -99), ch(-270, 526), ch(-321, 486), ch(-198, 373), ch(-251, 258), ch(-297, 206), ch(-351, 152), ch(-259, -23), ch(-206, 5)];
 const horseplay = {
-  id: 'horseplay', title: 'Horse Play', by: 'fitzy', icon: 'run', after: ['duckhunt'], at: ne(66, 190), pitch: 'Midnight ride. You get a bicycle. He gets a horse.', par: [260, 380], clean: [10, 22], pay: 900, tod: 'night', moral: 'The condos are coming. You told everyone. At one in the morning.',
+  id: 'horseplay', title: 'Horse Play', by: 'fitzy', icon: 'run', after: ['duckhunt'], at: ne(66, 190), pitch: 'Midnight ride. You get a bicycle. He gets a horse.', par: [260, 380], clean: [10, 22], pay: 9500, hard: 1.2, tod: 'night', moral: 'The condos are coming. You told everyone. At one in the morning.',
   unlock: { id: 'tricorn', text: 'Paul gave you his spare hat. It has been sneezed in.' },
   then: { id: 'after11', name: 'Fitzy', lines: [['fitzy', 'The board told him to go fuck himself! In writing! He cried on the lady who types!'], ['fitzy', 'Then he walked outside and bought every hot dog stand on Jersey Street.']] },
   stages: [
@@ -38,14 +38,14 @@ const horseplay = {
       });
       if (half) { await m.hold(m.drive(b.spot, b.yaw)); m.chat([['fitzy', 'Okay, from the bridge. He stopped to tell a parking meter about 1775.']]); } const need = 3, sub = () => sign < need ? `Yell at the houses. ${sign} signed, you need ${need}` : `${sign} of 6 signed`; const gates = [RIDE[2], RIDE[5], ch(-300, 512), RIDE[10], RIDE[13]]; for (const [i, g] of gates.entries()) { if (half && i < 3) continue; await m.go(g, { text: 'Beat Paul to Bunker Hill', sub: sub(), r: 24, leash: 2 }); if (i === 2) { const r = m.road(RIDE[8]); m.v.half = { sign, b: { spot: r.spot, yaw: m.yawTo(r.spot, RIDE[9]) } }; } } await m.go(RIDE.at(-1), { text: 'Beat Paul to Bunker Hill', sub: sub(), r: 13, leash: 2 }); y.off(); m.meter('race', null);
       if (done && !m.bot) m.fail('Paul won. He\'s doing the poem. All of it.', 'paul'); if (sign < need && !m.bot) {
-        done = true; nag.halt?.(); m.chat([['paul', 'I do not lose until I have finished the poem. LISTEN, my children...'], ['fitzy', 'It\'s a LONG poem! Go bang on some doors before he\'s done!']]); const c = m.clock(95, 'The poem ends in', 'He finished the poem. People clapped. Nobody signed.', 'paul');
+        done = true; nag.halt?.(); m.chat([['paul', 'I do not lose until I have finished the poem. LISTEN, my children...'], ['fitzy', 'It\'s a long fuckin\' poem! Go bang on some doors before he\'s done!']]); const c = m.clock(95, 'The poem ends in', 'He finished the poem. People clapped. Nobody signed.', 'paul');
         for (const p of [ch(-259, -23), ch(-340, 100), ch(-297, 206)].slice(0, need - sign)) { const s = m.road(p).spot; await m.go(s, { text: 'Wake up one more house', sub: sub(), r: 14, slow: 12 }); houses.push({ s, on: true }); yell(); } c.off();
       } m.style = { score: sign / 6, label: 'Signatures', text: `${sign} of 6` }; m.v.sign = sign; m.free(paul, nag); m.check(); await m.wait(.05);
     },
     async m => {
       const { S } = m.cut, r = m.road(m.mine()), b = { spot: r.spot, yaw: r.yaw }, side = r.width / 2 + 1.8, paul = m.get('p3', () => m.actor('redcoat', m.open(m.off(b, side, 1), .4))), h = m.get('n3', () => m.actor('horse', m.open(m.off(b, side + 1.6, -1), .6), b.yaw)), k = m.get('k3', () => m.actor('mack', m.open(m.off(b, side - .4, 3), .4))), f = m.get('f3', () => m.actor('fitzy', m.open(m.off(b, side + 1.2, 3.4), .4))); paul.face(k.spot); k.face(paul.spot); f.face(paul.spot); void h;
       await m.scene({ spot: paul.spot, yaw: 0, at: paul.spot }, [
-        S.close(paul, { t: 2.4, music: 'comedy', act: () => m.act(paul, 'hands'), say: ['paul', 'Beaten. By a mop.'] }), S.two(paul, k, { t: 2.6, say: ['paul', 'Two hundred and fifty years of family honor. A MOP.'] }), S.close(f, { t: 2.6, act: () => m.act(f, 'cheer'), say: ['fitzy', `${m.v.sign || 6} signatures! One of 'em's a dog! It still counts!`] }), ...((m.v.sign || 6) < 6 ? [S.close(f, { side: 1, d: 1.35, t: 2.6, say: ['fitzy', 'And Nana got the rest at cards. She was winning. They\'d sign anything.'] })] : []), S.close(k, { side: -1, t: 1.4, say: ['mack', 'So Nana stays?'] }), S.close(f, { side: -1, t: 2.8, say: ['fitzy', 'Nana stays. He can\'t build so much as a birdhouse. I\'m gonna go wake her up.'] }), S.close(paul, { side: -1, d: 1.35, t: 2.2, say: ['paul', 'Same time next year?'] }),
+        S.close(paul, { t: 2.4, music: 'comedy', act: () => m.act(paul, 'hands'), say: ['paul', 'Beaten. By a mop.'] }), S.two(paul, k, { t: 2.6, say: ['paul', 'Two hundred and fifty years of family honor. A MOP.'] }), S.close(f, { t: 2.6, act: () => m.act(f, 'cheer'), say: ['fitzy', `${m.v.sign || 6} signatures! One of 'em's a dog! It still counts!`] }), ...((m.v.sign || 6) < 6 ? [S.close(f, { side: 1, d: 1.35, t: 2.6, say: ['fitzy', 'And Nana got the rest at cards. She was winning. They\'d sign anything.'] })] : []), S.close(k, { side: -1, t: 1.4, say: ['mack', 'So Nana stays?'] }), S.close(f, { side: -1, t: 2.8, say: ['fitzy', 'Nana stays. He can\'t build a fuckin\' birdhouse. I\'m gonna go wake her up.'] }), S.close(paul, { side: -1, d: 1.35, t: 2.2, say: ['paul', 'Same time next year?'] }),
       ]);
     },
   ],
@@ -53,7 +53,7 @@ const horseplay = {
 
 const JERSEY = fw(-60, -190);
 const monster = {
-  id: 'greenmonster', title: 'Green Monster', by: 'fitzy', icon: 'person', after: ['molasses', 'horseplay'], at: fw(-60, -184), pitch: 'Chip bought the hot dogs. The mascot would like a word.', par: [230, 340], clean: [6, 14], pay: 1000, moral: 'It takes a village to drop a lobster.',
+  id: 'greenmonster', title: 'Green Monster', by: 'fitzy', icon: 'person', after: ['molasses', 'horseplay'], at: fw(-60, -184), pitch: 'Chip bought the hot dogs. The mascot would like a word.', par: [230, 340], clean: [6, 14], pay: 12000, hard: 1.25, moral: 'It takes a village to drop a lobster.',
   unlock: { id: 'mascot', text: 'Lorenzo the lobster will wave at you forever now.' },
   then: { id: 'after12', name: 'Nana Dot', lines: [['dot', 'It\'s Christmas Eve, Mack. He\'s at the top of the Prudential.'], ['dot', 'The board said no and he hired a wrecking ball anyway. Midnight. So he\'s leaving before it does.'], ['dot', 'He\'s having a PARTY. Bring everybody. Bring the goose.']] },
   stages: [
@@ -61,7 +61,7 @@ const monster = {
       const { S } = m.cut, r = m.road(JERSEY), b = { spot: r.spot, yaw: r.yaw }; m.v.b = b; m.dark('sunset'); const f = m.get('f', () => m.actor('fitzy', m.off(b, 1, 2))), g = m.get('green', () => m.actor('mascot', m.off(b, -.4, 4.2))), k = m.get('k', () => m.actor('mack', m.off(b, -1.2, 1.4))), gs = m.get('gs', () => [0, 1, 2, 3].map(i => m.actor('goon', m.off(b, -2.6 + i * 1.7, 13)))); f.face(g.spot); g.face(f.spot); k.face(g.spot); gs.forEach(a => a.face(g.spot));
       await m.scene(b, [
         { from: [3.4, 1, -3], to: [2.4, 1.5, -1.8], look: { on: g, u: 1.6 }, fov: 44, t: 2.8, music: 'comedy', act: () => m.act(g, 'talk'), say: ['fitzy', 'Mack, this is Lorenzo. He\'s a method lobster. He doesn\'t talk.'] },
-        S.close(g, { t: 2, h: 1.7, d: 3, act: () => m.act(g, 'shrug') }), S.close(f, { t: 2.8, say: ['fitzy', 'Chip bought the hot dog stands. They\'re quinoa now. QUINOA, Mack.'] }),
+        S.close(g, { t: 2, h: 1.7, d: 3, act: () => m.act(g, 'shrug') }), S.close(f, { t: 2.8, say: ['fitzy', 'Chip bought the hot dog stands. It\'s quinoa now. I paid eleven bucks for hot birdseed.'] }),
         S.close(k, { t: 1.6, say: ['mack', 'What\'s that asshole want with hot dogs?'] }), S.close(f, { side: -1, t: 3.6, say: ['fitzy', 'He can\'t have the houses, so he\'s taking everything else we like. Eleven years this lobster worked here. They replaced him.'] }),
         { from: [0, 1.5, 5], to: [0, 1.4, 7], look: [0, 1.5, 13], fov: 42, t: 2.2, music: 'tension', act: () => gs.forEach(a => m.act(a, 'cheer')), say: ['goon', 'It\'s gluten-forward! Respect the BOWL!'] }, S.close(g, { side: -1, d: 2.7, h: 1.7, t: 1.6, act: () => m.act(g, 'punch') }),
       ]);
@@ -98,7 +98,7 @@ async function stretch(m, gs, green) {
 
 const PRU = bb(-411, 62), RUN = [[-200, 41], [120, 19], [420, -2], [596, -14], [606, -60], [596, -240], [591, -430], [540, -436], [320, -421], [70, -399], [-179, -380], [-600, -350], [-1040, -320], [-1084, -317]], LOW = bb(-905, -412);
 const eviction = {
-  id: 'eviction', title: 'Eviction Notice', by: 'dot', icon: 'house', after: ['greenmonster'], at: PRU, pitch: 'Christmas Eve. The top of the Pru. Bring everybody.', par: [300, 440], clean: [18, 34], pay: 2500, tod: 'golden', won: 'Nobody\'s getting evicted', moral: 'Except Chip. Chip is getting very evicted.',
+  id: 'eviction', title: 'Eviction Notice', by: 'dot', icon: 'house', after: ['greenmonster'], at: PRU, pitch: 'Christmas Eve. The top of the Pru. Bring everybody.', par: [300, 440], clean: [18, 34], pay: 25000, hard: 1.3, tod: 'golden', won: 'Nobody\'s getting evicted', moral: 'Except Chip. Chip is getting very evicted.',
   unlock: { id: 'free', text: 'The whole city is yours. Sorry, the whole city.' },
   stages: [
     async m => {

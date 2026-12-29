@@ -11,7 +11,7 @@ const FACTS = [
 ];
 const WORTH = [[.2, .25, .1], [.25, .2, .1], [.2, .25, .05]], SHIP = ct(628, -341), RED = { wear: 'turncoat', top: 0xb3202a, low: 0xe9e3d3, hat: 'tricorn:#1c1a1a', belt: 'crossbelts:#f1ece0' };
 const tea = {
-  id: 'teaparty', title: 'Steep Harder', by: 'fitzy', icon: 'flag', after: ['dunked', 'storrowed'], at: ct(440, -515), pitch: 'Four tons of oat milk. One harbor. Bad costumes.', par: [300, 440], clean: [4, 10], pay: 500, tod: 'night', stayDark: false, moral: 'No oats without representation.',
+  id: 'teaparty', title: 'Steep Harder', by: 'fitzy', icon: 'flag', after: ['dunked', 'storrowed'], at: ct(440, -515), pitch: 'Four tons of oat milk. One harbor. Bad costumes.', par: [300, 440], clean: [4, 10], pay: 2500, hard: 1, tod: 'night', stayDark: false, moral: 'No oats without representation.',
   unlock: { id: 'redcoat', text: 'You may keep the costume. It is in your closet at Nana\'s.' },
   then: { id: 'after4', name: 'Prof', lines: [['prof', 'Ah, Mack. Nana gave me this number. I have a doctorate and a goose problem.'], ['prof', 'She got an eviction letter this morning, with a deed attached. I had proof that it is a fake. Then I went to feed the ducks.'], ['fitzy', 'And I still got that Zamboni key. Pick your poison.']] },
   stages: [
@@ -77,7 +77,7 @@ function edge(m, from) {
 
 const LAGOON = bb(749, -249), VAN = bb(604, -210), OPEN = se(16, 18);
 const goose = {
-  id: 'fowlplay', title: 'Fowl Play', by: 'prof', icon: 'flamingo', after: ['teaparty'], at: bb(765, -240), pitch: 'A goose ate the evidence. The goose is also a jerk.', par: [330, 480], clean: [8, 18], pay: 550, moral: 'Gerald regrets nothing. Gerald has never regretted anything.',
+  id: 'fowlplay', title: 'Fowl Play', by: 'prof', icon: 'flamingo', after: ['teaparty'], at: bb(765, -240), pitch: 'A goose ate the evidence. The goose is also a jerk.', par: [330, 480], clean: [8, 18], pay: 3500, hard: 1.05, moral: 'Gerald regrets nothing. Gerald has never regretted anything.',
   unlock: { id: 'goose', text: 'Gerald likes you now. This is worse.' },
   then: { id: 'after5', name: 'Fitzy', lines: [['fitzy', 'Prof told me. The two T\'s. So it wasn\'t me?'], ['mack', 'It wasn\'t you.'], ['fitzy', 'I ain\'t slept since August, Mack. I still owe the fifty, though. That part I fucked up all by myself.']] },
   stages: [
@@ -151,7 +151,7 @@ const goose = {
 
 const RINK = zk(67, 390), ROUTE = [[67, 393], [215, 303], [353, 200], [362, 165], [192, -164], [150, -250], [95, -282]];
 const zam = {
-  id: 'zamboni', title: 'Zamboni Job', by: 'fitzy', icon: 'nitro', after: ['teaparty'], at: zk(60, 396), pitch: 'The slowest getaway in recorded history.', par: [230, 340], clean: [6, 14], pay: 600, moral: 'Top speed: nine miles an hour. Then, briefly, ninety.',
+  id: 'zamboni', title: 'Zamboni Job', by: 'fitzy', icon: 'nitro', after: ['teaparty'], at: zk(60, 396), pitch: 'The slowest getaway in recorded history.', par: [230, 340], clean: [6, 14], pay: 4000, hard: 1.07, moral: 'Top speed: nine miles an hour. Then, briefly, ninety.',
   unlock: { id: 'zamboni', text: 'The Zamboni is yours. The parking is not.' },
   then: { id: 'after6', name: 'Prof', lines: [['prof', 'Fitzy asked me what Chip is using for money. Other people\'s. He is at MIT today to ask twelve investors for more.'], ['prof', 'Mack. I am marking final exams. One is practical.'], ['prof', 'It involves a drone, a dome, and a small crime. Come to the big lawn at MIT.']] },
   stages: [
@@ -200,7 +200,7 @@ const zam = {
 
 const LAWN = kd(-196, 384), DOME = kd(-251.9, 270), TOP = 51.4;
 const exam = {
-  id: 'finalexam', title: 'Final Exam', by: 'prof', icon: 'camera', after: ['fowlplay', 'zamboni'], at: LAWN, pitch: 'Put a hot tub on a famous dome. For science.', par: [240, 380], clean: [6, 14], pay: 700, tod: 'golden', moral: 'Peer reviewed. The peers were drunk.',
+  id: 'finalexam', title: 'Final Exam', by: 'prof', icon: 'camera', after: ['fowlplay', 'zamboni'], at: LAWN, pitch: 'Put a hot tub on a famous dome. For science.', par: [240, 380], clean: [6, 14], pay: 5000, hard: 1.12, tod: 'golden', moral: 'Peer reviewed. The peers were drunk.',
   unlock: { id: 'drone', text: 'Prof says keep the drone. Prof can\'t find the drone.' },
   then: { id: 'after7', name: 'Nana Dot', lines: [['dot', 'Mack, sweetheart. Do you like art?'], ['dot', 'There\'s a painting. It\'s worth two hundred grand. It\'s only a little bit stolen.'], ['dot', 'It would pay what Fitzy owes. He thinks I don\'t know about that. Let him think it.']] },
   stages: [

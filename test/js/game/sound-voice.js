@@ -12,7 +12,8 @@ export function lineId(who, text) {
 export function createShelf(G, context) {
   const raw = new Map(), ready = new Map(); let index = null, like = [], set = [], turn = 0;
 
-  async function open() { try { const r = await fetch(new URL('index.json', FOLDER)); if (r.ok) { const d = await r.json(); if (d.secs) { index = d; like = (d.like || []).map(([who, words, id]) => ({ who, id, test: new RegExp('^' + words.split('*').map(w => w.replace(/[.?+^$(){}|[\]\\]/g, '\\$&')).join('.+') + '$', 'i') })); } } } catch {} if (want.id) want(want.id); }
+  let opened; const known = new Promise(ok => { opened = ok; });
+  async function open() { try { const r = await fetch(new URL('index.json', FOLDER)); if (r.ok) { const d = await r.json(); if (d.secs) { index = d; like = (d.like || []).map(([who, words, id]) => ({ who, id, test: new RegExp('^' + words.split('*').map(w => w.replace(/[.?+^$(){}|[\]\\]/g, '\\$&')).join('.+') + '$', 'i') })); } } } catch {} opened(); if (want.id) want(want.id); }
   function bytes(id, soon) {
     let p = raw.get(id); if (p) return p;
     p = fetch(new URL(id + '.' + index.type, FOLDER), { priority: soon ? 'high' : 'low' }).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null).then(b => { if (!b) raw.delete(id); return b; });
@@ -31,8 +32,9 @@ export function createShelf(G, context) {
   }
   function find(who, text) { if (!index) return null; let id = lineId(who, text), secs = index.secs[id]; if (!secs) { id = like.find(l => l.who === who && l.test.test(text))?.id; secs = index.secs[id]; } return secs ? { id, secs } : null; }
   function wording(who, text) { const t = NEXT[who]?.[text]; return t && index?.secs[lineId(who, t)] ? t : text; }
+  async function prime(lines) { await known; await Promise.all(lines.map(([who, text]) => { const t = find(who, wording(who, String(text))); return t && get(t.id); })); }
   function next(id) { const n = set[set.indexOf(id) + 1]; if (n && set.includes(id)) get(n); }
 
   G.on('ready', open); G.on('story', e => { if (e.state === 'start') want(e.id); });
-  return { find, wording, get, next, want, get loaded() { return raw.size; }, get known() { return index ? Object.keys(index.secs).length : 0; } };
+  return { find, wording, get, prime, next, want, get loaded() { return raw.size; }, get known() { return index ? Object.keys(index.secs).length : 0; } };
 }

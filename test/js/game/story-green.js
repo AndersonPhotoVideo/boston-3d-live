@@ -49,7 +49,7 @@ const STOPS = { window: { name: 'the window', near: 'by window', to: [-1.4, -1.5
 const FOUND = { weed: ['"Tomatoes," says the tag. These have never been tomatoes.', 'Plant number... no. No, that\'s one over. That\'s a strike.'], heater: ['This heater was recalled by a president who is dead.', 'It\'s warm. It\'s not plugged in. It\'s WARM.'], tin: ['An unlabeled tin. The state has a whole pamphlet about tins.'] };
 
 const inspection = {
-  id: 'inspection', title: 'Garden Variety', by: 'dot', icon: 'heart', after: ['dunked'], at: m => m.off(doorOf(m, 'barbs'), 0, -3.4), pitch: 'Nana\'s friend Barb sells weed and doilies. The state is coming to count both.', par: [330, 480], clean: [6, 14], pay: 900, tod: 'day',
+  id: 'inspection', title: 'Garden Variety', by: 'dot', icon: 'heart', after: ['dunked'], at: m => m.off(doorOf(m, 'barbs'), 0, -3.4), pitch: 'Nana\'s friend Barb sells weed and doilies. The state is coming to count both.', par: [330, 480], clean: [6, 14], pay: 3000, hard: 1.02, tod: 'day',
   moral: 'Everything was in order. The order was backwards.', unlock: { id: 'barb', text: 'Barb says you eat free. Barb says that to everybody, but she means you.' }, end: leaveBy('barbs'),
   stages: [
     async m => {
@@ -127,7 +127,7 @@ const inspection = {
         if (m.cut.on) return; const gap = m.far(c); since += abs(m.me.speed) > .4 && state === 'follow' ? dt : 0; if (state === 'follow') { if ((rest -= dt) <= 0) { rest = .35; if (gap > 2.2) c.to(m.mine(), { speed: gap > 6 ? 2.6 : 1.7, stop: 1.7 }); }
           if (since > 7 && n < total && m.far(d.spot) > 9 && gap < 6) { since = 0; c.halt(); if (n % 2) { state = 'road'; left = 9 / m.ease; const p = m.road(c.spot).spot; c.to(p, { speed: 1.5, stop: .5 }); m.mute(); m.chat([['crisp', HUSH[(n >> 1) % HUSH.length]]], 0); m.goal('Get him out of the road', 'Grab him before the bus does'); m.mark(c, { r: 1.6, icon: 'target', colour: '#ff4a3d', route: false }); m.sfx('horn', { vol: .6 }); } else { state = 'gaze'; c.play('point'); m.mute(); m.chat([['crisp', SEES[n % SEES.length]]], 0); m.goal('He\'s stopped to look at something', 'Go and get him'); m.mark(c, { r: 1.6, icon: 'person', route: false }); } n++; } }
         if (state === 'road') { left -= dt; m.meter('bus', { label: 'Here comes the bus', value: clamp(1 - left / (9 / m.ease), 0, 1), tone: 'bad' }); if (left < 3 && !told) { told = true; m.sfx('horn'); } if (left <= 0 && !m.bot) m.fail('He hugged the bus. The bus was running late and did not hug back.', 'dot'); } else { told = false; m.meter('bus', null); }
-        far = gap > 26 ? far + dt : 0; if (far > 1 && far < 1 + dt * 1.5) m.bark('fitzy', ['You lost him! He\'s behind you, he\'s petting a parking meter!'], 5); if (far > 9 && !m.bot) m.fail('He wandered off to Somerville. They made him mayor.', 'fitzy'); if (c.down || c.hp < c.most) m.fail('You flattened the only man who can sign it.', 'dot');
+        far = gap > 26 ? far + dt : 0; if (far > 1 && far < 1 + dt * 1.5) m.bark('fitzy', ['You lost him! He\'s stoned off his ass! He\'s petting a parking meter!'], 5); if (far > 9 && !m.bot) m.fail('He wandered off to Somerville. They made him mayor.', 'fitzy'); if (c.down || c.hp < c.most) m.fail('You flattened the only man who can sign it.', 'dot');
       });
       await m.until(() => m.far(d.spot) < 4.5 && m.gap(c, d.spot) < 6.5 && state === 'follow', play(m, 'herd', d.spot, herd, () => { state = 'follow'; n = total; c.halt(); c.place(m.off(d, .8, -2.4), 0); })); m.meter('bus', null); m.unmark(); c.halt(); m.free(c); m.drop('crisp');
       const c2 = m.actor(CRISP, m.off(d, -.2, -2.3), d.yaw), f = m.actor('fitzy', m.off(d, 1.3, -2.7), d.yaw), dot = m.actor('dot', m.off(d, -1.6, -2.7), d.yaw), k = m.actor('mack', m.off(d, .2, -4.2), d.yaw); c2.face(k.spot); f.face(c2.spot); dot.face(c2.spot); k.face(c2.spot);
@@ -162,7 +162,7 @@ const KNOCK = [
 ];
 
 const vibe = {
-  id: 'vibecheck', title: 'Vibe Check', by: 'fitzy', icon: 'drone', after: ['inspection'], at: m => m.off(doorOf(m, 'hi'), 0, -3.4), pitch: 'Get hired by the most expensive weed shop on Newbury. Then rob its printer.', par: [300, 430], clean: [6, 14], pay: 1300, tod: 'day',
+  id: 'vibecheck', title: 'Vibe Check', by: 'fitzy', icon: 'drone', after: ['inspection'], at: m => m.off(doorOf(m, 'hi'), 0, -3.4), pitch: 'Get hired by the most expensive weed shop on Newbury. Then rob its printer.', par: [300, 430], clean: [6, 14], pay: 4500, hard: 1.1, tod: 'day',
   moral: 'You were employee of the month. It was a very short month.', unlock: { id: 'hi', text: 'hi. has reopened under new management. It is the same management. They are sorry in lowercase.' }, end: leaveBy('hi'),
   then: { id: 'afterhi', name: 'Barb', lines: [['barb', 'Sweetheart, that inspector came back. He wants the brownie recipe. He says it\'s for a report.'], ['barb', 'I left out the walnuts. Let him work for it.']] },
   stages: [
@@ -221,7 +221,7 @@ const vibe = {
         if (busy || m.cut.on) return; if (!jam) { done += dt / 27; if ((hum -= dt) <= 0) { hum = .5; m.sfx('tick', { vol: .35, rate: .5 + random() * .2 }); } if (jams < 2 && done > [.24, .68][jams]) { jams++; jam = true; m.sfx('deny'); m.goal('It\'s jammed', 'Thump it'); m.mark(h.at(...stand), { r: 1, icon: 'fist', route: false }); } }
         m.meter('pages', { label: `Page ${min(15, 1 + Math.floor(done * 15))} of 15`, value: min(1, done), tone: jam ? 'bad' : 'good' }); if ((next -= dt) <= 0 && asked < 3 && done < .97) { next = 99; knock().catch(() => {}); }
       });
-      await m.until(() => done >= 1 && !busy, play(m, 'print', h.at(...stand), print, () => { if (jam) thump.press(); else done += .03; })); m.meter('pages', null); m.meter('nerve', null); m.sfx('coin'); m.chat([['fitzy', 'Put them down your pants and walk out like it\'s lunch!']], .1);
+      await m.until(() => done >= 1 && !busy, play(m, 'print', h.at(...stand), print, () => { if (jam) thump.press(); else done += .03; })); m.meter('pages', null); m.meter('nerve', null); m.sfx('coin'); m.chat([['fitzy', 'Stick \'em down your pants and walk out like you shit yourself!']], .1);
       await h.use([2.0, -10.0], 'Leave the office', { text: 'Get out of the office', sub: 'Pages first. Dignity later.', r: 1.3 }); h.leaving = true;
     },
     async m => {
@@ -248,7 +248,7 @@ const WAIT = {
 };
 
 const mike = {
-  id: 'proofoflife', title: 'Proof of Life', by: 'fitzy', icon: 'heart', after: ['saver'], at: m => m.off(doorOf(m, 'clinic'), 0, -3.4), pitch: 'Mike needs his prescription. A computer says Mike is dead. Mike disagrees.', par: [380, 560], clean: [6, 14], pay: 200, cap: 200, tod: 'day',
+  id: 'proofoflife', title: 'Proof of Life', by: 'fitzy', icon: 'heart', after: ['saver'], at: m => m.off(doorOf(m, 'clinic'), 0, -3.4), pitch: 'Mike needs his prescription. A computer says Mike is dead. Mike disagrees.', par: [380, 560], clean: [6, 14], pay: 1000, hard: 0.9, cap: 200, tod: 'day',
   moral: 'Status: pending. Aren\'t we all.', unlock: { id: 'tkey', text: 'T key. Looks like junk. Opens the grey door at every station. It\'s in Gadgets.' },
   end(m) { leaveBy('clinic')(m); if (m.v.paid) { const s = m.game.mods.places?.shops; if (s?.gear) { s.gear.tkey = 1; m.game.dirty(); m.game.emit('tkey', {}); } } },
   then: { id: 'aftermike', name: 'Mike', lines: [['mike', 'It\'s Mike. I\'m up and around, I\'m outside the clinic most days and up at Park Street when it\'s cold.'], ['mike', 'Come say hello. I hear everything in this town about an hour before it happens.']] },

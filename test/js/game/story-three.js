@@ -6,7 +6,7 @@ const fw = (x, z) => ({ k: 'fenway', x, z }), bb = (x, z) => ({ k: 'backbay', x,
 
 const MUSEUM = fw(-132, 619);
 const gardener = {
-  id: 'gardener', title: 'The Gardener Job', by: 'dot', icon: 'lock', after: ['finalexam'], at: fw(-78, 560), pitch: 'One painting. Eight moustaches. Zero speeding.', par: [360, 520], clean: [2, 6], pay: 800, tod: 'night', moral: 'You drove the speed limit through Boston. Nobody will ever believe it.',
+  id: 'gardener', title: 'The Gardener Job', by: 'dot', icon: 'lock', after: ['finalexam'], at: fw(-78, 560), pitch: 'One painting. Eight moustaches. Zero speeding.', par: [360, 520], clean: [2, 6], pay: 6500, hard: 1.15, tod: 'night', moral: 'You drove the speed limit through Boston. Nobody will ever believe it.',
   unlock: { id: 'painting', text: 'The painting hangs in Nana\'s hall. Do not look too closely.' },
   then: { id: 'after8', name: 'Fitzy', lines: [['fitzy', 'Prof took Nana\'s deed to City Hall. They said a goose can\'t be a witness. They want the originals.'], ['fitzy', 'Chip\'s lawyer is leaving town with the REAL deeds.'], ['fitzy', 'He\'s gettin\' away on a duck boat. I\'m not drunk. Okay, I\'m drunk, but he\'s on a duck boat.']] },
   stages: [
@@ -66,7 +66,7 @@ function around(m, centre, pad) {
 
 const DUCK = [[611, -16], [632, -23], [866, -24], [881, -27], [894, -41], [897, -58], [861, -376], [855, -436], [816, -447], [591, -439], [320, -421], [-179, -380]];
 const duck = {
-  id: 'duckhunt', title: 'Duck Hunt', by: 'fitzy', icon: 'flamingo', after: ['gardener'], at: bb(415, 6), pitch: 'A lawyer is escaping on a tour bus that floats.', par: [230, 340], clean: [16, 30], pay: 850, moral: 'If you look to your left, you will see a felony.',
+  id: 'duckhunt', title: 'Duck Hunt', by: 'fitzy', icon: 'flamingo', after: ['gardener'], at: bb(415, 6), pitch: 'A lawyer is escaping on a tour bus that floats.', par: [230, 340], clean: [16, 30], pay: 8000, hard: 1.18, moral: 'If you look to your left, you will see a felony.',
   unlock: { id: 'duck', text: 'Rubber ducks now fall off things. You did this.' },
   then: { id: 'after9', name: 'Nana Dot', lines: [['dot', 'Mack, there\'s a noise in Chip\'s lobby. A big wet noise.'], ['fitzy', 'And some guy in a tricorn hat says you\'re slow. On a horse. Just saying.'], ['fitzy', 'He rides past every house we need a signature from. Also just saying.']] },
   stages: [
@@ -107,7 +107,7 @@ const duck = {
 
 const WAVE_NE = [[-102, -29], [-85, -34], [-61, -32], [71, 13], [156, 52], [264, 109], [320, 176], [340, 238], [345, 294], [348, 371]], nonna = i => ({ like: 'dot', key: 'nonna' + i, name: 'Nonna', wear: 'plain', hold: null, stance: 'hips', size: [.88, .84, .9, .86][i], top: [0x5a7d4a, 0x7a4a6a, 0x9a5a34, 0x3f6a8a][i], low: [0x3a3f33, 0x33283a, 0x3a2c24, 0x26323c][i], hair: 0xdcdad4 }), NONNA = [[71, 13], [212, 82], [330, 207], [346, 320]];
 const molasses = {
-  id: 'molasses', title: 'Cold Brewtality', by: 'dot', icon: 'food', after: ['duckhunt'], at: ne(-104, -24), pitch: 'It happened in 1919 with molasses. This is worse. It has caffeine.', par: [150, 230], clean: [8, 18], pay: 900, moral: 'The North End will be awake until March.',
+  id: 'molasses', title: 'Cold Brewtality', by: 'dot', icon: 'food', after: ['duckhunt'], at: ne(-104, -24), pitch: 'It happened in 1919 with molasses. This is worse. It has caffeine.', par: [150, 230], clean: [8, 18], pay: 9500, hard: 1.2, moral: 'The North End will be awake until March.',
   unlock: { id: 'brew', text: 'Cold brew on tap at Nana\'s. Tap is not optional.' },
   then: { id: 'after10', name: 'Nana Dot', lines: [['dot', 'The girls are all here. Nobody\'s slept. They cleaned my gutters.'], ['dot', 'He got coffee on Rosemarie\'s good rug, Mack. She was thinking about selling. She isn\'t now.']] },
   stages: [
@@ -129,7 +129,7 @@ const molasses = {
         const gap = wave.gap(), touch = gap < 1.5; buzz = clamp(buzz + (touch ? dt * .22 : -dt * .05), 0, 1); m.meter('brew', { label: buzz > .15 ? 'CAFFEINE' : gap < 40 ? 'Wave: ' + Math.round(max(0, gap)) + ' m behind' : 'Wave: catching up', value: buzz > .15 ? buzz : 1 - clamp(gap / 80, 0, 1), tone: buzz > .15 || gap < 14 ? 'bad' : 'warn' });
         if (touch) { const c = G.session?.car; if (c && m.me.car) { if (c.vx < 24) c.vx += dt * 9; c.yawRate = (c.yawRate || 0) + sin(G.time * 31) * dt * 7; } m.cut.shake(.3); m.bark('fitzy', ['I drank some! I can feel my fuckin\' TEETH!', 'My TEETH are awake!', 'I just did my taxes! All of them!'], 5); } if (buzz >= 1 && !m.bot) m.fail('Your heart is now a drum solo.', 'dot');
       });
-      m.chat([['fitzy', 'It\'s a WAVE! Of COFFEE! It\'s so SMOOTH!'], ['dot', 'My card game\'s down there! Four broads and three good hips! And every one of \'em\'ll argue!']]);
+      m.chat([['fitzy', 'It\'s a WAVE! Of COFFEE! We\'re gonna drown wide AWAKE!'], ['dot', 'My card game\'s down there! Four broads and three good hips! And every one of \'em\'ll argue!']]);
       for (const [i, g] of girls.entries()) { await m.go(g.r.spot, { text: 'Rescue the nonnas', sub: `${saved} of 4 aboard. The coffee is coming.`, r: 9, slow: 7, car: true, icon: 'heart' }); wave.wait(3.2); saved++; m.act(g.a, 'cheer'); m.free(g.a); m.sfx('pass', { vol: .5 }); m.toast(`Nonna ${i + 1} of 4 is in the car`, { icon: 'heart', tone: 'pass' }); m.chat([['nonna', SAY[i]]], .1); }
       const out = m.road(cv(468, -253)).spot; await m.go(out, { text: 'Get them to high ground', sub: 'All four nonnas aboard. All four are talking.', r: 14, car: true, leash: 2 }); m.meter('brew', null); m.v.out = out; m.v.yaw = m.me.yaw - m.here(out).turn;
     },
