@@ -276,26 +276,28 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     camera.near = near;
     camera.updateProjectionMatrix();
   }
+  const phone = () => !!hook && !!globalThis.boston?.mobile;
+  const lifted = () => !!hook && (camera.aspect < 1 || phone());
   function placeChase(dt) {
     const th = (bodily ? viewH : car.heading) + input.look;
     const fx = Math.sin(th), fz = -Math.cos(th);
     const spd = clamp(car.speedMs / 60, 0, 1);
     const dist0 = frame ? frame.dist : (ride && ride.tuning.chase) || 5.6;
-    const tall = hook && camera.aspect < 1, dist = dist0 * (tall ? 1.25 : 1) + spd * (frame ? 0.7 : 1.2);
+    const tall = lifted(), calm = phone(), lead = calm ? (car.vx || 0) * 0.85 : 0, dist = dist0 * (tall ? 1.25 : 1) + spd * (frame ? 0.7 : 1.2);
     const side = frame && !tall ? dist * frame.side : 0;
     const rx = Math.cos(th), rz = Math.sin(th);
     const tx = car.x - fx * dist + rx * side, tz = car.z - fz * dist + rz * side, ty = visualY + (frame ? frame.height : (ride && ride.tuning.camHeight) || 1.8) * (tall ? 1.4 : 1);
-    camPos.x = smooth(camPos.x, tx, 5.5, dt);
+    camPos.x = smooth(camPos.x, tx + fx * lead / 5.5, 5.5, dt);
     camPos.y = smooth(camPos.y, ty, 5.5, dt);
-    camPos.z = smooth(camPos.z, tz, 5.5, dt);
+    camPos.z = smooth(camPos.z, tz + fz * lead / 5.5, 5.5, dt);
     const lookA = (frame ? frame.look : 5) * (tall ? 1.5 : 1);
     const lx = car.x + fx * lookA, lz = car.z + fz * lookA;
-    camLook.x = smooth(camLook.x, lx, 8, dt);
+    camLook.x = smooth(camLook.x, lx + fx * lead / 8, 8, dt);
     camLook.y = smooth(camLook.y, visualY + (frame ? frame.lookY : (ride && ride.tuning.lookY) || 1.2), 8, dt);
-    camLook.z = smooth(camLook.z, lz, 8, dt);
+    camLook.z = smooth(camLook.z, lz + fz * lead / 8, 8, dt);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
-    applyFov(58 + spd * 10 + (hook?.fov || 0), chaseNear(dt));
+    applyFov(58 + spd * (calm ? 3 : 10) + (hook?.fov || 0) * (calm ? 0.35 : 1), chaseNear(dt));
   }
   let roomy = 0;
   function chaseNear(dt) {
@@ -351,7 +353,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   function snapChase() {
     visualY = bodily?.live ? bodily.level : ground(car.x, car.z); viewH = car.heading;
     const th = car.heading, fx = Math.sin(th), fz = -Math.cos(th);
-    const tall = hook && camera.aspect < 1, dist0 = (frame ? frame.dist : (ride && ride.tuning.chase) || 5.6) * (tall ? 1.25 : 1);
+    const tall = lifted(), dist0 = (frame ? frame.dist : (ride && ride.tuning.chase) || 5.6) * (tall ? 1.25 : 1);
     const side = frame && !tall ? dist0 * frame.side : 0;
     const rx = Math.cos(th), rz = Math.sin(th);
     const lookA = frame ? frame.look : 5;
