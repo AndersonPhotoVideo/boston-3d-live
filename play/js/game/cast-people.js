@@ -7,7 +7,6 @@ import { LOOKS, dressing } from './cast-looks.js';
 import { still, live } from './cast-face.js';
 import { loadMoves, moving } from './cast-moves.js';
 import { leadFigures, LEADS } from '../life/lead-figures.js';
-import { createFitzy } from '../life/lead-fitzy.js';
 import { FITZY } from './cast-fitzy.js';
 
 const HELD = { guard: 'fists', windup: 'fists', jab: 'fists', punch: 'fists', hook: 'fists', shoot: 'gun', aim: 'gun', phone: 'phone', text: 'phone', drink: 'beer', puff: 'vape' };
@@ -24,9 +23,6 @@ export function createPeople(G, { env }) {
       W = dressing(T, D, mobile); D.group.add(W.group); G.light.wire?.(W.group);
       own = await leadFigures(T, D, { mobile, most: 3 }).catch(e => (console.warn('leads', e), null)); if (own) { D.group.add(own.group); faceLight(own.group); G.light.wire?.(own.group); }
       for (const a of all) dress(a); setTimeout(loadMoves, 1500);
-      if (G.params.get('fitzy') !== 'old') createFitzy(T, D, { mobile }).then(async f => {
-        D.group.add(f.group); faceLight(f.group); G.light.wire?.(f.group); for (const t of f.textures) G.renderer.initTexture(t); await G.renderer.compileAsync(f.group, G.camera, scene); fitzy = f;
-      }).catch(e => console.warn('fitzy', e));
     })().catch(e => { asked = null; console.error('cast', e); });
   }
   function dress(a) {

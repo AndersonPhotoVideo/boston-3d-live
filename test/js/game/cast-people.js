@@ -8,16 +8,15 @@ import { still, live } from './cast-face.js';
 import { loadMoves, moving } from './cast-moves.js';
 import { leadFigures, LEADS } from '../life/lead-figures.js';
 import { createLead } from '../life/lead-rig.js';
-import { FITZY } from './cast-fitzy.js';
 
 const HELD = { guard: 'fists', windup: 'fists', jab: 'fists', punch: 'fists', hook: 'fists', shoot: 'gun', aim: 'gun', phone: 'phone', text: 'phone', drink: 'beer', puff: 'vape' };
 const { sin, cos, min, max, abs, hypot, atan2, exp, PI } = Math;
 
 export function createPeople(G, { env }) {
   const { T, scene, mobile } = G, rows = mobile ? [6, 16, 16] : [14, 16, 16], all = [], used = [0, 0, 0], wear = new Map(), order = [];
-  let D = null, asked = null, W = null, ids = 0, own = null; const rigs = {}, RIGS = { fitzy: 'm5', mack: 'm1', dot: 'f1' };
+  let D = null, asked = null, W = null, ids = 0, own = null; const rigs = {}, RIGS = { mack: 'm1' };
   function rigged(who) {
-    if (!D || !(who in RIGS) || who in rigs || who === 'fitzy' && G.params.get('fitzy') === 'old') return; rigs[who] = null;
+    if (!D || !(who in RIGS) || who in rigs) return; rigs[who] = null;
     createLead(T, D, who, { mobile, fig: LOOKS[who]?.fig || RIGS[who] }).then(async f => { D.group.add(f.group); faceLight(f.group); G.light.wire?.(f.group); for (const t of f.textures) G.renderer.initTexture(t); await G.renderer.compileAsync(f.group, G.camera, scene); rigs[who] = f; }).catch(e => console.warn(who, e));
   }
 
@@ -28,7 +27,6 @@ export function createPeople(G, { env }) {
       W = dressing(T, D, mobile); D.group.add(W.group); G.light.wire?.(W.group);
       own = await leadFigures(T, D, { mobile, most: 3 }).catch(e => (console.warn('leads', e), null)); if (own) { D.group.add(own.group); faceLight(own.group); G.light.wire?.(own.group); }
       for (const a of all) dress(a); setTimeout(loadMoves, 1500);
-      setTimeout(() => rigged('fitzy'), 0);
     })().catch(e => { asked = null; console.error('cast', e); });
   }
   function dress(a) {
@@ -153,7 +151,7 @@ export function createPeople(G, { env }) {
     eyeAt.x = t.x; eyeAt.z = t.z; eyeAt.y = t === G.me ? G.state.y !== undefined ? G.camera.position.y : a.y + 1.6 : (t.y || a.y) + (t.height ? t.height * .93 : 1.5); return eyeAt;
   }
   function act(a, dt) {
-    const o = a.o, acts = a.rig === 'fitzy' && rigs.fitzy ? FITZY : ACTS; reset(o); a.t += dt; a.actT += dt; const was = a.sitTo; if (a.base !== 'sit' && a.base !== 'ride' && a.base !== 'steer') a.sitTo = 0;
+    const o = a.o, acts = ACTS; reset(o); a.t += dt; a.actT += dt; const was = a.sitTo; if (a.base !== 'sit' && a.base !== 'ride' && a.base !== 'steer') a.sitTo = 0;
     if (a.v < .6 || a.act || LOOPS.has(a.base) && a.base !== 'idle' && a.base !== 'talk') acts[a.base]?.(o, a, a.actT);
     else if (a.def.carry) ACTS.idle({ ...o, dx: 0 }, a, a.actT);
     if (a.act) { const sitting = a.sitTo; if (acts[a.act](o, a, a.actT) === false) { const d = a.actDone; a.act = null; a.actDone = null; a.actT = 0; d?.(true); } if (sitting) { o.F[1] = o.F[4] = .4; o.dz = 0; } }
