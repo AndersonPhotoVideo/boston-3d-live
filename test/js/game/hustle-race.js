@@ -105,7 +105,7 @@ export function createRaces(G, { marks, count, record, prizes, board }) {
   async function finish(run) {
     run.state = 'done'; const b = best(run.id), race = run.mode === 'race', t = run.t, T_ = times(run.id), medal = race ? PLACE[run.place - 1] : t <= T_.gold ? 'gold' : t <= T_.silver ? 'silver' : t <= T_.bronze ? 'bronze' : '', key = race ? 'medal' : 'trial', slot = race ? 'time' : 'lap';
     const firstWin = medal === 'gold' && b[key] !== 'gold', beat = !b[slot] || t < b[slot]; if ((RANKED[medal] || 0) > (RANKED[b[key]] || 0)) b[key] = medal; if (beat) { b[slot] = +t.toFixed(2); b[race ? 'splits' : 'laps'] = run.splits.map(v => +v.toFixed(1)); } G.dirty();
-    const pay = round((race ? [260, 140, 80, 25][run.place - 1] : { gold: 200, silver: 120, bronze: 60 }[medal] || 20) * (.7 + run.c.length / 4000) / 5) * 5 + (firstWin ? 250 : 0);
+    const pay = medal === 'gold' ? firstWin ? 2500 : beat ? 2000 : 1250 : { silver: 600, bronze: 300 }[medal] || 100;
     clean(); if (G.mods.motors?.damage > .4) G.mods.motors.repair(); G.held = true; G.mods.sound?.music?.(medal ? 'victory' : null); sound(medal ? 'pass' : 'fail'); if (medal === 'gold') sound('cheer'); G.pay(pay, run.R.name); count('race', 1); if (medal === 'gold') { count('win', 1); record('wins', board.sum('win')); }
     G.after(.25, () => { G.held = false; });
     const out = { id: run.id, mode: run.mode, state: 'finish', place: race ? run.place : 0, time: +t.toFixed(2), medal, pay, rivals: run.rivals.map(r => ({ name: r.name, time: +r.done.toFixed(1), at: r.i / r.path.n, resets: r.resets || 0 })), rescues: run.rescues || 0 }; run.over = out; G.emit('race', out); if (medal) G.emit('medal', { id: 'race:' + run.id, medal, first: firstWin }); prizes.check();
