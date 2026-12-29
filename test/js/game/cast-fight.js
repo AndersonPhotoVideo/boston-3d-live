@@ -26,7 +26,16 @@ export function createFight(G, people, beasts, env) {
   function hurt(by, amount, dx, dz) { G.emit('hurt', { by, amount, dx, dz }); if (!G.me.car) G.host.walker?.hero?.struck?.(dx, dz, amount); if (!G.me.car) { const f = near(atan2(-dx, dz) - state.yaw); api.shake = min(1, api.shake + amount * .04); api.shakeSide = sin(f); } }
   function gunshot(a, hit) {
     const g = muzzle(a), e = eyeOf(), miss = hit ? 0 : .55 + random() * .7, s = random() < .5 ? -1 : 1, d = hypot(e.x - g.x, e.z - g.z) || 1, rx = -(e.z - g.z) / d * s * miss, rz = (e.x - g.x) / d * s * miss, far = hit ? 1 : 1.35, to = { x: g.x + (e.x + rx - g.x) * far, y: g.y + (e.y + (hit ? 0 : random() * .5 - .1) - g.y) * far, z: g.z + (e.z + rz - g.z) * far };
-    shots.push({ a: g, b: to, t: .07 }); if (shots.length > 10) shots.shift(); bang.position.set(g.x, g.y, g.z); bang.scale.setScalar(.13 + random() * .07); bangT = .05; sound('shot', a.spot, { vol: .8 }); G.life?.people?.bang?.(a.x, a.z); if (!hit) burst(to.x, max(G.ground(to.x, to.z) + .05, to.y), to.z, 4, 0xb9ac99, { speed: 1.5 }); G.emit('shot', { by: a, hit });
+    if(state.pinCombat&&!hit){
+      const x=to.x-g.x,y=to.y-g.y,z=to.z-g.z,l=hypot(x,y,z)||1
+      const r=state.pinCombat.reach(g.x,g.y,g.z,x/l,y/l,z/l,l)
+      if(r<l){
+        to.x=g.x+x*r/l;to.y=g.y+y*r/l;to.z=g.z+z*r/l
+        pow(to.x,to.y,to.z,.6)
+        if(hypot(to.x-G.me.x,to.z-G.me.z)<2)sound('tick',G.there(to.x,to.z),{vol:.45})
+      }
+    }
+    shots.push({ a: g, b: to, t: .07 }); if (shots.length > 10) shots.shift(); bang.position.set(g.x, g.y, g.z); bang.scale.setScalar(.13 + random() * .07); bangT = .05; sound('shot', a.spot, { vol: .8 }); G.life?.people?.bang?.(a.x, a.z); if (!hit) burst(to.x, max(G.ground(to.x, to.z) + .05, to.y), to.z, 4, 0xb9ac99, { speed: 1.5 }); G.emit('shot', { by: a, hit, to });
   }
   const muzzle = a => ({ x: a.x + sin(a.h) * .72 * a.size + cos(a.h) * .03, y: a.y + a.height * .805, z: a.z - cos(a.h) * .72 * a.size + sin(a.h) * .03 });
 
@@ -58,17 +67,17 @@ export function createFight(G, people, beasts, env) {
       if (this.token && this.wait < -5) { this.release(); this.wait = 1; }
     }
     shootout(dt, d, ux, uz, go, round, s) {
-      const a = this.a, m = G.me; this.wait -= dt; this.look = (this.look || 0) - dt; if (this.look < 0) { this.look = .4; this.see = a.indoors || sight(a.x, a.z, m.x, m.z); }
-      if (this.state === 'aim') { if (!this.see) { this.state = 'close'; return; } if (this.t > this.aimFor) { const run = min(1, abs(m.speed) / 6), fair = this.miss-- > 0 ? 0 : max(.10, .62 - d * .018 - run * .30) * this.brave, hit = random() < fair; a.play('shoot'); a.base = 'aim'; gunshot(a, hit); if (hit) hurt(a, m.car ? 4 : this.power * .8, ux, uz); this.burst--; this.t = 0; this.aimFor = .28 + random() * .14; if (this.burst <= 0) { this.state = 'hide'; this.t = 0; this.hideFor = 1 + random() * 1.4; a.play(random() < .5 ? 'guard' : 'idle'); this.cover = this.findCover(d); } } return; }
+      const a = this.a, m = G.me; this.wait -= dt; this.look = (this.look || 0) - dt; if (this.look < 0) { this.look = .4; this.see = state.pinCombat?.clear(a,m) ?? (a.indoors || sight(a.x, a.z, m.x, m.z)); }
+      if (this.state === 'aim') { if (!this.see) { this.state = 'close'; return; } if (this.t > this.aimFor) { const run = min(1, abs(m.speed) / 6), fair = this.miss-- > 0 ? 0 : max(.10, .62 - d * .018 - run * .30) * this.brave, hit = random() < fair && !state.pinCombat?.protectedFrom(a) && (state.pinCombat?.clear(a,m) ?? true); a.play('shoot'); a.base = 'aim'; gunshot(a, hit); if (hit) hurt(a, m.car ? 4 : this.power * .8, ux, uz); this.burst--; this.t = 0; this.aimFor = .28 + random() * .14; if (this.burst <= 0) { this.state = 'hide'; this.t = 0; this.hideFor = 1 + random() * 1.4; a.play(random() < .5 ? 'guard' : 'idle'); this.cover = this.findCover(d); } } return; }
       if (this.state === 'hide') { if (this.cover) { const c = G.here(this.cover), x = c.x - a.x, z = c.z - a.z, l = hypot(x, z); if (l > .35) { go(x / l, z / l, min(3.8, l * 3 + .8)); if (l > 1.5) s[2] = null; } } else round(1.7); if (this.t > this.hideFor) { this.state = 'close'; this.t = 0; } return; }
       if (d > 17 || !this.see) { go(ux, uz, d > 24 ? 4.2 : 2.9); if (d > 20) s[2] = null; if (!this.see) round(1.2); if (a.base !== 'idle') a.play('idle'); return; }
       if (d < 6) go(-ux, -uz, 1.9); else round(.8); if (this.wait <= 0) { this.state = 'aim'; this.t = 0; this.burst = 1 + (random() * 3 | 0); this.aimFor = .75; this.wait = 1.2 + random(); a.play('aim'); sound('tick', a.spot, { vol: .3 }); }
     }
-    findCover() { const a = this.a, m = G.me, w = G.city.world; let best = null, bd = 9; if (a.indoors) return null; for (let i = 0; i < 12; i++) { const q = i / 12 * 6.28, r = 2 + (i % 3) * 1.6, x = a.x + cos(q) * r, z = a.z + sin(q) * r; if (w.buildingAt(x, z) || w.collide(x, z, .3).hit || sight(x, z, m.x, m.z) && !behindCar(x, z, m)) continue; if (r < bd && people.clearTo(a, x, z)) { bd = r; best = G.there(x, z); } } return best; }
+    findCover() { const a = this.a, m = G.me, w = G.city.world; let best = null, bd = 9; if (state.pinCombat) { const p=state.pinCombat.find(a,atan2(m.x-a.x,a.z-m.z),5); return p && G.there(p.x,p.z); } if (a.indoors) return null; for (let i = 0; i < 12; i++) { const q = i / 12 * 6.28, r = 2 + (i % 3) * 1.6, x = a.x + cos(q) * r, z = a.z + sin(q) * r; if (w.buildingAt(x, z) || w.collide(x, z, .3).hit || sight(x, z, m.x, m.z) && !behindCar(x, z, m)) continue; if (r < bd && people.clearTo(a, x, z)) { bd = r; best = G.there(x, z); } } return best; }
   }
   const behindCar = (x, z, m) => { const d = hypot(m.x - x, m.z - z) || 1; return !!G.life?.traffic?.hit?.(x + (m.x - x) / d * 1.5, z + (m.z - z) / d * 1.5, .1); };
 
-  G.on('down', ({ actor }) => { const m = actor.mind; if (!m) return; m.release(); const spot = actor.spot; if (m.cash) drop(spot, m.cash); minds.delete(m); actor.hostile = false; actor.mind = null; actor.steer_ = null; const go = () => { if (actor.freed) return; actor.def.beaten ? 0 : actor.revive(1); actor.tough = false; actor.beaten = true; actor.hold(''); G.after(3.2, () => { if (actor.freed || actor.mind) return; const a = atan2(actor.x - G.me.x, -(actor.z - G.me.z)); actor.gaze = null; actor.to(G.there(actor.x + sin(a) * 60, actor.z - cos(a) * 60), { speed: 3.6 }); }); }; G.after(9 + random() * 4, go); });
+  G.on('down', ({ actor }) => { const m = actor.mind; if (!m) return; m.release(); const spot = actor.spot; if (m.cash) drop(spot, m.cash); minds.delete(m); actor.hostile = false; actor.mind = null; actor.steer_ = null; if (actor.permanent) return; const go = () => { if (actor.freed) return; actor.def.beaten ? 0 : actor.revive(1); actor.tough = false; actor.beaten = true; actor.hold(''); G.after(3.2, () => { if (actor.freed || actor.mind) return; const a = atan2(actor.x - G.me.x, -(actor.z - G.me.z)); actor.gaze = null; actor.to(G.there(actor.x + sin(a) * 60, actor.z - cos(a) * 60), { speed: 3.6 }); }); }; G.after(9 + random() * 4, go); });
   G.every(2, () => { for (const a of [...people.all]) if (a.beaten && !a.mind && (hypot(a.x - G.me.x, a.z - G.me.z) > 45 || !people.seen(a) && hypot(a.x - G.me.x, a.z - G.me.z) > 14)) a.free(); });
 
   const cup = new T.Group(), cups = []; { const K = (g, c, y) => { const m = new T.Mesh(g.translate(0, y, 0), new T.MeshLambertMaterial({ color: c })); cup.add(m); }; K(new T.CylinderGeometry(.041, .031, .108, 14), '#f3ede0', 0); K(new T.CylinderGeometry(.0415, .0365, .05, 14), '#e2632a', .004); K(new T.CylinderGeometry(.041, .043, .012, 14), '#26221f', .058); }

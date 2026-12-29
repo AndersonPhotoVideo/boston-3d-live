@@ -5,6 +5,7 @@ export const KEY_LOOK = { clinic: ['heart', '#4f7f8a'] }, KEY_TUNE = { clinic: '
 const STOPS = [
   ['park', 'Park Street', 'The Common', 'common', 245.1, -109.4, 2.27], ['copley', 'Copley', 'Back Bay', 'backbay', 30, 33.3, -.07], ['kenmore', 'Kenmore', 'Fenway', 'fenway', 155.4, -516.2, -.03], ['central', 'Central', 'Cambridge', 'cambridgeport', 229.9, -780.5, -2.46],
   ['south', 'South Station', 'Downtown', 'chinatown', 308.5, -370.3, .49], ['haymarket', 'Haymarket', 'The North End side', 'civic', -109, -359.2, .91], ['charles', 'Charles/MGH', 'Beacon Hill', 'beacon', -200.7, -327.8, -1.52], ['ruggles', 'Ruggles', 'Northeastern', 'northeastern', -422.7, 423.9, 2.42],
+  ['north','North Station','The Garden','zakim',185,123,0],['aquarium','Aquarium','Waterfront','civic',485,-35,0],
 ].map(([id, name, sub, k, x, z, yaw]) => ({ id, name, sub, yaw, spot: { k, x, z }, front: { k, x: x + sin(yaw) * 1.7, z: z - cos(yaw) * 1.7 } }));
 const RODE = ['It smells like 1974 down here. All of it.', 'A rat held the door for me. I said thanks. He nodded.', 'Somebody has a couch down there. It\'s a nice couch.', 'I passed a guy in a conductor hat. He said "you didn\'t see me". There are no trains on that track.'];
 const LOST = ['The cops stopped at the top of the stairs. One of them gagged.', 'Nobody followed you. You wouldn\'t have followed you either.'];
@@ -17,6 +18,26 @@ const GARY = ['Gary looks at you like you owe him flakes.', 'Gary has outlasted 
 
 export function createKey(G, P, T) {
   const { ask, say, toast, sound, mem } = T, ui = () => G.mods.ui, kit = () => G.mods.story?.kit; let wait = 0, door = null, at = null, mike = null, home = null, busy = false, shown = '', mapped = false, line = floor(random() * TALK.length);
+  const lostMike=()=>!!G.mods.story?.save.done.ratrace
+  let candles, keeper
+  function remember(){
+    const p=posts()[0]
+    if(!p||candles||!lostMike())return
+    const group=new G.T.Group()
+    function part(x,y,z,w,h,d,c,glow=false){
+      const item=new G.T.Mesh(new G.T.BoxGeometry(w,h,d),glow?new G.T.MeshBasicMaterial({color:c}):new G.T.MeshStandardMaterial({color:c}))
+      item.position.set(x,y,z);group.add(item)
+    }
+    for(let i=0;i<5;i++){
+      part(i*.14,.13,.2,.09,.26,.09,0xf4e4bc)
+      part(i*.14,.29,.2,.034,.072,.034,0xffbb38,true)
+    }
+    part(-.22,.09,.18,.12,.18,.12,0xede2cb)
+    part(.23,.85,0,.05,1.7,.05,0x574938)
+    part(.23,1.18,0,.55,.9,.14,0x4a6a82)
+    for(const s of [-1,1])part(.23+s*.33,1.22,0,.14,.79,.19,0x3e627b)
+    candles=G.pin(group,p)
+  }
   const offer = (id, o) => { const s = o ? id + o.label : ''; if (shown === s) return; if (shown) ui()?.prompt?.('tkey', null); shown = s; if (o) ui()?.prompt?.('tkey', { near: 1, ...o }); };
   function build() {
     const { T: X } = G, g = new X.Group(), mat = (color, roughness = .75) => new X.MeshStandardMaterial({ color, roughness }), box = (w, h, d, x, y, z, m) => { const b = new X.Mesh(new X.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
@@ -27,8 +48,13 @@ export function createKey(G, P, T) {
     if (busy || !G.claim('places')) return; busy = true; offer(); sound('door');
     try {
       const list = STOPS.filter(s => s !== from), i = await ask('Every grey door', list.map(s => ({ label: s.name, sub: s.sub, icon: 'pin' })), { sub: 'The key turns. It shouldn\'t, but it does. Where to?', close: 'Back up the stairs' }); if (i < 0) return;
-      const to = list[i], hunted = G.mods.law?.level > 0, dry = G.time - (mem.slipped ?? -999) > 180; await ui()?.fade?.(true, .4); sound('door', { rate: .7 }); await G.teleport(to.spot, 0); await kit()?.seat?.(to.front, to.yaw); await zzz(500);
-      if (hunted && dry) { mem.slipped = G.time; G.mods.law.clear(); } G.dirty(); await ui()?.fade?.(false, .5); G.emit('tdoor', { from: from.id, to: to.id }); if (hunted && dry) toast(pick(LOST), 'star', 'good'); else say('mack', hunted ? 'They were waiting at the other end. They learned.' : pick(RODE), { ms: 3000 });
+      const to = list[i]
+      if(G.params.get('city')==='one'&&['park','copley','kenmore','south','north','aquarium'].includes(from.id)){
+        const {passenger}=await import('./act-subway.js')
+        await passenger(G,from,to)
+      }
+      const hunted = G.mods.law?.level > 0, dry = G.time - (mem.slipped ?? -999) > 180; await ui()?.fade?.(true, .4); sound('door', { rate: .7 }); await G.teleport(to.spot, 0); await kit()?.seat?.(to.front, to.yaw); await zzz(500);
+      if (hunted && dry) { mem.slipped = G.time; G.mods.law.clear(); } G.dirty(); await ui()?.fade?.(false, .5); G.emit('tdoor', { from: from.id, to: to.id }); if(lostMike()) ui()?.say?.('mack','Nobody held the door this time.',{silent:true,ms:3000}); else if (hunted && dry) toast(pick(LOST), 'star', 'good'); else say('mack', hunted ? 'They were waiting at the other end. They learned.' : pick(RODE), { ms: 3000 });
     } finally { busy = false; G.release('places'); }
   }
   async function chat() {
@@ -42,16 +68,24 @@ export function createKey(G, P, T) {
   function marks(on) { for (const s of STOPS) ui()?.map?.mark?.('tdoor-' + s.id, on ? { spot: s.spot, icon: 'lock', colour: '#7d8488', label: 'Grey door, ' + s.name, sub: 'Your T key fits' } : null); mapped = on; }
   const posts = () => { const p = G.mods.places?.at?.('clinic'), q = STOPS[0].spot; return [p && { k: p.k, x: p.x + 1.4, z: p.z + .4 }, { k: q.k, x: q.x + 2.6, z: q.z - 3.6 }].filter(Boolean); };
   function look() {
+    remember()
+    const clinic=G.mods.places?.at?.('clinic'), hour=G.host.tod.hour
+    const holds=G.mods.story?.save.done.doorsclosing && clinic && hour>=7 && hour<17 && !G.busy && !G.me.inside && G.dist(clinic)<72
+    if(holds&&!keeper){
+      keeper=G.mods.cast?.spawn?.({fig:'m3',wear:'plain',top:0xd89a2a,low:0x524537},{spot:kit().off(clinic,.83,.6,clinic.yaw),yaw:clinic.yaw,solid:false,tough:true})
+      keeper?.play('push')
+    }
+    if(!holds&&keeper){keeper.free();keeper=null}
     const have = mem.gear.tkey > 0, free = have && !G.busy && !G.paused && !G.me.inside; if (have !== mapped && ui()?.map) marks(have); if (!have) { drop(); offer(); return; }
     let near = null, best = 95; if (!G.me.inside) for (const s of STOPS) { const d = G.dist(s.spot); if (d < best) { best = d; near = s; } }
     if (near !== at || !near) { drop(); at = near; } if (near && !door && best < 80) { const g = build(); door = { g, spot: near.spot, pin: G.pin(g, near.spot, { yaw: near.yaw }) }; }
-    if (mike && (G.busy === 'story' || G.dist(home) > 80 || mike.freed || mike.down)) { mike.free(); mike = null; } if (!mike && free && G.mods.cast) { home = posts().find(p => G.dist(p) < 55) || null; if (home) { home = kit()?.open(home, .4) || home; mike = G.mods.cast.spawn(MIKE, { spot: home, yaw: PI }); } }
+    if (mike && (lostMike() || G.busy === 'story' || G.dist(home) > 80 || mike.freed || mike.down)) { mike.free(); mike = null; } if (!mike && free && !lostMike() && G.mods.cast) { home = posts().find(p => G.dist(p) < 55) || null; if (home) { home = kit()?.open(home, .4) || home; mike = G.mods.cast.spawn(MIKE, { spot: home, yaw: PI }); } }
     if (!free || busy || G.me.car) { offer(); return; }
     if (mike && G.dist(mike.spot) < 2.4) offer('mike', { label: 'Talk to Mike', icon: 'speech', run: chat }); else if (door && G.dist(door.spot) < 2.6) offer('door', { label: 'Use T key', icon: 'lock', run: () => ride(at) }); else offer();
   }
   return {
     acts: { clinic: { window: async () => { await say('denise', pick(DENISE), { ms: 3200 }); }, ticket: async () => { sound('tick'); toast(pick(NUMBER), 'ticket'); }, fish: async () => { toast(pick(GARY), 'heart'); }, forms: async () => { toast(pick(FORMS), 'question'); } } },
-    rows(b, ph) { if (mem.gear.tkey > 0) ph.row(b, { title: 'T key', sub: 'Opens the grey door at eight T stops', word: 'Map', act: () => { ph.close(); ui()?.map?.open?.(); } }); },
+    rows(b, ph) { if (mem.gear.tkey > 0) ph.row(b, { title: 'T key', sub: 'Opens the grey door at ten T stops', word: 'Map', act: () => { ph.close(); ui()?.map?.open?.(); } }); },
     tick(dt) { if ((wait -= dt) > 0) return; wait = .25; look(); }, ride, chat, get door() { return door && { spot: door.spot, stop: at?.id }; }, get mike() { return mike; }, stops: STOPS,
   };
 }

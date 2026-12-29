@@ -44,7 +44,7 @@ export async function createGame(host) {
       const k = G.district, p = there(me.x, me.z, k);
       return { ...p, yaw: me.yaw + (MAPS[k].angle - MAPS[home].angle), car: me.car };
     },
-    pay(n, why = '') { n = Math.round(n); wallet.cash += n; wallet.earned += n; dirty = true; emit('cash', { n, why }); return wallet.cash; },
+    pay(n, why = '', silent = false) { n = Math.round(n); wallet.cash += n; wallet.earned += n; dirty = true; emit('cash', { n, why, silent }); return wallet.cash; },
     spend(n, why = '') { n = Math.round(n); if (wallet.cash < n) { emit('broke', { n, why }); return false; } wallet.cash -= n; wallet.spent += n; dirty = true; emit('cash', { n: -n, why }); return true; },
     get paused() { return paused; }, pause(v) { if (paused === v) return; paused = v; emit('pause', v); },
     claim(name) { if (G.busy && G.busy !== name) return false; G.busy = name; emit('busy', name); return true; }, release(name) { if (G.busy === name) { G.busy = ''; emit('busy', ''); } },

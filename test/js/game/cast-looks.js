@@ -36,11 +36,11 @@ export const LOOKS = {
 };
 for (const [k, l] of Object.entries(LOOKS)) l.key = k;
 
-const CELLS = { worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42] };
+const CELLS = { ny: [.02,.04,.22,.24], worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42] };
 function atlas(T) {
   const c = document.createElement('canvas'), S = 1024; c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, S - 12, 12, 12); g.textAlign = 'center'; g.textBaseline = 'middle';
   const word = (id, text, font) => { const r = CELLS[id], w = (r[2] - r[0]) * S; g.font = font; const m = g.measureText(text).width; g.save(); g.translate((r[0] + r[2]) / 2 * S, (1 - (r[1] + r[3]) / 2) * S); g.scale(min(1, w * .96 / m), 1); g.fillText(text, 0, 0); g.restore(); };
-  word('worth', 'WORTHINGTON', '800 150px Georgia, serif'); word('police', 'POLICE', '900 150px Arial, sans-serif'); word('security', 'SECURITY', '900 140px Arial, sans-serif'); word('joe', "Mug o' Joe's", 'italic 800 110px Georgia, serif'); word('larry', 'EAT ME', '900 160px Arial, sans-serif');
+  word('ny','NY','900 170px Georgia, serif'); word('worth', 'WORTHINGTON', '800 150px Georgia, serif'); word('police', 'POLICE', '900 150px Arial, sans-serif'); word('security', 'SECURITY', '900 140px Arial, sans-serif'); word('joe', "Mug o' Joe's", 'italic 800 110px Georgia, serif'); word('larry', 'EAT ME', '900 160px Arial, sans-serif');
   const mid = id => [(CELLS[id][0] + CELLS[id][2]) / 2 * S, (1 - (CELLS[id][1] + CELLS[id][3]) / 2) * S, (CELLS[id][2] - CELLS[id][0]) / 2 * S];
   { const [x, y, r] = mid('star'); g.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2 - PI / 2, q = i % 2 ? r * .62 : r * .95; g[i ? 'lineTo' : 'moveTo'](x + cos(a) * q, y + sin(a) * q); } g.fill(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x, y, r * .3, 0, 7); g.lineWidth = r * .1; g.stroke(); g.globalCompositeOperation = 'source-over'; }
   { const [x, y, r] = mid('shamrock'); for (let i = 0; i < 3; i++) { const a = i * PI * 2 / 3 - PI / 2; g.beginPath(); g.arc(x + cos(a - .32) * r * .48, y + sin(a - .32) * r * .48, r * .3, 0, 7); g.arc(x + cos(a + .32) * r * .48, y + sin(a + .32) * r * .48, r * .3, 0, 7); g.fill(); } g.fillRect(x - r * .06, y, r * .12, r * .9); }
@@ -170,6 +170,44 @@ export function dressing(T, D, mobile) {
         shell(M.fig, 0, { bones: [HEAD], clip: [p => line(p[2]) - p[1], p => p[2] - .035 + max(0, min(.085, (abs(p[0] - f.x) - .050) * 9)), p => p[1] - 1.565 - max(0, .035 - p[2]) * .30], out: .004, ink: hair, bite: f }), ...beard(M, hair), f.eyes({ iris: 0x3f7d5a, up: .74, low: .60, r: .0185, out: .5 }), f.brows(0xa83c10, { w: .023, r: .0070, y: .027, tilt: -.05 }),
         chain(M, 0xe8b23a, .125, .30, .0085)];
     },
+    bride(M) {return [look(M),skirt(M,0xf5eddc,M.waist+.07,M.ank+.05,.14,{fold:.06,out:.05}),belt(M,M.waist+.02,0xd9c9a0,.045,.024)]},
+    visor(M) {
+      return [look(M),hat(M,[[1,-.018],[1,.018]],0xee4a16,M.eye+.056,{out:.012}),brim(M,0xff5823,{reach:.088,y:.04})]
+    },
+    nanamask(M) {
+      const dot=measure(figOf(LOOKS.dot)),f=dot.f
+      const x=M.f.x,y=M.f.y,z=M.f.near(x,y)-.047,base=f.near(f.x,f.y)
+      const rubber=0xe5a888,hair=0xb5acae,red=0xb52234
+      const mould=shell(dot.fig,0,{
+        bones:[HEAD],out:.003,
+        clip:[p=>dot.head.z+.038-p[2],p=>p[1]-f.y+.143],
+        shape:r=>{
+          r.q=[x+(r.q[0]-f.x)*1.22,y+(r.q[1]-f.y)*1.13,z+(r.q[2]-base)*1.13]
+          r.B=[HEAD,HEAD,HEAD];r.W=[1,0]
+        },
+        ink:p=>p[1]>f.y+.058||Math.abs(p[0]-f.x)>.079&&p[1]>f.y-.015?hair:rubber
+      })
+      const pad=(u,v,w,r,h,d,c)=>ball(r,c,HEAD,{at:[x+u,y+v,z+w],size:[1,h,d]},16)
+      const parts=[mould,dome(M,hair,{out:.024}),...veil(M,0x671f36),
+        pad(0,-.092,.017,.068,.51,.66,rubber),
+        pad(0,-.116,.024,.05,.35,.56,0xdd9983),
+        pad(0,-.029,-.013,.019,1.23,1.23,rubber),
+        pad(0,-.067,-.019,.032,.41,.25,0xa33144),
+        pad(0,-.066,-.025,.022,.22,.15,0x401d27),
+        box(.034,.005,.005,red,HEAD,{at:[x,y+.002,z-.036]})]
+      for(const s of [-1,1]){
+        parts.push(pad(s*.057,-.039,.014,.043,.85,.78,0xe6a08c),pad(s*.073,-.068,.058,.036,1.32,1.46,rubber),
+          pad(s*.045,.001,-.017,.023,.58,.45,0x362126),
+          pad(s*.046,.001,-.026,.013,.61,.38,0xf6e6dd),
+          pad(s*.044,.001,-.03,.007,1,.57,0x25212a),
+          ring(.033,.0048,red,HEAD,{at:[x+s*.046,y+.001,z-.036],size:[1,.93,1]}),
+          pad(s*.048,.036,-.012,.03,.19,.34,0xa99fa2),
+          pad(s*.085,.052,.045,.046,1.56,1.35,hair),
+          pad(s*.048,.09,.046,.062,.82,1.13,0xccc1bf))
+        for(let j=0;j<3;j++)parts.push(pad(s*(.083+j*.004),-.013-j*.008,.003,.01,.12,.21,0xb77668))
+      }
+      return parts
+    },
     dot(M) {
       const h = M.head, ink = 0x25232c, y0 = M.waist + .03, soft = 0x6e1f33, gz = min(M.f.near(M.f.x, M.f.y + .004), M.f.near(M.f.x - .0365, M.f.y - .02), M.f.near(M.f.x + .0365, M.f.y - .02)) - .004;
       return [shell(M.fig, 0, { bones: [...TORSO, NECK, ...UP, ...FORE], clip: [p => M.at(3)[1] + .012 - p[1], p => p[1] > M.sho || abs(p[0]) < .19 ? 1 : p[1] - M.wri - .02], out: .017, ink }), skirt(M, ink, y0 + .05, M.ank + .16, .075, { fold: .045, out: .024 }), belt(M, y0 + .045, 0x413d4c, .03, .03),
@@ -217,6 +255,15 @@ export function dressing(T, D, mobile) {
       const tail = [...Array(4)].map((_, i) => ({ b: 0, a: [-.07, M.hip + .05 - i * .10, .15 + i * .045], c: [.07, M.hip + .05 - i * .10, .15 + i * .045], r: .085 - i * .008, e: .085 - i * .008, s: [1, .8, .8], ink: i % 2 ? Dk : R, k: .02 })), fan = [-1, 0, 1].map(s => ({ b: 0, a: [s * .05, M.hip - .33, .30], c: [s * .15, M.hip - .44, .34], r: .05, e: .055, s: [1, 1, .45], ink: Dk, k: .02 }));
       let at = []; const head = { ...sculpt(T, foam, { cell: mobile ? .026 : .02 }), then: g => { at = g.toNonIndexed().attributes.position.array; } }, snout = (x, h) => { let z = 0; for (let i = 0; i < at.length; i += 9) { const ax = at[i] - x, ay = at[i + 1] - h, bx = at[i + 3] - x, by = at[i + 4] - h, cx = at[i + 6] - x, cy = at[i + 7] - h, u = bx * cy - cx * by, v = cx * ay - ax * cy, w = ax * by - bx * ay, k = u + v + w; if (k && u / k >= 0 && v / k >= 0 && w / k >= 0) z = min(z, (at[i + 2] * u + at[i + 5] * v + at[i + 8] * w) / k); } return z; };
       return [shell(M.fig, 0, { bones: [...TORSO, NECK, ...UP, ...FORE, ...THIGH, ...SHIN], out: .028, ink: (p, b) => TORSO.includes(b) && p[2] < -.02 && abs(p[0]) < .13 ? 0xf2b79a : (p[1] * 11 % 1 + 1) % 1 < .12 ? Dk : R }), head, sculpt(T, [...claw(0)], { cell: .02 }), sculpt(T, [...claw(1)], { cell: .02 }), sculpt(T, [...tail, ...fan], { cell: .024 }), chest(M, CELLS.larry, 0x7a1010, { y: M.sho - .17, w: .22, h: .072, out: .062 }), ...[0, 1].map(i => { const f = M.F.feet[i], h = f.heel, t = f.toe; return sculpt(T, [{ b: i ? 17 : 13, a: [h[0], .055, h[2] - .035], c: [t[0], .055, t[2] + .045], r: .082, e: .095, s: [1, .86, 1], ink: Dk }], { cell: .022 }); }), () => cord([...Array(13)].map((_, i) => { const x = (i / 6 - 1) * .088, h = y - .075 + .055 * (x / .088) ** 2; return [x, h, snout(x, h) - .004]; }), .010, 0x3a0806, HEAD, {}, 28), () => sheet(M, [...Array(5)].map((_, j) => [...Array(11)].map((_, i) => { const x = (i / 5 - 1) * .062, h = y - .100 - j * .013; return [x, h, snout(x, h) - .006]; })), 0x120404, [HEAD], false)];
+    },
+    stripes(M) {
+      const ink=0x131f38,white=0xe6e5dc
+      const seam=s=>cord(Array.from({length:14},(_,i)=>{
+        const y=M.sho-.025-(M.sho-M.waist)*i/13,x=s*.108
+        return [x,y,skin(M,x,y,.009,.008)-.005]
+      }),.006,white,2,{},32)
+      const y=M.eye+.081,z=M.f.near(M.f.x,y)-.023
+      return [look(M),tintOf(card(.059,.042,CELLS.ny,HEAD,{at:[M.f.x,y,z],turn:[-.16,PI,0]},2),0xffffff),dome(M,ink,{out:.015}),brim(M,ink,{reach:.082,y:.046}),seam(-1),seam(1)]
     },
     jogger(M) { return [look(M), hat(M, [[1, -.017], [1, .017]], 0xffffff, M.eye + .062, { lo: M.eye + .044, hi: M.eye + .080, out: .003, tilt: .08 }), ...[-1, 1].map(s => { const e = M.f.ear(s); return e && [ball(.0078, 0xf6f6f6, HEAD, { at: [e[0] + s * .0015, e[1], e[2]] }, 10), tube(.0032, .0028, .022, 0xf6f6f6, HEAD, { at: [e[0] + s * .0062, e[1] - .012, e[2] - .003], turn: [-.12, 0, 0] }, 8)]; })]; },
     tourist(M) { return [look(M), dome(M, 0xe8dcc0, { y: .040 }), hat(M, [[1, .008], [1.5, -.018], [1.5, -.010], [1, .018]], 0xe8dcc0, M.eye + .042, { out: .008 }), box(.13, .09, .07, 0x17181c, 1, { at: [0, M.waist + .17, M.cut(M.waist + .17, [1, 2], .03, .09).z0 - .05] }), tube(.034, .038, .06, 0x0d0e11, 1, { at: [0, M.waist + .17, M.cut(M.waist + .17, [1, 2], .03, .09).z0 - .11], turn: [PI / 2, 0, 0] }), sling(M, s => [[s * .06, M.waist + .20, M.cut(M.waist + .2, [1, 2], .03, .09).z0 - .03], [s * .085, M.sho - .06]], .006, 0xd8463a)]; },
