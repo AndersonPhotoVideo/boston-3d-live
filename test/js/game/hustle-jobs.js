@@ -20,6 +20,7 @@ export const KINDS = {
 const Quit = Symbol('quit');
 
 export function createJobs(G, { marks, count, record, prizes, meter }) {
+  const raise = () => max(1, (G.mods.story?.floorPay?.() || 0) / 2500);
   const save = G.keep('sidejobs', { done: { food: 0, fare: 0, repo: 0 }, best: {}, stars: 0, rides: 0, jumps: {} }), ui = () => G.mods.ui, sound = (n, o) => G.mods.sound?.play?.(n, o);
   const stops = STOPS.map(([k, x, z, yaw, street, cross, w, side], i) => ({ i, k, x, z, yaw, street, cross, w, side })), ramps = RAMPS.map(([k, x, z, yaw, street], i) => ({ i, k, x, z, yaw, street, body: null }));
   let job = null, offers = {}, offered = null, look = 0, waits = [], used = [];
@@ -39,7 +40,7 @@ export function createJobs(G, { marks, count, record, prizes, meter }) {
     try { res = await RUN[kind](j); } catch (e) { if (e === Quit) why = j.why || 'quit'; else if (typeof e === 'string') why = e; else { console.error('side job', e); why = 'Something broke. Not you, for once.'; } }
     if (job !== j) return false; clean(); job = null; look = G.time + 2;
     if (!res) { G.release('job'); G.emit('job', { kind, state: 'fail', why }); if (why !== 'quit') { sound('fail'); ui()?.banner?.('Fired', why, { tone: 'fail', ms: 4200 }); } else ui()?.toast?.('You quit. Technically they fired you.', { icon: 'jobs', tone: 'bad' }); return false; }
-    const pay = round(res.pay / 5) * 5, medal = MEDAL(res.q); save.done[kind]++; count('job', 1); count(kind, 1); if (res.q >= .8) count('goodjob', 1); const b = save.best[kind] || 0; if (pay > b) save.best[kind] = pay; G.dirty(); G.pay(pay, KINDS[kind].name); record('pay', pay); sound('pass'); G.release('job');
+    const pay = round(res.pay * raise() / 5) * 5, medal = MEDAL(res.q); save.done[kind]++; count('job', 1); count(kind, 1); if (res.q >= .8) count('goodjob', 1); const b = save.best[kind] || 0; if (pay > b) save.best[kind] = pay; G.dirty(); G.pay(pay, KINDS[kind].name); record('pay', pay); sound('pass'); G.release('job');
     const out = { kind, state: 'done', pay, medal, q: +res.q.toFixed(2), time: +j.t.toFixed(1) }; G.emit('job', out); prizes.check(); await ui()?.banner?.(res.title, res.sub, { medal, stats: [...res.stats, ['Pay', '$' + pay]], ms: 5200 });
     return out;
   }
@@ -55,7 +56,7 @@ export function createJobs(G, { marks, count, record, prizes, meter }) {
         ui()?.objective?.(`${s.street}`, { sub: `Drop ${n + 1} of ${drops}. Keep it level.` }); limit(j, len * 1.35 / 8.6 + 22); await until(there()); sound('coin'); const q = j.soup / 100, late = max(0, min(1, j.clock / 12)); tips += (12 + len * .04) * q * (.5 + late * .5); const mood = q > .75 ? 'good' : q > .35 ? 'ok' : 'bad';
         ui()?.toast?.(pick(THANKS[mood]), { icon: 'speech', tone: mood === 'bad' ? 'bad' : 'good', ms: 3200, soft: true }); j.own.at(-1)?.play?.(mood === 'bad' ? 'talk' : 'cheer'); if (n < drops - 1) j.soup = min(100, j.soup + 25);
       }
-      const q = j.soup / 100; return { q, pay: base + tips * 1.6, title: 'Soup\'s on', sub: q > .8 ? 'Hot, whole, and only mildly illegal.' : q > .4 ? 'Some of it arrived in the bag.' : 'You delivered a smell.', stats: [['Soup left', round(j.soup) + '%'], ['Tips', '$' + round(tips * 1.6)]] };
+      const q = j.soup / 100; return { q, pay: base + tips * 1.6, title: 'Soup\'s on', sub: q > .8 ? 'Hot, whole, and only mildly illegal.' : q > .4 ? 'Some of it arrived in the bag.' : 'You delivered a smell.', stats: [['Soup left', round(j.soup) + '%'], ['Tips', '$' + round(tips * 1.6 * raise())]] };
     },
     async fare(j) {
       const col = KINDS.fare.colour, f = j.fare = j.who || pick(FARES.filter(o => o.id !== save.lastFare)); save.lastFare = f.id; const at = j.at || far(60, 320); j.mood = 65;

@@ -171,7 +171,7 @@ export function create(G) {
   G.on('busted', lost('Busted. Sergeant Duggan says hi. And that you smell like crullers.')); G.on('wasted', lost('Wicked hurt. The ambulance ride cost more than the car.'));
   G.on('wreck', e => { if (current && !kit.cut.on && (!e || e.mine !== false && !e.car)) kit.fail(pick(['You broke it. The car, and also the plan.', 'That car is now modern art.'])); });
 
-  return {
+  return { floorPay,
     start, resume, get live() { return save.live && book.has(save.live.id) ? { ...save.live, title: book.get(save.live.id).title } : null; }, ask, book, list, save, kit, next, get current() { return current && { id: current.id, stage: current.stage, title: current.M.title, hint: kit.hint, time: current.time, hits: current.hits }; },
     get medals() { return Object.values(save.best).reduce((n, b) => n + (b.medal === 3), 0); }, retry() { if (current) kit.fail('Take two.'); }, abort() { if (current) kit.quit(); }, call: ring, app, refresh() { stale = true; },
     begin() { started = true; stale = true; },
