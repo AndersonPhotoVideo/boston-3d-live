@@ -104,7 +104,7 @@ function seen(o) {
   for (let k = 0, i = 0; k < n; k++, i += 6) {
     const vis = !outside(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]) && !hidden(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]);
     if (!vis) { open = false; continue; }
-    if (open) runs[count - 1] = at[k + 1]; else { runs[count++] = at[k]; runs[count++] = at[k + 1]; open = true; }
+    if (open || count && at[k] - runs[count - 1] <= 2100) runs[count - 1] = at[k + 1]; else { runs[count++] = at[k]; runs[count++] = at[k + 1]; open = true; }
   }
   if (!count) return false;
   while (count > MOST * 2) {
@@ -114,12 +114,14 @@ function seen(o) {
     count -= 2;
   }
   runs.length = count;
+  if (count === 2 && !runs[0] && runs[1] === at[n]) return true;
   s.tick = tick;
   return true;
 }
 const plain = T.Frustum.prototype.intersectsObject;
 T.Frustum.prototype.intersectsObject = function (o) {
-  if (!plain.call(this, o)) return false;
+  if (o.fixedSphere ? !this.intersectsSphere(o.fixedSphere) : !plain.call(this, o)) return false;
+  if (o.fixedSphere && !o.geometry.userData.bites) return true;
   if (!live) return true;
   if (live === 1) { live = 2; for (let i = 0; i < 6; i++) { const p = this.planes[i]; planes[i * 4] = p.normal.x; planes[i * 4 + 1] = p.normal.y; planes[i * 4 + 2] = p.normal.z; planes[i * 4 + 3] = p.constant; } }
   return seen(o);

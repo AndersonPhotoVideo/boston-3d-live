@@ -5,38 +5,40 @@ export const lawnCuts=new Map();   // key -> {world, inside(x,z)}
 
 // Keep the walker's patch small. Index the triangles we actually render, so
 // the blade roots follow Beacon Hill and the exact sides of paths and ponds.
-function lawnSampler(world) {
+export function lawnSampler(world,groups) {
   const cells=new Map(), wet=new Map(), key=(x,z)=>Math.floor(x/12)*65536+Math.floor(z/12);
   const layers=[];
   for(const [layer,name] of ['parks','ponds','paths','roads'].entries()){
-    const geo=world.group.getObjectByName(name)?.geometry;
-    if(!geo)continue;
-    const p=geo.attributes.position.array,ix=geo.index.array;
-    layers[layer]={p,ix};
-    for(let i=0;i<ix.length;i+=3){
-      const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
-      const x=p[a],z=p[a+2],u=p[b]-x,v=p[b+2]-z,s=p[c]-x,t=p[c+2]-z;
-      const det=u*t-v*s;
-      if(Math.abs(det)<1e-6)continue;
-      const x0=Math.floor(Math.min(x,p[b],p[c])/12),x1=Math.floor(Math.max(x,p[b],p[c])/12);
-      const z0=Math.floor(Math.min(z,p[b+2],p[c+2])/12),z1=Math.floor(Math.max(z,p[b+2],p[c+2])/12);
-      for(let j=x0;j<=x1;j++)for(let k=z0;k<=z1;k++){
-        const id=j*65536+k;
-        if(layer===1){const w=wet.get(id);if(w)w.push(i);else wet.set(id,[i]);}
-        let cell=cells.get(id);
-        if(!cell){
-          if(layer!==0)continue;
-          cells.set(id,cell=[]);
+    const geometries=groups?groups[layer]:[world.group.getObjectByName(name)?.geometry];
+    for(const geo of geometries) {
+      if(!geo)continue;
+      const p=geo.attributes.position.array,ix=geo.index.array;
+      const slot=layers.push({p,ix,layer})-1;
+      for(let i=0;i<ix.length;i+=3){
+        const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
+        const x=p[a],z=p[a+2],u=p[b]-x,v=p[b+2]-z,s=p[c]-x,t=p[c+2]-z;
+        const det=u*t-v*s;
+        if(Math.abs(det)<1e-6)continue;
+        const x0=Math.floor(Math.min(x,p[b],p[c])/12),x1=Math.floor(Math.max(x,p[b],p[c])/12);
+        const z0=Math.floor(Math.min(z,p[b+2],p[c+2])/12),z1=Math.floor(Math.max(z,p[b+2],p[c+2])/12);
+        for(let j=x0;j<=x1;j++)for(let k=z0;k<=z1;k++){
+          const id=j*65536+k;
+          if(layer===1){const w=wet.get(id);if(w)w.push(i,slot);else wet.set(id,[i,slot]);}
+          let cell=cells.get(id);
+          if(!cell){
+            if(layer!==0)continue;
+            cells.set(id,cell=[]);
+          }
+          cell.push(i,slot);
         }
-        cell.push(i*4+layer);
       }
     }
   }
   const pond=(x,z)=>{
     const list=wet.get(key(x,z));
     if(!list)return false;
-    const {p,ix}=layers[1];
-    for(const j of list){
+    for(let i=0;i<list.length;i+=2){
+      const j=list[i],{p,ix}=layers[list[i+1]];
       const a=ix[j]*3,b=ix[j+1]*3,c=ix[j+2]*3;
       const u=p[b]-p[a],v=p[b+2]-p[a+2],s=p[c]-p[a],t=p[c+2]-p[a+2];
       const det=u*t-v*s,dx=x-p[a],dz=z-p[a+2],w=(dx*t-dz*s)/det,h=(dz*u-dx*v)/det;
@@ -52,8 +54,8 @@ function lawnSampler(world) {
   const height=(x,z)=>{
     const cell=cells.get(key(x,z));
     if(!cell)return;
-    for(let i=cell.length-1;i>=0;i--){
-      const ref=cell[i],layer=ref&3,j=ref>>>2,{p,ix}=layers[layer];
+    for(let i=cell.length-2;i>=0;i-=2){
+      const j=cell[i],{p,ix,layer}=layers[cell[i+1]];
       const a=ix[j]*3,b=ix[j+1]*3,c=ix[j+2]*3;
       const u=p[b]-p[a],v=p[b+2]-p[a+2],s=p[c]-p[a],t=p[c+2]-p[a+2];
       const det=u*t-v*s,dx=x-p[a],dz=z-p[a+2];
@@ -87,14 +89,14 @@ function tuft(mobile) {
   return geo;
 }
 
-export function plantLawns(world,mobile) {
-  if(!world.group.getObjectByName('parks'))return;
-  const {height:sample,shore}=lawnSampler(world),cache=new Map(),cut=(px,pz)=>{for(const c of lawnCuts.values())if(c.world===world&&c.inside(px,pz))return true;return false;};
+export function plantLawns(world,mobile,stream) {
+  if(!stream&&!world.group.getObjectByName('parks'))return;
+  const {height:sample,shore}=stream||lawnSampler(world),cache=new Map(),cut=stream?.cut||((px,pz)=>{for(const c of lawnCuts.values())if(c.world===world&&c.inside(px,pz))return true;return false;});
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide});
   const far=mobile?26:32,thick=mobile?6:6.5,grid=mobile?9:10,all=grid*grid,most=mobile?17000:27000;
   const walker={value:new T.Vector2()},grown={value:0};
   material.onBeforeCompile=shader=>{
-    shader.uniforms.breeze=world.materials.river.uniforms.time;
+    shader.uniforms.breeze=stream?.time||world.materials.river.uniforms.time;
     shader.uniforms.walker=walker;
     shader.uniforms.grown=grown;
     shader.vertexShader='uniform float breeze,grown;uniform vec2 walker;attribute float reach;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -117,6 +119,7 @@ export function plantLawns(world,mobile) {
   mesh.name='Meadow grass';mesh.receiveShadow=true;mesh.count=0;mesh.visible=false;
   mesh.boundingSphere=new T.Sphere(new T.Vector3(),far+14);
   world.group.add(mesh);
+  stream?.wire(mesh);
   const buffers=[mesh.instanceMatrix,mesh.instanceColor,reaches],color=new T.Color();
   const order=Array.from({length:all},(_,k)=>k).sort((a,b)=>(a*37+11)%(all+2)-(b*37+11)%(all+2));
   const reachOf=k=>Math.min(far,thick*((k+.5)/all)**(-1/1.5));
@@ -184,5 +187,14 @@ export function plantLawns(world,mobile) {
     if(driving)grown.value=Math.max(0,grown.value-.05);
     else if(grown.value>0||!busy)grown.value=Math.min(1,grown.value+.04);
     mesh.visible=mesh.count>0&&grown.value>0;
-  },{grass:(x,z)=>sample(x,z)!==undefined});
+  },{
+    grass:(x,z)=>sample(x,z)!==undefined,
+    invalidate(x,z,size) {
+      for(const [id,t] of cache) {
+        if(t.i*2+9<x||t.j*2+9<z||t.i*2-7>x+size||t.j*2-7>z+size) continue;
+        cache.delete(id);
+        lastX=Infinity;
+      }
+    }
+  });
 }

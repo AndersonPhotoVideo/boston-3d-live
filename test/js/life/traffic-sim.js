@@ -616,7 +616,7 @@ export function createSim(graph, opts) {
     pace = p.car ? clamp(((p.speed || 0) - 11) * 1.4, 0, 45) : 0; const lead = you.v > 3 ? pace * 2 / you.v : 0;
     midX = p.x + you.vx * lead; midZ = p.z + you.vz * lead; span = reach + pace * 1.2;
     if (Math.abs(midX - nearX) + Math.abs(midZ - nearZ) > 25) around(midX, midZ);
-    stat.want = Math.round(full * (opts.level?.() ?? 1)); let spare = list.length - stat.want;
+    sim.lightFor -= dt; stat.want = Math.round(full * (opts.level?.() ?? 1) * (sim.lightFor > 0 ? sim.light : 1)); let spare = list.length - stat.want;
 
     for (let i = list.length - 1; i >= 0; i--) {
       const c = list[i], d = Math.hypot(c.x - p.x, c.z - p.z), far = Math.hypot(c.x - midX, c.z - midZ);
@@ -670,6 +670,6 @@ export function createSim(graph, opts) {
   }
   const take = c => { const i = list.indexOf(c); if (i >= 0) drop(i); return i >= 0; };
   const dispose = () => { tosser?.dispose(); kin.length = 0; for (const c of list) { if (c.twin) { c.twin.twin = null; c.twin = null; } } };
-  const sim = { step, list, guests, kin, adopt, dispose, mine: null, calm: false, take, hit, setStill, stat, graph, rules, you, onHit: null };
+  const sim = { step, list, guests, kin, adopt, dispose, mine: null, calm: false, light: 1, lightFor: 0, take, hit, setStill, stat, graph, rules, you, onHit: null };
   return sim;
 }

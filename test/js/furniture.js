@@ -37,9 +37,16 @@ export function streetView(THREE, mobile) {
   return { refresh, visible, face, shades };
 }
 
+export function uploadPrefix(attribute, count) {
+  if (!count) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 export function uploadInstances(mesh) {
   mesh.visible = mesh.count > 0;
   if (!mesh.visible) return;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  uploadPrefix(mesh.instanceMatrix, mesh.count);
+  if (mesh.instanceColor) uploadPrefix(mesh.instanceColor, mesh.count);
 }

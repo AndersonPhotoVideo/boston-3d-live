@@ -14,10 +14,10 @@ const { sin, cos, min, max, abs, hypot, atan2, exp, PI } = Math;
 
 export function createPeople(G, { env }) {
   const { T, scene, mobile } = G, rows = mobile ? [6, 16, 16] : [14, 16, 16], all = [], used = [0, 0, 0], wear = new Map(), order = [];
-  let D = null, asked = null, W = null, ids = 0, own = null; const rigs = {}, RIGS = { mack: 'm1' };
+  let D = null, asked = null, W = null, ids = 0, own = null; const rigs = {}, coming = {}, RIGS = { mack: 'm1' };
   function rigged(who) {
     if (!D || !(who in RIGS) || who in rigs) return; rigs[who] = null;
-    createLead(T, D, who, { mobile, fig: LOOKS[who]?.fig || RIGS[who] }).then(async f => { D.group.add(f.group); faceLight(f.group); G.light.wire?.(f.group); for (const t of f.textures) G.renderer.initTexture(t); await G.renderer.compileAsync(f.group, G.camera, scene); rigs[who] = f; }).catch(e => console.warn(who, e));
+    coming[who] = createLead(T, D, who, { mobile, fig: LOOKS[who]?.fig || RIGS[who] }).then(async f => { D.group.add(f.group); faceLight(f.group); G.light.wire?.(f.group); for (const t of f.textures) G.renderer.initTexture(t); await G.renderer.compileAsync(f.group, G.camera, scene); rigs[who] = f; }).catch(e => console.warn(who, e));
   }
 
   function ready() {
@@ -217,7 +217,7 @@ export function createPeople(G, { env }) {
     for (const a of all) { [a.x, a.z] = move(a.x, a.z); a.h = ang(a.h + turn); a.vx = a.vz = 0; if (a.body) { release(a.body); a.body = null; a.fall = a.high = 0; } a.warm = false; }
   });
   return {
-    all, ready, get D() { return D; }, get W() { return W; }, get fitzy() { return rigs.fitzy; }, get rigs() { return rigs; }, update, clearTo: (a, x, z) => clearTo(a, x, z), slide, seen, wish, Actor,
+    all, ready, get D() { return D; }, get W() { return W; }, get fitzy() { return rigs.fitzy; }, get rigs() { return rigs; }, rig(who) { rigged(who); return coming[who]; }, update, clearTo: (a, x, z) => clearTo(a, x, z), slide, seen, wish, Actor,
     spawn(who, opts = {}) { const a = new Actor(who, opts); all.push(a); if (D) dress(a); else ready(); return a; },
     hit(x, z, r) { for (const a of all) if (a.solid && !a.body && !a.hidden && !a.mount_ && a.indoors === !!G.me.inside) { const q = r + a.r; if ((a.x - x) ** 2 + (a.z - z) ** 2 < q * q) return a; } return null; },
   };

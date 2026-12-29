@@ -8,6 +8,7 @@ import { crest } from '../crest.js';
 import { soften, reach } from '../dissolve.js';
 import { layers, decode, geometry } from './pages.js';
 import { convert } from '../aerial/maps.js';
+import { still,fixed } from '../still.js';
 import { terrain } from '../terrain.js';
 
 export async function unpack(file) {
@@ -68,6 +69,76 @@ function styles(light,mobile,port) {
   return meshes.map(m=>group.children.filter(o=>o.geometry===m.geometry));
 }
 
+function streetBlocks(scene) {
+  const cells=new Map(),changed=new Set();
+  function attach(id,tile) {
+    const key=id.split('_').map(v=>Math.floor(v/3)).join(',');
+    if(!cells.has(key)) cells.set(key,{key,tiles:new Set()});
+    const cell=tile.cell=cells.get(key);
+    cell.tiles.add(tile);
+    changed.add(cell);
+  }
+  function detach(tile) {
+    const {cell}=tile;
+    if(!cell) return;
+    cell.tiles.delete(tile);
+    changed.add(cell);
+  }
+  function flush() {
+    for(const cell of changed) {
+      if(cell.group) {
+        scene.remove(cell.group);
+        for(const g of cell.geometries) g.dispose();
+      }
+      if(!cell.tiles.size) {cells.delete(cell.key);continue;}
+      const sets=new Map(),group=cell.group=new T.Group();
+      cell.geometries=[];
+      for(const tile of cell.tiles) for(const part of tile.parts) {
+        const key=part.passes[0].material;
+        if(!sets.has(key)) sets.set(key,{passes:part.passes,list:[]});
+        sets.get(key).list.push(part.g);
+      }
+      for(const {passes,list} of sets.values()) {
+        const g=new T.BufferGeometry(),n=list.reduce((v,a)=>v+a.attributes.position.count,0);
+        for(const [name,a] of Object.entries(list[0].attributes)) {
+          if(name==='aReach') continue;
+          const data=new Float32Array(n*a.itemSize);
+          let at=0;
+          for(const src of list) {
+            const array=src.attributes[name].array;
+            data.set(array,at);
+            at+=array.length;
+          }
+          g.setAttribute(name,new T.BufferAttribute(data,a.itemSize));
+        }
+        const indices=new (n>65535?Uint32Array:Uint16Array)(list.reduce((v,a)=>v+a.index.count,0));
+        let base=0,j=0;
+        for(const src of list) {
+          const I=src.index.array;
+          for(let i=0;i<I.length;i++) indices[j++]=base+I[i];
+          base+=src.attributes.position.count;
+        }
+        g.setIndex(new T.BufferAttribute(indices,1));
+        g.computeBoundingSphere();
+        reach(g,-1,1,1,0);
+        cell.geometries.push(g);
+        for(const pass of passes) {
+          const m=new T.Mesh(g,pass.material);
+          m.name=pass.name;
+          m.position.y=pass.position.y;
+          m.renderOrder=pass.renderOrder;
+          m.receiveShadow=pass.receiveShadow;
+          m.castShadow=pass.castShadow;
+          group.add(fixed(m));
+        }
+      }
+      scene.add(still(group));
+    }
+    changed.clear();
+  }
+  return {attach,detach,flush};
+}
+
 export async function streets(scene,light,mobile,manifest) {
   const data=new Uint8Array(await unpack('shade')),{w,h}=manifest.shade;
   if(data.length!==w*h) throw Error('Invalid street shading');
@@ -90,7 +161,7 @@ export async function streets(scene,light,mobile,manifest) {
   floor.position.y=-.8;
   floor.renderOrder=-9;
   scene.add(floor);
-  const active=new Map(), pending=new Map(), failures=new Map();
+  const blocks=streetBlocks(scene),active=new Map(), pending=new Map(), failures=new Map();
   const radius=mobile?300:510, size=manifest.size;
   let dirty=true, freed=0, wanted=new Set(), loaded=0;
   const stats=()=>({active:active.size,pending:pending.size,loaded,freed,trees:plants.trees.length,lamps:plants.lamps.length,failures:failures.size,
@@ -112,16 +183,19 @@ export async function streets(scene,light,mobile,manifest) {
   async function fetchTile(id) {
     const raw=await unpack(id);
     if(!wanted.has(id)) return;
-    const group=new T.Group(),items=[],geos=[],roads=new Map(),wet=[];
+    const group=new T.Group(),items=[],geos=[],roads=new Map(),wet=[],parts=[],turf=[[],[],[],[]];
     let total=0;
     decode(raw,(district,layer,a,I)=>{
       const g=geometry(T,layer,a,I);
       if(!I.length) return;
       geos.push(g);
       if(layer===6) indexRoad(g,roads);
+      if(layer===2||layer===3||layer===4||layer===6) turf[layer===6?3:layer-2].push(g);
       total+=I.byteLength+Object.values(g.attributes).reduce((n,v)=>n+v.array.byteLength,0);
       reach(g,-1,0,1,0);
       const key=manifest.keys[district],set=key==='cambridgeport'?port:normal;
+      const passes=[];
+      if(layer!==1&&layer!==3) parts.push({g,passes});
       for(const o of set[layer]) {
         const mesh=new T.Mesh(g,o.material);
         if(o.name==='river'||o.name==='ponds') {
@@ -139,13 +213,14 @@ export async function streets(scene,light,mobile,manifest) {
         mesh.receiveShadow=o.receiveShadow;
         mesh.castShadow=o.castShadow;
         mesh.renderOrder=o.renderOrder;
+        passes.push(mesh);
         group.add(mesh);
       }
     },(_,p)=>items.push(p));
     group.updateMatrixWorld(true);
     for(const m of group.children) m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;
     scene.add(group);
-    active.set(id,{group,items,geos,roads,wet,bytes:total,fade:0});
+    active.set(id,{id,group,parts,turf,items,geos,roads,wet,bytes:total,fade:0});
     loaded++;
     dirty=true;
   }
@@ -167,6 +242,7 @@ export async function streets(scene,light,mobile,manifest) {
     }
     wanted=keep;
     for(const [id,tile] of active) if(!keep.has(id)) {
+      blocks.detach(tile);
       scene.remove(tile.group);
       for(const g of tile.geos) g.dispose();
       active.delete(id);freed++;dirty=true;
@@ -191,7 +267,15 @@ export async function streets(scene,light,mobile,manifest) {
     for(const t of active.values()) if(t.fade<1) {
       t.fade=Math.min(1,t.fade+dt*2);
       for(const g of t.geos) reach(g,-1,t.fade,1,0);
+      if(t.fade===1) {
+        for(const {g,passes} of t.parts) {
+          t.group.remove(...passes);
+          g.dispose();
+        }
+        blocks.attach(t.id,t);
+      }
     }
+    blocks.flush();
     plants.update(x,z,dirty,false,camera,Math.max(0,y-hill(x,z)-1.7));
     const changed=dirty;
     dirty=false;
@@ -219,5 +303,5 @@ export async function streets(scene,light,mobile,manifest) {
     }
     return false;
   }
-  return {ground,plan,fill,update,stats,active,level,plants,nearWater,get pending(){return !!(queued||pending.size);},get version(){return loaded+freed;}};
+  return {ground,plan,fill,update,stats,active,size,level,plants,nearWater,get pending(){return !!(queued||pending.size);},get version(){return loaded+freed;}};
 }

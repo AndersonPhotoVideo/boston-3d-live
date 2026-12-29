@@ -84,7 +84,7 @@ export function create(G) {
     const U = ui(), i = await U.ask('Quick race', ROUTES.map(r => { const b = races.best(r.id); return { label: r.name, sub: `${r.where}. ${b.time ? 'Best ' + face(b.time) : (G.courseLength[r.id] / 1609).toFixed(1) + ' miles'}`, icon: b.medal === 'gold' ? 'trophy' : 'flag' }; }), { close: 'Back', sub: 'Three rivals. No story. No cops.' }); if (i < 0) return false;
     if (!G.claim('race')) return false; await U.menus.start(!!U.cfg.started, true); G.release('race'); return races.start(ROUTES[i].id, 'race', { quick: true });
   }
-  G.on('ready', apps); G.on('play', () => { today(); prizes.check(); if (!save.told) { save.told = true; G.after(40, () => ui()?.phone?.ping?.('dot', 'Somebody stole 60 flamingos off my lawn. Find them, sweetheart. I pay per bird.')); } });
+  G.on('ready', apps); G.on('play', () => { today(); prizes.check(); if (!save.told) { save.told = true; const tell = () => { if (G.mods.story?.current) { G.after(25, tell); return; } ui()?.phone?.ping?.('dot', 'Somebody stole 60 flamingos off my lawn. Find them, sweetheart. I pay per bird.'); }; G.after(40, tell); } });
   G.every(60, today);
   return {
     meter, races, jobs, birds, prizes, board, daily: { get list() { today(); return save.list.map(d => ({ ...d, label: label(d) })); }, get streak() { return save.streak; } }, routes: ROUTES,

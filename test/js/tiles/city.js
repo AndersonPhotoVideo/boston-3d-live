@@ -1,5 +1,5 @@
 ﻿import * as T from 'three';
-import { KEYS } from '../aerial/maps.js';
+import { KEYS,convert } from '../aerial/maps.js';
 import { terrain } from '../terrain.js';
 import { loadSeams } from '../seam.js';
 import { still } from '../still.js';
@@ -11,7 +11,58 @@ import { elevated } from './horizon.js';
 import { streetLife } from './life.js';
 import { crossings,lighting } from './levels.js';
 import { waterfront } from './shore.js';
+import { lawnCuts,lawnSampler,plantLawns } from '../lawns.js';
 import { network } from './world.js';
+
+function lawns(world,road,blocks,mobile,light) {
+  const homes=new Map(blocks.districts.map(d=>[d.world,d.key]));
+  const nearby=new Set(),size=road.size;
+  let field,version=-1,left,top,right,bottom;
+  const grass=plantLawns(world,mobile,{
+    time:light.time,wire:light.wire,
+    height:(x,z)=>field?.height(x,z),
+    shore:(x,z)=>field.shore(x,z),
+    cut(x,z) {
+      for(const c of lawnCuts.values()) {
+        if(c.world===world&&c.inside(x,z)) return true;
+        const key=homes.get(c.world);
+        if(key&&c.inside(...convert('common',key,x,z))) return true;
+      }
+      return false;
+    }
+  });
+  road.plants.grass=grass.grass;
+  return (x,z,high,driving)=>{
+    if(high||driving) {
+      grass(x,z,high,driving);
+      field=null;nearby.clear();version=-1;
+      return;
+    }
+    const a=Math.floor((x-48)/size),b=Math.floor((z-48)/size),c=Math.floor((x+48)/size),d=Math.floor((z+48)/size);
+    if(version!==road.version||a!==left||b!==top||c!==right||d!==bottom) {
+      left=a;top=b;right=c;bottom=d;version=road.version;
+      const tiles=[];
+      for(let i=a;i<=c;i++) for(let j=b;j<=d;j++) {
+        const tile=road.active.get(i+'_'+j);
+        if(tile) tiles.push(tile);
+      }
+      if(!field||tiles.length!==nearby.size||tiles.some(t=>!nearby.has(t))) {
+        const groups=[[],[],[],[]];
+        for(const t of tiles) if(!nearby.has(t)) {
+          const [i,j]=t.id.split('_').map(Number);
+          grass.invalidate(i*size,j*size,size);
+        }
+        nearby.clear();
+        for(const t of tiles) {
+          nearby.add(t);
+          t.turf.forEach((list,i)=>groups[i].push(...list));
+        }
+        field=lawnSampler(world,groups);
+      }
+    }
+    grass(x,z,false,false);
+  };
+}
 
 export async function createCity({light,mobile,post,renderer,far,bridges,player,floodlit,camera}) {
   const key='common',group=new T.Group(),height=terrain(key);
@@ -29,6 +80,7 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
   const {floods,illuminate}=lighting(world,shore,floodlit);
   const {props,life}=await streetLife(world,height,mobile,light);
   world.heroes={list:Array.from(sights.choices.values(),v=>v.e)};
+  const grass=lawns(world,road,blocks,mobile,light);
   const mirror=waterfront(world,shore,road,blocks,sights,renderer,camera,light,mobile,far);
   for(const child of group.children) if(!child.userData.moves) still(child);
   const mask=blocks.keys.reduce((m,k)=>m|1<<KEYS.indexOf(k),0);
@@ -69,5 +121,5 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     far.uniforms.ownFrom.value=mobile?250:805;
     return changed||!!built||landmark;
   }
-  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,blocks,sights,sky,enter,fill,update,floods,props,life};
+  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,blocks,sights,sky,enter,fill,update,floods,props,life,grass};
 }

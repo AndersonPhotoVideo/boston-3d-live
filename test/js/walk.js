@@ -195,7 +195,6 @@ function modes(){
   $('walkKeys').hidden=!!drive;
   $('driveKeys').hidden=!drive;
   $('driveHud').hidden=!drive;
-  $('raceHud').hidden=!drive;
 }
 // Fly mode (CLAUDE 2026-12-16): a free camera that starts at eye level. Landing returns to the take-off spot.
 function fly(on){
@@ -1036,7 +1035,7 @@ function update(dt,force=false,soft=false){
   // Puddles belong to the street. From above they would glitter across the whole district.
   SURF_U.uWetness.value=$('wet').value/100*(state.fly||aloft||f>.01?1-.85*T.MathUtils.smoothstep(lift,8,45):1);
   if(!city.one)stitch.update(camera,post.lines,lift,state.fly||aloft||f>.01,world.group.getObjectByName('Distant Boston')?.userData.outer);
-  small?.update(camera,state.fly||aloft||f>.01);
+  small?.update(camera,city.one||state.fly||aloft||f>.01);
   let changed=city.one&&city.update(camera,dt,x,z,yaw,fast);
   if(city.one)pending=changed||city.road.pending;
   else far.update(camera,lift,high,driving,treesTo(mobile,streets.reach,above,high)*.8);
@@ -1071,6 +1070,7 @@ function update(dt,force=false,soft=false){
   dissolve.warmUp(post.compile,renderer.info.programs);
   }
   if(city.one){
+    city.grass(x,z,high,driving);
     props.setReach(driving?(mobile?1.2:1.5):1);
     props.update(clock,x,z,refresh,high,camera,above);
   }

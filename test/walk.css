@@ -87,12 +87,10 @@ small{font-size:9px}.circle{width:44px;height:44px}.utilities{gap:7px}.modes but
 .place span{min-width:0}.place img,.place svg{flex-shrink:0}
 }
 @media(max-width:380px){.place img{display:none}}
-#driveHud,#raceHud{position:fixed;left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:baseline;padding:8px 16px;border-radius:30px;pointer-events:none;z-index:4;font-variant-numeric:tabular-nums;white-space:nowrap}
+#driveHud{position:fixed;left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:baseline;padding:8px 16px;border-radius:30px;pointer-events:none;z-index:4;font-variant-numeric:tabular-nums;white-space:nowrap}
 #driveHud{bottom:calc(var(--base) + 62px)}
-#raceHud{bottom:calc(var(--base) + 112px);font-size:13px;letter-spacing:.04em}
 #driveHud b{font-size:22px;font-weight:650}
 #driveHud small{color:var(--gold);letter-spacing:.16em;text-transform:uppercase;font-size:10px;font-weight:650}
-#raceHud span{font-weight:650}
 #driveTouch{display:none;position:fixed;inset:0;z-index:4;pointer-events:none}
 #steerPad,#pedals{position:absolute;bottom:calc(var(--base) + 78px);display:flex;gap:10px;pointer-events:auto}
 #steerPad{left:var(--left)}
@@ -102,12 +100,11 @@ small{font-size:9px}.circle{width:44px;height:44px}.utilities{gap:7px}.modes but
 #pedalBrake{background:rgba(68,28,28,.9)}
 body.drive :is(#stick,#look){display:none!important}
 body.drive #driveTouch{display:block}
-body.clean :is(#driveTouch,#driveHud,#raceHud){display:none!important}
+body.clean :is(#driveTouch,#driveHud){display:none!important}
 @media (any-pointer:fine) and (min-width:521px){body.drive #driveTouch{display:none}}
 @media(max-width:800px){.modes{max-width:calc(100vw - var(--left) - 8px)}.modes button{padding:0 9px;font-size:12px}}
 @media(max-width:520px){
 #driveHud{bottom:auto;top:calc(var(--top) + 116px)}
-#raceHud{bottom:auto;top:calc(var(--top) + 162px)}
 #steerPad button,#pedals button{width:76px;height:76px}
 }
 #driveRadio{pointer-events:auto;min-height:34px;padding:4px 12px;border-radius:16px;border:1px solid #fff3;background:#ffffff1a;color:var(--cream);font-weight:650}
@@ -123,12 +120,11 @@ body.drive #steerPad{left:max(18px,env(safe-area-inset-left));bottom:max(18px,en
 body.drive #pedals{right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));gap:12px;align-items:flex-end}
 body.drive #pedals button{width:54px;height:54px;border-radius:50%;font-size:11px;font-weight:600;background:#11202855;backdrop-filter:none}
 body.drive #pedals #pedalGas{height:78px;border-radius:27px}
-body.drive #driveHud,body.drive #raceHud{background:none;border:0;box-shadow:none;backdrop-filter:none;padding:0;gap:6px;text-shadow:0 1px 4px #000c}
+body.drive #driveHud{background:none;border:0;box-shadow:none;backdrop-filter:none;padding:0;gap:6px;text-shadow:0 1px 4px #000c}
 body.drive #driveHud{top:auto;bottom:max(10px,env(safe-area-inset-bottom))}
 body.drive #driveHud b{font-size:17px}body.drive #driveHud small{font-size:8px}
 body.drive #driveRpm,body.drive #driveRpm+small,body.drive #driveCam{display:none}
 body.drive #driveRadio{font-size:10px;min-height:44px;padding:2px 12px;margin-left:6px;background:#11202855}
-body.drive #raceHud{top:calc(var(--top) + 60px);bottom:auto;font-size:10px;gap:10px;opacity:.85}
 body.drive .radioHud{transform:translateX(-50%) scale(.75)!important}
 }
 @media (any-pointer:coarse) and (orientation:portrait){body.drive #driveHud{bottom:140px}}

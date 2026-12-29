@@ -6,7 +6,6 @@ import { createEngineSound } from './engine-sound.js';
 import { createVehicle } from './vehicle.js';
 import { real } from './body.js';
 import { findVehicle } from '../vehicles/index.js';
-import { createRace } from './race.js';
 import { carRadio } from '../radio.js';
 import { convert, crossing, link, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
@@ -82,7 +81,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     },
     onImpact(force) { audioThump(Math.min(1, force / 12)); hook?.impact?.(force); },
     pole: () => post,
-    hop: () => !hook?.steady?.() && !race.info().running,
+    hop: () => !hook?.steady?.(),
     onHit(lx, y, lf, nl, ny, nf, dv, kind, other = null) {
       const hit = { car, group: carGroup, x: -lx, y, z: -lf, nx: -nl, ny, nz: -nf, dv, other, kind, player: true };
       if (hook?.contact) hook.contact(hit); else globalThis.boston?.onImpact?.(hit);
@@ -189,7 +188,6 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   use(await make(getState().seat?.spec ?? findVehicle(new URLSearchParams(location.search).get('car'))));
   const smoke = createSmoke(scene, { lite: !!globalThis.boston?.mobile });
 
-  const race = createRace(THREE, scene, getCity);
   let active = false, camMode = 0, shot = null, visualY = 0;
   let parked = null;
   // Short camera glide into and out of the car: { t, dur, pos, quat, fov }.
@@ -626,29 +624,18 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     const squeal = (slipMax > 0.16 && car.speedMs > 3) ? clamp((slipMax - 0.16) * 3, 0, 0.5) : 0;
     audio.squealGain.gain.setTargetAtTime(squeal, ctx.currentTime, 0.06);
   }
-  function fmt(ms) {
-    if (!ms || !isFinite(ms)) return '—';
-    const s = ms / 1000, m = Math.floor(s / 60);
-    return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0');
-  }
   function paintHud(force) {
     const spd = Math.round(car.speedMs * 3.6);
     const gear = car.gear > 0 ? String(car.gear) : car.gear < 0 ? 'R' : 'N';
     const rpm = Math.round(car.rpm);
-    const info = race.info();
     const cam = ['Chase', 'Hood', 'Cockpit'][camMode];
-    const clock = !info.ready ? 'BACK BAY' : (info.running ? fmt(info.time) : (info.lastLap ? fmt(info.lastLap) : '—'));
-    const cp = !info.ready ? 'OPEN THE LAP' : (info.next === 0 ? (info.running ? 'FINISH' : 'START') : 'CP ' + info.next + '/3');
-    const line = spd + '|' + gear + '|' + rpm + '|' + cam + '|' + clock + '|' + cp + '|' + (info.best || 0);
+    const line = spd + '|' + gear + '|' + rpm + '|' + cam;
     if (!force && line === heard) return;
     heard = line;
     $('driveSpeed').textContent = String(spd);
     $('driveGear').textContent = gear;
     $('driveRpm').textContent = rpm.toLocaleString('en-US');
     $('driveCam').textContent = cam;
-    $('raceClock').textContent = info.running ? 'LAP ' + clock : (info.lastLap ? 'LAST ' + clock : 'LAP ' + clock);
-    $('raceBest').textContent = info.best ? 'BEST ' + fmt(info.best) : 'BEST —';
-    $('raceCp').textContent = cp;
   }
   function onKeyDown(e) {
     if (e.metaKey || e.altKey || e.ctrlKey || e.target.tagName === 'INPUT') return;
@@ -688,7 +675,6 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     shot = null;
     snapChase();
     glideFrom(0);
-    race.rebuild();
     paintHud(true);
     audioUnlock(); voice();
     radioPower(true);
@@ -696,7 +682,6 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   function exit() {
     active = false; smoke.clear();
     radioPower(false);
-    race.hide();
     // The car stays where it stopped, engine off, solid to walk into.
     unpark();
     car.vx = car.vy = car.yawRate = 0;
@@ -745,7 +730,6 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     visualY += up;
     car.x = x; car.z = z; car.heading = heading;
     if (bodily?.live) { bodily.move(visualY, x, z); bodily.turn(turn); viewH += turn; }
-    race.rebuild();
   }
   let prevX = 0, prevZ = 0;
   function step(dt) {
@@ -769,7 +753,6 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     }
     updateCamera(dt || 0.016);
     hook?.view?.(dt);
-    race.update(car, prevX, prevZ);
     updateAudio();
     paintHud(false);
   }
@@ -810,7 +793,6 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     nearParked: (x, z, reach) => !!nearParked(x, z, reach),
     get car() { return car; },
     get input() { return input; },
-    raceInfo: () => race.info(),
     shot(mode) { shot = mode; if (active) updateCamera(0.016); },
   };
 }

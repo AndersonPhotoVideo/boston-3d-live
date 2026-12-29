@@ -2,7 +2,7 @@
 // parking meters, manholes and storm drains. Placed from world.junctions / world.pieces / data/meters.
 // update(t, x, z, force, overview, camera) also accepts the driving sim's update(t).
 import { pitSteps } from './tree-pits.js';
-import { streetView, uploadInstances } from './furniture.js';
+import { streetView, uploadInstances, uploadPrefix } from './furniture.js';
 import { finish } from './steps.js';
 import { soften, reach } from './dissolve.js';
 import { share } from './squeeze.js';
@@ -293,7 +293,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
           if (cell) cell.setXY(j, it.cell[0], it.cell[1]);
           for (let a=0; a<16; a++) mesh.instanceMatrix.array[j*16 + a] = transforms[i*16 + a];
         }
-        if (cell) cell.needsUpdate = true;
+        if (cell) uploadPrefix(cell, mesh.count);
         uploadInstances(mesh);
         stats.shown += mesh.count;
       }
@@ -306,7 +306,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
         const sig = list[active[i]].sig;
         mesh.setColorAt(i, lampOf(sig.axis, t + sig.off) === k ? ON[k] : OFF[k]);
       }
-      if (mesh.count) mesh.instanceColor.needsUpdate = true;
+      uploadPrefix(mesh.instanceColor, mesh.count);
     }
     return changed;
   }

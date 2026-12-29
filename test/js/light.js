@@ -52,6 +52,7 @@ float field(vec2 p){
 `;
 
 export function lightCity(scene, renderer, mobile) {
+  const tiled = new URLSearchParams(location.search).get('city') === 'one';
   const slim = mobile && new URLSearchParams(location.search).get('tex') !== 'plain';
   if (slim) T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('step( compare, unpackRGBAToDepth( texture2D( depths, uv ) ) )', 'step( compare, texture2D( depths, uv ).r )');
   const sun = new T.DirectionalLight(0xffdbaf, 3.65);
@@ -361,7 +362,7 @@ export function lightCity(scene, renderer, mobile) {
   function position(x,y,z,overview,force,yaw=0,live=false) {
     if (force) stale=due=true;
     follow(force || split && Math.abs(x-lastX)+Math.abs(z-lastZ)>=9);
-    const apart = mobile && live && !overview;
+    const apart = (mobile || tiled) && live && !overview;
     if (apart !== split) { split = apart; due = true; lastX = Infinity; if (!split) { kept?.dispose(); kept = null; } }
     if (!overview) widen(x,y,z,yaw);   // from the air the first map covers the whole district
     if (split && kept) {

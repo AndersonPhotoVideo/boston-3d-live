@@ -19,3 +19,16 @@ export function still(root) {
   };
   return root;
 }
+
+export function fixed(mesh) {
+  const g = mesh.geometry;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  mesh.updateMatrix();
+  mesh.matrixAutoUpdate = false;
+  mesh.fixedSphere = g.boundingSphere.clone();
+  mesh.updateMatrixWorld = function (force) {
+    place.call(this, force);
+    this.fixedSphere.copy(g.boundingSphere).applyMatrix4(this.matrixWorld);
+  };
+  return mesh;
+}

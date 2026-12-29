@@ -1,10 +1,12 @@
 import { clamp, pick } from './story-kit.js';
+import { createCoach } from './story-coach.js';
+import { gallop, feast } from './story-horse.js';
 
 const { PI, abs, sin, cos, max, min, random } = Math, D = PI / 180;
 const bb = (x, z) => ({ k: 'backbay', x, z }), ne = (x, z) => ({ k: 'northend', x, z }), cv = (x, z) => ({ k: 'civic', x, z });
 export const NANA = m => { const n = m.place('nana', 'northend', -35.5, 139.05), r = m.road(n), a = m.here(r.spot), b = m.here(n), d = Math.hypot(b.x - a.x, b.z - a.z) || 1, k = Math.min(1, (r.width / 2 + .9) / d); return m.game.there(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, 'northend'); };
 const JOE = m => m.place('joes', 'civic', 55.4, 105.4);
-const TRUCK = ['glazed', 'southie-smidge'];
+const TRUCK = ['glazed', 'southie-smidge'], G_car = m => m.game.me.car, lightRoads = (m, k) => m.each(() => { const s = m.game.life?.traffic?.sim; if (s) { s.light = k(); s.lightFor = 3; } });
 
 const prologue = {
   id: 'prologue', title: 'Donut Disturb', by: 'fitzy', icon: 'donut', at: bb(78, 35), pitch: 'Fitzy has a truck. Do not ask about the truck.', par: [270, 420], clean: [8, 18], pay: 250, moral: 'You delivered nothing, to nobody, at great speed.',
@@ -12,8 +14,10 @@ const prologue = {
   then: { id: 'after0', name: 'Nana Dot', lines: [['dot', 'Mack? Some bastard moved my cone.'], ['dot', 'I know you\'re right outside. I like the phone.']] },
   stages: [
     async m => {
-      const { S } = m.cut, G = m.game, { spot: at, yaw } = m.v.lane ||= m.lane(bb(70, 25), 86 * D); m.dark('day');
+      const { S } = m.cut, G = m.game; lightRoads(m, () => .1); if (m.ui && !m.bot && !m.again) { m.ui.bars(true); m.ui.fade(true, .01); await m.hold(m.cast?.dressed?.('fitzy', 'mack', 'cop') || Promise.resolve()); }
+      const { spot: at, yaw } = m.v.lane ||= m.lane(bb(70, 25), 86 * D); m.dark('day');
       const truck = m.get('van', () => m.car(TRUCK, at, yaw)), fitzy = m.get('fitzy', () => m.actor('fitzy', bb(71.6, 31), 180 * D)), mack = m.get('mack', () => m.actor('mack', bb(72.4, 33.3), -20 * D)), cop = m.get('cop', () => m.actor('cop', bb(63.6, 32.2), 90 * D));
+      if (m.ui && !m.bot && !m.again) { await m.wait(.15); m.ui.fade(false, .5); }
       await m.scene({ at: bb(72, 33), yaw: 0 }, [
         { from: { on: fitzy, r: .5, u: 1.5, f: 2.7 }, to: { on: fitzy, r: .3, u: 1.55, f: 2.1 }, look: { on: fitzy, u: 1.4 }, fov: 38, t: 2.4, music: 'comedy', act: () => m.act(fitzy, 'wave'), say: ['fitzy', 'Mack! Perfect timing. Do NOT look at the truck.'] },
         S.close(mack, { side: -1, t: 1.1, act: () => mack.face(truck.spot) }),
@@ -28,37 +32,44 @@ const prologue = {
       m.free(truck, fitzy, mack); ['van', 'fitzy', 'mack'].forEach(m.drop); await m.hold(m.mount(TRUCK)); await m.hold(m.drive(at, yaw)); G.emit('flash', {});
     },
     async m => {
-      const G = m.game; m.music('chase'); m.each(() => { if ((m.motors?.damage || 0) > .55) { m.motors.repair(); m.sfx('punch'); m.bark('fitzy', ['That\'s fine. That part was decorative.', 'I got tape. Keep driving.', 'It\'s supposed to sound like that now.']); } }); let dozen = 0, fed = 0, wave = 0, loose = 0; const cops = [], full = () => cops.filter(c => c.on);
+      const G = m.game, coach = createCoach(m); lightRoads(m, () => m.v.taught ? .3 : .1); m.cast?.dressed?.('duggan', 'horse'); if (!m.v.taught && !m.again) { m.unmark(); m.mark(bb(861, -376), { r: 7 }); await coach.lesson(coach.wheel()); m.v.taught = true; }
+      m.music('chase'); m.each(() => { if ((m.motors?.damage || 0) > .55) { m.motors.repair(); m.sfx('punch'); m.bark('fitzy', ['That\'s fine. That part was decorative.', 'I got tape. Keep driving.', 'It\'s supposed to sound like that now.']); } }); let dozen = 0, fed = 0, loose = 0, hungry = false; const cops = [], full = () => cops.filter(c => c.on);
       const add = (d, side, a) => { const c = m.car(['police'], m.behind(d, side), G.me.yaw); c.siren?.(true); const o = { c, on: true, a, off: false }; cops.push(o); return o; };
       const drop = () => {
         const y = G.me.yaw, from = { x: G.me.x - sin(y) * 4, y: G.ground(G.me.x, G.me.z) + 1.6, z: G.me.z + cos(y) * 4 }; m.props.toss('donut', 9, from, { v: 4, up: 3, scale: 2.1, life: 9, dir: [-sin(y) * .7, cos(y) * .7] }); m.props.toss('donutbox', 1, from, { v: 2, up: 3, scale: 1.6 }); m.sfx('whoosh'); dozen++; loose = 1.1;
       };
       const lost = new Map(), rejoin = (a, dt, reach, wait, back, side = 0) => { const n = m.far(a) > reach ? (lost.get(a) || 0) + dt : 0; lost.set(a, n < wait ? n : 0); if (n < wait) return false; const s = m.behind(back, side), p = m.here(s); if (a.place) a.place(s, G.me.yaw); else Object.assign(a, { x: p.x, z: p.z, h: G.me.yaw + p.turn, v: 0, vx: 0, vz: 0, path: null }); return true; };
-      m.button('dozen', { label: 'Drop a dozen', run: drop, cool: 1.7, when: () => full().length > 0 || !!m.has('biscuit') });
+      m.button('dozen', { label: 'Drop a dozen', run: drop, cool: 1.7, when: () => full().length > 0 || hungry });
       add(30, 0, .35); m.chat([['fitzy', 'Drive! DRIVE! Mind the donuts!'], ['fitzy', 'Actually, no. LOSE the donuts. They\'re cops, Mack. Think about it.']]);
       const lines = ['It\'s working! He pulled over! He\'s got a napkin!', 'Two down! That one\'s taking a box for his wife!'];
       m.each(dt => {
         if (abs(G.me.speed) > 4 || fed) for (const o of cops) if (!o.off) { o.off = true; o.c.chase({ aggression: o.a }); }
         for (const o of full()) if (rejoin(o.c, dt, 110, 6, 30)) o.off = false;
         loose -= dt; if (!m.cut.on && abs(G.me.speed) > 6 && random() < dt * 1.1) { const y = G.me.yaw; m.props.toss('donut', 1, { x: G.me.x - sin(y) * 3, y: G.ground(G.me.x, G.me.z) + 2.4, z: G.me.z + cos(y) * 3 }, { v: 3, up: 4, scale: 1.7, life: 6 }); }
-        for (const o of full()) if (loose > 0 && m.far(o.c) < 34) { o.on = false; loose = 0; o.c.stop?.(); o.c.park?.(); o.c.siren?.(false); const s = o.c.spot; G.after(.8, () => { if (!m.ended) { const a = m.actor('cop', m.off(o.c, 2.2, .5)); a.hold?.('donut'); m.act(a, 'cheer'); } }); m.sfx('cheer', { at: s }); m.chat([['fitzy', lines[fed++] || 'NOM. That\'s a direct quote.']]); break; }
+        for (const o of full()) if (!hungry && loose > 0 && m.far(o.c) < 45) { o.on = false; loose = 0; o.c.stop?.(); o.c.park?.(); o.c.siren?.(false); const s = o.c.spot; G.after(.8, () => { if (!m.ended) { const a = m.actor('cop', m.off(o.c, 2.2, .5)); a.hold?.('donut'); m.act(a, 'cheer'); } }); m.sfx('cheer', { at: s }); m.chat([['fitzy', lines[fed++] || 'NOM. That\'s a direct quote.']]); break; }
       });
       const far = () => m.far(bb(867, -300));
       const go = m.go(bb(861, -376), { text: 'Floor it to Charles Street', sub: 'Feed the cops', r: 16, car: true }); go.catch(() => {});
+      const drops = n => () => dozen > n, tap = (text, sub, n) => coach.tip({ text, sub, at: '#g-act', keyAt: '#g-act', next: 'Got it', under: true, done: drops(n) });
+      tap(coach.say('Tap Drop a dozen', 'Press E to drop a dozen'), 'Do it while the cop is right behind you.', 0);
       await m.until(() => fed >= 1 || far() < 380, { kind: 'press', press: drop, also: go }); add(26, 2, .6); add(34, -2, .5); m.sfx('siren', { vol: .6 });
-      await m.until(() => fed >= 3 || far() < 170, { kind: 'press', press: drop, also: go });
-      const spot = m.behind(24), horse = m.get('biscuit', () => m.actor('horse', spot, G.me.yaw, { exact: true })), duggan = m.get('duggan', () => m.actor('duggan', spot, G.me.yaw, { exact: true }));
-      m.act(duggan, 'ride'); try { horse.carry ? horse.carry(duggan) : (duggan.mount || horse.mount)?.call(duggan.mount ? duggan : horse, duggan.mount ? horse : duggan); } catch {}
-      m.sfx('neigh'); m.chat([['duggan', 'This is Sergeant Duggan! I\'m gluten free! And I have a HORSE!'], ['fitzy', 'She\'s gluten free, Mack! We got NOTHING!'], ['fitzy', 'Wait. Is the HORSE gluten free?']]);
-      m.goal('Feed the horse', 'Drop a dozen'); const before = dozen; let t = 0, ate = false; m.each(dt => { if (ate) return; rejoin(horse, dt, 40, 3, 20); if ((t += dt) > .5) { t = 0; const d = m.far(horse); horse.to(m.behind(d > 12 ? 3 : 7), { speed: clamp(abs(G.me.speed) + (d - 10) * .5, 4, 15), through: true }); } if (loose > 0 && (m.far(horse) < 40 || dozen > before + 3)) { ate = true; horse.halt?.(); horse.to(m.off(horse, 0, 1.2)); m.act(horse, 'eat'); m.sfx('neigh', { at: horse.spot }); m.chat([['duggan', 'Biscuit, no. Biscuit. BISCUIT, NO!'], ['fitzy', 'HA! Get in there, Biscuit!']]); } });
-      await m.until(() => ate, { kind: 'press', press: drop }); m.goal('Drive to Nana\'s', 'North End'); await m.wait(5);
+      let run = 0; await m.until(dt => (run += dt) > 9 || far() < 230, { kind: 'press', press: drop, also: go });
+      while (full().length < 2) add(26 + full().length * 8, full().length ? -2 : 2, .5); await m.hold(m.cast?.dressed?.('duggan', 'horse') || Promise.resolve());
+      hungry = true; await gallop(m, TRUCK, full()); for (const o of full()) o.c.chase({ aggression: .35 });
+      const horse = m.has('biscuit'), before = dozen; let t = 0; m.goal('Feed the horse', 'Drop a dozen, anywhere'); tap(coach.say('Drop a dozen for the horse', 'Press E to feed the horse'), 'Anywhere works. Biscuit will smell them.', before);
+      const chase = m.each(dt => { rejoin(horse, dt, 45, 3, 20); if ((t += dt) > .4) { t = 0; const d = m.far(horse); horse.to(m.behind(d > 12 ? 3 : 7), { speed: clamp(abs(G.me.speed) + (d - 9) * .6, 4, 17), through: true }); } });
+      await m.until(() => dozen > before, { kind: 'press', press: drop }); await m.wait(.7); chase(); await feast(m, full()); hungry = false; loose = 0;
+      m.music('chase'); m.goal('Lose the cops', 'Drop donuts or outrun them'); for (const o of full()) if (m.far(o.c) > 60) rejoin(o.c, 9, 0, 1, 30);
+      let clear = 0, lost_ = 0; await m.until(dt => { lost_ += dt; clear = full().every(o => m.far(o.c) > 95) ? clear + dt : 0; return !full().length || clear > 2.5 || lost_ > 45; }, { kind: 'press', press: drop });
+      for (const o of full()) { o.on = false; o.c.stop?.(); o.c.siren?.(false); } m.goal('Drive to Nana\'s', 'North End'); await m.wait(4);
       m.v.dozen = dozen; m.free(cops.map(c => c.c)); m.drop('biscuit'); m.drop('duggan');
     },
     async m => {
-      const n = m.road(NANA(m)); m.music('comedy'); m.each(() => { if ((m.motors?.damage || 0) > .55) { m.motors.repair(); m.sfx('punch'); m.bark('fitzy', ['That\'s fine. That part was decorative.', 'I got tape. Keep driving.', 'It\'s supposed to sound like that now.']); } }); 
+      const n = m.road(NANA(m)); lightRoads(m, () => .4); m.music('comedy'); m.each(() => { if ((m.motors?.damage || 0) > .55) { m.motors.repair(); m.sfx('punch'); m.bark('fitzy', ['That\'s fine. That part was decorative.', 'I got tape. Keep driving.', 'It\'s supposed to sound like that now.']); } }); 
       m.chat([['fitzy', 'Okay. Breathe. So I need to tell you a thing.'], ['fitzy', 'I owe fifty grand to Chip Worthington the Fourth. Due Christmas.'], ['mack', 'Who lends YOU fifty grand?'], ['fitzy', 'I put down collateral. I thought that meant, like, a reference.'], ['mack', 'What did you put down, Fitzy?'], ['fitzy', 'And he\'s knocking down Nana\'s building. For micro-lofts.'], ['mack', 'Fitzy. You didn\'t.'], ['fitzy', 'She doesn\'t know that part. Please don\'t tell her that part.'], ['fitzy', 'You know what a micro-loft is? It\'s a closet with a view of a closet.'], ['fitzy', 'So we get fifty grand. Or we piss him off so bad he leaves Boston.'], ['fitzy', 'Honestly? The second one\'s more our skill set.'], ['fitzy', 'Also he put oat milk in the holy water at Saint Leonard\'s. Allegedly.']], .9);
       await m.go(n.spot, { text: 'Drive to Nana\'s', sub: 'North End', r: 12, slow: 5, leash: 3, keep: m.markAt });
       await m.heard(20); await m.wait(.3);
+      if (!m.bot && m.ui && !m.v.walked) { m.goal('Go see Nana', 'On foot'); m.mark(NANA(m), { r: 2 }); const coach = createCoach(m); await coach.lesson(coach.foot(NANA(m))); m.v.walked = true; m.unmark(); if (G_car(m)) await m.hold(m.walk(null)); }
     },
     async m => {
       const { S } = m.cut, n = NANA(m), dot = m.get('dot', () => m.actor('dot', n, 0)), side = m.yawTo(n, m.mine()); dot.face(m.mine());

@@ -1,3 +1,4 @@
+import { fixed } from '../still.js';
 import * as T from 'three';
 import { decode,packShell } from './pages.js';
 import { plainMaterial } from './plain.js';
@@ -41,7 +42,7 @@ function shell([tk,a,I],material) {
   const mesh=new T.Mesh(g,material);
   mesh.name='bld-'+tk;
   mesh.castShadow=mesh.receiveShadow=true;
-  return mesh;
+  return fixed(mesh);
 }
 
 async function input(key) {

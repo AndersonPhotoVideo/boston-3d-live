@@ -1500,7 +1500,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
     for (const o of dataGhosts) world.addObstacle(o).ghost = true;
   }
 
-  const FULL = 24000;
+  const FULL = opts.raw ? 60000 : 24000;
   const fresh = lod => ({ body: new GB(true), glass: new GB(false, lod === 1), iron: new GB(), shop: new GB(), sign: new GB(), kit: new Kit(THREE, lod, mobile) });
   function start(t) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + t.want;

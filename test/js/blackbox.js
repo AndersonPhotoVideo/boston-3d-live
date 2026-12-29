@@ -13,13 +13,19 @@
     const ASTC = [16, 20, 25, 30, 36, 40, 48, 64, 50, 60, 80, 100, 120, 144], packed = f => f >= 37808 && f <= 37853 ? 16 / ASTC[(f - 37808) % 32] : [33776, 33777, 35916, 35917, 36492, 36493, 37492, 37493, 37494, 37495, 37496, 37497, 33778, 33779, 35918, 35919].includes(f) ? [33776, 33777, 35916, 35917, 37492, 37493, 37494, 37495].includes(f) ? .5 : 1 : 0;
     const wrap = (n, f) => { const o = P[n]; if (o) P[n] = function (...a) { const r = o.apply(this, a); try { f(cur(this), a); } catch {} return r; }; };
     const tex = (m, t) => m['t' + (m.u || 33984) + (t >= 34069 && t <= 34074 ? 34067 : t)];
-    wrap('bindVertexArray', (m, [v]) => { m.vao = v; });
+    const vao = P.bindVertexArray, active = P.activeTexture, bind = P.bindTexture;
+    let context, state;
+    function current(gl) {
+      if (context !== gl) { context = gl; state = cur(gl); }
+      return state;
+    }
+    P.bindVertexArray = function (v) { vao.call(this, v); current(this).vao = v; };
+    P.activeTexture = function (u) { active.call(this, u); current(this).u = u; };
+    P.bindTexture = function (t, x) { bind.call(this, t, x); const m = current(this); m['t' + (m.u || 33984) + t] = x; };
     wrap('bindBuffer', (m, [t, b]) => { if (t === 34963) m.el.set(m.vao || null, b); else m['b' + t] = b; });
     wrap('bufferData', (m, [t, d]) => set(t === 34963 ? m.el.get(m.vao || null) : m['b' + t], typeof d === 'number' ? d : d?.byteLength || 0, 'buf'));
     wrap('deleteBuffer', (m, [b]) => set(b, 0, 'buf'));
     wrap('deleteVertexArray', (m, [v]) => { m.el.delete(v); });
-    wrap('activeTexture', (m, [u]) => { m.u = u; });
-    wrap('bindTexture', (m, [t, x]) => { m['t' + (m.u || 33984) + t] = x; });
     wrap('texStorage2D', (m, [t, l, f, w, h]) => set(tex(m, t), w * h * (packed(f) || wide(f)) * (l > 1 ? 1.333 : 1) * (t === 34067 ? 6 : 1), 'tex'));
     wrap('texStorage3D', (m, [t, l, f, w, h, d]) => set(tex(m, t), w * h * d * wide(f) * (l > 1 ? 1.333 : 1), 'tex'));
     wrap('texImage2D', (m, a) => { if (a[1]) return; const [w, h] = a.length > 6 ? [a[3], a[4]] : [a[5].width, a[5].height]; small.add(tex(m, a[0])); set(tex(m, a[0]), w * h * wide(a[2]) * (a[0] >= 34069 && a[0] <= 34074 ? 6 : 1), 'tex'); });

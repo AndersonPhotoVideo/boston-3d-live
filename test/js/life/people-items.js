@@ -1,3 +1,4 @@
+import { uploadInstances } from '../furniture.js';
 // What people carry: a phone, a paper cup, a shoulder bag, a backpack. One small mesh of each, drawn once for all carriers.
 import { SURF_U } from '../surfaces.js';
 import { place, CHEST } from './people-motion.js';
@@ -71,7 +72,7 @@ export function* itemSteps(T, mobile, D) {
       }
       p.set(a.x + r[0] * a.size, a.y + r[1] * a.size, a.z + r[2] * a.size); m.compose(p, q, k); const c = used[it]++; M[it].setMatrixAt(c, m); M[it].setColorAt(c, ink.setHex(it === CUP ? [0x9b7450, 0xffffff, 0x2f5a46, 0x8b2f2a][a.id & 3] : INKS[a.id % INKS.length]));
     }
-    for (let i = 1; i < 5; i++) { const o = M[i]; o.count = used[i]; o.visible = used[i] > 0; if (used[i]) { o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; } }
+    for (let i = 1; i < 5; i++) { const o = M[i]; o.count = used[i]; uploadInstances(o); }
   } };
 }
 let z3 = null; const Z3 = T => z3 ||= new T.Vector3(0, 0, 1);

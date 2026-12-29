@@ -4,10 +4,10 @@ export const SAVE = BLANK ? 'masshole-blank-1' : TEST ? 'masshole-test-1' : 'mas
 const params = new URLSearchParams(location.search), want = params.get('see');
 
 export async function openTour() {
-  if (!TEST && !want) return null;
+  if (!TEST && !want || BLANK && !want) return null;
   try {
     const list = await (await fetch(new URL('../data/tour.json', import.meta.url), { cache: 'no-cache' })).json();
-    const i = want ? list.findIndex(s => s.id === want) : location.hash || BLANK ? -1 : 0;
+    const i = want ? list.findIndex(s => s.id === want) : location.hash ? -1 : 0;
     return i < 0 && want ? null : { list, i, at: list[i] || null };
   } catch (e) { console.warn('tour', e); return null; }
 }

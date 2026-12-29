@@ -1,5 +1,5 @@
 import { icon, CONE } from './ui-icons.js';
-import { guide, seat } from '../tour.js';
+import { BLANK, guide, seat } from '../tour.js';
 
 const TIPS = ['The Pike is free if you never slow down.', 'A yellow light means go. So does a red one, briefly.', 'Storrow Drive is ten feet tall. Your truck is eleven.', 'That chair in the parking spot is legally a person.', 'Directions here come in donut shops, not in miles.', 'Never honk first. Honk second, longer.', 'If you can read the street sign, you already missed it.'];
 const HAND = '<svg class="hand" viewBox="0 0 120 150" aria-hidden="true"><g stroke="#17120f" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M30 150v-34h60v34Z" fill="#c22a20"/><path d="M26 124h68" stroke="#f6f3ea" stroke-width="6"/><path d="M24 84c-6-16 4-24 14-20l6 6V62h32v8c6-8 18-6 20 4 2 14 0 34-10 46H36C28 110 28 96 24 84Z" fill="#f0bd97"/><path d="M50 72V30c0-10 20-10 20 0v42" fill="#f0bd97"/><path d="M34 70c0-10 16-12 17 0v16c-2 8-15 8-16 0ZM69 70c1-12 17-10 17 0l-1 16c-1 8-14 8-16 0ZM85 74c3-8 14-6 13 3l-2 12c-2 7-11 6-12-1Z" fill="#f0bd97"/><path d="M27 92c10-8 26-8 32 0 4 8-4 12-12 11-6 0-8 4-10 8" fill="#f0bd97"/><path d="M38 40h44v8H38Z" fill="#c94a0c"/><path d="M44 40 55 4h10l11 36Z" fill="#ff7a1f"/></g><path d="M52.5 15h15l2.5 8H50ZM48 30h24l1.5 5h-27Z" fill="#fff"/></svg>';
@@ -74,7 +74,7 @@ export function createMenus(G, ui, { restore }) {
     if (G.state.fly) { G.state.fly = false; host.modes(); }
     ui.screen = 'play'; cfg.started = true; G.dirty(); leaving = false; if (host.tour && !host.tour.at) host.trip ||= guide(G, host.tour);
     const car = here ? here.car : again && !G.mods.story?.live && cfg.spot?.car;
-    G.emit('play', { again, first }); if (window.blackbox?.fell && !told) { told = true; G.after(2, window.blackbox.offer); }
+    G.emit('play', { again, first }); if (!BLANK && window.blackbox?.fell && !told) { told = true; G.after(2, window.blackbox.offer); }
     if (car && !G.busy) try { if (here) seat(G, here); await host.enterDrive(); } catch (e) { console.error(e); }
     if (!instant && !ui.quiet) await ui.fade(false, .6);
   }
@@ -145,7 +145,7 @@ export function createMenus(G, ui, { restore }) {
     if (ui.touch) flip('Buzz', () => cfg.haptics, v => { cfg.haptics = v; }, 'Shakes the phone on hits, where it can');
     if (document.fullscreenEnabled && !navigator.standalone) flip('Full screen', () => !!document.fullscreenElement, v => v ? document.documentElement.requestFullscreen().catch(() => {}) : document.exitFullscreen());
     if (!ui.touch) make('div', 'keylist', [['W A S D', 'Move or drive'], ['Shift', 'Run, or boost'], ['E', 'Do the thing, or get out'], ['Space', 'Roll, jump or hand brake'], ['Left mouse', 'Fire or punch'], ['Right mouse', 'Aim'], ['Z', 'Crouch, or slide while running'], ['T', 'Next gun'], ['H', 'Horn'], ['C', 'Camera'], ['R', 'Reload, or back on the road'], ['G', 'In or out of the car'], ['N', 'Radio'], ['M', 'Map, twice for all of it'], ['Tab', 'What am I doing?'], ['I', 'Phone'], ['P', 'Pause']].map(([k, t]) => `<div><kbd>${k}</kbd><span>${t}</span></div>`).join(''), into);
-    const bb = window.blackbox;
+    const bb = BLANK ? null : window.blackbox;
     if (bb) {
       flip('Show phone stats', () => bb.shown, v => bb.show(v), 'Speed, memory and errors along the bottom');
       const c = make('button', 'btn', bb.crashes ? 'Copy crash report' : 'Copy phone report', into); c.onclick = async () => { ui.tick(); c.textContent = await bb.copy() ? 'Copied. Paste it to Claude' : 'Could not copy'; };
