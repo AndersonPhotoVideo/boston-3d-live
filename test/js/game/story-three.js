@@ -6,7 +6,7 @@ const fw = (x, z) => ({ k: 'fenway', x, z }), bb = (x, z) => ({ k: 'backbay', x,
 
 const MUSEUM = fw(-132, 619);
 const gardener = {
-  id: 'gardener', title: 'The Gardener Job', by: 'dot', icon: 'lock', after: ['finalexam'], at: fw(-78, 560), pitch: 'One painting. Eight moustaches. Zero speeding.', par: [360, 520], clean: [2, 6], pay: 6500, hard: 1.15, tod: 'night', moral: 'You drove the speed limit through Boston. Nobody will ever believe it.',
+  id: 'gardener', title: 'The Gardener Job', by: 'dot', icon: 'lock', after: ['finalexam'], at: fw(-78, 560), pitch: 'One painting. Eight moustaches. Zero speeding.', par: [360, 520], clean: [2, 6], pay: 40000, hard: 1.15, tod: 'night', moral: 'You drove the speed limit through Boston. Nobody will ever believe it.',
   unlock: { id: 'painting', text: 'The painting hangs in Nana\'s hall. Do not look too closely.' },
   then: { id: 'after8', name: 'Fitzy', lines: [['fitzy', 'Prof took Nana\'s deed to City Hall. They said a goose can\'t be a witness. They want the originals.'], ['fitzy', 'Chip\'s lawyer is leaving town with the REAL deeds.'], ['fitzy', 'He\'s gettin\' away on a duck boat. I\'m not drunk. Okay, I\'m drunk, but he\'s on a duck boat.']] },
   stages: [

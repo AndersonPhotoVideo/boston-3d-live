@@ -84,7 +84,7 @@ const boxes = (m, rest = 4) => {
 };
 
 const ramraid = {
-  id: 'ramraid', title: 'Ram Raid', by: 'fitzy', icon: 'target', after: ['dunked'], at: m => m.off(STORE, 1, -13), pitch: 'Computer memory costs more than cocaine now. We own a donut truck.', par: [230, 360], clean: [8, 18], pay: 9000, hard: 1.05, tod: 'golden',
+  id: 'ramraid', title: 'Ram Raid', by: 'fitzy', icon: 'target', after: ['dunked'], at: m => m.off(STORE, 1, -13), pitch: 'Computer memory costs more than cocaine now. We own a donut truck.', par: [230, 360], clean: [8, 18], pay: 24000, hard: 1.05, tod: 'golden',
   moral: 'The line is still there. They think you were the pre-sale.', unlock: { id: 'ram', text: 'Nine grand. Fitzy says there are bigger jobs. Fitzy says a lot.' },
   stages: [
     async m => {
@@ -102,7 +102,7 @@ const ramraid = {
         S.two(f, k, { side: -1, t: 2.6, act: () => { f.face(k.spot); k.face(f.spot); m.act(f, 'talk'); }, say: ['fitzy', 'Look at \'em. Four days, eleven guys, and one tit between them. His.'] }),
         S.close(f, { t: 2.6, act: () => m.act(f, 'point'), say: ['fitzy', 'Three pallets on the street. One truck. It\'s called a RAM raid, Mack.'] }),
         S.close(f, { side: -1, d: 1.4, t: 2, say: ['fitzy', 'I\'ve been hard since four a.m. waiting to say that.'] }),
-        S.two(k, f, { t: 1.8, say: ['mack', 'Who pays for a truck full of computer parts?'] }), S.close(f, { side: 1, t: 3.4, act: () => m.act(f, 'talk'), say: ['fitzy', 'Kid on Vassar Street. Nine grand, cash, today. That\'s nine off what I owe, and nobody gets hurt but an insurance company.'] }),
+        S.two(k, f, { t: 1.8, say: ['mack', 'Who pays for a truck full of computer parts?'] }), S.close(f, { side: 1, t: 3.4, act: () => m.act(f, 'talk'), say: ['fitzy', 'Kid on Vassar Street. Twenty-four grand, cash, today. That\'s twenty-four off what I owe, and nobody gets hurt but an insurance company.'] }),
       ], { face: r.yaw });
       m.free(f, k); m.drop('f'); m.drop('k'); const start = { spot: at('cambridgeport')(-692, 117.8), yaw: 1.176 }; await m.hold(m.mount(TRUCK)); await m.hold(m.drive(start.spot, start.yaw)); m.music('heist'); m.v.boxes = 0;
       const pile = carry(m, 'gpubox', GPU); pile.show(0); let film = false; const c = m.clock(75, 'Security is awake in', 'The line called the cops, a lawyer, and all of their moms.', 'fitzy'), next = () => piles.reduce((a, b) => !a || m.far(b.s) < m.far(a.s) ? b : a, null); let now = null;
@@ -131,8 +131,8 @@ const ramraid = {
         S.close(f, { t: 2, act: () => m.act(f, 'shrug'), say: ['fitzy', 'What do you play on it, kid?'] }),
         S.close(kid, { side: -1, d: 1.4, t: 1.8, say: ['frames', 'Solitaire.'] }),
         S.close(f, { side: -1, t: 2.6, act: () => m.act(f, 'talk'), say: ['fitzy', 'Sixty-four gigs. My rent has less memory of me.'] }),
-        S.close(kid, { t: 2.6, act: () => m.act(kid, 'talk'), say: ['frames', 'Fifteen bucks a frame. Nine grand. Do NOT tell my dad I have a friend.'] }),
-        S.two(f, k, { side: -1, t: 2.4, act: () => { f.face(k.spot); k.face(f.spot); }, say: ['fitzy', 'Nine grand and he didn\'t even get laid. Worst whorehouse in Cambridge.'] }),
+        S.close(kid, { t: 2.6, act: () => m.act(kid, 'talk'), say: ['frames', 'Forty bucks a frame. Twenty-four grand. Do NOT tell my dad I have a friend.'] }),
+        S.two(f, k, { side: -1, t: 2.4, act: () => { f.face(k.spot); k.face(f.spot); }, say: ['fitzy', 'Twenty-four grand and he didn\'t even get laid. Worst whorehouse in Cambridge.'] }),
         S.close(k, { side: 1, t: 1.4, say: ['mack', 'Nine down.'] }), S.close(f, { side: -1, t: 2.4, say: ['fitzy', 'Forty-one to go. Who else do we know that hates their dad?'] }),
         { from: [7, 3, 9], to: [9, 5, 13], look: [0, 1.5, 0], fov: 46, wide: true, t: 2.4, act: () => m.sfx('boom'), say: ['camper', 'WHO KILLED THE WIFI?! I was THIS close to a girl!'] },
       ], { face: y });
@@ -153,7 +153,7 @@ const cash = (m, seats) => {
 };
 
 const laundry = {
-  id: 'laundry', title: 'Money Laundering', by: 'dot', icon: 'cash', after: ['shill', 'mass'], at: m => m.off(FED(m).r, 6.4, -9), pitch: 'Fitzy is four grand short. Nana has been watching a bank for forty years.', par: [420, 620], clean: [12, 26], pay: 80000, hard: 1.3, cap: 150000, take: (m, first) => dollars(m, m.v.end) * (first ? 1 : .25), tod: 'golden',
+  id: 'laundry', title: 'Money Laundering', by: 'dot', icon: 'cash', after: ['shill', 'mass'], at: m => m.off(FED(m).r, 6.4, -9), pitch: 'Fitzy is four grand short. Nana has been watching a bank for forty years.', par: [420, 620], clean: [12, 26], pay: 250000, hard: 1.3, cap: 500000, take: (m, first) => dollars(m, m.v.end) * (first ? 1 : .25), tod: 'golden',
   end(m) { m.game.host.inside.place?.id === 'fed' && leave(m); m.indoors(null); },
   moral: 'Cold water next time. Ben Franklin shrank.', unlock: { id: 'laundered', text: 'Six figures, still damp. There is a blue car with your name on it.' },
   then: { id: 'after-laundry', name: 'Nana Dot', lines: [['dot', 'Mack. You bought the car yet? Buy the car.'], ['dot', 'I\'m eighty-one. I want to feel something. Give me a ride.']] },
@@ -248,7 +248,7 @@ function creep(m, h, guards, { tour, safe, range = 7.2, rate = .5 } = {}) {
 }
 
 const shill = {
-  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [300, 450], clean: [9, 20], pay: 22000, hard: 1.2, tod: 'golden',
+  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [300, 450], clean: [9, 20], pay: 60000, hard: 1.2, tod: 'golden',
   moral: 'Steve is expected back from lunch any minute.', unlock: { id: 'kenny', text: 'Kenny Lau has your number now. You did not give it to him.' },
   end(m) { m.indoors(null); const I = m.game.host.inside; if (I.place?.id === 'statehouse') I.leave('front'); },
   stages: [
@@ -454,7 +454,7 @@ function dusk(m, h) {
 }
 
 const mass = {
-  id: 'mass', title: 'Mass Destruction', by: 'prof', icon: 'heart', after: ['ramraid'], at: m => m.off(MEMORIAL(m), 8, 0), pitch: 'Break the professor\'s robot out of MIT before they erase him at six.', par: [420, 600], clean: [8, 18], pay: 15000, hard: 1.15, tod: 'golden',
+  id: 'mass', title: 'Mass Destruction', by: 'prof', icon: 'heart', after: ['ramraid'], at: m => m.off(MEMORIAL(m), 8, 0), pitch: 'Break the professor\'s robot out of MIT before they erase him at six.', par: [420, 600], clean: [8, 18], pay: 100000, hard: 1.15, tod: 'golden',
   moral: 'Brenda the forklift has asked for his number.', unlock: { id: 'gerald', text: 'Gerald says hi. Your brakes are fine. He checked.' },
   end(m) { m.indoors(null); const I = m.game.host.inside; if (I.place?.id === 'mit') I.leave('front'); },
   stages: [
@@ -467,7 +467,7 @@ const mass = {
         S.two(prof, f, { t: 3.4, act: () => m.act(prof, 'talk'), say: ['prof', 'My robot. I name everything Gerald, it saves time. He finds tumors. He is never wrong, and he has no manners at all.'] }),
         S.close(f, { side: -1, t: 1.6, say: ['fitzy', 'So what\'s he in for?'] }),
         S.close(prof, { side: -1, t: 3, act: () => m.act(prof, 'hands'), say: ['prof', 'He told the dean her car was dying. Then he got underneath it and held on.'] }),
-        S.close(prof, { t: 3.6, say: ['prof', 'At six o\'clock they erase him. My grant pays fifteen thousand for one working robot. It is yours if he is still in there.'] }),
+        S.close(prof, { t: 3.6, say: ['prof', 'At six o\'clock they erase him. My grant pays one hundred thousand for one working robot. It is yours if he is still in there.'] }),
         S.two(prof, k, { t: 2.8, act: () => { prof.face(k.spot); m.act(prof, 'point'); }, say: ['prof', 'He is in the basement. Go in under the big dome, and try to look like you have loans.'] }),
       ], { face: in_ });
       await m.hold(m.walk(LAWN, -.418)); ['prof', 'f', 'k'].forEach(m.drop); m.music('tension'); m.chat([['fitzy', 'If anybody asks, you\'re pre-med!'], ['prof', 'Nobody here is pre-med, Fitzy. They are pre-breakdown.']], .8);
@@ -570,7 +570,7 @@ const mass = {
         S.close(prof, { t: 2.2, act: () => { prof.face(bot.spot); m.act(prof, 'point'); }, say: ['prof', 'They were going to erase you, you ridiculous machine. I had to telephone FITZY.'] }),
         shot({ t: 3, say: ['gerald', 'THE DEAN\'S BRAKES ARE STILL BAD. SOMEBODY SHOULD TELL HER.'] }, 2),
         S.close(prof, { t: 3, say: ['prof', 'She knows. She is in the reflecting pool. She would like to apologise to you.'] }),
-        S.close(prof, { side: -1, t: 2.6, act: () => { prof.face(k.spot); m.act(prof, 'talk'); }, say: ['prof', 'Fifteen thousand, for one working robot. I would have paid it for a broken one. Do not tell him that.'] }),
+        S.close(prof, { side: -1, t: 2.6, act: () => { prof.face(k.spot); m.act(prof, 'talk'); }, say: ['prof', 'One hundred thousand, for one working robot. I would have paid it for a broken one. Do not tell him that.'] }),
         S.close(f, { t: 2.4, act: () => m.act(f, 'shrug'), say: ['fitzy', 'That\'s fifteen off what I owe. Gerald, buddy, any time you want to get stolen, you call me.'] }),
       ], { face: y });
     },

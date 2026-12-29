@@ -113,10 +113,11 @@ export function create(G) {
     return ui.ask(why, [{ label: 'Try again', sub: 'From the last checkpoint', icon: 'reload' }, { label: 'Give up', sub: pick(FAILS), icon: 'close' }], { tone: 'fail', who });
   }
 
+  const floorPay = () => Math.round((500 + 120 * Object.keys(save.done).length ** 1.6) / 100) * 100;
   async function won(M, m) {
     const p = M.par || [240, 420], c = M.clean || [6, 16], st = m.style ? clamp(m.style.score, 0, 1) : 1;
     const medal = m.time <= p[0] && m.hits <= c[0] && st >= .66 && !m.tries ? 3 : m.time <= p[1] && m.hits <= c[1] && st >= .33 ? 2 : 1, old = save.best[M.id], first = !save.done[M.id];
-    const pay = Math.min(M.cap ?? Infinity, Math.round((M.pay || 200) * [0, 1, 1.4, 2][medal] * (first ? 1 : .25) / 10) * 10), got = M.take ? Math.min(M.cap ?? Infinity, Math.round(M.take(m, first) / 10) * 10) : pay;
+    const pay = Math.min(M.cap ?? Infinity, Math.round(Math.max(M.pay || 200, floorPay()) * [0, 1, 1.4, 2][medal] * (first ? 1 : .25) / 10) * 10), got = M.take ? Math.min(M.cap ?? Infinity, Math.round(M.take(m, first) / 10) * 10) : pay;
     save.done[M.id] = (save.done[M.id] || 0) + 1; if (!old || medal > old.medal || medal === old.medal && m.time < old.time) save.best[M.id] = { medal, time: Math.round(m.time) }; save.last = M.id; G.dirty(); board();
     kit.sfx('pass'); kit.music('victory'); G.pay(got, M.title); G.emit('medal', { id: M.id, medal, first });
     const stats = [['Time', clock(m.time)], ['Things hit', String(m.hits)]]; if (m.style) stats.push([m.style.label, m.style.text]); stats.push(['Paid', '$' + got]);

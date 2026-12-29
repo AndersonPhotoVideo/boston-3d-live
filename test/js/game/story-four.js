@@ -53,7 +53,7 @@ const horseplay = {
 
 const JERSEY = fw(-60, -190);
 const monster = {
-  id: 'greenmonster', title: 'Green Monster', by: 'fitzy', icon: 'person', after: ['molasses', 'horseplay'], at: fw(-60, -184), pitch: 'Chip bought the hot dogs. The mascot would like a word.', par: [230, 340], clean: [6, 14], pay: 12000, hard: 1.25, moral: 'It takes a village to drop a lobster.',
+  id: 'greenmonster', title: 'Green Monster', by: 'fitzy', icon: 'person', after: ['molasses', 'horseplay'], at: fw(-60, -184), pitch: 'Chip bought the hot dogs. The mascot would like a word.', par: [230, 340], clean: [6, 14], pay: 30000, hard: 1.25, moral: 'It takes a village to drop a lobster.',
   unlock: { id: 'mascot', text: 'Lorenzo the lobster will wave at you forever now.' },
   then: { id: 'after12', name: 'Nana Dot', lines: [['dot', 'It\'s Christmas Eve, Mack. He\'s at the top of the Prudential.'], ['dot', 'The board said no and he hired a wrecking ball anyway. Midnight. So he\'s leaving before it does.'], ['dot', 'He\'s having a PARTY. Bring everybody. Bring the goose.']] },
   stages: [
@@ -98,7 +98,7 @@ async function stretch(m, gs, green) {
 
 const PRU = bb(-411, 62), RUN = [[-200, 41], [120, 19], [420, -2], [596, -14], [606, -60], [596, -240], [591, -430], [540, -436], [320, -421], [70, -399], [-179, -380], [-600, -350], [-1040, -320], [-1084, -317]], LOW = bb(-905, -412);
 const eviction = {
-  id: 'eviction', title: 'Eviction Notice', by: 'dot', icon: 'house', after: ['greenmonster'], at: PRU, pitch: 'Christmas Eve. The top of the Pru. Bring everybody.', par: [300, 440], clean: [18, 34], pay: 25000, hard: 1.3, tod: 'golden', won: 'Nobody\'s getting evicted', moral: 'Except Chip. Chip is getting very evicted.',
+  id: 'eviction', title: 'Eviction Notice', by: 'dot', icon: 'house', after: ['greenmonster'], at: PRU, pitch: 'Christmas Eve. The top of the Pru. Bring everybody.', par: [300, 440], clean: [18, 34], pay: 40000, hard: 1.3, tod: 'golden', won: 'Nobody\'s getting evicted', moral: 'Except Chip. Chip is getting very evicted.',
   unlock: { id: 'free', text: 'The whole city is yours. Sorry, the whole city.' },
   stages: [
     async m => {

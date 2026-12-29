@@ -162,7 +162,7 @@ const KNOCK = [
 ];
 
 const vibe = {
-  id: 'vibecheck', title: 'Vibe Check', by: 'fitzy', icon: 'drone', after: ['inspection'], at: m => m.off(doorOf(m, 'hi'), 0, -3.4), pitch: 'Get hired by the most expensive weed shop on Newbury. Then rob its printer.', par: [300, 430], clean: [6, 14], pay: 4500, hard: 1.1, tod: 'day',
+  id: 'vibecheck', title: 'Vibe Check', by: 'fitzy', icon: 'drone', after: ['inspection'], at: m => m.off(doorOf(m, 'hi'), 0, -3.4), pitch: 'Get hired by the most expensive weed shop on Newbury. Then rob its printer.', par: [300, 430], clean: [6, 14], pay: 10000, hard: 1.1, tod: 'day',
   moral: 'You were employee of the month. It was a very short month.', unlock: { id: 'hi', text: 'hi. has reopened under new management. It is the same management. They are sorry in lowercase.' }, end: leaveBy('hi'),
   then: { id: 'afterhi', name: 'Barb', lines: [['barb', 'Sweetheart, that inspector came back. He wants the brownie recipe. He says it\'s for a report.'], ['barb', 'I left out the walnuts. Let him work for it.']] },
   stages: [

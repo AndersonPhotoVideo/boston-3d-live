@@ -200,7 +200,7 @@ const dunked = {
 
 const LOW = bb(-905, -412);
 const storrowed = {
-  id: 'storrowed', title: 'Storrowed', by: 'fitzy', icon: 'car', after: ['saver'], at: bb(-179, -374), pitch: 'Chip\'s movers have a tall truck. Boston has a low bridge.', par: [150, 240], clean: [5, 12], pay: 1500, hard: 0.92, moral: 'The bridge remains undefeated since 1951.',
+  id: 'storrowed', title: 'Storrowed', by: 'fitzy', icon: 'car', after: ['saver'], at: bb(-179, -374), pitch: 'Chip\'s movers have a tall truck. Boston has a low bridge.', par: [150, 240], clean: [5, 12], pay: 2000, hard: 0.92, moral: 'The bridge remains undefeated since 1951.',
   unlock: { id: 'recliner', text: 'You keep the recliner. It keeps you, really.' },
   then: { id: 'after3', name: 'Fitzy', lines: [['fitzy', 'No couches, no showroom. He cancelled Saturday! Nana made me say it twice.'], ['fitzy', 'Chip\'s got a ship coming in. Four tons of oat milk. In OUR harbor.'], ['fitzy', 'I know a guy with costumes. Don\'t say no yet.']] },
   stages: [
