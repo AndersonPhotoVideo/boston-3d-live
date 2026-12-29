@@ -1,3 +1,4 @@
+import { NEW_CITY } from '../which-city.js';
 import { convert, MAPS } from '../aerial/maps.js';
 
 const spin = 180 / Math.PI;
@@ -35,7 +36,7 @@ export const PLACES = [
   shop('clinic', 'Kneeland Street Clinic', 'Kneeland Street', 'chinatown', -313.71, -196.75, 8.78, 'clinic', () => import('./clinic.js'), { door: -2.4, push: .35, game: true }),
 ];
 
-if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('city') === 'one') {
+if (NEW_CITY) {
   for (const p of PLACES) {
     const home = p.home, door = Object.values(p.doors)[0];
     if (home === 'dorchester') continue;
