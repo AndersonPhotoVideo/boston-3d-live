@@ -199,13 +199,13 @@ html.steer-l{--sw:212px;--sh:104px}
 html.game.touch body.drive #steerPad div{left:calc(50% - 31px);top:calc(50% - 31px);width:62px;height:62px;background:#17120f33;border:2.5px solid #fff;box-shadow:none}
 html.game.touch body.drive #steerPad:active div{background:#fff}
 html.game.touch body.drive #pedals button{position:fixed;z-index:6;pointer-events:auto;right:auto;left:auto;color:#fff;border:1.5px solid #ffffffd9;font:400 20px/1 "G Hub",sans-serif;letter-spacing:.02em;text-shadow:0 0 3px #000,0 1px 3px #000;backdrop-filter:none;-webkit-backdrop-filter:none;touch-action:none}
-html.game.touch body.drive #pedals #pedalGas{inset-inline-end:var(--side);bottom:calc(var(--sb) + 2px);width:84px;height:110px;border-radius:16px;background:#167a4138}
-html.game.touch body.drive #pedals #pedalBrake{inset-inline-end:calc(var(--side) + 96px);bottom:calc(var(--sb) + 2px);width:76px;height:84px;border-radius:16px;background:#a9221938}
-html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) + 96px);bottom:calc(var(--sb) + 98px);width:76px;height:54px;border-radius:14px;font-size:16px;background:#17120f33}
+html.game.touch body.drive #pedals #pedalGas{inset-inline-end:var(--side);bottom:calc(var(--sb) + 2px);width:95px;height:124px;font-size:22px;border-radius:16px;background:#167a4138}
+html.game.touch body.drive #pedals #pedalBrake{inset-inline-end:calc(var(--side) + 107px);bottom:calc(var(--sb) + 2px);width:76px;height:84px;border-radius:16px;background:#a9221938}
+html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) + 107px);bottom:calc(var(--sb) + 98px);width:76px;height:54px;border-radius:14px;font-size:16px;background:#17120f33}
 html.game.touch body.drive #pedals button:is(.on,:active){background:var(--leaf);color:var(--ink);border-color:var(--ink);text-shadow:none}
-#g-nitro{inset-inline-end:calc(var(--side) + 12px);bottom:calc(var(--sb) + 124px);width:60px;height:60px;background:conic-gradient(#1d62c499 calc(var(--full,1)*360deg),#17120f33 0)}
+#g-nitro{inset-inline-end:calc(var(--side) + 17px);bottom:calc(var(--sb) + 138px);width:60px;height:60px;background:conic-gradient(#1d62c499 calc(var(--full,1)*360deg),#17120f33 0)}
 #g-nitro.on{background:var(--leaf)}
-#g-out{inset-inline-end:calc(var(--side) + 96px);bottom:calc(var(--sb) + 160px);width:76px;height:46px;border-radius:14px;font:400 16px/1.05 "G Hub",sans-serif;text-transform:uppercase;background:#17120f33;border-width:1px;text-shadow:0 0 3px #000}
+#g-out{inset-inline-end:calc(var(--side) + 107px);bottom:calc(var(--sb) + 160px);width:76px;height:46px;border-radius:14px;font:400 16px/1.05 "G Hub",sans-serif;text-transform:uppercase;background:#17120f33;border-width:1px;text-shadow:0 0 3px #000}
 #g-out.call{background:var(--leaf);color:var(--ink);border:2px solid var(--ink);box-shadow:0 0 0 1.5px #fff;text-shadow:none}
 html.calm :is(#g-side,#g-purse,#g-speed,#g-nitro){opacity:.35;transition:opacity .5s}
 html:not(.calm) :is(#g-side,#g-purse,#g-speed){transition:opacity .12s}
@@ -457,11 +457,11 @@ html.touch.driving.lefty #g-speed{left:auto;right:calc(var(--side) + 80px);trans
 html.game.touch body.drive #steerPad{--sw:160px}
 html.game.touch.steer-s body.drive #steerPad{--sw:140px}
 html.game.touch.steer-l body.drive #steerPad{--sw:182px}
-html.game.touch body.drive #pedals #pedalGas{width:78px}
-html.game.touch body.drive #pedals #pedalBrake{inset-inline-end:calc(var(--side) + 88px);width:70px}
-html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) + 88px);width:70px}
-#g-nitro{inset-inline-end:calc(var(--side) + 9px)}
-#g-out{inset-inline-end:calc(var(--side) + 88px);width:70px}
+html.game.touch body.drive #pedals #pedalGas{width:88px}
+html.game.touch body.drive #pedals #pedalBrake{inset-inline-end:calc(var(--side) + 98px);width:70px}
+html.game.touch body.drive #pedals #pedalHand{inset-inline-end:calc(var(--side) + 98px);width:70px}
+#g-nitro{inset-inline-end:calc(var(--side) + 14px)}
+#g-out{inset-inline-end:calc(var(--side) + 98px);width:70px}
 html.game.touch body #gunTouch #fireBtn{inset-inline-end:var(--side);bottom:calc(var(--sb) + 130px)}
 html.game.touch body #gunTouch #gunBtn{inset-inline-end:calc(var(--side) + 88px)}
 html.game.touch body:not(.armed) #gunTouch #gunBtn{inset-inline-end:calc(var(--side) + 29px)}
@@ -512,7 +512,7 @@ html.choosing :is(#g-mini,#g-side,#g-purse){display:none!important}
 }
 @media(orientation:landscape) and (max-height:360px){
 html.game.touch body #gunTouch #gunBtn,#g-run{bottom:calc(var(--sb) + 122px)}
-#g-out{inset-inline-end:calc(var(--side) + 178px);bottom:calc(var(--sb) + 98px)}
+#g-out{inset-inline-end:calc(var(--side) + 189px);bottom:calc(var(--sb) + 98px)}
 html.peek :is(#g-run,#g-act,#g-also){display:none!important}
 html.peek.lefty body #gunTouch #gunBtn{display:none}
 #g-goal span,.gauge span{display:none}
@@ -525,7 +525,7 @@ html.touch:not(.bars,.choosing) #g-say .bust{width:44px;height:49px}
 html.touch:not(.bars,.choosing) #g-say p{font-size:14px;line-height:1.14}
 html.touch:not(.bars,.choosing) #g-say .speech{padding:10px 9px 2px 14px}
 html.steer-l{--sw:200px}
-#g-nitro{bottom:calc(var(--sb) + 116px);width:54px;height:54px}
+#g-nitro{bottom:calc(var(--sb) + 130px);width:54px;height:54px}
 html.game #gunHud{font-size:17px;padding:4px 8px 1px}
 }
 @media(orientation:landscape) and (max-width:720px){

@@ -1,3 +1,4 @@
+import { TEST } from '../tour.js';
 import { icon } from './ui-icons.js';
 import { cast, face, nameOf, colourOf } from './ui-faces.js';
 import { createMap } from './ui-map.js';
@@ -12,6 +13,7 @@ const html = document.documentElement;
 export function create(G) {
   const root = document.createElement('div'), cfg = G.keep('ui', { steer: 'm', look: 'm', left: false, difficulty: 1, haptics: true, started: false, spot: null });
   const touch = matchMedia('(pointer:coarse)').matches || G.mobile && navigator.maxTouchPoints > 0;
+  if (TEST && touch && !cfg.thumbs) { cfg.steer = 'l'; cfg.look = 's'; cfg.thumbs = true; }
   root.id = 'game-ui'; html.classList.add('game'); html.classList.toggle('touch', touch); document.body.append(root);
   const make = (tag, cls = '', inner = '', into = root) => { const e = document.createElement(tag); if (cls) e.className = cls; if (inner) e.innerHTML = inner; if (tag === 'button') e.type = 'button'; into?.append(e); return e; };
   const write = (el, text) => { text = String(text); if (el.textContent !== text) el.textContent = text; };
