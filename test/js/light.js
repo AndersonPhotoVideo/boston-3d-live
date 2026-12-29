@@ -1,3 +1,4 @@
+import { NEW_CITY } from './which-city.js';
 import * as T from 'three';
 import { rest, through } from './sight.js';
 import { createWet, WET_MIX, WET_PARS } from './wet.js';
@@ -52,7 +53,7 @@ float field(vec2 p){
 `;
 
 export function lightCity(scene, renderer, mobile) {
-  const tiled = new URLSearchParams(location.search).get('city') === 'one';
+  const tiled = NEW_CITY;
   const slim = mobile && new URLSearchParams(location.search).get('tex') !== 'plain';
   if (slim) T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('step( compare, unpackRGBAToDepth( texture2D( depths, uv ) ) )', 'step( compare, texture2D( depths, uv ).r )');
   const sun = new T.DirectionalLight(0xffdbaf, 3.65);

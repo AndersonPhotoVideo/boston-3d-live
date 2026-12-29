@@ -1,3 +1,4 @@
+import { NEW_CITY } from './which-city.js';
 import {parkland,preparePark,prepareRamp,stateFront,zakim} from './river-parks.js';
 import {waterfront, reflection} from './waterfront.js';
 import {buildOverpasses} from './overpasses.js';
@@ -57,7 +58,7 @@ import {squeeze,press,early} from './squeeze.js';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 // A touchscreen on a desktop need not put it in the phone preset.
-const one=params.get('city')==='one';
+const one=NEW_CITY;
 const quality=params.get('q');
 const mobile=quality==='low'||(quality!=='high'&&
   (matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1&&innerWidth<1024));
