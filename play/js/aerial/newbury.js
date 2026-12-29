@@ -30,9 +30,12 @@ export const covenant = {
     wall(F, k, 'E', 3.5, 22.7, 42.5, 0, eave, S);
     gable(F, k, 'E', 3.5, 22.7, 42.5, eave, eave, ridge, cv.stone, SURF.RUSTIC);
     wall(F, k, 'S', 24.25, 36.2, 3.5, 7.2, eave, S);
+    gable(F, k, 'W', 3.5, 22.7, 0, eave, eave, ridge, cv.stone, SURF.RUSTIC);
+    wall(F, k, 'S', 0, 8.75, 3.5, 8, eave, S);
     roof(F, k, { ...NAVE, ridge: 'u', yEave: eave, yRidge: ridge, colour: cv.slate });
     // ---- Transept: gable on Newbury and another on the north side
     wall(F, k, 'S', TRAN.u0, TRAN.u1, 0, 0, eave, S);
+    for (const [side, u] of [['W', TRAN.u0], ['E', TRAN.u1]]) wall(F, k, side, 0, 3.5, u, 0, eave, S);
     gable(F, k, 'S', TRAN.u0, TRAN.u1, 0, eave, eave, 24.5, cv.stone, SURF.RUSTIC);
     gable(F, k, 'N', TRAN.u0, TRAN.u1, 22.7, eave, eave, 24.5, cv.stone, SURF.RUSTIC);
     roof(F, k, { u0: TRAN.u0, u1: TRAN.u1, n0: 0, n1: 22.7, ridge: 'n', yEave: eave, yRidge: 24.5, colour: cv.slate });

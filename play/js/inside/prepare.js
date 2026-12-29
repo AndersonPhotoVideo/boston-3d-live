@@ -37,7 +37,7 @@ export async function prepare(id, mobile) {
   };
   const signs = kit.signs.map(s => {
     const mid = [0, 1, 2].map(j => (s.p[0][j] + s.p[2][j]) / 2), [lit, sun] = s.glow ? [[0, 0, 0], [0, 0, 0]] : probe(s.room, mid, s.n, hypot(s.p[0][0] - s.p[2][0], s.p[0][1] - s.p[2][1], s.p[0][2] - s.p[2][2]) / 2);
-    return { room: s.room, p: s.p, n: s.n, glow: s.glow, clear: s.clear, lit, sun, image: painted(s, mobile ? .5 : 1) };
+    return { room: s.room, p: s.p, n: s.n, glow: s.glow, clear: s.clear, lit, sun, fade: s.fade && s.p.map(p => probe(s.room, p, s.n, .4)), image: painted(s, mobile ? .5 : 1) };
   });
   const { panes, floors, walls, doors, lifts, paths, acts, folk } = kit;
   return { rooms, signs, panes, floors, walls, doors, lifts, paths, acts, folk, baked: !!baked };

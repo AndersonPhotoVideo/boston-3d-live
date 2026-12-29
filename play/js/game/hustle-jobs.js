@@ -34,7 +34,7 @@ export function createJobs(G, { marks, count, record, prizes, meter }) {
   function clean() { const j = job; if (!j) return; drop(); for (const x of j.own) try { x?.free?.(); } catch {} const U = ui(); U?.timer?.(null); U?.objective?.(null); for (const m of ['soup', 'mood', 'wreckage']) U?.meter?.(m, null); U?.prompt?.('hustle', null); G.mods.sound?.music?.(null); waits = []; }
 
   async function begin(kind, at = null) {
-    if (job || !KINDS[kind] || !G.claim('job')) return false; const j = job = { kind, own: [], at, t: 0, clock: 0, hits: 0, q: 1, tricks: 0 }; ui()?.phone?.close?.(); unoffer(); ui()?.prompt?.('hustle-offer', null); G.emit('job', { kind, state: 'start' }); if (G.me.car && G.mods.motors?.damage > .35) { G.mods.motors.repair?.(); ui()?.toast?.('The boss sprang for duct tape.', { icon: 'wrench', ms: 2600 }); }
+    if (job || !KINDS[kind] || !G.claim('job')) return false; const j = job = { kind, own: [], at, t: 0, clock: 0, hits: 0, q: 1, tricks: 0 }; ui()?.phone?.close?.(); unoffer(); ui()?.prompt?.('hustle-offer', null); G.emit('job', { kind, state: 'start' }); if (G.me.car && G.mods.motors?.damage > .35) { G.mods.motors.repair?.(); ui()?.toast?.('The boss sprang for duct tape.', { icon: 'wrench', ms: 2600, soft: true }); }
     let res = null, why = '';
     try { res = await RUN[kind](j); } catch (e) { if (e === Quit) why = j.why || 'quit'; else if (typeof e === 'string') why = e; else { console.error('side job', e); why = 'Something broke. Not you, for once.'; } }
     if (job !== j) return false; clean(); job = null; look = G.time + 2;
@@ -48,12 +48,12 @@ export function createJobs(G, { marks, count, record, prizes, meter }) {
   const RUN = {
     async food(j) {
       const col = KINDS.food.colour; j.soup = 100; let tips = 0, drops = 3, last = j.at || G.me, base = 0; const dish = pick(FOOD);
-      j.onHit = f => { const n = min(45, f * 3.2); j.soup = max(0, j.soup - n); sound('splash', { vol: .4 }); ui()?.toast?.(pick(['That was the soup.', 'Bag\'s leaking!', 'It\'s stew now.']), { icon: 'food', tone: 'bad', ms: 1500 }); };
+      j.onHit = f => { const n = min(45, f * 3.2); j.soup = max(0, j.soup - n); sound('splash', { vol: .4 }); ui()?.toast?.(pick(['That was the soup.', 'Bag\'s leaking!', 'It\'s stew now.']), { icon: 'food', tone: 'bad', ms: 1500, soft: true }); };
       ui()?.toast?.(`Order up: ${dish}`, { icon: 'food', ms: 4200 }); G.mods.sound?.music?.('comedy');
       for (let n = 0; n < drops; n++) {
         const s = far(260, 620, n ? last : null), len = G.dist(s); last = s; target(s, 'Hungry person', col); act(pick(['student', 'banker', 'local', 'jogger', 'tourist']), kerb(s), { yaw: s.yaw + (s.side > 0 ? -1.57 : 1.57), play: 'wave' }); base += 25 + len * .07;
         ui()?.objective?.(`${s.street}`, { sub: `Drop ${n + 1} of ${drops}. Keep it level.` }); limit(j, len * 1.35 / 8.6 + 22); await until(there()); sound('coin'); const q = j.soup / 100, late = max(0, min(1, j.clock / 12)); tips += (12 + len * .04) * q * (.5 + late * .5); const mood = q > .75 ? 'good' : q > .35 ? 'ok' : 'bad';
-        ui()?.toast?.(pick(THANKS[mood]), { icon: 'speech', tone: mood === 'bad' ? 'bad' : 'good', ms: 3200 }); j.own.at(-1)?.play?.(mood === 'bad' ? 'talk' : 'cheer'); if (n < drops - 1) j.soup = min(100, j.soup + 25);
+        ui()?.toast?.(pick(THANKS[mood]), { icon: 'speech', tone: mood === 'bad' ? 'bad' : 'good', ms: 3200, soft: true }); j.own.at(-1)?.play?.(mood === 'bad' ? 'talk' : 'cheer'); if (n < drops - 1) j.soup = min(100, j.soup + 25);
       }
       const q = j.soup / 100; return { q, pay: base + tips * 1.6, title: 'Soup\'s on', sub: q > .8 ? 'Hot, whole, and only mildly illegal.' : q > .4 ? 'Some of it arrived in the bag.' : 'You delivered a smell.', stats: [['Soup left', round(j.soup) + '%'], ['Tips', '$' + round(tips * 1.6)]] };
     },
@@ -63,7 +63,7 @@ export function createJobs(G, { marks, count, record, prizes, meter }) {
       ui()?.prompt?.('hustle', null); if (man?.to) await Promise.race([man.to(G.there(G.me.x, G.me.z), { speed: 3, stop: 1.6 }), G.wait(3)]); man?.free?.(); sound('door'); const to = far(520, 1150, at), len = G.dist(to); target(to, 'Drop-off', col); G.mods.sound?.music?.('chase');
       say(f, f.open); ui()?.objective?.(to.street, { sub: { speed: 'Wants speed', smooth: 'Wants it smooth', tricks: 'Wants tricks' }[f.want] }); limit(j, f.want === 'speed' ? len * 1.35 / 10 + 18 : len * 1.35 / 8 + 24); j.talk = G.time + 9;
       j.onHit = p => mood(p > 3 ? f.want === 'tricks' ? -4 : -min(30, p * 2.4) : 0); j.onTrick = t => mood(f.want === 'smooth' ? -4 : f.want === 'tricks' ? 9 : 3);
-      j.tick = dt => { const v = abs(G.me.speed), g = abs((G.session?.car.yawRate || 0) * v); if (f.want === 'speed') mood((v > 16 ? 3.2 : v > 9 ? .8 : -1.5) * dt); else if (f.want === 'smooth') mood((g > 8 ? -6 : v > 24 ? -2 : 1.6) * dt); else mood(-1 * dt); if (j.mood <= 0) { j.why = f.id === 'cake' ? 'Maureen walked. With the cake.' : 'Your fare jumped out at a light.'; fail(j.why); } if (G.time > j.talk) { j.talk = G.time + 12 + random() * 5; say(f, pick(j.mood > 55 ? f.good : f.bad)); } };
+      j.tick = dt => { const v = abs(G.me.speed), g = abs((G.session?.car.yawRate || 0) * v); if (f.want === 'speed') mood((v > 16 ? 3.2 : v > 9 ? .8 : -1.5) * dt); else if (f.want === 'smooth') mood((g > 8 ? -6 : v > 24 ? -2 : 1.6) * dt); else mood(-1 * dt); if (j.mood <= 0) { j.why = f.id === 'cake' ? 'Maureen walked. With the cake.' : 'Your fare jumped out at a light.'; fail(j.why); } if (G.time > j.talk) { j.talk = G.time + 12 + random() * 5; say(f, pick(j.mood > 55 ? f.good : f.bad), true); } };
       await until(() => G.me.car && there(9, 3)()); const q = j.mood / 100, stars = max(1, min(5, round(1 + q * 4))); save.stars += stars; save.rides++; act(f.look, kerb(to), { play: q > .5 ? 'cheer' : 'talk' }); sound('door'); say(f, f.end[q > .5 ? 0 : 1]);
       return { q, pay: 45 + len * .1 + q * 110, title: '★'.repeat(stars) + '☆'.repeat(5 - stars), sub: `Reviewed by ${f.name}.`, stats: [['Mood', round(j.mood) + '%'], ['Average', (save.stars / save.rides).toFixed(1)]] };
     },
@@ -72,11 +72,11 @@ export function createJobs(G, { marks, count, record, prizes, meter }) {
       const car = M.spawn(kind, { spot: at, yaw: at.yaw, paint, speed: 0 }); if (!car) throw 'Somebody else stole it first.'; car.keep = true; car.stop?.(); j.own.push({ free() { car.keep = false; if (!car.driven) car.free(); } }); target(at, 'The car', col); ui()?.objective?.(title, { sub: `Parked on ${at.street}. Take it.` }); limit(j, G.dist(at) * 1.4 / 9 + 50); j.car = car;
       await until(() => { if (car.wrecked) throw 'You wrecked the thing you were getting back.'; return car.driven; }); G.mods.sound?.music?.('chase'); sound('buy'); const len = G.dist(lot); target(lot, 'Repo Depot', col); ui()?.objective?.('Repo Depot', { sub: 'The owner noticed. Shake him.' }); limit(j, len * 1.4 / 8.5 + 35); M.repair?.();
       const spot = M.place?.(28, 60, false) || { spot: at, yaw: at.yaw }; const mad = M.spawn('goon', { spot: spot.spot, yaw: spot.yaw, speed: 6 }); if (mad) { mad.keep = true; mad.chase?.({ aggression: .35 + min(.4, save.done.repo * .05) }); j.own.push({ free() { mad.keep = false; mad.stop?.(); G.after(8, () => mad.gone || mad.free?.()); } }); }
-      const yells = ['HEY! I got two payments left!', 'That\'s my emotional support vehicle!', 'I know where you... where do you live?!', 'My sandwich is in there!']; j.talk = G.time + 7; j.tick = () => { if (G.time > j.talk) { j.talk = G.time + 11; ui()?.toast?.('"' + pick(yells) + '"', { icon: 'speech', tone: 'bad' }); } }; j.gauge = true;
+      const yells = ['HEY! I got two payments left!', 'That\'s my emotional support vehicle!', 'I know where you... where do you live?!', 'My sandwich is in there!']; j.talk = G.time + 7; j.tick = () => { if (G.time > j.talk) { j.talk = G.time + 11; ui()?.toast?.('"' + pick(yells) + '"', { icon: 'speech', tone: 'bad', soft: true }); } }; j.gauge = true;
       await until(() => { if (M.wrecked) throw 'That car is a cube now. Depot does not want a cube.'; return G.me.car && there(9, 4)(); }); const q = max(.1, 1 - (M.damage || 0)); return { q, pay: 120 + len * .15 + q * 150, title: 'Repossessed', sub: q > .8 ? 'Not a scratch. Suspicious.' : 'It was like that when you got it.', stats: [['Condition', round(q * 100) + '%'], ['Time', floor(j.t / 60) + ':' + String(floor(j.t % 60)).padStart(2, '0')]] };
     },
   };
-  function say(f, text) { const secs = G.mods.sound?.speak?.(text, { who: f.voice }) || 0; ui()?.toast?.(`"${text}"`, { icon: 'speech', ms: max(4600, secs * 1000 + 400) }); }
+  function say(f, text, soft = false) { const secs = G.mods.sound?.speak?.(text, { who: f.voice }) || 0; ui()?.toast?.(`"${text}"`, { icon: 'speech', ms: max(4600, secs * 1000 + 400), soft }); }
   function mood(n) { if (job?.mood == null) return; job.mood = max(0, min(100, job.mood + n)); }
   function limit(j, s) { j.clock = s * [1.35, 1.1, .92][ui()?.difficulty ?? 1]; ui()?.timer?.(j.clock); j.timed = true; }
   function fail(why) { const w = waits; waits = []; for (const o of w) o.no(why); }

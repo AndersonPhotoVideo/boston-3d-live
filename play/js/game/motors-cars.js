@@ -1,5 +1,5 @@
 import { carSteps, KINDS } from '../life/traffic-cars.js';
-import { overlap, touch, collideCars, result, scrape, blowOn, createTosser } from '../life/traffic-crash.js';
+import { overlap, touch, gapTo, collideCars, result, scrape, blowOn, createTosser } from '../life/traffic-crash.js';
 import { real } from '../drive/body.js';
 import { pace } from '../steps.js';
 import { onTod } from '../night.js';
@@ -55,6 +55,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
       for (const l of u.lights || []) l.visible = false;
     } catch (e) { console.error('game motors', e); }
   }
+  const next = (x, z, far) => sim ? sim.kin.filter(k => k.on && abs(k.x - x) + abs(k.z - z) < far && k.solid()) : [];
   function seen(c, on) { if (!sim) return; const i = sim.guests.indexOf(c); if (on && i < 0) sim.guests.push(c); if (!on && i >= 0) sim.guests.splice(i, 1); }
   function follow() {
     const now = G.life?.traffic?.sim || null; if (now === sim) return;
@@ -71,7 +72,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
   function api(c) {
     Object.defineProperties(c, { spot: { get: () => G.there(c.x, c.z) }, yaw: { get: () => c.h }, speed: { get: () => c.vf }, alive: { get: () => !c.gone && !c.wrecked }, dist: { get: () => far(c) } });
     c.follow = (where, o = {}) => { c.opts = { speed: 11, ...o }; c.legal = o.legal ?? c.opts.speed <= 18; c.way = [].concat(where); c.wayAt = 0; c.path = null; c.job = 'follow'; c.brakeAll = false; return new Promise(ok => { c.done = ok; }); };
-    c.chase = (o = {}) => { c.opts = { aggression: .5, ...o }; c.job = 'chase'; c.path = null; c.cool = 1 + random() * 2; c.lights = !!c.bar; if (c.bar === 'police') c.siren(true); return c; };
+    c.chase = (o = {}) => { c.opts = { aggression: .5, ...o }; c.job = 'chase'; c.path = null; c.retry = 0; c.cool = 1 + random() * 2; c.lights = !!c.bar; if (c.bar === 'police') c.siren(true); return c; };
     c.flee = (o = {}) => { c.opts = { speed: 0, ...o }; c.job = 'flee'; c.path = null; return c; };
     c.park = () => { c.job = 'park'; c.path = null; c.parkT = 0; return c; };
     c.stop = () => { c.job = 'stop'; return c; };
@@ -104,7 +105,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
     fx.boom(x, y, z, power); sounds()?.play?.('boom', { at: G.there(x, z), vol: 1 }); prey.shake(clamp(1.3 - hypot(x - G.me.x, z - G.me.z) / 55, 0, 1));
     const R = 9 * power;
     for (const o of list) if (o !== except && !o.driven) blast(o, 'shove');
-    if (sim) for (const o of sim.list) blast(o, 'knock');
+    if (sim) for (const o of [...sim.list, ...next(x, z, R * 1.5)]) blast(o, 'knock');
     function blast(o, how) {
       const dx = o.x - x, dz = o.z - z, d = hypot(dx, dz); if (d > R || d < .01) return; const k = (1 - d / R) * 11 * power / max(1, (o.mass || (o.hl > 4 ? 7000 : 1500)) / 1500);
       if (how === 'knock') o.knock(dx / d * k, dz / d * k, x, z); else { shove(o, dx / d * k, dz / d * k, x, z); damage(o, (1 - d / R) * .75, by); }
@@ -181,6 +182,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
       best = o; bf = f; bl = at; bv = vo; out.wide = ow;
     };
     if (sim) for (const o of sim.list) test(o, o.vx, o.vz);
+    for (const o of next(c.x, c.z, look * 1.5 + 8)) test(o, o.vx, o.vz);
     for (const o of list) if (o !== c && !o.driven && o !== skip) test(o, o.vx, o.vz);
     if (!skip || skip !== prey) { if (prey.car || c.job === 'follow' || c.job === 'park') test(prey, prey.vx, prey.vz); }
     if (prey.box) test(prey.box, 0, 0);
@@ -317,8 +319,20 @@ export function createCars(G, { floor, fx, bars, prey }) {
     }
     if (d > (o.reach || 170) && !o.stay || c.lost > 4.5 && d > 60 && !o.stay || c.backs > 2 && d > 28) { c.away += dt; if (c.away > .8 && !visible(c.x, c.z)) { c.away = 0; if (relocate(c)) return COAST; } } else c.away = 0;
     const tx = prey.x + prey.vx * 1.2, tz = prey.z + prey.vz * 1.2;
-    if (!c.path || clock > c.planAt && (hypot(tx - c.pathX, tz - c.pathZ) > 22 || c.path.off > 12 || c.path.n - c.path.i < 5)) { c.planAt = clock + .7 + random() * .5; plan(c, tx, tz); }
-    if (!c.path) { const steer = steerAt(c, tx, tz); return drive(c, dt, 14, steer); }
+    const reroute = c.path ? clock > c.planAt && (hypot(tx - c.pathX, tz - c.pathZ) > 22 || c.path.off > 12 || c.path.n - c.path.i < 5) : !G.city.one || !(c.retry > clock);
+    if (reroute) { c.planAt = clock + .7 + random() * .5; plan(c, tx, tz); }
+    if (!c.path) {
+      if (!G.city.one) return drive(c, dt, 14, steerAt(c, tx, tz));
+      if (!(c.retry > clock)) c.retry = clock + .45;
+      const h = atan2(tx - c.x, c.z - tz), look = min(d, 7 + c.v * .55);
+      const steer = steerAt(c, c.x + sin(h) * look, c.z - cos(h) * look);
+      if (clock >= c.feelAt) {
+        c.feelAt = clock + .12;
+        c.room = clearRun(c, h, min(d, 65));
+      }
+      return drive(c, dt, min(top, abs(c.err) > .65 ? 12 : Math.sqrt(18 * max(2, c.room - 3))), steer);
+    }
+    c.retry = 0;
     return ride(c, dt, max(top, base), 9.5);
   }
   function relocate(c, lo = 55, hi = 115) {
@@ -327,13 +341,28 @@ export function createCars(G, { floor, fx, bars, prey }) {
   }
   function place(lo, hi, c, ahead = false) {
     const g = roads(G.city.world), found = []; const v = max(6, prey.speed * .8);
+    const occupied = (x, z) => visible(x, z) || blocked(G.city.world, x, z, 1.6) || list.some(o => o !== c && hypot(o.x - x, o.z - z) < 11) || sim?.list.some(o => hypot(o.x - x, o.z - z) < 9);
+    if (G.city.one && prey.car) {
+      const road = nearest(g, prey.x, prey.z);
+      if (road && road.d < road.e.w * .5 + 2) {
+        const sign = (road.ux * sin(prey.h) - road.uz * cos(prey.h) < 0 ? -1 : 1) * (ahead ? 1 : -1);
+        const end = road.e.pts[sign > 0 ? road.i : road.i - 1];
+        const length = min(hi, hypot(end[0] - road.x, end[1] - road.z));
+        for (let s = lo + 2; s < length; s += 12) {
+          const x = road.x + road.ux * sign * s, z = road.z + road.uz * sign * s;
+          if (hypot(x - prey.x, z - prey.z) >= hi) break;
+          if (occupied(x, z)) continue;
+          return { x, z, h: atan2(-sign * road.ux, sign * road.uz), v };
+        }
+      }
+    }
     for (const e of g.edges) {
       const a = e.pts[0]; if (abs(a[0] - prey.x) > hi + 200 || abs(a[1] - prey.z) > hi + 200) continue;
       for (let i = 1; i < e.pts.length; i++) { const p = e.pts[i - 1], q = e.pts[i], x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, d = hypot(x - prey.x, z - prey.z); if (d > lo && d < hi) found.push([x, z, atan2(q[0] - p[0], -(q[1] - p[1])), d, ((x - prey.x) * prey.vx + (z - prey.z) * prey.vz) / d / (prey.speed || 1)]); }
     }
     found.sort((a, b) => (ahead ? b[4] - a[4] : a[4] - b[4]) * 30 + (a[3] - b[3]) * .2 + random() * 16 - 8);
     for (const [x, z, h] of found.slice(0, 24)) {
-      if (visible(x, z) || blocked(G.city.world, x, z, 1.6) || list.some(o => o !== c && hypot(o.x - x, o.z - z) < 11) || sim?.list.some(o => hypot(o.x - x, o.z - z) < 9)) continue;
+      if (occupied(x, z)) continue;
       const t = atan2(prey.x - x, -(prey.z - z)); return { x, z, h: abs(wrap(t - h)) > PI / 2 ? wrap(h + PI) : h, v };
     }
     return null;
@@ -385,8 +414,8 @@ export function createCars(G, { floor, fx, bars, prey }) {
         for (let s = 0; s < n && !c.gone; s++) body(c, dt / n, on.gas, on.turn, on.hand);
         heal(c);
         c.mode = c.wrecked || c.v < .4 ? 2 : 0;
-        if (sim && hypot(c.vx, c.vz) + 1 > .3) for (const o of sim.list) { const hit = bump(c, o, false); if (hit > 3) { damage(c, (hit - 3) * .006, 'traffic'); knockFx(c, hit); } }
-        if (c.v > 3.5 && d < 120) { const folk = G.life?.people; if (folk) for (const a of folk.list) if (abs(a.x - c.x) + abs(a.z - c.z) < 6) { const dx = a.x - c.x, dz = a.z - c.z, s = sin(c.h), k = -cos(c.h); if (abs(dx * s + dz * k) < c.hl + .1 && abs(-dx * k + dz * s) < c.hw + .15) folk.shot?.(a, c.vx + dx * .5, c.vz + dz * .5, min(9, c.v * .7)); } }
+        if (sim && hypot(c.vx, c.vz) + 1 > .3) for (const o of [...sim.list, ...next(c.x, c.z, 24)]) { const hit = bump(c, o, false); if (hit > 3) { damage(c, (hit - 3) * .006, 'traffic'); knockFx(c, hit); } }
+        if (c.v > 3.5 && d < 120 && !c.soft) { const folk = G.life?.people; if (folk) for (const a of folk.list) if (abs(a.x - c.x) + abs(a.z - c.z) < 6) { const dx = a.x - c.x, dz = a.z - c.z, s = sin(c.h), k = -cos(c.h); if (abs(dx * s + dz * k) < c.hl + .1 && abs(-dx * k + dz * s) < c.hw + .15) folk.shot?.(a, c.vx + dx * .5, c.vz + dz * .5, min(9, c.v * .7)); } }
       }
       for (let j = i - 1; j >= 0; j--) { const o = list[j]; if (o.driven) continue; const hit = bump(c, o, true); if (hit > 3) { damage(c, (hit - 3) * .007, o); damage(o, (hit - 3) * .007, c); knockFx(c, hit); } }
       if (c.hp < .5 && !c.wrecked && d < 140) { c.puff += dt * (c.hp < .25 ? 9 : 5); while (c.puff > 1) { c.puff--; const s = sin(c.h) * (c.hl - .7), k = -cos(c.h) * (c.hl - .7); fx.smoke(c.x + s, c.lift.y + 1, c.z + k, c.hp < .25 ? .9 : .3, 1, c.vx, c.vz); } }
@@ -402,18 +431,25 @@ export function createCars(G, { floor, fx, bars, prey }) {
 
   const at = new T.Vector3(), R = new T.Vector3(), U = new T.Vector3(), Fv = new T.Vector3();
   function shade(c) { const s = art.sun, flat = hypot(s.x, s.z) || 1, dx = s.x / flat, dz = s.z / flat, up = s.y / flat; for (let d = 3; d < 60 && d * up < 60; d += 6) { const b = G.city.world.buildingAt(c.x + dx * d, c.z + dz * d); if (b && b.h > c.y + d * up) return 0; } return 1; }
-  function hides(c) {
-    if (!prey.car || c.x === prey.x) return false; const p = camera.position; if (abs(c.x - p.x) + abs(c.z - p.z) > 16 || p.y > c.lift.y + c.H + 1.4) return false;
-    const s = sin(c.h), k = -cos(c.h), len = hypot(prey.x - p.x, prey.z - p.z) || 1, end = max(0, 1 - (prey.hl + .9) / len);
-    for (let i = -1; i < 6; i++) { const t = i * .2 * end, dx = p.x + (prey.x - p.x) * t - c.x, dz = p.z + (prey.z - p.z) * t - c.z, y = p.y + (c.lift.y + .9 - p.y) * max(0, t) * .6; if (abs(dx * s + dz * k) < c.hl + .5 && abs(-dx * k + dz * s) < c.hw + .55 && y < c.lift.y + c.H + .7) return true; }
-    return false;
+  function over(eye, rise) {
+    let up = 0;
+    for (const c of list) {
+      c.cover = false; if (!eye || !prey.car || c.driven || c.hidden) continue; const ax = prey.x - c.x, az = prey.z - c.z, bx = eye.x - prey.x, bz = eye.z - prey.z, D = hypot(bx, bz); if (D < 1 || abs(ax) + abs(az) > 24) continue;
+      const s = sin(c.h), k = -cos(c.h), roof = c.lift.y + c.H; let t0 = 0, t1 = 1;
+      for (const [o, d, r] of [[ax * s + az * k, bx * s + bz * k, c.hl + .2], [-ax * k + az * s, -bx * k + bz * s, c.hw + .1]]) { if (abs(d) < 1e-6) { if (abs(o) > r) t0 = 2; continue; } const m = (-r - o) / d, n = (r - o) / d; t0 = max(t0, min(m, n)); t1 = min(t1, max(m, n)); }
+      if (t0 >= t1) continue;
+      const low = c.lift.y + .6, sight = low + (roof + .1 - low) * D / max(t0 * D + .9, prey.hl + .5), need = max(sight, t1 >= 1 ? roof + .75 : 0) - eye.y;
+      up = max(up, need); c.cover = need - rise > .3;
+    }
+    return min(up, 2.2);
   }
+  const reach = c => gapTo(c, prey.x, prey.z) - prey.hl < 3 + max(0, hypot(c.vx - prey.vx, c.vz - prey.vz)) * .6;
   let frameDt = 0;
   const sun = c => { if (clock > c.due) { c.due = clock + .45 + c.id * .02; c.aim = shade(c); } return c.lit += (c.aim - c.lit) * min(1, frameDt * 5); };
   function draw(dt) {
     frameDt = dt; drawn.length = 0;
     for (const c of list) {
-      if (!c.driven) c.fade += ((hides(c) ? .16 : 1) - c.fade) * min(1, dt * 9);
+      if (!c.driven) c.fade += ((c.cover && prey.car && !reach(c) ? .62 : 1) - c.fade) * min(1, dt * 9);
       if (c.hidden) { if (c.group && !c.rig) c.group.visible = false; continue; }
       if (c.group) {
         const g = c.group; if (!c.driven) {
@@ -433,6 +469,6 @@ export function createCars(G, { floor, fx, bars, prey }) {
     bars.flush();
   }
   function home(move, turn) { for (const c of list) { [c.x, c.z] = move(c.x, c.z); if (c.okX !== undefined) { [c.okX, c.okZ] = move(c.okX, c.okZ); c.okH = wrap(c.okH + turn); } c.h = wrap(c.h + turn); const s = sin(turn), k = cos(turn), vx = c.vx * k - c.vz * s; c.vz = c.vx * s + c.vz * k; c.vx = vx; c.path = null; c.parkAt = null; c.lift.live = false; } }
-  return { valet(n) { want = n; }, list, make, free, step, draw, home, wreck, boom, damage, shove, bump, place, visible, dress, seen, loading, roads: () => roads(G.city.world), get sim() { return sim; }, get art() { return art; }, get clock() { return clock; } };
+  return { valet(n) { want = n; }, list, make, free, step, draw, over, home, wreck, boom, damage, shove, bump, next, place, visible, dress, seen, loading, roads: () => roads(G.city.world), get sim() { return sim; }, get art() { return art; }, get clock() { return clock; } };
 }
 export { streetSpec, nameOf, KINDS };

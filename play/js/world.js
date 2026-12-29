@@ -3,16 +3,19 @@
 // Frame: metres, +X east along Comm Ave, -Z north, +Y up. Road surface y = 0, sidewalk level y = 0.15.
 import { owner, corners, within, margin, storeys, southTerrace, dormitory, MAPS, convert } from './aerial/maps.js';
 import { builtOf } from './aerial/northend-data.js';
-import { applySurface, SURF, SURF_U } from './surfaces.js';
+import { applySurface, wetPaint, SURF, SURF_U } from './surfaces.js';
 import { MODE as FACADES, PROTECTED as KEEP, classify as facadeFrom, kept as facadeKept } from './facade-data.js';
 import { planOverpasses } from './overpasses.js';
 import { carry, bridged, landing } from './aerial/decks.js';
 import { carried, replaced } from './aerial/flyovers.js';
 import { finish, pace } from './steps.js';
 import { paving, outline, leave, placeRamps, drawKerbs, levels, pack } from './kerbs.js';
-import { isNarrow } from './narrow-rows.js';
+import { isNarrow, laneStep } from './narrow-rows.js';
 import { JOINS } from './kerb-joins.js';
-import { refine } from './crest.js';
+import { blocks, carve, lining, remade } from './passage.js';
+import { VERGES } from './road-verges.js';
+import { refine, sheet } from './crest.js';
+import { share } from './squeeze.js';
 
 export function createWorld(THREE, BGU, B, opts = {}) { return finish(worldSteps(THREE, BGU, B, opts)); }
 // The same, a piece at a time (js/steps.js): walk.js builds the next district this way while you walk towards it.
@@ -35,8 +38,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     path: applySurface(THREE, new THREE.MeshStandardMaterial({ color: port ? 0x555557 : 0xa68c68, roughness: 0.95 }), port ? SURF.ASPHALT : SURF.GRAVEL),
     river: new THREE.MeshStandardMaterial({ color: 0x2c4152, roughness: 0.15, metalness: 0.1 }),
     water: new THREE.MeshStandardMaterial({ color: 0x33484f, roughness: 0.1, metalness: 0.1 }),
-    white: new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 }),
-    yellow: new THREE.MeshStandardMaterial({ color: 0xd9a520, roughness: 0.7 }),
+    white: wetPaint(new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 })),
+    yellow: wetPaint(new THREE.MeshStandardMaterial({ color: 0xd9a520, roughness: 0.7 })),
     building: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
   }, opts.materials || {});
   // Low-detail tiles retain a floor rhythm, weathered roof seams and glazed
@@ -72,7 +75,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   };
   const cloneMat = m => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; };
   const layerMat = (m, order) => { const c = cloneMat(m); c.depthWrite = !!opts.district; if (opts.district) c.depthFunc = THREE.AlwaysDepth; c.userData.order = order; return c; };
-  const kerbMat = m => { const c = cloneMat(m); c.vertexColors = true; c.color.multiplyScalar(2); return c; };
+  const kerbMat = m => { const c = cloneMat(m); c.vertexColors = true; c.color.multiplyScalar(2); c.polygonOffset = true; c.polygonOffsetFactor = -1; c.polygonOffsetUnits = -8; return c; };
   const decalMat = m => { const c = cloneMat(m); c.polygonOffset = true; c.polygonOffsetFactor = -2; c.polygonOffsetUnits = -8; return c; };
 
   // ---------- small geometry builder ----------
@@ -192,12 +195,12 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   // The bridges over the Charles (aerial/decks.js) count as decks too.
   const overpass = carried(B, opts.district, carry(B, opts.district, held => planOverpasses(B, replaced(opts.district, held), held)));
   yield;
-  B.roads.forEach(([t, w, ni, fl, flat], ri) => {
+  B.roads.forEach(([t, w, ni, fl, flat, lanes, turns, zebra, cont], ri) => {
     if (fl & 12) return;
     const type = TYPES[t];
     const line = pts(flat);
     if (line.length < 2) return;
-    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), bridge: opts.district === 'backbay' && !!(fl & 2), line, service: type === 'service', ri });
+    if (DRIVE.has(type)) ways.push({ type, w, name: B.names[ni], oneway: !!(fl & 1), bridge: opts.district === 'backbay' && !!(fl & 2), line, service: type === 'service', ri, lanes, turns, zebra, cont });
     else if (PATHS.has(type)) ways.push({ type, w, name: B.names[ni], path: true, line, ri });
   });
   const drive = ways.filter(w => !w.path);
@@ -253,18 +256,20 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     let cur = [w.line[0]];
     for (let i = 1; i < w.line.length; i++) {
       cur.push(w.line[i]);
-      if (i < w.line.length - 1 && isJunction(key(w.line[i]))) { pieces.push({ ...w, line: cur }); cur = [w.line[i]]; }
+      if (i < w.line.length - 1 && isJunction(key(w.line[i]))) { pieces.push({ ...w, line: cur }); cur = [w.line[i]]; w.cont = false; }
     }
     pieces.push({ ...w, line: cur });
   }
+  pieces.forEach((pc, i) => { if (pc.cont) { pc.back = pieces[i - 1]; pc.back.on = pc; } });
+  const stretch = (pc, of) => { let sum = of(pc); for (let q = pc.back; q; q = q.back) sum += of(q); for (let q = pc.on; q; q = q.on) sum += of(q); return sum; };
   const ends = new Map(); // node key -> [{piece, atStart, dirAway}]
   const dirAway = (line, atStart) => {
     const l = atStart ? line : [...line].reverse();
     const target = cut(l, 0, Math.min(8, lengths(l).at(-1)));
     return norm(sub(target.at(-1), l[0]));
   };
+  for (const pc of pieces) pc.L = lengths(pc.line).at(-1);
   for (const pc of pieces) {
-    pc.L = lengths(pc.line).at(-1);
     for (const atStart of [true, false]) {
       const k = key(atStart ? pc.line[0] : pc.line.at(-1));
       if (!ends.has(k)) ends.set(k, []);
@@ -287,8 +292,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         const R = o.pc.service || e.pc.service ? 1.5 : 3.5;
         if (s > 0.25) t = Math.max(t, o.pc.w / 2 / s + R);
       }
-      e.t = Math.min(t || e.pc.w / 2, e.pc.L * 0.45);
-      e.cross = !e.pc.service && e.pc.w >= 7 && major >= 3;
+      e.t = Math.min(t || e.pc.w / 2, stretch(e.pc, p => p.L) * 0.45);
+      e.cross = !e.pc.service && (e.pc.w >= 7 || e.pc.lanes > 1 || e.pc.zebra) && major >= 3 && !(e.pc.lanes && /motorway/.test(e.pc.type));
     }
     junctions.push({ J, list, k });
   }
@@ -308,6 +313,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     if (t0 + t1 > pc.L - 0.5) { const s = (pc.L - 0.5) / (t0 + t1 || 1); t0 *= s; t1 *= s; }
     return { t0, t1, line: t0 || t1 ? cut(pc.line, t0, pc.L - t1) : pc.line };
   };
+  if (opts.frame === 'lines') { for (const pc of pieces) pc.drawn = trimmed(pc).line; return { pieces, junctions, overpass }; }
   const KC = 24, laneGrid = new Map();
   // Index drawn geometry only. Splitting the routing graph here would move
   // the parking and planting samples. Grade-separated decks never clip paint.
@@ -396,8 +402,11 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       if (!pc.service) {
         // markings stop short of crosswalks
         const ms = t0 ? 5.5 : 0, me = t1 ? 5.5 : 0, Lm = lengths(line).at(-1);
-        if (Lm - ms - me > 2 && pc.w >= 7) {
-          for (const ml of outsideRuns(pc,cut(line, ms, Lm - me))) {
+        if (Lm - ms - me > 2 && (pc.w >= 7 || pc.lanes)) {
+          const paint = cut(line, ms, Lm - me);
+          for (const ml of outsideRuns(pc,paint)) {
+            const past = pc.back && !t0 && len(sub(ml[0], paint[0])) < .01 ? pc.back.paint || 0 : 0, long = past + lengths(ml).at(-1), on = !!pc.on && !t1 && len(sub(ml.at(-1), paint.at(-1))) < .01;
+            if (on) pc.paint = long;
             if (lengths(ml).at(-1) < (landing(opts.district, ...ml[0]) ? 4 : 2)) continue;
             if (memorial(pc)) {
               for (const side of [-1, 1]) {
@@ -408,8 +417,13 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
             if (!pc.oneway || memorial(pc) && pc.w >= 13 && pc.line[0][0] < 0) {
               ribbon(gYellow, fine(ml), 0.06, 0.18, 0.005, ro);
               ribbon(gYellow, fine(ml), -0.18, -0.06, 0.005, ro);
-              if (pc.w >= (memorial(pc) ? 13 : 14)) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o);
-            } else if (pc.w >= (memorial(pc) ? 7 : 10)) dashes(gWhite, ml, 0);
+              if (pc.w >= (memorial(pc) ? 13 : 14)) for (const o of [-pc.w / 4, pc.w / 4]) dashes(gWhite, ml, o, past, on);
+            } else if (pc.lanes) {
+              const step = laneStep(pc);
+              for (let k = 1; k < pc.lanes; k++) dashes(gWhite, ml, (k - pc.lanes / 2) * step, past, on);
+              if (pc.turns && t1 && long > 14) pc.turns.split('|').forEach((q, k) => arrow(ml, (k + .5 - pc.lanes / 2) * step, q));
+              if (!memorial(pc) && /motorway|trunk|_link/.test(pc.type)) for (const [g, o] of [[gYellow, .4 - pc.w / 2], [gWhite, pc.w / 2 - .4]]) ribbon(g, fine(ml), o - .06, o + .06, .005, ro);
+            } else if (pc.w >= (memorial(pc) ? 7 : 10)) dashes(gWhite, ml, 0, past, on);
           }
         }
       }
@@ -444,9 +458,18 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     if (from !== null && total - from > 1.5) spans.push([from, total]);
     return any ? spans : null;
   }
-  function dashes(gb, line, o) {
+  function arrow(line, o, turns) {
+    const L = lengths(line).at(-1), [p, q] = cut(line, L - 8, L - 6), d = norm(sub(q, p)), n = perp(d), base = add(p, mul(n, o));
+    const face = (...ring) => { const v = ring.map(([r, f]) => { const c = add(base, add(mul(n, r), mul(d, f))); return gWhite.v(c[0], .005, c[1], 0, 1, 0, c[0], c[1]); }); for (let i = 2; i < v.length; i++) gWhite.tri(v[0], v[i - 1], v[i], 0, 1, 0); };
+    if (!turns) return;
+    const on = turns.includes('t');
+    face([-.08, 0], [.08, 0], [.08, on ? 2.6 : 2], [-.08, on ? 2.6 : 2]);
+    if (on) face([-.34, 2.5], [.34, 2.5], [0, 3.7]);
+    for (const [k, s] of [['l', -1], ['r', 1]]) if (turns.includes(k)) { face([0, 1.7], [s * .6, 1.7], [s * .6, 2], [0, 2]); face([s * .55, 1.35], [s * .55, 2.35], [s * 1.2, 1.85]); }
+  }
+  function dashes(gb, line, o, past = 0, on = false) {
     const L = lengths(line).at(-1);
-    for (let s = 1.5; s + 3 < L; s += 12) ribbon(gb, cut(line, s, s + 3), o - 0.06, o + 0.06, 0.005);
+    for (let s = 1.5 - past % 12; on ? s < L : s + 3 < L; s += 12) if (Math.min(L, s + 3) - Math.max(0, s) > .05) ribbon(gb, cut(line, Math.max(0, s), Math.min(L, s + 3)), o - 0.06, o + 0.06, 0.005);
   }
   // A zebra and its stop bar occupy the first five metres beyond the mouth.
   // Reserve both ends on short links so opposite sets never overlap.
@@ -487,7 +510,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
         .some(([o, p0_, p1_, h]) => { if (o === a.pc || o.w < a.pc.w) return false; const ab = sub(p1_, p0_), t = Math.max(0, Math.min(1, dot(sub(ca.P, p0_), ab) / (dot(ab, ab) || 1))); return len(sub(ca.P, add(p0_, mul(ab, t)))) < h - 0.3; });
       // mouths that nearly coincide (arms at a narrow gap, or two junctions on a very short block) would stack their crossings: keep the first
       const stacked = placed.some(q => Math.hypot(q[0] - ca.P[0], q[1] - ca.P[1]) < 4.5);
-      if (a.cross && (splitNetwork || lengths(a.pc.drawn).at(-1) >= (placedArms.has(a.pc) ? 10 : 5)) && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); placedArms.add(a.pc); for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 2), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.75, 1, 1.5], [.7, .7, 1.1]], pad: true }); }
+      if (a.cross && (splitNetwork || stretch(a.pc, p => lengths(p.drawn).at(-1)) >= (placedArms.has(a.pc) ? 10 : 5)) && !shadowed && !stacked) { crosswalk(a, ca); placed.push(ca.P); placedArms.add(a.pc); for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 2), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.75, 1, 1.5], [.7, .7, 1.1]], pad: true }); }
       if (a.pc.service && major(list)) for (const o of [-1, 1]) wants.push({ p: add(ca.P, add(mul(ca.d, 1.5), mul(perp(ca.d), o * a.pc.w / 2))), sizes: [[.6, .8, 1.2], [.5, .5, .9]] });
     }
     const c = gRoad.v(J[0], 0, J[1], 0, 1, 0, J[0], J[1]);
@@ -547,7 +570,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   for (const pc of pieces) if (later || overpass && pc.ri !== undefined && overpass.lift(pc.ri)) for (let i = 1; i < pc.line.length; i++) strips.push({ up: !later, a: pc.line[i - 1], b: pc.line[i], h: pc.w / 2, stopA: i === 1 && shut(pc, true), stopB: i === pc.line.length - 1 && shut(pc, false) });
   let ramps = [];
   if (!later) {
-    const { chains: whole, islands, fills } = yield* outline(road, opts.mobile ? .025 : .006, opts.mobile ? .8 : .5, JOINS[opts.district]);
+    const { chains: whole, islands, fills } = yield* outline(road, opts.mobile ? .025 : .006, opts.mobile ? .8 : .5, JOINS[opts.district], opts.was);
     const chains = overpass?.foot ? leave(whole, overpass.foot) : whole;
     for (const ring of islands) for (const t of THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(p[0], p[1])), [])) fills.push(t.map(i => ring[i]));
     for (const t of fills) { gRoad.tri(...t.map(p => gRoad.v(p[0], 0, p[1], 0, 1, 0, p[0], p[1])), 0, 1, 0); road.tri(...t); }
@@ -561,9 +584,10 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
       return !boxes.some(b => b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 && q.some(p => inside(p, b.r))) && !stuff.some(p => inside(p, plate));
     };
     ramps = yield* placeRamps(chains, wants, free);
-    yield* drawKerbs(chains, { kerb: gKerb, cut: gCut, gutter: gGutter, mobile: !!opts.mobile, step: opts.elevation ? 4 : 0 });
+    if (!opts.frame) yield* drawKerbs(chains, { kerb: gKerb, cut: gCut, gutter: gGutter, mobile: !!opts.mobile, step: opts.elevation ? 4 : 0 });
   }
   const street = { level: levels(strips, later ? [] : road.tris.map(t => t.p), ramps), ramps };
+  if (opts.frame) return { pieces, junctions, overpass, street };
 
   // ---------- ground layers ----------
   const group = new THREE.Group();
@@ -571,7 +595,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const allx = [], allz = [];
   for (const b of B.buildings) for (let i = 0; i < b[8].length; i += 2) { allx.push(b[8][i]); allz.push(b[8][i + 1]); }
   const bounds = { x0: Math.min(...allx), x1: Math.max(...allx), z0: Math.min(...allz), z1: Math.max(...allz) };
-  const groundGeo = (opts.elevation ? new THREE.PlaneGeometry(1040, 1040, 84, 84) : new THREE.PlaneGeometry(9000, 9000)).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0);
+  const cells = opts.mobile ? 75 : 150;
+  const groundGeo = (opts.elevation ? new THREE.PlaneGeometry(1040, 1040, 84, 84) : new THREE.PlaneGeometry(9000, 9000, cells, cells)).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0);
   { const p = groundGeo.attributes.position, uv = groundGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); }
   const add3 = (geo, mat, name, order) => {
     const m = new THREE.Mesh(geo, mat); m.name = name; m.receiveShadow = true;
@@ -580,9 +605,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   };
   const ground = add3(groundGeo, layerMat(M.ground), 'ground', -6);
   // The draped hill ground ends just past the map (the hill is flat by then). A flat sheet under it carries the pavement on to the horizon.
-  if (opts.elevation) { const g = new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2).translate(0, SIDEWALK_Y, 0), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i));
-    add3(g, ground.material, 'ground far', -7); }
+  if (opts.elevation) add3(yield* sheet(THREE, 9000, cells, SIDEWALK_Y, opts.elevation), ground.material, 'ground far', -7);
   const horizon = opts.district ? flightContext(THREE, B, opts, group, ground) : null;
   const gRiver = new GB(), gPark = new GB(), gWater = new GB();
   if (port) {
@@ -601,6 +624,7 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     polygon(gPath, [[-726, 76], [-610, 35], [-569, 160], [-593, 176], [-628, 109], [-690, 126], [-705, 148]], SIDEWALK_Y);
   }
   for (const r of B.river) polygon(gRiver, pts(r), -0.6);
+  if (!opts.narrowed) for (const r of VERGES[opts.district] || []) polygon(gPark, pts(r), SIDEWALK_Y);
   for (const [, , r] of B.parks) { yield; if (opts.elevation) yield* drapedPolygon(gPark, pts(r), SIDEWALK_Y, 9); else polygon(gPark, pts(r), SIDEWALK_Y); }
   // The Copley Square Fountain (js/aerial/copley-square.js) is a raised basin: its water stands just over the lawn. Sunk like the
   // other ponds, the lawn in front of the fountain wall hid the nearest metres of it.
@@ -648,14 +672,14 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
 
   const centroid = r => { let x = 0, z = 0; const n = r.length - 1 || 1; for (let i = 0; i < n; i++) { x += r[i][0]; z += r[i][1]; } return [x / n, z / n]; };
-  const blds = B.buildings.map(([h, minH, roof, roofH, levels, colour, material, isPart, flat, sealed, was], id) => {
+  const blds = (opts.narrowed ? [] : B.buildings).map(([h, minH, roof, roofH, levels, colour, material, isPart, flat, sealed, was, through], id) => {
     const ring = pts(flat);
     const roll = (h === 0 && minH === 15 && !levels || was && was[0] === 15 && !was[1]) && rand();   // hero placeholder: the draw its building would have made
     let lv = levels, H = h;
     if (!levels && h === 15) { lv = rand() < 0.55 ? 4 : 5; if (MAPS[opts.district]) lv = storeys(opts.district, flat); H = lv * 3.6 + 1.2; }   // the same in every map that holds it
     const old = was && (was[0] === 15 && !was[1] ? MAPS[opts.district] ? storeys(opts.district, flat) : roll < 0.55 ? 4 : 5 : 0);
     const before = was && { h: old ? old * 3.6 + 1.2 : was[0], levels: old || was[1], roof: was[2], roofH: was[3] };
-    return { id, ring, before, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, sealed, c: centroid(ring) };
+    return { id, ring, before, h: H, minH, roof, roofH, levels: lv, colour, material, isPart: !!isPart, sealed, through, c: centroid(ring) };
   });
   const partGrid = new Map();
   for (const b of blds) if (b.isPart) { const k = Math.floor(b.c[0] / 50) + ',' + Math.floor(b.c[1] / 50); (partGrid.get(k) || partGrid.set(k, []).get(k)).push(b); }
@@ -696,7 +720,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
     if (!b.sealed && !tiles.has(tk)) tiles.set(tk, new GB(true));
     b.look = opts.looks?.get(b.id);
-    const gb = b.sealed || b.look ? new GB(true) : tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
+    if (b.through) b.now = remade(b);
+    const gb = b.sealed || b.look || b.now ? new GB(true) : tiles.get(tk), ring = b.ring, ccw = area(ring) > 0;
     const y0 = SIDEWALK_Y + b.minH, y1 = SIDEWALK_Y + b.h;
     b.edges = [];
     let u = 0;
@@ -714,8 +739,8 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     const roofCol = col.map(c => c * 0.75);
     const idx = open.map(p => gb.v(p[0], y1, p[1], 0, 1, 0, p[0], p[1], roofCol));
     for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) gb.tri(idx[t[0]], idx[t[1]], idx[t[2]], 0, 1, 0);
-    if (b.look && !b.look.gone && !b.sealed) {
-      const L = b.look, to = tiles.get(tk), way = area(L.here) > 0, tint = L.tone, dark = tint.map(c => c * .75), a0 = SIDEWALK_Y + L.minH, a1 = SIDEWALK_Y + L.h;
+    if (b.now || b.look && !b.look.gone && !b.sealed) {
+      const L = b.now ? { ...b.now, here: b.now.ring, tone: col } : b.look, to = tiles.get(tk), way = area(L.here) > 0, tint = L.tone, dark = tint.map(c => c * .75), a0 = SIDEWALK_Y + L.minH, a1 = SIDEWALK_Y + L.h;
       let s = 0;
       for (let i = 0; i < L.here.length - 1; i++) {
         const p = L.here[i], q = L.here[i + 1], d = sub(q, p), l = len(d);
@@ -731,177 +756,22 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     kept.push(b);
   }
   const buildingGroup = new THREE.Group(); buildingGroup.name = 'buildings';
+  const open = new Map(), under = new GB(true);
+  for (const b of kept) if (b.through) {
+    const tk = Math.floor(b.c[0] / 100) + ',' + Math.floor(b.c[1] / 100);
+    (open.get(tk) || open.set(tk, []).get(tk)).push(b.through);
+    lining(under, b, SIDEWALK_Y);
+  }
+  if (!under.empty) { const m = new THREE.Mesh(under.geo(), M.building); m.name = 'passages'; m.castShadow = m.receiveShadow = true; group.add(m); }
   for (const [tk, gb] of tiles) {
-    const m = new THREE.Mesh(gb.geo(), M.building); m.name = 'bld-' + tk; m.castShadow = m.receiveShadow = true;
+    const m = new THREE.Mesh(carve(THREE, gb.geo(), open.get(tk) || [], SIDEWALK_Y), M.building); m.name = 'bld-' + tk; m.castShadow = m.receiveShadow = true;
     buildingGroup.add(m);
     yield;
   }
   group.add(buildingGroup);
 
   // ---------- spatial hashes: road centrelines and building edges ----------
-  const RC = 25, roadHash = new Map();
-  pieces.forEach((pc, pi) => {
-    for (let i = 0; i < pc.line.length - 1; i++) {
-      const a = pc.line[i], b = pc.line[i + 1];
-      for (let x = Math.floor(Math.min(a[0], b[0]) / RC); x <= Math.floor(Math.max(a[0], b[0]) / RC); x++)
-        for (let z = Math.floor(Math.min(a[1], b[1]) / RC); z <= Math.floor(Math.max(a[1], b[1]) / RC); z++) {
-          const k = x * 65536 + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
-        }
-    }
-  });
-  function nearestRoadPoint(x, z, nameFilter) {
-    let best = -1, side = 0, along = 0, bd = Infinity;
-    for (let r = 0; r <= 8 && (best < 0 || bd > (r - 1) * RC); r++) {
-      const cx = Math.floor(x / RC), cz = Math.floor(z / RC);
-      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
-        const cell = roadHash.get((cx + i) * 65536 + cz + j);
-        if (cell) for (let n = 0; n < cell.length; n++) {
-          const pi = cell[n][0], si = cell[n][1], pc = pieces[pi];
-          if (nameFilter && pc.name !== nameFilter) continue;
-          const a = pc.line[si], b = pc.line[si + 1], ux = b[0] - a[0], uz = b[1] - a[1];
-          const t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / ((ux * ux + uz * uz) || 1)));
-          const d = Math.hypot(x - (a[0] + ux * t), z - (a[1] + uz * t));
-          if (d < bd) { bd = d; best = pi; side = si; along = t; }
-        }
-      }
-    }
-    if (best < 0) return null;
-    const pc = pieces[best], a = pc.line[side], ab = sub(pc.line[side + 1], a), q = add(a, mul(ab, along)), dir = norm(ab);
-    return { x: q[0], z: q[1], dist: bd, dir, name: pc.name, width: pc.w, oneway: pc.oneway, type: pc.type, heading: Math.atan2(dir[0], -dir[1]) };
-  }
-  yield;
-  const EC = 20, edgeHash = new Map();
-  kept.forEach(b => b.edges.forEach(e => {
-    for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
-      for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
-        const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([b, e]);
-      }
-  }));
-  // Footprints by cell. The walker starts outside every solid and moveWalker keeps it there, but a spawn,
-  // a district crossing or a teleport can set it down inside one. Wall faces point outward and are culled from
-  // inside, so the view from there is windows, lintels and jambs hanging in the air with no wall behind them.
-  yield;
-  const bldHash = new Map();
-  for (const b of kept) {
-    if (b.minH > 1.9) continue;   // overhangs and bridges: the walker passes under them
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const p of b.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
-    for (let x = Math.floor(x0 / EC); x <= Math.floor(x1 / EC); x++)
-      for (let z = Math.floor(z0 / EC); z <= Math.floor(z1 / EC); z++) { const k = x * 65536 + z; (bldHash.get(k) || bldHash.set(k, []).get(k)).push(b); }
-  }
-  function buildingAt(x, z) {
-    for (const b of bldHash.get(Math.floor(x / EC) * 65536 + Math.floor(z / EC)) || []) if (inside([x, z], b.ring)) return b;
-    return null;
-  }
-  // Put a walker that stands inside a building on the nearest open ground: for every wall near (its own and its
-  // neighbours', since row houses share walls) take the closest spot just outside it, and keep the nearest one that
-  // is outside every footprint. A walker who is outside every footprint is never touched. Returns true if it moved.
-  function ejectWalker(state, radius = .31) {
-    let x = state.x, z = state.z, moved = false;
-    if (buildingAt(x, z)) {
-      const near = new Set(), cx = Math.floor(x / EC), cz = Math.floor(z / EC);
-      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (const b of bldHash.get((cx + i) * 65536 + cz + j) || []) near.add(b);
-      const cands = [];
-      for (const b of near) for (const e of b.edges) {
-        const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub([x, z], e.p0), ab) / (dot(ab, ab) || 1))), q = add(e.p0, mul(ab, t));
-        cands.push([len(sub([x, z], q)), q[0] + e.out[0] * (radius + .05), q[1] + e.out[1] * (radius + .05)]);
-      }
-      cands.sort((p, q) => p[0] - q[0]);
-      for (const c of cands) if (!buildingAt(c[1], c[2])) { x = c[1]; z = c[2]; moved = true; break; }
-    }
-    if (moved) {   // then clear of the stoops, fences and bays in front of that wall
-      const c = collide(x, z, radius);
-      if (c.hit && !buildingAt(c.x, c.z)) { x = c.x; z = c.z; }
-    }
-    if (moved) { state.x = x; state.z = z; }
-    return moved;
-  }
-  // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
-  function holds(x, z, ring) {
-    let c = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i], b = ring[j];
-      if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
-    }
-    return c;
-  }
-  function collide(x, z, r, smash) {
-    let px = x, pz = z, sx = 0, sz = 0, hit = false, last = null, within = false;
-    for (let iter = 0; iter < 3; iter++) {
-      const cx = Math.floor(px / EC), cz = Math.floor(pz / EC);
-      let moved = false;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        const cell = edgeHash.get((cx + i) * 65536 + cz + j);
-        if (!cell) continue;
-        for (let k = 0, n = cell.length; k < n; k++) {
-          const b = cell[k][0], e = cell[k][1];
-          if (b.minH > 2.5 || b.broken) continue;
-          const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
-          const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
-          const dx = px - (ax + ux * t), dz = pz - (az + uz * t), d = Math.hypot(dx, dz);
-          if (b !== last) { last = b; within = holds(px, pz, b.ring); }
-          const inBld = within;
-          if (!inBld && !(d < r)) continue;
-          if (b.breakable && smash) { b.broken = true; smash(b); continue; }
-          const wall = inBld || !(d > 1e-6), f = 1 / d, nx = wall ? e.out[0] : dx * f, nz = wall ? e.out[1] : dz * f;
-          const push = inBld ? d + r : r - d;
-          if (inBld && d > 6) continue;
-          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true; last = null;
-        }
-      }
-      if (!moved) break;
-    }
-    const l = Math.hypot(sx, sz) || 1;
-    return { x: px, z: pz, hit, nx: sx / l, nz: sz / l };
-  }
-
-  // A short walking step starts outside solids. Resolve against nearby segments,
-  // never teleport across a concave polygon or allocate vectors in the input loop.
-  function moveWalker(state, dx, dz, radius = .31) {
-    let x = state.x + dx, z = state.z + dz;
-    for (let pass = 0; pass < 3; ++pass) {
-      let hit = false;
-      const cx = Math.floor(x/EC), cz = Math.floor(z/EC);
-      for (let i = -1; i <= 1; ++i) for (let j = -1; j <= 1; ++j) {
-        const cell = edgeHash.get((cx+i)*65536+cz+j);
-        if (!cell) continue;
-        for (let k = 0; k < cell.length; ++k) {
-          if (cell[k][0].minH > 1.9 || cell[k][0].ghost || cell[k][0].broken) continue;   // ghost: ?facades=data keeps the old kit's footprint for placing street furniture only
-          const e = cell[k][1], ax = e.p0[0], az = e.p0[1], ux = e.p1[0]-ax, uz = e.p1[1]-az;
-          const t = Math.max(0, Math.min(1, ((x-ax)*ux + (z-az)*uz) / (ux*ux+uz*uz)));
-          const vx = x-ax-ux*t, vz = z-az-uz*t, d2 = vx*vx + vz*vz;
-          if (d2 >= radius*radius) continue;
-          if (d2 < 1e-10) return;
-          const push = radius / Math.sqrt(d2) - 1;
-          x += vx*push; z += vz*push; hit = true;
-        }
-      }
-      if (!hit) break;
-    }
-    if ((x-state.x)**2 + (z-state.z)**2 < .25) { state.x = x; state.z = z; }
-  }
-  function pavementY(x,z,ref) {
-    return street.level(x, z, ref !== undefined);
-  }
-
-  // extra solid footprints (bays, stoops, fences); ring [[x,z],...] open or closed
-  function addObstacle(ring) {
-    const r = key(ring[0]) === key(ring[ring.length - 1]) ? ring : [...ring, ring[0]];
-    const ccw = area(r) > 0, o = { minH: 0, ring: r, edges: [] };
-    for (let i = 0; i < r.length - 1; i++) {
-      const p0 = r[i], p1 = r[i + 1], d = sub(p1, p0), l = len(d);
-      if (l < 0.02) continue;
-      o.edges.push({ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l });
-    }
-    o.edges.forEach(e => {
-      for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
-        for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
-          const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([o, e]);
-        }
-    });
-    return o;
-  }
+  const { footprints, shutNow, nearestRoadPoint, mapRoads, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, edgeHash, junctionOf } = yield* streetQueries(pieces, junctions, kept, street);
 
   // street-facing walls, for the facade pass (S3)
   const facades = [];
@@ -948,16 +818,6 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
     }
     return best;
   }
-  function junctionOf(nameA, nameB) {
-    let best = null;
-    for (const j of junctions) {
-      const names = new Set(j.list.map(e => e.pc.name));
-      if (names.has(nameA) && names.has(nameB)) {
-        if (!best || j.list.length > best.n) best = { x: j.J[0], z: j.J[1], n: j.list.length };
-      }
-    }
-    return best;
-  }
   function routeLoop(corners, step = 8) { // corners: [[streetA, streetB], ...] in driving order
     const P = corners.map(([a, b]) => junctionOf(a, b)).filter(Boolean);
     const out = [];
@@ -973,9 +833,9 @@ export function* worldSteps(THREE, BGU, B, opts = {}) {
   }
 
   return {
-    group, buildingGroup, bounds, materials: M,
+    group, buildingGroup, bounds, materials: M, footprints, openUp(more) { if (more) shutNow.push(more); else for (const o of shutNow) o.minH = 99; },
     pieces, junctions, buildings: kept, vacant, facades,
-    nearestRoadPoint, collide, moveWalker, ejectWalker, buildingAt, pavementY, street, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
+    nearestRoadPoint, mapRoads, collide, moveWalker, ejectWalker, buildingAt, pavementY, street, addObstacle, minimap, streetPoint, junctionOf, routeLoop, overpass, horizon, edgeHash,
     stats: { pieces: pieces.length, junctions: junctions.length, buildings: kept.length, facades: facades.length, tiles: tiles.size },
   };
 }
@@ -1143,7 +1003,7 @@ function flightContext(T, B, opts, group, ground) {
     flush(); yield;
     const map = new T.CanvasTexture(canvas);
     map.flipY = false;
-    map.anisotropy=opts.mobile?1:4;
+    map.anisotropy=opts.mobile?1:4;share(map);
     // Both sides of the district cut use the same water program and clock.
     const river=opts.materials.river;
     // The district's ground sheet runs on under the far water, 0.75 m too high. Lay the real water level
@@ -1260,4 +1120,198 @@ function flightContext(T, B, opts, group, ground) {
       context.add(mesh);
     }
   }
+}
+
+export function* streetQueries(pieces, junctions, kept, street) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+  const mul = (a, s) => [a[0] * s, a[1] * s];
+  const len = a => Math.hypot(a[0], a[1]);
+  const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+  const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  const area = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; };
+  const RC = 25, roadHash = new Map();
+  const mapRoads = () => { roadHash.clear(); pieces.forEach((pc, pi) => {
+    for (let i = 0; i < pc.line.length - 1; i++) {
+      const a = pc.line[i], b = pc.line[i + 1];
+      for (let x = Math.floor(Math.min(a[0], b[0]) / RC); x <= Math.floor(Math.max(a[0], b[0]) / RC); x++)
+        for (let z = Math.floor(Math.min(a[1], b[1]) / RC); z <= Math.floor(Math.max(a[1], b[1]) / RC); z++) {
+          const k = x * 65536 + z; (roadHash.get(k) || roadHash.set(k, []).get(k)).push([pi, i]);
+        }
+    }
+  }); };
+  mapRoads();
+  function nearestRoadPoint(x, z, nameFilter) {
+    let best = -1, side = 0, along = 0, bd = Infinity;
+    for (let r = 0; r <= 8 && (best < 0 || bd > (r - 1) * RC); r++) {
+      const cx = Math.floor(x / RC), cz = Math.floor(z / RC);
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const cell = roadHash.get((cx + i) * 65536 + cz + j);
+        if (cell) for (let n = 0; n < cell.length; n++) {
+          const pi = cell[n][0], si = cell[n][1], pc = pieces[pi];
+          if (nameFilter && pc.name !== nameFilter) continue;
+          const a = pc.line[si], b = pc.line[si + 1], ux = b[0] - a[0], uz = b[1] - a[1];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / ((ux * ux + uz * uz) || 1)));
+          const d = Math.hypot(x - (a[0] + ux * t), z - (a[1] + uz * t));
+          if (d < bd) { bd = d; best = pi; side = si; along = t; }
+        }
+      }
+    }
+    if (best < 0) return null;
+    const pc = pieces[best], a = pc.line[side], ab = sub(pc.line[side + 1], a), q = add(a, mul(ab, along)), dir = norm(ab);
+    return { x: q[0], z: q[1], dist: bd, dir, name: pc.name, width: pc.w, oneway: pc.oneway, type: pc.type, heading: Math.atan2(dir[0], -dir[1]) };
+  }
+  yield;
+  const EC = 20, edgeHash = new Map(), frameOf = ring => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { x0, x1, z0, z1 }; }, frames = new Map();
+  const outward = ring => { const ccw = area(ring) > 0; return ring.slice(1).flatMap((p1, i) => { const p0 = ring[i], d = sub(p1, p0), l = len(d); return l < .05 ? [] : [{ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l }]; }); };
+  const solids = kept.slice(), footprints = [], shutNow = [];
+  for (const b of kept) if (b.through) { const old = Object.create(b, { minH: { value: b.minH, writable: true } }), now = blocks(b, outward); solids[solids.indexOf(b)] = old; solids.push(...now); shutNow.push(old); footprints.push(...now); } else footprints.push(b);
+  for (const b of solids) b.edges ??= outward(b.ring);
+  solids.forEach(b => b.edges.forEach(e => {
+    for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
+      for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
+        const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([b, e, frames.get(b) || frames.set(b, frameOf(b.ring)).get(b)]);
+      }
+  }));
+  // Footprints by cell. The walker starts outside every solid and moveWalker keeps it there, but a spawn,
+  // a district crossing or a teleport can set it down inside one. Wall faces point outward and are culled from
+  // inside, so the view from there is windows, lintels and jambs hanging in the air with no wall behind them.
+  yield;
+  const bldHash = new Map();
+  for (const b of solids) {
+    if (b.minH > 1.9) continue;   // overhangs and bridges: the walker passes under them
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of b.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    for (let x = Math.floor(x0 / EC); x <= Math.floor(x1 / EC); x++)
+      for (let z = Math.floor(z0 / EC); z <= Math.floor(z1 / EC); z++) { const k = x * 65536 + z; (bldHash.get(k) || bldHash.set(k, []).get(k)).push(b); }
+  }
+  function buildingAt(x, z) {
+    for (const b of bldHash.get(Math.floor(x / EC) * 65536 + Math.floor(z / EC)) || []) if (b.minH < 9 && inside([x, z], b.ring)) return b;
+    return null;
+  }
+  // Put a walker that stands inside a building on the nearest open ground: for every wall near (its own and its
+  // neighbours', since row houses share walls) take the closest spot just outside it, and keep the nearest one that
+  // is outside every footprint. A walker who is outside every footprint is never touched. Returns true if it moved.
+  function ejectWalker(state, radius = .31) {
+    let x = state.x, z = state.z, moved = false;
+    if (buildingAt(x, z)) {
+      const near = new Set(), cx = Math.floor(x / EC), cz = Math.floor(z / EC);
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (const b of bldHash.get((cx + i) * 65536 + cz + j) || []) near.add(b);
+      const cands = [];
+      for (const b of near) for (const e of b.edges) {
+        const ab = sub(e.p1, e.p0), t = Math.max(0, Math.min(1, dot(sub([x, z], e.p0), ab) / (dot(ab, ab) || 1))), q = add(e.p0, mul(ab, t));
+        cands.push([len(sub([x, z], q)), q[0] + e.out[0] * (radius + .05), q[1] + e.out[1] * (radius + .05)]);
+      }
+      cands.sort((p, q) => p[0] - q[0]);
+      for (const c of cands) if (!buildingAt(c[1], c[2])) { x = c[1]; z = c[2]; moved = true; break; }
+    }
+    if (moved) {   // then clear of the stoops, fences and bays in front of that wall
+      const c = collide(x, z, radius);
+      if (c.hit && !buildingAt(c.x, c.z)) { x = c.x; z = c.z; }
+    }
+    if (moved) { state.x = x; state.z = z; }
+    return moved;
+  }
+  // push a circle (x, z, r) out of building walls; returns {x, z, hit, nx, nz}
+  function holds(x, z, ring) {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  }
+  function collide(x, z, r, smash) {
+    let px = x, pz = z, sx = 0, sz = 0, hit = false, last = null, within = false;
+    for (let iter = 0; iter < 3; iter++) {
+      const cx = Math.floor(px / EC), cz = Math.floor(pz / EC);
+      let moved = false;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const cell = edgeHash.get((cx + i) * 65536 + cz + j);
+        if (!cell) continue;
+        for (let k = 0, n = cell.length; k < n; k++) {
+          const b = cell[k][0], e = cell[k][1], f0 = cell[k][2];
+          if (b.minH > 2.5 || b.broken || b.ghost && smash) continue;
+          const ax = e.p0[0], az = e.p0[1], ux = e.p1[0] - ax, uz = e.p1[1] - az;
+          const t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / ((ux * ux + uz * uz) || 1)));
+          const dx = px - (ax + ux * t), dz = pz - (az + uz * t), far = dx * dx + dz * dz;
+          if (b !== last) { last = b; within = px >= f0.x0 && px <= f0.x1 && pz >= f0.z0 && pz <= f0.z1 && holds(px, pz, b.ring); }
+          const inBld = within;
+          if (!inBld && far > (r + .01) * (r + .01)) continue;
+          const d = Math.hypot(dx, dz);
+          if (!inBld && !(d < r)) continue;
+          if (b.breakable && smash) { b.broken = true; smash(b); continue; }
+          const wall = inBld || !(d > 1e-6), f = 1 / d, nx = wall ? e.out[0] : dx * f, nz = wall ? e.out[1] : dz * f;
+          const push = inBld ? d + r : r - d;
+          if (inBld && d > 6) continue;
+          px += nx * push; pz += nz * push; sx += nx; sz += nz; hit = moved = true; last = null;
+        }
+      }
+      if (!moved) break;
+    }
+    const l = Math.hypot(sx, sz) || 1;
+    return { x: px, z: pz, hit, nx: sx / l, nz: sz / l };
+  }
+
+  // A short walking step starts outside solids. Resolve against nearby segments,
+  // never teleport across a concave polygon or allocate vectors in the input loop.
+  function moveWalker(state, dx, dz, radius = .31) {
+    let x = state.x + dx, z = state.z + dz;
+    for (let pass = 0; pass < 3; ++pass) {
+      let hit = false;
+      const cx = Math.floor(x/EC), cz = Math.floor(z/EC);
+      for (let i = -1; i <= 1; ++i) for (let j = -1; j <= 1; ++j) {
+        const cell = edgeHash.get((cx+i)*65536+cz+j);
+        if (!cell) continue;
+        for (let k = 0; k < cell.length; ++k) {
+          if (cell[k][0].minH > 1.9 || cell[k][0].ghost || cell[k][0].broken) continue;   // ghost: ?facades=data keeps the old kit's footprint for placing street furniture only
+          const e = cell[k][1], ax = e.p0[0], az = e.p0[1], ux = e.p1[0]-ax, uz = e.p1[1]-az;
+          const t = Math.max(0, Math.min(1, ((x-ax)*ux + (z-az)*uz) / (ux*ux+uz*uz)));
+          const vx = x-ax-ux*t, vz = z-az-uz*t, d2 = vx*vx + vz*vz;
+          if (d2 >= radius*radius) continue;
+          if (d2 < 1e-10) return;
+          const push = radius / Math.sqrt(d2) - 1;
+          x += vx*push; z += vz*push; hit = true;
+        }
+      }
+      if (!hit) break;
+    }
+    if ((x-state.x)**2 + (z-state.z)**2 < .25) { state.x = x; state.z = z; }
+  }
+  function pavementY(x,z,ref) {
+    return street.level(x, z, ref !== undefined);
+  }
+
+  // extra solid footprints (bays, stoops, fences); ring [[x,z],...] open or closed
+  function addObstacle(ring) {
+    const r = key(ring[0]) === key(ring[ring.length - 1]) ? ring : [...ring, ring[0]];
+    const ccw = area(r) > 0, o = { minH: 0, ring: r, edges: [] }, frame = frameOf(r);
+    for (let i = 0; i < r.length - 1; i++) {
+      const p0 = r[i], p1 = r[i + 1], d = sub(p1, p0), l = len(d);
+      if (l < 0.02) continue;
+      o.edges.push({ p0, p1, out: norm(ccw ? [d[1], -d[0]] : [-d[1], d[0]]), l });
+    }
+    o.edges.forEach(e => {
+      for (let x = Math.floor(Math.min(e.p0[0], e.p1[0]) / EC); x <= Math.floor(Math.max(e.p0[0], e.p1[0]) / EC); x++)
+        for (let z = Math.floor(Math.min(e.p0[1], e.p1[1]) / EC); z <= Math.floor(Math.max(e.p0[1], e.p1[1]) / EC); z++) {
+          const k = x * 65536 + z; (edgeHash.get(k) || edgeHash.set(k, []).get(k)).push([o, e, frame]);
+        }
+    });
+    return o;
+  }
+
+  function junctionOf(nameA, nameB) {
+    let best = null;
+    for (const j of junctions) {
+      const names = new Set(j.list.map(e => e.pc.name));
+      if (names.has(nameA) && names.has(nameB)) {
+        if (!best || j.list.length > best.n) best = { x: j.J[0], z: j.J[1], n: j.list.length };
+      }
+    }
+    return best;
+  }
+  return { footprints, shutNow, nearestRoadPoint, mapRoads, collide, moveWalker, ejectWalker, buildingAt, pavementY, addObstacle, edgeHash, junctionOf };
 }

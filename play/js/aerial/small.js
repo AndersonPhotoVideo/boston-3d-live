@@ -5,6 +5,7 @@ import { Kit, createMaterials, tidy } from './kit.js';
 import { MAPS, convert, within } from './maps.js';
 import { fixes } from './stitch.js';
 import { constitution } from './constitution.js';
+import { cassinYoung } from './cassin-young.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 
 const TILE = 800, WATER = -.6, DECK = .12, FAR = [2600, 2000];   // how far docks and boats are drawn, metres
@@ -52,7 +53,7 @@ function shapes(T) {
 // The two museum ships in the Navy Yard, until each gets a model of its own.
 // USS Constitution (the short one) now has one: js/aerial/constitution.js. USS Cassin Young stays here.
 function ship(k, [x, z, a, L]) {
-  if (L < 90 && constitution.length) return;
+  if (L < 90 ? constitution.length : cassinYoung.length) return;
   const u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]], at = (s, t) => [x + u[0] * s * L + v[0] * t, z + u[1] * s * L + v[1] * t];
   const old = L < 90, W = old ? 13 : 12, plan = w => [[-.5, -.3], [-.3, -.5], [.22, -.5], [.4, -.28], [.5, 0], [.4, .28], [.22, .5], [-.3, .5], [-.5, .3]].map(([s, t]) => at(s, t * w));
   const low = WATER - .15, side = old ? '#1d1d1c' : '#7f888c';
@@ -82,7 +83,7 @@ export async function createSmall(T, scene, { mobile, wire, materials = createMa
   for (const [floating, f] of docks) tile(f[0], f[1]).docks.push([floating, open(f)]);
   // The map holds the Chinatown Gate as a grey 9.1 m slab (the one canopy at -242.6, 958.9); js/aerial/chinatown.js builds the real gate there.
   // Likewise the two awnings of the Lenox Hotel, which js/aerial/lenox.js builds.
-  const built = [[-242.6, 958.9], [-1858.6, 1176.9], [-1878.3, 1157.1], [104.2, -44.1], [107.7, -28.2], [-2225.7, 1287]];
+  const built = [[-242.6, 958.9], [-1858.6, 1176.9], [-1878.3, 1157.1], [104.2, -44.1], [107.7, -28.2], [-2225.7, 1287], [367, -20.9]];
   for (const [h, f] of canopies) if (!hilly(f[0], f[1]) && !built.some(p => Math.abs(f[0] - p[0]) < 1 && Math.abs(f[1] - p[1]) < 1)) tile(f[0], f[1]).canopies.push([h, open(f)]);
   boats.forEach((b, i) => tile(b[0], b[1])[b[3] > 45 ? 'ships' : 'boats'].push([...b, i]));
   const made = shapes(T), hulls = new T.MeshStandardMaterial({ vertexColors: true, roughness: .45, side: T.DoubleSide });

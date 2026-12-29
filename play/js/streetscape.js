@@ -2,6 +2,7 @@
 // createStreetscape(THREE, BGU, world, B, opts) -> { group, update(x, z, force, overview, camera), stats, trees, lamps }
 // opts.keepClear: [{x, z, r}] areas with no trees or lamps (spawn). Trees and lamps are instanced with a near/far LOD.
 import { lotLines } from './lots.js';
+import { LOTS } from './road-lots.js';
 import { streetView, uploadInstances } from './furniture.js';
 import { LINE_TREES } from './aerial/line-trees.js';
 import { onTod } from './night.js';
@@ -11,6 +12,9 @@ import { plantLawns } from './lawns.js';
 import { finish } from './steps.js';
 import { soften, reach, watch, REACH_V, eyeUniform } from './dissolve.js';
 import { narrowSteps } from './narrow.js';
+import { swap } from './street-share.js';
+
+const GONE = { fenway: [[600.4, -15.6]], civic: [[452, -190.5]], eastcambridge: [[-390.2, 324.3]], northend: [[111.8, 209.7]] };
 
 export function createStreetscape(THREE, BGU, world, B, opts = {}) { return finish(streetscapeSteps(THREE, BGU, world, B, opts)); }
 // The same, a piece at a time (js/steps.js).
@@ -222,17 +226,21 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     // A park tree a hero asks for (`own`): an elm or a maple, from its own dice so no street tree's look changes.
     const v = own ? (q() < 0.55 ? 0 : 1) : tight ? (r() < 0.7 ? 2 : 1) : mall ? (r() < 0.85 ? 0 : 1) : (r() < 0.25 ? 0 : r() < 0.6 ? 1 : 2);
     const s = own ? 0.95 + q() * 0.3 : (tight ? 0.8 : 0.85) + r() * (tight ? 0.23 : 0.38);
-    const grate=rd&&rd.dist-rd.width*.5>.81&&rd.dist-rd.width*.5<2.18&&!mall;
-    const tree = { x, z, y: SY + elevation(x, z), generated, v, grate, rot: q() * Math.PI * 2, s,
+    const tree = { x, z, y: SY + elevation(x, z), generated, own: !!own, v, rot: q() * Math.PI * 2, s,
       tint: [0.75 + q() * 0.55, 0.85 + q() * 0.32, 0.75 + q() * 0.26] };
     // A mapped tree whose point falls inside a building (a mis-placed OSM node) is dropped; the dice above are already rolled, so every other tree keeps its look.
     if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return;
     trees.push(tree);
-    if (world.addObstacle) {
-      const o = [], radius = [0.36, 0.27, 0.2][v] * s;
-      for (let k = 0; k < 6; k++) o.push([x + Math.cos(k * Math.PI / 3) * radius, z + Math.sin(k * Math.PI / 3) * radius]);
-      tree.solid = world.addObstacle(o);
-    }
+    trunk(tree);
+  }
+  function trunk(t) {
+    if (!world.addObstacle) return;
+    const o = [], radius = [0.36, 0.27, 0.2][t.v] * t.s;
+    for (let k = 0; k < 6; k++) o.push([t.x + Math.cos(k * Math.PI / 3) * radius, t.z + Math.sin(k * Math.PI / 3) * radius]);
+    t.solid = world.addObstacle(o);
+  }
+  function foot(l) {
+    if (world.addObstacle) l.solid = world.addObstacle([[l.x - 0.15, l.z - 0.15], [l.x + 0.15, l.z - 0.15], [l.x + 0.15, l.z + 0.15], [l.x - 0.15, l.z + 0.15]]);
   }
   function lamp(x, z, rd, generated = false) {
     if (!clear(x, z, 0.2) || (rd && rd.dist < rd.width * 0.5 + 0.1)) return;
@@ -240,7 +248,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     if (opts.district === 'backbay' && !generated && world.collide?.(x, z, 0).hit) return; // a lamp node inside a building
     if (opts.district === 'cambridgeport' && rd?.name === 'Memorial Drive') post.tall = true;
     lamps.push(post);
-    if (world.addObstacle) post.solid = world.addObstacle([[x - 0.15, z - 0.15], [x + 0.15, z - 0.15], [x + 0.15, z + 0.15], [x - 0.15, z + 0.15]]);
+    foot(post);
   }
   // A hero marked `ghost` takes over some buildings: until everything is planted they still stand here as solids, so the dice fall as they always did.
   const ghosts = (B.ghosts || []).map(f => { const ring = []; for (let i = 0; i < f.length; i += 2) ring.push([f[i], f[i + 1]]); return world.addObstacle(ring); });
@@ -306,7 +314,8 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     }
     yield;
   }
-  if (B.lots) group.add(lotLines(THREE, B.lots));
+  const bays = B.lots || LOTS[opts.district];
+  if (bays?.length) group.add(lotLines(THREE, bays));
 
   yield;
   for (const o of ghosts) o.minH = 99;
@@ -317,8 +326,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   if (line) {
     const solid = (x, z, radius, n) => { const o = world.addObstacle?.(Array.from({ length: n }, (_, k) => { const a = (k + .5) * 2 * Math.PI / n; return [x + Math.cos(a) * radius, z + Math.sin(a) * radius]; })); if (o) { o.minH = 99; late.push(o); } return o; };
     for (const [x, z, v, s, rot, ...tint] of line.trees) {
-      const rd = world.nearestRoadPoint(x, z), verge = rd.dist - rd.width * .5;
-      trees.push({ x, z, y: SY + elevation(x, z), generated: true, v, grate: verge > .81 && verge < 2.18, rot, s, tint, solid: solid(x, z, [.36, .27, .2][v] * s, 6) });
+      trees.push({ x, z, y: SY + elevation(x, z), generated: true, v, rot, s, tint, solid: solid(x, z, [.36, .27, .2][v] * s, 6) });
     }
     for (const [x, z, rot] of line.lamps) lamps.push({ x, z, y: SY + elevation(x, z), generated: true, rot, solid: solid(x, z, .2, 4) });
   }
@@ -338,26 +346,13 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     farWood: mk(tv.far.wood, M.bark, perVar[v], false), farLeaf: mk(tv.far.leaves, M.leaves, perVar[v], false, true),
   }));
   treeMesh.forEach(tm => { tm.nearLeaf.setColorAt(0, WHITE); });
-  // Far trees cast only into the wide shadow map (js/light.js). The sharp one around you has the near trees.
-  for (const tm of treeMesh) for (const m of [tm.farWood, tm.farLeaf]) {
+  const sizes = treeVariants.map(tv => { const b = new THREE.Box3().setFromBufferAttribute(tv.near.leaves.attributes.position); return [b.max.y, Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z)]; });
+  const lead = treeMesh.map(() => 0);
+  for (const [v, tm] of treeMesh.entries()) for (const m of [tm.farWood, tm.farLeaf]) {
     let n = 0;
     m.castShadow = true;
-    m.onBeforeShadow = (r, o, c, sc) => { n = m.count; if (!sc.userData.wide) m.count = 0; };
+    m.onBeforeShadow = (r, o, c, sc) => { n = m.count; if (!sc.userData.wide) m.count = lead[v]; };
     m.onAfterShadow = () => { m.count = n; };
-  }
-  // Cast iron grate made from concentric bands and radial ribs. Instantiate
-  // only at trees on the paved verge, and follow Beacon Hill's local slope.
-  const bars=[];
-  for(const r of [.36,.49,.64,.74])bars.push(new THREE.RingGeometry(r,r+.035,36).rotateX(-Math.PI/2).translate(0,.016,0));
-  for(let i=0;i<32;i++)bars.push(new THREE.BoxGeometry(.395,.016,.022).translate(.561,.01,0).rotateY(Math.PI*i/16));
-  const grates=mk(BGU.mergeGeometries(bars),M.iron,trees.filter(t=>t.grate).length,false);
-  grates.name='Sidewalk tree grates';
-  for(const part of bars)part.dispose();
-  for(const t of trees)if(t.grate){
-    const normal=new V3(elevation(t.x-.5,t.z)-elevation(t.x+.5,t.z),1,
-      elevation(t.x,t.z-.5)-elevation(t.x,t.z+.5)).normalize();
-    t.grate=new THREE.Matrix4().compose(new V3(t.x,t.y,t.z),
-      new THREE.Quaternion().setFromUnitVectors(new V3(0,1,0),normal),new V3(1,1,1));
   }
   const lampGeo = makeLamp();
   const lampIron = mk(lampGeo.iron, M.iron, lamps.length), lampGlass = mk(lampGeo.glass, M.lampGlass, lamps.length, false);
@@ -376,7 +371,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const stats = { trees: trees.length, lamps: lamps.length,
     generatedTrees: trees.filter(t => t.generated).length, generatedLamps: lamps.filter(t => t.generated).length,
     nearTrees: 0, farTrees: 0, lampsShown: 0 };
-  let lastView = null;
+  let again = false;
   yield;
   const lawns=opts.district ? plantLawns(world,mobile) : null;
   yield;
@@ -395,10 +390,11 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     }
     for (const m of [lampIron, lampGlass, halos]) reach(m.geometry, 0, 1, NEAR_LAMP, NEAR_LAMP*.28);
   }
+  const inSharp = (x, z, tall, crown, sun, flat) => Math.abs(x*sun.z - z*sun.x)/flat < 62 + crown && Math.abs((x*sun.x + z*sun.z)/flat*sun.y) < 66 + tall;
   const SWAP = mobile ? 11 : 16;   // metres over which the near and far tree trade places
   // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
   function update(x, z, force = false, overview = false, camera, above = 0) {
-    lastView = [x, z, true, overview, camera, above];
+    if (again) { again = false; force = true; }
     settle();
     if (reachNow !== reachTo) { spread(Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.025); force = true; }
     const end = Math.round(treesTo(mobile, reachNow, above, overview)/4)*4;
@@ -407,6 +403,8 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     watch(x, above, z);
     lawns?.(x,z,overview,reachTo>1.2);
     if (!view.refresh(x, z, force, overview, camera)) return false;
+    const sun = view.face(sunDir, group), flat = Math.hypot(sun.x, sun.z) || 1;
+    lead.fill(0);
     const batches = group.children.filter(m => m.isInstancedMesh);
     for (let i = 0; i < batches.length; i++) batches[i].count = 0;
     stats.nearTrees = stats.farTrees = 0;
@@ -414,13 +412,21 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     const nearTo = (NEAR_TREE + slack)**2, farFrom = Math.max(0, NEAR_TREE - SWAP - slack)**2, lampTo = (NEAR_LAMP + slack)**2;
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i], d2 = (t.x-x)**2 + (t.z-z)**2;
-      if (d2 + up2 > (far + slack)**2 || !view.visible(t, d2, 21)) continue;
+      if (d2 + up2 > (far + slack)**2 || !view.visible(t, d2, 21) && !view.shades(t, d2, sizes[t.v][0]*t.s, sizes[t.v][1]*t.s)) continue;
       const tm = treeMesh[t.v], near = d2 + up2 < nearTo;
-      if(near&&t.grate&&d2<(mobile?625:1600))grates.setMatrixAt(grates.count++,t.grate);
       q.setFromAxisAngle(UPV, t.rot); sc.setScalar(t.s); pos.set(t.x, t.y, t.z); mtx.compose(pos, q, sc);
       colr.setRGB(t.tint[0], t.tint[1], t.tint[2]);
       if (near) { tm.nearWood.setMatrixAt(tm.nearWood.count++, mtx); tm.nearLeaf.setMatrixAt(tm.nearLeaf.count, mtx); tm.nearLeaf.setColorAt(tm.nearLeaf.count++, colr); stats.nearTrees++; }
-      if (d2 + up2 > farFrom) { tm.farWood.setMatrixAt(tm.farWood.count++, mtx); tm.farLeaf.setMatrixAt(tm.farLeaf.count, mtx); tm.farLeaf.setColorAt(tm.farLeaf.count++, colr); stats.farTrees++; }
+      if (d2 + up2 > farFrom) {
+        let n = tm.farWood.count++;
+        tm.farLeaf.count++; stats.farTrees++;
+        if (!near && !overview && inSharp(t.x-x, t.z-z, sizes[t.v][0]*t.s, sizes[t.v][1]*t.s, sun, flat)) {
+          const k = lead[t.v]++;
+          if (k < n) for (const a of [tm.farWood.instanceMatrix, tm.farLeaf.instanceMatrix, tm.farLeaf.instanceColor]) a.array.copyWithin(n*a.itemSize, k*a.itemSize, (k + 1)*a.itemSize);
+          n = k;
+        }
+        tm.farWood.setMatrixAt(n, mtx); tm.farLeaf.setMatrixAt(n, mtx); tm.farLeaf.setColorAt(n, colr);
+      }
     }
     if (up2 < lampTo) for (let i = 0; i < lamps.length; i++) {
       const l = lamps[i], d2 = (l.x-x)**2 + (l.z-z)**2;
@@ -434,14 +440,36 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     return true;
   }
   onTod('lamps:' + (opts.district || 'sim'), cur => {
+    if (cur.night > .02 !== night > .02) again = true;
     night = cur.night;
     M.lampGlass.emissiveIntensity = (opts.lampGlow ?? 0.6) + 7 * cur.night;
     haloMat.uniforms.uGain.value = .75 * cur.night;
-    if (lastView) update(...lastView);
   });
   // Original stoops kept their places in the collision grid through the last tree and lamp.
   for (const o of world.shopObstacles || []) o.minH = 99;
   for (const o of world.shopBays || []) world.addObstacle(o);
+  function prune() {
+    for (const [x, z] of GONE[opts.district] || []) for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i].x - x, trees[i].z - z) < 1) {
+      const [t] = trees.splice(i, 1);
+      if (t.solid) { t.solid.minH = 99; t.solid.gone = true; }
+    }
+  }
+  const widen = (mesh, n) => {
+    if (mesh.instanceMatrix.count >= n) return;
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16);
+    if (mesh.instanceColor) { mesh.instanceColor = null; mesh.setColorAt(0, WHITE); }
+  };
+  function adopt(mine) {
+    if (!opts.street) return;
+    settle();
+    swap(trees, mine); swap(lamps, mine);
+    for (const { up, ...t } of opts.street.trees) { trunk(t); trees.push({ ...t, y: SY + elevation(t.x, t.z) + up, generated: true, own: false }); }
+    for (const { up, ...l } of opts.street.lamps) { if (up < .5) foot(l); lamps.push({ ...l, y: SY + elevation(l.x, l.z) + up, generated: true }); }
+    treeMesh.forEach((tm, v) => { const n = trees.filter(t => t.v === v).length; for (const m of Object.values(tm)) widen(m, n); });
+    for (const m of [lampIron, lampGlass, halos]) widen(m, lamps.length);
+    Object.assign(stats, { trees: trees.length, lamps: lamps.length });
+    again = true;
+  }
   const narrow = opts.district ? yield* narrowSteps(THREE, BGU, world, B, opts) : null;
-  return { settle, group, update, setReach, get reach() { return reachNow; }, stats, trees, lamps, materials: M, narrow };
+  return { settle, prune, adopt, group, sizes, update, grass: lawns?.grass, setReach, get reach() { return reachNow; }, stats, trees, lamps, materials: M, narrow };
 }

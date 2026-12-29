@@ -67,7 +67,11 @@ export function createStage(kit) {
     }
     return far;
   }
-  return { height, move, sight, clear };
+  function gate(a, b, y0, y1) {
+    const w = { a, b, y0: 1e9, y1: -1e9 }; put(walls, w, min(a[0], b[0]) - .5, min(a[1], b[1]) - .5, max(a[0], b[0]) + .5, max(a[1], b[1]) + .5);
+    return { get shut() { return w.y0 < 1e8; }, set shut(v) { w.y0 = v ? y0 : 1e9; w.y1 = v ? y1 : -1e9; } };
+  }
+  return { height, move, sight, clear, gate };
 }
 
 export function createInside(T, { scene, state, camera, renderer, light, mobile, getCity, getLook, onEnter, onLeave, setEye, send, compile }) {
@@ -129,7 +133,8 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
     for (const s of kit.signs) {
       const map = new T.DataTexture(s.image.data, s.image.w, s.image.h); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4; map.flipY = true; map.generateMipmaps = true; map.minFilter = T.LinearMipmapLinearFilter; map.magFilter = T.LinearFilter; map.unpackAlignment = 4; map.needsUpdate = true; s.image = null;
       const g = new T.BufferGeometry(), e = .006; g.setAttribute('position', new T.BufferAttribute(new Float32Array(s.p.flatMap(p => [p[0] + s.n[0] * e, p[1] + s.n[1] * e, p[2] + s.n[2] * e])), 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
-      const m = look.sign(map); m.uniforms.lit.value.fromArray(s.lit); m.uniforms.sun.value.fromArray(s.sun); m.uniforms.glow.value = s.glow; m.transparent = s.clear;
+      if (s.fade) s.fade[0].forEach((_, j) => g.setAttribute(['lamp', 'day'][j], new T.BufferAttribute(new Float32Array(s.fade.flatMap(f => f[j])), 3)));
+      const m = look.sign(map, s.fade); m.uniforms.lit.value.fromArray(s.lit); m.uniforms.sun.value.fromArray(s.sun); m.uniforms.glow.value = s.glow; m.transparent = s.clear;
       const mesh = new T.Mesh(g, m); mesh.name = 'Sign'; mesh.renderOrder = 1; group.add(mesh);
     }
     if (kit.panes.length) {
@@ -195,7 +200,7 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
     crowd.show(it); arrive(it, it.spots.find(s => s.id === (door || Object.keys(it.place.doors)[0])) || it.spots[0], turn, aside);
     curtain(); shade(); onEnter?.(it.place);
   }
-  function rehome(key) { for (const p of PLACES) if (p.twin === key) { const from = p.home; p.home = key; p.twin = from; for (const o of [p, ...Object.values(p.doors)]) [o.x, o.z] = convert(from, key, o.x, o.z); } }
+  function rehome(key) { for (const p of PLACES) if (p.twin === key) { const from = p.home; p.home = key; p.twin = from; for (const o of [p, ...Object.values(p.doors)]) [o.x, o.z] = convert(from, key, o.x, o.z); built.get(p.id)?.group.position.set(p.x, p.y, p.z); } }
   async function enter(id, door) {
     if (busy) return false;
     rehome(getCity()?.key);
@@ -268,7 +273,7 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
     for (const p of PLACES) if (p.home === city.key && !p.dev) for (const [id, d] of Object.entries(p.doors)) { const g = marker(); g.userData = { place: p, id, d, beam: g.children.slice() }; if (d.built || d.peek || d.front) g.add(g.userData.front = d.front ? fronts.shop(p, id, d) : d.built ? fronts.build(p, id, d) : fronts.peek(p, id, d)); g.position.set(d.x, city.height(d.x, d.z) + city.world.pavementY(d.x, d.z) + (d.lift || .04), d.z); }
   }
   return {
-    PLACES, world, stage, crowd, enter, leave, look, feet, get prepared() { return [...built.values()].filter(i => !i.queue.length).map(i => i.place.id); }, get working() { return [...jobs.keys()]; },
+    PLACES, world, stage, crowd, enter, leave, look, feet, stand(x, y, z, yaw = 0) { if (on) arrive(on, { p: [x, y, z], yaw }); }, get prepared() { return [...built.values()].filter(i => !i.queue.length).map(i => i.place.id); }, get working() { return [...jobs.keys()]; },
     get on() { return on; }, get busy() { return busy; }, get y() { return on ? on.place.y + feet.y : 0; }, get place() { return on?.place || null; },
     get near() { return near; }, get aloft() { return !!on && seen(); },
     update(dt, moved) {
@@ -279,6 +284,10 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
         let best = null, close = 99;
         for (const g of rings.children) {
           const { place, id, d, front, beam } = g.userData, dx = state.x - d.x, dz = state.z - d.z, r = hypot(dx, dz); g.visible = (!d.game || !!window.boston?.game) && (front ? r < 420 : walking && r < 45); if (!g.visible) continue;
+          if (city.one && g.userData.tile !== city.road.version) {
+            g.userData.tile = city.road.version;
+            g.position.y = city.road.level(d.x, d.z) + (d.lift || .04);
+          }
           for (const m of beam) { m.visible = !front && walking && r < 45; m.scale.set(pulse, 1, pulse); }
           if (!walking) continue;
           if (r < 7) near = place.label;

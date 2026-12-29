@@ -1,5 +1,6 @@
 import { TRACKS, band } from './sound-music.js';
 import { createShelf } from './sound-voice.js';
+import { createCity } from './sound-city.js';
 
 const { sin, cos, min, max, hypot, random, PI } = Math;
 const ROBOT = true, PATIENCE = 1.5, LOUD = 1.2;
@@ -7,12 +8,12 @@ const VOICES = {
   mack: [1, 1.08], fitzy: [1.12, 1.22, 'm'], dot: [1.35, .95, 'f'], prof: [1.3, 1.3, 'm'], duggan: [.92, 1.05, 'f'], chip: [1.05, .92, 'm'],
   goon: [.45, .85, 'm'], bouncer: [.4, .8, 'm'], clerk: [.9, .85, 'f'], cop: [.7, 1.05, 'm'], redcoat: [.85, .9, 'gb'], jogger: [1.1, 1.3, 'f'],
 };
-const LIKE = { passerby: 'fitzy', richie: 'fitzy', baker: 'dot', bride: 'dot', fan: 'dot', cakelady: 'dot', hinges: 'prof', sailor: 'prof', statue: 'prof', runner: 'chip', gary: 'clerk', cashguard: 'duggan' };
+const LIKE = { passerby: 'fitzy', richie: 'fitzy', baker: 'dot', bride: 'dot', fan: 'dot', cakelady: 'dot', hinges: 'prof', sailor: 'prof', statue: 'prof', runner: 'chip', gary: 'clerk', cashguard: 'duggan', fedguard: 'duggan', desk: 'clerk', teller: 'clerk' };
 
 export function create(G) {
-  const cfg = G.keep('sound', { on: true, music: true, speech: true, vol: .8 });
+  const cfg = G.keep('sound', { on: true, music: true, speech: true, vol: .8, city: .8 });
   let ctx = null, master, fx, tune, hiss, muffled = false, wanted = null, playing = null, talking = 0, line = null;
-  const loops = new Set(), shelf = createShelf(G, () => ctx);
+  const loops = new Set(), shelf = createShelf(G, () => ctx), city = createCity(G, { cfg, state: () => ({ on: cfg.on, talking: talking > 0, aired, muffled }) });
 
   function wake() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; }
@@ -22,11 +23,12 @@ export function create(G) {
       const squash = ctx.createDynamicsCompressor(); squash.threshold.value = -16; squash.ratio.value = 5; squash.attack.value = .004; squash.release.value = .16;
       master = ctx.createGain(); fx = ctx.createGain(); tune = ctx.createGain(); fx.connect(master); tune.connect(master); master.connect(squash); squash.connect(ctx.destination);
       hiss = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = random() * 2 - 1;
-      apply(true); if (wanted) begin();
+      city.start(ctx, master); apply(true); if (wanted) begin();
     } catch (e) { ctx = null; console.warn('sound', e); }
     return ctx;
   }
   for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, wake, true);
+  for (const t of ['pageshow', 'focus']) addEventListener(t, () => { if (ctx && !document.hidden) wake(); });
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) { ctx.suspend(); window.speechSynthesis?.cancel(); } else ctx.resume().catch(() => {}); });
 
   function apply(now = false) {
@@ -81,6 +83,10 @@ export function create(G) {
   KIT.gobble = o => { for (let i = 0; i < 7; i++) voice(o, 520 - i * 24, [900, 1700], i * .06, .06, .6, .7); };
   KIT.squeal = o => { wash(o, 'bandpass', 1050, 760, 9, 0, .7, .9, .03); };
 
+  KIT.squeak = o => { tone(o, 'triangle', 2050, 2520, 0, .09, .5, .012); tone(o, 'sine', 4120, 4950, .01, .07, .12, .01); tone(o, 'triangle', 2380, 1980, .1, .11, .32, .015); wash(o, 'bandpass', 3100, 3700, 14, 0, .16, .16, .01); };
+  KIT.quarters = o => { for (let i = 0; i < 34; i++) { const f = 2600 + random() * 3600, at = Math.pow(random(), 1.5) * 1.9; tone(o, 'triangle', f, f * .985, at, .05 + random() * .12, .11); if (i % 3 === 0) tone(o, 'sine', f * 1.51, f * 1.5, at, .16, .05); } wash(o, 'highpass', 4200, 5200, 1, 0, 1.7, .2, .06); };
+  KIT.shred = o => { wash(o, 'bandpass', 900, 520, 2, 0, .45, .7, .03); tone(o, 'sawtooth', 92, 70, 0, .42, .3, .02); };
+
   function ear(at) {
     if (!at) return [1, 0];
     const p = G.here(at), dx = p.x - G.me.x, dz = p.z - G.me.z, d = hypot(dx, dz), side = d > .5 ? (dx * cos(G.me.yaw) + dz * sin(G.me.yaw)) / d : 0;
@@ -95,7 +101,7 @@ export function create(G) {
   const last = new Map();
   function play(name, { at = null, vol = 1, rate = 1 } = {}) {
     if (!cfg.on || !wake() || !KIT[name]) { if (ctx && !KIT[name]) console.warn('sound ' + name); return; }
-    const now = ctx.currentTime; if (now - (last.get(name) ?? -9) < .028) return; last.set(name, now);
+    const now = ctx.currentTime; if (now - (last.get(name) ?? -9) < .028) return; last.set(name, now); if (name !== 'tick') city.dip();
     if (at && ear(at)[0] < .01) return; const { g } = seat(at, vol); KIT[name]({ t: now + .002, out: g, rate }); setTimeout(() => g.disconnect(), 3200);
   }
   const DRONE = {
@@ -105,6 +111,7 @@ export function create(G) {
     boost(out, stop) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; f.type = 'bandpass'; f.frequency.value = 2300; f.Q.value = .8; g.gain.value = .5; s.connect(f); f.connect(g); g.connect(out); stop.push(s); },
     fire(out, stop) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), l = ctx.createOscillator(), d = ctx.createGain(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; s.playbackRate.value = .5; f.type = 'lowpass'; f.frequency.value = 800; l.frequency.value = 7; d.gain.value = .15; g.gain.value = .5; l.connect(d); d.connect(g.gain); s.connect(f); f.connect(g); g.connect(out); stop.push(s, l); },
     chopper(out, stop) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), l = ctx.createOscillator(), d = ctx.createGain(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; f.type = 'lowpass'; f.frequency.value = 420; l.type = 'sawtooth'; l.frequency.value = 11; d.gain.value = .5; g.gain.value = .5; l.connect(d); d.connect(g.gain); s.connect(f); f.connect(g); g.connect(out); stop.push(s, l); },
+    trolley(out, stop) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), l = ctx.createOscillator(), d = ctx.createGain(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; s.playbackRate.value = .42; f.type = 'lowpass'; f.frequency.value = 340; f.Q.value = 2.2; l.type = 'square'; l.frequency.value = 9; d.gain.value = .16; g.gain.value = .5; l.connect(d); d.connect(g.gain); s.connect(f); f.connect(g); g.connect(out); stop.push(s, l); },
     crowd(out, stop) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; s.playbackRate.value = .6; f.type = 'bandpass'; f.frequency.value = 560; f.Q.value = 1.1; g.gain.value = .35; s.connect(f); f.connect(g); g.connect(out); stop.push(s); },
   };
   function loop(name, { at = null, vol = 1 } = {}) {
@@ -138,6 +145,10 @@ export function create(G) {
     const s = l.src = ctx.createBufferSource(), g = l.out = ctx.createGain(); s.buffer = l.buf; g.gain.value = LOUD; s.connect(g); g.connect(master); l.from = ctx.currentTime - l.at; s.start(0, l.at);
     s.onended = () => { g.disconnect(); if (l.src !== s) return; l.src = null; l.on = false; if (line === l) { line = null; talking = .01; } };
   }
+  function mouth() {
+    const l = line; if (!l?.src || !l.buf || !ctx) return null; const b = l.buf, d = b.getChannelData(0), at = ctx.currentTime - l.from, rms = (t, w) => { const i = max(0, Math.floor(t * b.sampleRate)), n = Math.floor(w * b.sampleRate); let s = 0, k = 0; for (let e = i; e < i + n && e < d.length; e += 16) { s += d[e] * d[e]; k++; } return Math.sqrt(s / (k || 1)); };
+    if (!l.peak) { l.peak = .02; for (let t = 0; t < b.duration; t += .05) l.peak = max(l.peak, rms(t, .05)); } const v = rms(at + .02, .045) / l.peak; return min(1, max(0, (v - .10) * 1.7));
+  }
   function cut(l) { const s = l.src, t = ctx.currentTime; if (!s) return; l.at = min(l.buf.duration, max(0, t - l.from)); l.src = null; l.out.gain.setTargetAtTime(0, t, .012); s.stop(t + .06); }
   function robot(text, who) {
     line = null; talking = 1.2 + text.length * .05; apply(); if (!ROBOT || who === 'mack' || !cfg.on || !cfg.speech || !synth || navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
@@ -151,9 +162,10 @@ export function create(G) {
   G.on('pause', on => { for (const l of loops) l.tune(); if (on) synth?.pause?.(); else synth?.resume?.(); if (line?.buf) { if (on) cut(line); else if (!line.src) roll(line); } if (G.me.car) { G.session?.hush?.(on); if (!on && playing && !aired) G.session?.tunes?.(false); } });
   let beat = 0;
   function update(dt) {
+    city.update(dt);
     if (line?.secs && !line.buf && (line.wait += dt) > PATIENCE) robot(line.text, line.who);
     if (talking > 0 && !line?.on) { talking -= dt; if (talking <= 0) { talking = 0; apply(); } }
     if (!ctx || (beat -= dt) > 0) return; beat = .07; for (const l of loops) { l.start(); l.tune(); }
   }
-  return { play, loop, music, speak, hush, apply, update, speaking: t => !!(line?.on && line.text === t), aloud: t => !!(line?.on && line.text === t && (!line.secs || line.src)), get tapes() { return shelf; }, get talking() { return talking > 0; }, quiet(v) { muffled = v; apply(); }, names: Object.keys(KIT), get now() { return wanted; }, get awake() { return ctx?.state === 'running'; }, get bus() { return ctx && { ctx, fx, out: master }; } };
+  return { play, loop, music, speak, mouth, hush, apply, update, speaking: t => !!(line?.on && line.text === t), aloud: t => !!(line?.on && line.text === t && (!line.secs || line.src)), get tapes() { return shelf; }, get city() { return city; }, get talking() { return talking > 0; }, quiet(v) { muffled = v; apply(); }, names: Object.keys(KIT), get now() { return wanted; }, get awake() { return ctx?.state === 'running'; }, get bus() { return ctx && { ctx, fx, out: master }; } };
 }

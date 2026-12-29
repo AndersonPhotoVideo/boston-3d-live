@@ -2,6 +2,7 @@
 // shader looks up each corner by number, so one instanced draw can hold any mix of figures. Each person owns one row of
 // the `pose` texture: who they are and where, then the 19 bones people-motion.js worked out this frame.
 import { SURF_U } from '../surfaces.js';
+import { share } from '../squeeze.js';
 import { build, BONES, POSE } from './people-motion.js';
 
 export const HEAD_TEXELS = 4, WIDTH = HEAD_TEXELS + BONES.length * 2, ROW = WIDTH * 4;
@@ -146,7 +147,7 @@ const texture = T => (data, w, h, format, type, internal) => { const t = new T.D
 export function* drawSteps(T, mobile, own) {
   if (!shared) {
     const L = yield (load.wait ||= load(T, mobile)), { meta } = L, rows = ROWS[mobile ? 'phone' : 'desktop'], total = rows[0] + rows[1] + rows[2];
-    const pic = (b, colour) => { const t = new T.Texture(b); t.flipY = false; t.colorSpace = T.NoColorSpace; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; };
+    const pic = (b, colour) => { const t = new T.Texture(b); t.flipY = false; t.colorSpace = T.NoColorSpace; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return share(t); };
     const tex = texture(T), A = { meta, rows, total };
     A.geo = tex(new Uint16Array(L.bin, 0, 2048 * meta.geoRows * 4), 2048, meta.geoRows, T.RGBAIntegerFormat, T.UnsignedShortType, 'RGBA16UI'); yield;
     A.idx = tex(new Uint16Array(L.bin, 2048 * meta.geoRows * 8, 2048 * meta.idxRows), 2048, meta.idxRows, T.RedIntegerFormat, T.UnsignedShortType, 'R16UI'); yield;

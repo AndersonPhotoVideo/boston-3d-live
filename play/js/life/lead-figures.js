@@ -1,4 +1,5 @@
 import { SURF_U } from '../surfaces.js';
+import { share } from '../squeeze.js';
 import { HEAD_TEXELS, STREET, ROOM, JAW } from './people-draw.js';
 
 const DIR = new URL('../../assets/people/', import.meta.url).href;
@@ -80,7 +81,7 @@ function material(T, D, h, cast) {
 
 export async function leadFigures(T, D, { mobile, most = 2, only } = {}) {
   const L = await (asked ||= read(mobile).catch(e => { asked = null; throw e; })), group = new T.Group(), made = [];
-  if (!picture) { picture = new T.Texture(L.map); picture.flipY = false; picture.colorSpace = T.NoColorSpace; picture.minFilter = T.LinearMipmapLinearFilter; picture.anisotropy = 4; picture.needsUpdate = true; }
+  if (!picture) { picture = new T.Texture(L.map); picture.flipY = false; picture.colorSpace = T.NoColorSpace; picture.minFilter = T.LinearMipmapLinearFilter; picture.anisotropy = 4; picture.needsUpdate = true; share(picture); }
   L.heads.forEach((h, i) => {
     if (only !== undefined && only !== i) return;
     const g = new T.InstancedBufferGeometry(), a = h.attributes ||= { position: new T.BufferAttribute(h.position, 4, true), uv: new T.BufferAttribute(h.uv, 2, true), oct: new T.BufferAttribute(h.oct, 4), bone: new T.BufferAttribute(h.bone, 4), wt: new T.BufferAttribute(h.wt, 4, true), index: new T.BufferAttribute(h.index, 1) };

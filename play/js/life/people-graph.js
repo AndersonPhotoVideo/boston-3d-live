@@ -108,19 +108,7 @@ export function* graphSteps(world, signals, why = null) {   // why: pass an arra
   }
 
   // ---------- park paths: read back from the ribbons the world drew, so they stop where the paths stop ----------
-  const ribbon = world.group.getObjectByName('paths')?.geometry, ways = [];
-  if (ribbon) {
-    const p = ribbon.attributes.position.array, ix = ribbon.index.array, pairs = p.length / 6, linked = new Uint8Array(pairs);
-    for (let i = 0; i < ix.length; i += 3) { const a = ix[i] >> 1, b = ix[i + 1] >> 1, c = ix[i + 2] >> 1; linked[Math.min(a, b, c)] = 1; }
-    let cur = null;
-    for (let k = 0; k < pairs; k++) {
-      if (k % 500 === 499) yield;
-      const a = k * 6, c = [(p[a] + p[a + 3]) / 2, (p[a + 2] + p[a + 5]) / 2];
-      if (!cur) cur = { line: [], w: Math.hypot(p[a] - p[a + 3], p[a + 2] - p[a + 5]) };
-      cur.line.push(c);
-      if (!linked[k]) { if (cur.line.length > 1) ways.push(cur); cur = null; }
-    }
-  }
+  const ways = world.paths || (yield* ribbons(world));
   const K = p => Math.round(p[0] * 5) + ',' + Math.round(p[1] * 5), uses = new Map(), tips = [];
   for (const w of ways) w.line.forEach((p, i) => uses.set(K(p), (uses.get(K(p)) || 0) + (i > 0) + (i < w.line.length - 1)));
   for (const w of ways) {
@@ -326,4 +314,21 @@ export function* graphSteps(world, signals, why = null) {   // why: pass an arra
   const live = edges.filter(e => e.alive), sum = k => Math.round(live.filter(e => e.kind === k).reduce((s, e) => s + e.len, 0));
   return { nodes, edges, live, X: Float32Array.from(X), Z: Float32Array.from(Z), NX: Float32Array.from(NX), NZ: Float32Array.from(NZ), LO: Float32Array.from(LO), HI: Float32Array.from(HI), SEG, near, solid,
     stats: { pavement: sum(WALK), crossings: live.filter(e => e.kind === CROSS).length, signalled: live.filter(e => e.lights).length, paths: sum(PATH), networks: size.filter(s => s >= 160).map(Math.round), segments: SEG.length / 4, lost } };
+}
+
+export function* ribbons(world) {
+  const ribbon = world.group.getObjectByName('paths')?.geometry, ways = [];
+  if (ribbon) {
+    const p = ribbon.attributes.position.array, ix = ribbon.index.array, pairs = p.length / 6, linked = new Uint8Array(pairs);
+    for (let i = 0; i < ix.length; i += 3) { const a = ix[i] >> 1, b = ix[i + 1] >> 1, c = ix[i + 2] >> 1; linked[Math.min(a, b, c)] = 1; }
+    let cur = null;
+    for (let k = 0; k < pairs; k++) {
+      if (k % 500 === 499) yield;
+      const a = k * 6, c = [(p[a] + p[a + 3]) / 2, (p[a + 2] + p[a + 5]) / 2];
+      if (!cur) cur = { line: [], w: Math.hypot(p[a] - p[a + 3], p[a + 2] - p[a + 5]) };
+      cur.line.push(c);
+      if (!linked[k]) { if (cur.line.length > 1) ways.push(cur); cur = null; }
+    }
+  }
+  return ways;
 }

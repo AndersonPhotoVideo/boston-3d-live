@@ -21,7 +21,7 @@ export function createSim(graph, opts) {
   const lanes = graph.links.filter(l => l.edge), near = [], list = [], guests = [], kin = [], pool = [], none = [];
   const stat = { spawned: 0, recycled: 0, hard: 0, late: 0, knocks: 0, passes: 0, popped: 0, want: 0 };
   const fadeFrom = 165;   // beyond this a car may fade in or out in plain view
-  let now = 0, nearX = Infinity, nearZ = Infinity, span = reach, midX = 0, midZ = 0, pace = 0, frameNo = 0, wide = true, share = 0, mass = 0, folk = none, eye = null;
+  let now = 0, nearX = Infinity, nearZ = Infinity, span = reach, midX = 0, midZ = 0, pace = 0, frameNo = 0, wide = true, share = 0, mass = 0, full = 0, folk = none, eye = null;
   for (const k of kinds) share += k.share;
   // Tightest bend of each junction path, for long vehicles.
   for (const l of graph.links) if (l.node) { let v = Infinity; for (let i = 0; i < l.n; i++) v = Math.min(v, l.v[i]); l.radius = v * v / 2.5; }
@@ -357,6 +357,7 @@ export function createSim(graph, opts) {
     const way = slope(c) * step, was = c.lat; c.lat += clamp(c.latTo - c.lat, -way, way);
     for (let i = c.held - 1; i >= 0; i--) if (c.odo > c.gateClear[i]) release(c, i);
     at(c.link, c.s, c.lat);
+    if (opts.height && !c.link.lift && Math.abs(c.lat) > .1) P.y += opts.height(P.x, P.z) - opts.height(P.x + P.dz * c.lat, P.z - P.dx * c.lat);
     pose(c, dt, step > 1e-5 ? Math.atan((c.lat - was) / step) : 0);
   }
   // Front axle to P, rear axle pulled after it. `slip`: angle to the lane while moving sideways.
@@ -447,7 +448,7 @@ export function createSim(graph, opts) {
     if (fits(c, x, z, h)) { c.vx = (x - c.x) / dt; c.vz = (z - c.z) / dt; c.x = x; c.z = z; c.h = h; c.gone += d; c.spin -= d; c.jam = 0; c.steer += (-c.side * .3 - c.steer) * Math.min(1, dt * 4); }
     else { c.vx = c.vz = c.push = 0; c.jam += dt; if (met && !met.mode && met.v < .1) met.asked = now; }
     c.brake = false; c.dive = c.roll = 0;
-    if (c.gone > 5 || c.jam > 1.2) { c.vx = c.vz = 0; c.mode = 2; c.still = 0; c.timer = .3; recover(c); if (!c.mode) c.blocked = 4; }
+    if (c.gone > 5 || c.jam > 1.2) { c.vx = c.vz = 0; c.mode = 2; c.still = 0; c.timer = .3; rejoin(c); if (!c.mode) c.blocked = 4; }
   }
   // Held against a car for a moment, yours shoves it along: at walking pace, for it has its brakes on. What it meets is
   // shoved in turn, or it slips off to the side.
@@ -473,6 +474,7 @@ export function createSim(graph, opts) {
   }
   // Off the lane: knocked, standing, shoved or backing. The road may rise or fall under it.
   function loose(c, dt) {
+    if (!(dt > 0)) return;
     if (c.mode !== 1 && c.mode !== 3 && now - c.leanAt < .2 && now - c.leanFrom > .3) { c.mode = 3; c.jam = 0; c.push = .3; c.hazard = c.brake = true; }
     const was = opts.height && opts.height(c.x, c.z);
     if (c.mode === 3) shoved(c, dt); else if (c.mode === 4) reverse(c, dt); else slide(c, dt);
@@ -500,7 +502,7 @@ export function createSim(graph, opts) {
     c.front = null; c.mode = 1; c.timer = 0; c.still = 0; c.hazard = true; c.brake = true; c.v = 0; c.a = 0; c.lat = c.latTo = 0; c.passTill = -1; c.blink = 0;
   }
   function slide(c, dt) {
-    if (c.mode === 2) { c.still += dt; c.timer -= dt; if (c.over) return; if (c.rock) c.roll = c.rock *= Math.exp(-dt * 5); if (c.timer < 0) { c.timer = 1.5; recover(c); } return; }
+    if (c.mode === 2) { c.still += dt; c.timer -= dt; if (c.over) return; if (c.rock) c.roll = c.rock *= Math.exp(-dt * 5); if (c.timer < 0) { c.timer = 1.5; rejoin(c); } return; }
     const flying = c.toss && tosser.step(c, dt, false), sp = Math.hypot(c.vx, c.vz), n = flying ? c.toss.still ? 0 : 1 : Math.max(0, sp - (c.over ? 4.5 : 7.5) * dt), k = sp > 0 ? n / sp : 0;
     if (!flying) { c.vx *= k; c.vz *= k; c.w *= Math.exp(-dt * (real.on ? 1.9 : 2.6)); c.h = wrap(c.h + c.w * dt); c.x += c.vx * dt; c.z += c.vz * dt; }
     if (opts.collide && !flying) for (let e = -1; e < 2; e += 2) {   // both ends against walls
@@ -508,16 +510,16 @@ export function createSim(graph, opts) {
       if (!f.hit) continue;
       c.x = f.x - ox; c.z = f.z - oz; if (real.on) { const l = Math.hypot(f.nx, f.nz) || 1, qx = c.x + ox - f.nx / l * c.hw, qz = c.z + oz - f.nz / l * c.hw, v = scrape(c, f.nx, f.nz, qx, qz); if (v > 1.5) sim.onHit?.(blowOn(c, qx, qz, f.nx / l, f.nz / l, v, 'wall', null)); continue; } const vn = c.vx * f.nx + c.vz * f.nz; if (vn < 0) { c.vx -= 1.2 * vn * f.nx; c.vz -= 1.2 * vn * f.nz; }
     }
-    for (let i = 0; i < list.length; i++) {   // into the next car: some of it carries on
-      const o = list[i]; if (o === c || !overlap(c, o, .02)) continue;
+    for (let i = 0; i < list.length + kin.length; i++) {   // into the next car: some of it carries on
+      const o = list[i] || kin[i - list.length]; if (o === c || o.on === false || o.of && o.of === c.twin || !overlap(c, o, .02) || o.of && !o.solid()) continue;
       const nx = touch.nx, nz = touch.nz; c.x += nx * touch.depth; c.z += nz * touch.depth; if (flying) { c.toss.x = c.x; c.toss.z = c.z; }
       if (real.on) {
         const v = collideCars(c, o, nx, nz); if (v < .6) continue; const a = result.a, b = result.b, ax = a.dx, az = a.dz, aw = a.dw, px = result.x, pz = result.z;
-        knock(o, b.dx, b.dz, px, pz, -b.dw, c); c.vx += ax; c.vz += az; c.w = clamp(c.w - aw, -6, 6); if (flying) c.toss.hit(px, c.toss.cy, pz, ax * c.toss.M, 0, az * c.toss.M);
+        o.knock(b.dx, b.dz, px, pz, -b.dw, c); c.vx += ax; c.vz += az; c.w = clamp(c.w - aw, -6, 6); if (flying) c.toss.hit(px, c.toss.cy, pz, ax * c.toss.M, 0, az * c.toss.M);
         const dv = Math.hypot(ax, az); if (dv > 1) sim.onHit?.(blowOn(c, px, pz, nx, nz, dv, 'car', o)); continue;
       }
       const vn = (c.vx - o.vx) * nx + (c.vz - o.vz) * nz;
-      if (vn < -.6) { c.vx -= vn * .6 * nx; c.vz -= vn * .6 * nz; knock(o, vn * .5 * nx, vn * .5 * nz, c.x, c.z); }
+      if (vn < -.6) { c.vx -= vn * .6 * nx; c.vz -= vn * .6 * nz; o.knock(vn * .5 * nx, vn * .5 * nz, c.x, c.z); }
     }
     if (you.on && you.car && level(c) && overlap(c, you, .02)) { c.x += touch.nx * touch.depth; c.z += touch.nz * touch.depth; }
     if (real.on && !flying) { c.rockV += (-c.rock * 90 - c.rockV * 5) * dt; c.rock = clamp(c.rock + c.rockV * dt, -.13, .13); c.roll = c.over ? 0 : c.rock; c.dive = 0; } else c.dive = c.roll = 0;
@@ -526,6 +528,7 @@ export function createSim(graph, opts) {
   }
   // Back onto the nearest lane it still more or less points along, or onto the turn it was knocked into: past its line it
   // counts as standing in the junction, and clears it first (gates).
+  function rejoin(c) { if (c.torn && sim.mine && !sim.mine(c.x, c.z)) return; recover(c); if (!c.mode) c.seamAt = 0; }
   function recover(c) {
     const k = kinds[c.kind], fx = c.x + Math.sin(c.h) * (c.hl - c.nose), fz = c.z - Math.cos(c.h) * (c.hl - c.nose), loose = c.still > 25;
     let best = null, bs = 0, bl = 0, cost = 9;
@@ -555,7 +558,7 @@ export function createSim(graph, opts) {
   const shows = c => { const dx = Math.sin(c.h) * c.hl, dz = -Math.cos(c.h) * c.hl; return inSight(c.x, c.z) || inSight(c.x + dx, c.z + dz) || inSight(c.x - dx, c.z - dz); };
   function around(x, z) {   // the lanes within reach of you
     nearX = x; nearZ = z; near.length = 0; mass = 0;
-    for (const l of lanes) {
+    for (const l of graph.nearby?.(x, z, span) || lanes) {
       if (l.x0 === undefined) {
         l.x0 = l.z0 = Infinity; l.x1 = l.z1 = -Infinity; l.mass = l.edge.weight * Math.max(0, l.halt - 8);
         for (let i = 0; i < l.n; i++) { l.x0 = Math.min(l.x0, l.x[i]); l.x1 = Math.max(l.x1, l.x[i]); l.z0 = Math.min(l.z0, l.z[i]); l.z1 = Math.max(l.z1, l.z[i]); }
@@ -563,7 +566,7 @@ export function createSim(graph, opts) {
       const dx = Math.max(l.x0 - x, 0, x - l.x1), dz = Math.max(l.z0 - z, 0, z - l.z1);
       if (dx * dx + dz * dz < span * span) { near.push(l); if (l.halt > 9) mass += l.mass; }
     }
-    stat.want = Math.min(max, Math.round(mass / (opts.metres ?? 34)));
+    full = Math.min(max, mass / (opts.metres ?? 34));
   }
   function spawn(fresh) {
     let t = r() * mass, l = null;
@@ -585,6 +588,7 @@ export function createSim(graph, opts) {
     const shown = !fresh && rules.hide && (inSight(x, z) || inSight(x - dx * k.hl * 2, z - dz * k.hl * 2));
     if (shown && d < Math.min(fadeFrom, reach * .78) + pace * 2.6) return;
     const c = pool.pop(); if (!c) return;
+    if (opts.spatial) c.deferred = 0;
     c.front = null; c.kind = kind; c.hl = k.hl; c.hw = k.hw; c.nose = k.nose; c.link = l; c.s = s; c.live = true; c.fade = shown ? 0 : 1; c.fadeTo = 1; c.tint = r(); c.temper = .9 + r() * .2; c.spin = r() * 6;
     c.mode = c.held = c.still = c.blocked = c.hold = c.a = c.w = c.steer = c.roll = c.dive = c.blink = c.odo = c.tryAt = c.look = 0;
     c.lat = c.latTo = 0; c.passTill = -1; c.hazard = c.brake = false; c.changeAt = now + 2 + r() * 6; c.born = now; c.route.length = 0; l.cars.push(c);
@@ -612,6 +616,7 @@ export function createSim(graph, opts) {
     pace = p.car ? clamp(((p.speed || 0) - 11) * 1.4, 0, 45) : 0; const lead = you.v > 3 ? pace * 2 / you.v : 0;
     midX = p.x + you.vx * lead; midZ = p.z + you.vz * lead; span = reach + pace * 1.2;
     if (Math.abs(midX - nearX) + Math.abs(midZ - nearZ) > 25) around(midX, midZ);
+    sim.lightFor -= dt; stat.want = Math.round(full * (opts.level?.() ?? 1) * (sim.lightFor > 0 ? sim.light : 1)); let spare = list.length - stat.want;
 
     for (let i = list.length - 1; i >= 0; i--) {
       const c = list[i], d = Math.hypot(c.x - p.x, c.z - p.z), far = Math.hypot(c.x - midX, c.z - midZ);
@@ -624,6 +629,7 @@ export function createSim(graph, opts) {
         const left = c.link.L - c.s;
         if (left < 2 + c.v * 1.5 && c.fadeTo) { if (shows(c)) c.fadeTo = 0; else if (left < 3) { drop(i); continue; } }
       }
+      if (spare > 1 && d > 45 && !c.mode && (c.look -= dt) <= 0) { c.look = .3 + r() * .5; if (!shows(c)) { drop(i); spare--; continue; } }
       if (far > span * 1.15 || rules.tidy && c.still > 45 && d > 30 || c.mode === 2 && c.still > 14) {
         c.look -= dt; if (c.look > 0) continue; c.look = .3 + r() * .3;
         if (!shows(c)) drop(i); else if (d > fadeFrom || c.mode === 2 && c.still > 70) c.fadeTo = 0;
@@ -637,7 +643,13 @@ export function createSim(graph, opts) {
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       if (!c.mode && c.v < .6 && now - c.leanAt < .2 && now - c.leanFrom > .3) { off(c); c.mode = 2; }
-      if (c.mode) loose(c, dt); else drive(c, dt);
+      if (opts.spatial && !c.mode && !c.held && (frameNo + c.id) % 2 && (c.x-p.x)**2 + (c.z-p.z)**2 > 8100 && !eye.sees(c.x,c.z)) {
+        c.deferred = dt;
+        continue;
+      }
+      let step = dt;
+      if (opts.spatial && c.deferred) { step += c.deferred; c.deferred = 0; }
+      if (c.mode) loose(c, step); else drive(c, step);
     }
   }
   function setStill(b) { still.on = !!b; if (b) { still.x = b.x; still.z = b.z; still.h = b.h; still.hl = b.hl; still.hw = b.hw; } }
@@ -658,6 +670,6 @@ export function createSim(graph, opts) {
   }
   const take = c => { const i = list.indexOf(c); if (i >= 0) drop(i); return i >= 0; };
   const dispose = () => { tosser?.dispose(); kin.length = 0; for (const c of list) { if (c.twin) { c.twin.twin = null; c.twin = null; } } };
-  const sim = { step, list, guests, kin, adopt, dispose, mine: null, calm: false, take, hit, setStill, stat, graph, rules, you, onHit: null };
+  const sim = { step, list, guests, kin, adopt, dispose, mine: null, calm: false, light: 1, lightFor: 0, take, hit, setStill, stat, graph, rules, you, onHit: null };
   return sim;
 }

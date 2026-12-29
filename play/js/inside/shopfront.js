@@ -1,6 +1,7 @@
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { parts } from './gear.js';
 import { words, tubeText, tubePath } from './shop-kit.js';
+import { share } from '../squeeze.js';
 
 const PI = Math.PI, H = 3.42, inWindow = (fn, g, text, x, y, size, col, o) => fn(g, text, x, y, size, col, { max: 212, ...o });
 const ring = (g, x, y, r, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
@@ -55,6 +56,42 @@ export const FRONTS = {
     blade(g, s) { disc(g, s / 2, s / 2, s * .48, '#f1ede3'); g.strokeStyle = '#1f3f7a'; g.lineWidth = s * .05; g.lineCap = 'round'; for (const d of [-1, 1]) { g.beginPath(); g.moveTo(s * (.5 + d * .1), s * .16); g.lineTo(s * (.5 - d * .12), s * .62); g.stroke(); ring(g, s * (.5 - d * .16), s * .72, s * .09, s * .045, '#b3261c'); } },
     glass(g, w, h) { inWindow(words, g, 'HAIRCUT $12', w * .165, h * .2, h * .14, '#1f3f7a', { edge: '#fff' }); inWindow(words, g, 'GOOD HAIRCUT $30', w * .165, h * .37, h * .12, '#b3261c', { edge: '#fff' }); },
   },
+  musket: {
+    w: 4.6, body: '#3a2416', trim: '#8a6a3a', kick: '#22140c', leaf: '#5b1f17',
+    sign(g, w, h) { g.fillStyle = '#22140c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8a6a3a'; g.lineWidth = 6; g.strokeRect(9, 9, w - 18, h - 18); words(g, 'THE LEAKY MUSKET', w * .5, h * .54, h * .64, '#e8c25a', { font: 'serif', weight: 'bold', max: w * .62 }); words(g, 'EST. BEFORE YOU', w * .1, h * .54, h * .18, '#e8d6a6', { font: 'serif' }); words(g, 'ALE & GRUDGES', w * .9, h * .54, h * .18, '#e8d6a6', { font: 'serif' }); },
+    blade(g, s) { disc(g, s / 2, s / 2, s * .48, '#22140c'); ring(g, s / 2, s / 2, s * .44, s * .03, '#e8c25a'); g.save(); g.translate(s / 2, s * .44); g.rotate(-.5); g.fillStyle = '#c9ced2'; g.fillRect(-s * .06, -s * .025, s * .42, s * .05); g.fillStyle = '#a0652f'; g.beginPath(); g.moveTo(s * .08, -s * .035); g.lineTo(-s * .16, -s * .03); g.lineTo(-s * .36, s * .06); g.lineTo(-s * .34, s * .15); g.lineTo(-s * .12, s * .05); g.lineTo(s * .08, s * .045); g.fill(); g.restore(); g.fillStyle = '#7fc4e8'; for (const [x, y] of [[.82, .42], [.8, .58]]) { g.beginPath(); g.arc(s * x, s * y, s * .032, 0, 7); g.fill(); } },
+    glass(g, w, h) { inWindow(words, g, 'ARM WRESTLING', w * .165, h * .2, h * .13, '#e8c25a', { font: 'serif', weight: 'bold' }); inWindow(words, g, 'NIGHTLY, OR ELSE', w * .165, h * .33, h * .1, '#e8d6a6', { font: 'serif' }); inWindow(words, g, 'NO TORIES', w * .835, h * .2, h * .13, '#e8c25a', { font: 'serif', weight: 'bold' }); },
+  },
+  lowbridge: {
+    w: 4.6, body: '#1f3a2e', trim: '#b98a3c', kick: '#14261e', leaf: '#4b2a1a',
+    sign(g, w, h) { g.fillStyle = '#14261e'; g.fillRect(0, 0, w, h); words(g, 'The Low Bridge', w * .5, h * .52, h * .7, '#e8c98a', { font: 'serif', max: w * .74 - 240 }); g.fillStyle = '#f0c419'; for (const x of [.13, .87]) { g.fillRect(w * x - 92, h * .24, 184, h * .52); words(g, 'DUCK', w * x, h * .52, h * .42, '#17171a', { font: 'plain', weight: 'bold' }); } },
+    blade(g, s) { g.fillStyle = '#f0c419'; g.save(); g.translate(s / 2, s / 2); g.rotate(PI / 4); g.fillRect(-s * .33, -s * .33, s * .66, s * .66); g.restore(); g.strokeStyle = '#17171a'; g.lineWidth = s * .05; g.beginPath(); g.arc(s / 2, s * .6, s * .2, PI, 0); g.lineTo(s * .7, s * .68); g.moveTo(s * .3, s * .6); g.lineTo(s * .3, s * .68); g.stroke(); words(g, 'LOW', s / 2, s * .33, s * .15, '#17171a', { font: 'plain', weight: 'bold' }); },
+    glass(g, w, h) { inWindow(words, g, 'TRIVIA TONIGHT', w * .165, h * .2, h * .12, '#e8c98a', { font: 'serif' }); inWindow(words, g, 'and every night', w * .165, h * .32, h * .1, '#e8c98a', { font: 'serif' }); inWindow(words, g, 'downstairs, mind the head', w * .835, h * .2, h * .1, '#e8c98a', { font: 'serif' }); },
+  },
+  raindelay: {
+    w: 5, body: '#1f5140', trim: '#e9e3d2', kick: '#143528', leaf: '#b3261c', awning: ['#b3261c', '#f4f0e4'],
+    sign(g, w, h) { g.fillStyle = '#143528'; g.fillRect(0, 0, w, h); words(g, 'THE RAIN DELAY', w * .44, h * .54, h * .74, '#f4f0e4', { max: w * .62 }); words(g, 'SPORTS · BEER · DENIAL', w * .87, h * .54, h * .2, '#ffd23f', { font: 'plain', weight: 'bold', max: w * .22 }); },
+    blade(g, s) { disc(g, s / 2, s / 2, s * .48, '#f4f0e4'); g.strokeStyle = '#b3261c'; g.lineWidth = s * .03; for (const d of [-1, 1]) { g.beginPath(); g.arc(s * (.5 + d * .52), s / 2, s * .36, d < 0 ? -.9 : PI - .9, d < 0 ? .9 : PI + .9); g.stroke(); } g.fillStyle = '#23395f'; g.beginPath(); g.arc(s / 2, s * .5, s * .24, PI, 0); g.fill(); g.fillRect(s * .488, s * .5, s * .024, s * .24); g.lineWidth = s * .025; g.strokeStyle = '#23395f'; g.beginPath(); g.arc(s * .54, s * .74, s * .04, 0, PI); g.stroke(); },
+    glass(g, w, h) { inWindow(tubeText, g, 'GAME ON', w * .165, h * .24, h * .2, '#ff4a3a', { font: 'plain', weight: 'bold' }); inWindow(words, g, 'NEXT YEAR IS OUR YEAR', w * .835, h * .2, h * .12, '#fff'); inWindow(words, g, 'since 1919', w * .835, h * .32, h * .1, '#ffd23f', { font: 'hand' }); },
+  },
+  hi: {
+    w: 4.8, body: '#f1f1ee', trim: '#dcdcd8', kick: '#dcdcd8', leaf: '#f1f1ee',
+    sign(g, w, h) { g.fillStyle = '#f1f1ee'; g.fillRect(0, 0, w, h); words(g, 'hi.', w * .5, h * .46, h * .86, '#17171a', { font: 'plain' }); },
+    blade(g, s) { disc(g, s / 2, s / 2, s * .48, '#8fd6b4'); words(g, 'hi.', s / 2, s * .5, s * .42, '#fff', { font: 'plain' }); },
+    glass(g, w, h) { inWindow(words, g, 'one jar. one table.', w * .165, h * .2, h * .1, '#17171a', { font: 'plain' }); inWindow(words, g, 'one hour wait.', w * .165, h * .31, h * .1, '#17171a', { font: 'plain' }); inWindow(words, g, '21+', w * .835, h * .2, h * .13, '#17171a', { font: 'plain', weight: 'bold' }); },
+  },
+  barbs: {
+    w: 4.6, body: '#7a9a6a', trim: '#f2e8d2', kick: '#5a7a4a', leaf: '#b0605a', awning: ['#e8b9b4', '#f6efdf'],
+    sign(g, w, h) { g.fillStyle = '#f2e8d2'; g.fillRect(0, 0, w, h); words(g, "Aunt Barb's Garden Club", w * .5, h * .52, h * .72, '#5a7a4a', { font: 'script', max: w * .7 }); for (const x of [.08, .92]) { for (let i = 0; i < 5; i++) disc(g, w * x + Math.cos(i * 1.257) * 22, h * .5 + Math.sin(i * 1.257) * 22, 17, '#d88a90'); disc(g, w * x, h * .5, 13, '#f0c46a'); } },
+    blade(g, s) { disc(g, s / 2, s / 2, s * .48, '#f2e8d2'); ring(g, s / 2, s / 2, s * .43, s * .03, '#7a9a6a'); g.fillStyle = '#7a9ac0'; g.beginPath(); g.ellipse(s * .48, s * .57, s * .2, s * .15, 0, 0, 7); g.fill(); g.fillRect(s * .4, s * .38, s * .16, s * .06); g.strokeStyle = '#7a9ac0'; g.lineWidth = s * .045; g.beginPath(); g.arc(s * .29, s * .56, s * .08, 0, 7); g.stroke(); g.beginPath(); g.moveTo(s * .66, s * .56); g.lineTo(s * .8, s * .43); g.stroke(); },
+    glass(g, w, h) { inWindow(words, g, 'Tea. Yarn. The other thing.', w * .165, h * .2, h * .1, '#b0605a', { font: 'script' }); inWindow(words, g, 'Knock loud, Earl naps', w * .835, h * .2, h * .1, '#5a7a4a', { font: 'hand' }); inWindow(words, g, '21 and up', w * .835, h * .32, h * .09, '#5a7a4a', { font: 'hand' }); },
+  },
+  clinic: {
+    w: 4.8, body: '#8fa89c', trim: '#efece0', kick: '#6f8a80', leaf: '#efece0',
+    sign(g, w, h) { g.fillStyle = '#efece0'; g.fillRect(0, 0, w, h); words(g, 'Kneeland Street Clinic', w * .54, h * .42, h * .54, '#3f6f96', { font: 'plain', weight: 'bold', max: w * .74 }); words(g, 'walk in. sit down. bring a book.', w * .54, h * .8, h * .2, '#6f8a80', { font: 'plain' }); g.fillStyle = '#a2281e'; g.fillRect(w * .07, h * .4, h * .6, h * .2); g.fillRect(w * .07 + h * .2, h * .2, h * .2, h * .6); },
+    blade(g, s) { disc(g, s / 2, s / 2, s * .48, '#efece0'); g.fillStyle = '#a2281e'; g.fillRect(s * .22, s * .41, s * .56, s * .18); g.fillRect(s * .41, s * .22, s * .18, s * .56); },
+    glass(g, w, h) { inWindow(words, g, 'OPEN 9 TO 5', w * .165, h * .2, h * .11, '#3f6f96', { font: 'plain', weight: 'bold' }); inWindow(words, g, 'WINDOW 1 CLOSED', w * .165, h * .32, h * .08, '#a2281e', { font: 'type', weight: 'bold' }); inWindow(words, g, 'Gary says hi', w * .835, h * .2, h * .1, '#d9773a', { font: 'hand' }); },
+  },
 };
 
 function flat(T, w, h, x, y, z, uv, ry = 0) { const g = new T.PlaneGeometry(w, h), a = g.attributes.uv; for (let i = 0; i < 4; i++) a.setXY(i, uv[0] + a.getX(i) * (uv[2] - uv[0]), uv[1] + a.getY(i) * (uv[3] - uv[1])); return g.rotateY(ry).translate(x, y, z); }
@@ -84,7 +121,7 @@ export function shopfront(T, d, map) {
   const c = document.createElement('canvas'), S = 1024; c.width = S; c.height = S / 2; const q = c.getContext('2d'); q.lineCap = q.lineJoin = 'round';
   const layer = (x, y, W, Hh, fn) => { q.save(); q.translate(x, y); q.beginPath(); q.rect(0, 0, W, Hh); q.clip(); fn(q, W, Hh); q.restore(); };
   layer(0, 0, S, 128, f.sign); layer(0, 134, 256, 256, f.blade); layer(300, 134, 720, 370, f.glass);
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; share(t);
   const U = (x, y, W, Hh) => [x / S, 1 - (y + Hh) / 512, (x + W) / S, 1 - y / 512], bx = -(a - .1), glow = new T.Mesh(mergeGeometries([flat(T, w - .1, (w - .1) / 8, 0, 3.0, .285, U(0, 0, S, 128)), flat(T, .78, .78, bx + .03, 3.2, .68, U(0, 134, 256, 256), PI / 2), flat(T, .78, .78, bx - .03, 3.2, .68, U(0, 134, 256, 256), -PI / 2), flat(T, w - .7, 1.8, 0, 1.55, .215, U(300, 134, 720, 370))]), new T.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .02, toneMapped: false }));
   glow.userData.own = true; glow.renderOrder = 2; g.add(glow);
   for (const o of g.children) o.position.z = out;

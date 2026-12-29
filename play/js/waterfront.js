@@ -41,13 +41,16 @@ export function* waterfront(world,data,group){
     list.push(g.rotateY(-Math.atan2(dz,dx)).translate(x,y,z));
   }
   const over=world.overpass?.held;
-  function open(line){
+  const spans=[];
+  for(const [type,w,,flags,f] of data.roads)if(flags&2&&!(flags&12)&&type<12)for(let i=2;i<f.length;i+=2)spans.push([f[i-2],f[i-1],f[i]-f[i-2],f[i+1]-f[i-1],w/2+1.7]);
+  const crossed=(x,z)=>spans.some(([a,b,dx,dz,h])=>{const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a-dx*t,z-b-dz*t)<h;});
+  function open(line,gap){
     const runs=[];let run=[line[0],line[1]],cut=false;
     for(let i=2;i<line.length;i+=2){
       const x=line[i-2],z=line[i-1],dx=line[i]-x,dz=line[i+1]-z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.25));
-      let was=over(x,z)!==null;
+      let was=gap(x,z);
       for(let j=1;j<=n;j++){
-        const px=x+dx*j/n,pz=z+dz*j/n,now=over(px,pz)!==null;
+        const px=x+dx*j/n,pz=z+dz*j/n,now=gap(px,pz);
         if(now!==was){cut=true;if(now){run.push(px-dx/n,pz-dz/n);runs.push(run);run=[]}else run=[px,pz]}
         was=now;
       }
@@ -57,7 +60,7 @@ export function* waterfront(world,data,group){
     return cut?runs:[line];
   }
   function* seawall(line,port){
-    for(const r of over?open(line):[line])for(let i=2;i<r.length;i+=2){
+    for(const r of port?open(line,crossed):over?open(line,(x,z)=>over(x,z)!==null):[line])for(let i=2;i<r.length;i+=2){
       if(i%40===0)yield;
       const x=(r[i]+r[i-2])/2,z=(r[i+1]+r[i-1])/2;
       const dx=r[i]-r[i-2],dz=r[i+1]-r[i-1],length=Math.hypot(dx,dz);
@@ -196,7 +199,12 @@ export function* waterfront(world,data,group){
     mesh.receiveShadow=true;group.add(mesh);world.shoreMeshes.push(mesh);
     yield;
   }
+  world.recordShore?.(contacts,bridge);
   world.updateWater=connectWater(world,contacts);
+  return waterTest(data,bridge,parks);
+}
+
+export function waterTest(data,bridge=[],parks=regions(data.parks.map(p=>p[2]))){
   const river=regions(data.river),ponds=regions(data.water);
   return (x,z)=>{
     if(!covers(ponds,x,z)&&(!covers(river,x,z)||covers(parks,x,z)))return false;
@@ -259,6 +267,24 @@ export function reflection(renderer,world,camera,light,mobile,key='',beyond=null
   skyDome.scale.setScalar(1500);skyDome.frustumCulled=false;skyDome.renderOrder=-10;skyDome.visible=false;scene.add(skyDome);
   const heroProxies=new Map(),heroMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,color:0xa6b6c9});
   function mirrorHeroes(){
+    if(world.reflectors){
+      for(const proxy of heroProxies.values())proxy.visible=false;
+      world.reflectors((mesh,kind)=>{
+        let proxy=heroProxies.get(mesh);
+        if(!proxy){
+          proxy=new T.Mesh(mesh.geometry,kind==='building'?mat:kind==='shore'?shore:heroMat);
+          proxy.matrixAutoUpdate=false;
+          heroProxies.set(mesh,proxy);
+          scene.add(proxy);
+        }
+        proxy.visible=true;
+        proxy.geometry=mesh.geometry;
+        proxy.matrix.copy(mesh.matrixWorld);
+        proxy.matrixWorldNeedsUpdate=true;
+      });
+      for(const [mesh,proxy] of heroProxies)if(!proxy.visible){scene.remove(proxy);heroProxies.delete(mesh);}
+      return;
+    }
     const heroes=world.heroes;
     if(!heroes)return;
     heroes.group.updateMatrixWorld(true);
@@ -283,7 +309,7 @@ export function reflection(renderer,world,camera,light,mobile,key='',beyond=null
     try{return renderer.compile(scene,mirror);}finally{renderer.setRenderTarget(was);}
   }
   // lively: things move in the reflection, so draw it again every few frames even if you stand still.
-  let since=0;
+  let since=0, turn=false;
   function refresh(active,lively=false){
     world.updateWater(camera.position,mobile);
     const centre=world.gardenCentre;
@@ -293,7 +319,8 @@ export function reflection(renderer,world,camera,light,mobile,key='',beyond=null
     u.hasMirror.value=true;
     camera.getWorldDirection(dir);
     const built=world.heroes?world.heroes.triangles:0,fresh=built!==lastBuilt;lastBuilt=built;
-    if(!fresh&&!(lively&&++since>=(mobile?6:3))&&from.distanceToSquared(camera.position)<4&&last.dot(dir)>.996&&mirror.aspect===camera.aspect)return;
+    if(!fresh&&target&&u.mirrorMap.value===target.texture&&light.rest&&(turn=!turn))return;
+    if(!fresh&&!(lively&&++since>=(mobile?6+6*(light.rest||0):3))&&from.distanceToSquared(camera.position)<4&&last.dot(dir)>.996&&mirror.aspect===camera.aspect)return;
     target??=new T.WebGLRenderTarget(size,size);
     since=0;
     if(beyond&&beyond.parent!==scene)scene.add(beyond);

@@ -1,12 +1,14 @@
 import { clamp } from './story-kit.js';
 import { createHouse } from './story-house.js';
+import { cartProps } from './story-cart.js';
+import { FED_DOOR, INSIDE, WALTER, dollars, leave, say } from './story-fed.js';
 import { NANA } from './story-one.js';
 import { cast as face, face as art } from './ui-faces.js';
 
 const { PI, abs, sin, cos, max, min, random } = Math;
 const at = k => (x, z) => ({ k, x, z }), kd = at('kendall'), ct = at('chinatown'), se = at('seaport'), cm = at('common'), bb = at('backbay');
 
-face('camper', 'Guy In Line', '#3f7fbf', 'jogger'); face('camper2', 'Girl In Line', '#a04f9f', () => LONG()); face('shop', 'Micro Centah', '#c0392b', 'clerk'); face('frames', 'xX_Tanner_Xx', '#5a3fbf', () => art('someone').replace(/^<svg[^>]*>|<\/svg>$/g, '').replaceAll('#4a2d1c', '#17120f').replaceAll('#c98d62', '#f1c9ab')); face('fedguard', 'Fed Security', '#33465f', 'guard'); face('aide', 'State House Aide', '#7a5a2f', 'banker'); face('guide', 'Tour Guide', '#a0522d', 'clerk'); face('chair', 'The Speaker', '#5b2f1b', 'banker'); face('gerald', 'Gerald', '#2f9ea8', () => GERALD); face('kenny', 'Kenny Lau', '#2f7a5a', () => LAU); face('dustin', 'Officer Dustin', '#1d2a44', () => DUSTIN); face('nerd', 'MIT Student', '#8a3b32', () => LONG());
+face('camper', 'Guy In Line', '#3f7fbf', 'jogger'); face('camper2', 'Girl In Line', '#a04f9f', () => LONG()); face('shop', 'Micro Centah', '#c0392b', 'clerk'); face('frames', 'xX_Tanner_Xx', '#5a3fbf', () => art('someone').replace(/^<svg[^>]*>|<\/svg>$/g, '').replaceAll('#4a2d1c', '#17120f').replaceAll('#c98d62', '#f1c9ab')); face('fedguard', 'Fed Security', '#33465f', 'cop'); face('teller', 'Bank Teller', '#7a4f8f', 'lawyer'); face('desk', 'Front Desk', '#4f6f8f', 'cop'); face('aide', 'State House Aide', '#7a5a2f', 'banker'); face('guide', 'Tour Guide', '#a0522d', 'clerk'); face('chair', 'The Speaker', '#5b2f1b', 'banker'); face('gerald', 'Gerald', '#2f9ea8', () => GERALD); face('kenny', 'Kenny Lau', '#2f7a5a', () => LAU); face('dustin', 'Officer Dustin', '#1d2a44', () => DUSTIN); face('nerd', 'MIT Student', '#8a3b32', () => LONG());
 
 const INK = '#17120f', line = `stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"`;
 const GERALD = `<path d="M20 200v-34h142v34Z" fill="#b9c2c6" ${line}/><path d="M91 40V16" fill="none" ${line}/><circle cx="91" cy="14" r="9" fill="#ff3b6b" ${line}/><rect x="30" y="40" width="122" height="104" rx="18" fill="#e9eef0" ${line}/><rect x="42" y="54" width="98" height="46" rx="12" fill="#17313a" ${line}/><g class="blink"><path d="M58 84c-14-12-2-24 6-14 8-10 20 2 6 14l-6 6Z" fill="#ff5f8a"/><path d="M106 84c-14-12-2-24 6-14 8-10 20 2 6 14l-6 6Z" fill="#ff5f8a"/></g><g class="m0"><path d="M66 122h50" fill="none" ${line}/></g><g class="m1"><rect x="64" y="112" width="54" height="20" rx="6" fill="#5d1518" ${line}/></g>`;
@@ -82,7 +84,7 @@ const boxes = (m, rest = 4) => {
 };
 
 const ramraid = {
-  id: 'ramraid', title: 'Ram Raid', by: 'fitzy', icon: 'target', after: ['dunked'], at: m => m.off(STORE, 1, -13), pitch: 'Computer memory costs more than cocaine now. We own a donut truck.', par: [230, 360], clean: [8, 18], pay: 9000, tod: 'golden',
+  id: 'ramraid', title: 'Ram Raid', by: 'fitzy', icon: 'target', after: ['dunked'], at: m => m.off(STORE, 1, -13), pitch: 'Computer memory costs more than cocaine now. We own a donut truck.', par: [230, 360], clean: [8, 18], pay: 9000, hard: 1.05, tod: 'golden',
   moral: 'The line is still there. They think you were the pre-sale.', unlock: { id: 'ram', text: 'Nine grand. Fitzy says there are bigger jobs. Fitzy says a lot.' },
   stages: [
     async m => {
@@ -142,57 +144,49 @@ const FED = m => { const r = m.road(ct(345, -453)), s = 1; return { r, s, yaw: r
 const SWAP = m => m.road(se(-225, -24)), WASH = Array.from({ length: 12 }, (_, i) => [(i % 4 - 1.5) * .38, 1.15 + Math.floor(i / 4) * .12, -2.45 - (i % 2) * .14, i]);
 
 const cash = (m, seats) => {
-  const heap = carry(m, 'bill', seats, 1.7), show = () => { heap.show(Math.ceil(m.v.cash * seats.length)); m.meter('cash', { label: 'Cash in the back', value: m.v.cash, tone: m.v.cash > .6 ? 'good' : 'bad' }); }; let drip = 0; const chased = () => m.law?.level > 0 && m.law.phase === 'chase'; show();
+  const heap = carry(m, 'bill', seats, 1.7), show = () => { heap.show(Math.ceil(m.v.cash * seats.length)); m.meter('cash', { label: say(dollars(m)), value: m.v.cash, tone: m.v.cash > .6 ? 'good' : 'bad' }); }; let drip = 0; const chased = () => m.law?.level > 0 && m.law.phase === 'chase'; show();
   slide(m, why => {
-    m.v.cash = max(0, m.v.cash - (m.law?.level > 0 ? .03 : why === 'bump' ? .07 : .05)); tail(m, 'bill', 16, 6); m.sfx('whoosh', { vol: .6 }); if (m.tries || m.law?.level > 0) m.v.cash = max(.35, m.v.cash); show();
-    if (m.v.cash < .3) { m.fail('You threw eighty grand at Atlantic Avenue. A pigeon just bought a boat.', 'dot'); return; }
+    m.v.cash = max(0, m.v.cash - (m.law?.level > 0 ? .03 : why === 'bump' ? .07 : .05) * (m.ease || 1)); tail(m, 'bill', 16, 6); m.sfx('whoosh', { vol: .6 }); if (m.tries || m.law?.level > 0) m.v.cash = max(.35, m.v.cash); show();
+    if (m.v.cash < .3) { m.fail('It\'s all on Atlantic Avenue. A pigeon just bought a boat.', 'dot'); return; }
     m.bark('fitzy', ['EASY! People are catching twenties in their MOUTHS!', 'That\'s my retirement! That\'s my retirement in that guy\'s PANTS!', 'Smooth! SMOOTH! Drive like there\'s a baby in the back! A rich baby!', 'That was the four grand! That was EXACTLY the four grand!'], 3);
   }, { limit: 6, rest: 1.3, blow: 4, chased, fast: 9.5, crash: 9, near: (strain, dt) => { if ((drip -= dt) < 0 && strain > .3) { drip = .35; tail(m, 'bill', 1, 3); } } });
 };
 
 const laundry = {
-  id: 'laundry', title: 'Money Laundering', by: 'dot', icon: 'cash', after: ['shill', 'mass'], at: m => { const { r } = FED(m); return m.off(r, 6.4, -9); }, pitch: 'Fitzy is four grand short. Nana has been watching a bank for forty years.', par: [420, 620], clean: [12, 26], pay: 80000, cap: 80000, tod: 'golden',
-  moral: 'Cold water next time. Ben Franklin shrank.', unlock: { id: 'laundered', text: 'Eighty grand, still damp. There is a blue car with your name on it.' },
+  id: 'laundry', title: 'Money Laundering', by: 'dot', icon: 'cash', after: ['shill', 'mass'], at: m => m.off(FED(m).r, 6.4, -9), pitch: 'Fitzy is four grand short. Nana has been watching a bank for forty years.', par: [420, 620], clean: [12, 26], pay: 80000, hard: 1.3, cap: 150000, take: (m, first) => dollars(m, m.v.end) * (first ? 1 : .25), tod: 'golden',
+  end(m) { m.game.host.inside.place?.id === 'fed' && leave(m); m.indoors(null); },
+  moral: 'Cold water next time. Ben Franklin shrank.', unlock: { id: 'laundered', text: 'Six figures, still damp. There is a blue car with your name on it.' },
   then: { id: 'after-laundry', name: 'Nana Dot', lines: [['dot', 'Mack. You bought the car yet? Buy the car.'], ['dot', 'I\'m eighty-one. I want to feel something. Give me a ride.']] },
   stages: [
     async m => {
-      stock(m); const { S } = m.cut, G = m.game, { r } = FED(m), in_ = r.yaw + PI / 2, P = m.off(r, 15, 0), base = { spot: P, yaw: in_ }; if (G.host.tod.mode === 'night') m.dark('golden');
-      const dot = m.get('dot', () => m.actor('dot', m.off(r, 12, -7), in_)), f = m.get('f', () => m.actor('fitzy', m.off(r, 12, -5.4), in_)), k = m.get('k', () => m.actor('mack', m.off(r, 10.8, -6.2), in_)); dot.face(P); f.face(dot.spot); k.face(dot.spot);
-      const van = m.get('van', () => m.car(['van', 'truck'], m.off(r, 4.6, 5), r.yaw, { paint: '#f4f1e8' })), guard = m.get('guard', () => m.actor('bouncer', m.off(base, 0, 6.4), in_ + PI)), cart = m.get('cart', () => m.prop('laundry', m.off(base, 2.2, 6.8), { yaw: r.yaw }));
-      const boat = m.flags.ending === undefined; await m.scene({ at: m.off(r, 11.6, -6), yaw: in_ }, [
+      stock(m); const { S } = m.cut, door = FED_DOOR(m), y = door.yaw, base = { spot: door.at(0, 3.2), yaw: y }; if (m.game.host.tod.mode === 'night') m.dark('golden'); m.free(m.crew || []); m.crew = []; m.indoors(null);
+      const dot = m.get('dot', () => m.actor('dot', door.at(-4.6, 13.4), y)), f = m.get('f', () => m.actor('fitzy', door.at(-3.2, 13), y)), k = m.get('k', () => m.actor('mack', door.at(-3.8, 14.8), y)); dot.face(f.spot); f.face(dot.spot); k.face(dot.spot);
+      const guard = m.get('guard', () => m.actor(WALTER, door.at(4.6, 4.8), y + PI)), cart = m.get('cart', () => { cartProps(m); return m.prop('hamper', door.at(7, 5.2), { yaw: y - .3 }); });
+      const boat = m.flags.ending === undefined; await m.scene({ at: door.at(-3.8, 13.6), yaw: y }, [
         ...(boat ? [S.two(f, dot, { t: 2.4, music: 'heist', act: () => m.act(f, 'talk'), say: ['fitzy', 'Nana, I said I was four grand short. I didn\'t say on what.'] }), S.close(dot, { side: -1, t: 1.8, say: ['dot', 'A boat. You said a boat.'] }), S.close(f, { d: 1.35, t: 1.4, say: ['fitzy', '...Right. The boat.'] }), S.close(dot, { t: 1.8, say: ['dot', 'So let\'s go get you your boat.'] })]
           : [S.two(f, dot, { t: 2.4, music: 'heist', act: () => m.act(f, 'talk'), say: ['fitzy', 'It\'s only four grand, Nana. The bank said I could do it monthly.'] }), S.close(dot, { side: -1, t: 2.8, say: ['dot', 'I\'m eighty-one, Fitzy. I don\'t do monthly.'] })]),
-        { from: [-2, 1.4, -5], to: [-1, 1.7, -3.4], look: [2, 6, 30], lookTo: [4, 58, 60], fov: 58, free: true, wide: true, t: 3.6, music: 'heist', say: ['dot', 'Forty years I look at that building. It\'s a washboard.'] },
-        S.close(dot, { t: 2.4, act: () => m.act(dot, 'point'), say: ['dot', 'That\'s not a bank. That\'s a building BEGGING for it.'] }),
-        S.close(k, { t: 1.4, say: ['mack', 'We\'re robbing the Fed for four grand?'] }), S.close(dot, { side: -1, t: 1.6, say: ['dot', 'We\'re not going in there for FOUR.'] }),
+        { from: [2.4, 1.3, -6], to: [1.6, 1.5, -5], look: [2, 8, 14], lookTo: [2, 46, 30], fov: 58, free: true, wide: true, t: 3.6, music: 'heist', say: ['dot', 'Forty years I look at that building. It\'s a washboard. That building is BEGGING for it.'] },
         S.close(f, { side: -1, t: 2.4, act: () => m.act(f, 'talk'), say: ['fitzy', 'Okay. I made a plan. Step one. Take the money.'] }),
-        S.two(dot, f, { t: 1.8, act: () => m.act(dot, 'shrug'), say: ['dot', 'What\'s step two?'] }),
-        S.close(f, { d: 1.35, t: 1.8, say: ['fitzy', 'I ran out of napkin.'] }),
-        S.close(dot, { t: 3.6, act: () => m.act(dot, 'talk'), say: ['dot', 'The old bills go out the back in a laundry cart. Thursdays at six, one guard. Forty years I\'ve watched them do it.'] }),
+        S.two(dot, f, { t: 1.6, act: () => m.act(dot, 'shrug'), say: ['dot', 'What\'s step two?'] }), S.close(f, { d: 1.35, t: 1.8, say: ['fitzy', 'I ran out of napkin.'] }),
+        S.close(dot, { t: 3.4, act: () => m.act(dot, 'talk'), say: ['dot', 'They SHRED the old bills in there. And every Thursday a hamper goes in the front and out the back, and nobody looks in it.'] }),
         S.close(f, { side: -1, t: 1.4, say: ['fitzy', 'Nana, it\'s Wednesday.'] }), S.close(dot, { side: -1, d: 1.35, t: 1.6, say: ['dot', 'So we\'re early.'] }),
         S.two(dot, k, { side: -1, t: 2.8, act: () => { dot.face(k.spot); m.act(dot, 'talk'); }, say: ['dot', 'Mack, say you\'re the laundry. You already smell like somebody\'s sheets.'] }),
-      ], { face: in_ });
-      if (m.me.car) await m.hold(m.walk(m.off(r, 11.5, -2), in_)); m.free(k); m.drop('k'); dot.to?.(m.off(r, 8.6, 1.5)); m.music('tension');
-      await m.use(guard, 'I\'m the laundry', { text: 'Talk to the guard', sub: 'On foot. Look like a man who folds.', r: 3.4, icon: 'person' }); guard.face(m.mine()); m.act(guard, 'talk');
-      const i = await m.choose('fedguard', 'Laundry? Nobody told me about any laundry.', ['Look at the building.', 'It\'s the old bills. They smell.', 'Your fly is down.']);
-      m.v.heat = [5, 5, 4][i]; m.act(guard, 'cheer'); m.chat([['fedguard', ['Eleven years. It\'s a WASHBOARD. I\'ve been guarding a WASHBOARD.', 'I KNEW it was the bills. I thought it was me. I changed soaps.', 'It\'s been down since March. You\'re the first one who said anything.'][i]]]);
-      await m.use(cart, 'Take the cart', { text: 'Take the laundry cart', sub: 'It is full of money. Act surprised by that.', r: 3, icon: 'cash' }); m.sfx('coin');
-      m.each(() => { const a = m.me.yaw - m.here(P).turn; if (!m.me.car) cart.move(m.off(m.mine(), 0, 1.15, a), a + PI / 2); }); m.chat([['fitzy', 'Walk like you work here. No. Slower. Like you\'ve worked here a WHILE.'], ['dot', 'Push with your hips, Mack! Jesus. No wonder you\'re single.']], .6);
-      await m.go(m.off(van, 0, -3.9), { text: 'Roll it to the van', sub: 'Slowly. You are paid by the hour.', r: 3.6, foot: true, icon: 'cash' }); cart.hide(true);
-      guard.face(van.spot); dot.face(guard.spot); f.to?.(m.off(van, 2, 0));
-      await m.scene({ at: guard.spot, yaw: in_ + PI }, [
-        S.close(guard, { t: 2.2, act: () => m.act(guard, 'phone'), say: ['fedguard', 'Hey, boss. Laundry was just here. Lovely people. ...What do you mean, Thursdays?'] }),
-        S.close(guard, { d: 1.25, side: -1, t: 1.6, music: 'chase', act: () => { m.act(guard, 'hands'); m.sfx('siren'); }, say: ['fedguard', 'Oh, I\'m so fucking fired.'] }),
-      ], { face: r.yaw });
+      ], { face: y });
+      await m.hold(m.walk(door.at(-3.8, 11.6), y + .5)); m.free(k); m.drop('k'); m.music('tension'); m.chat([['mack', 'We\'re robbin\' the Fed for four fuckin\' grand?'], ['dot', 'We\'re not going in there for FOUR.']], .3);
+      await m.use(guard, 'I\'m the laundry', { text: 'Talk to the guard', sub: 'By the front doors. Look like somebody who folds.', r: 3.2, icon: 'person' }); guard.face(m.mine()); m.act(guard, 'talk');
+      const i = await m.choose('fedguard', 'Laundry? Nobody told me about any laundry. Nobody tells me anything.', ['Look at the building.', 'It\'s the old bills. They smell.', 'Your fly is down.']);
+      m.v.said = i; m.v.heat = [5, 5, 4][i]; m.act(guard, 'cheer'); m.chat([['fedguard', ['Eleven years. It\'s a WASHBOARD. I\'ve been guarding a WASHBOARD.', 'I KNEW it was the bills. I thought it was me. I changed soaps.', 'It\'s been down since March. You\'re the first one who said anything.'][i]], ['fedguard', ['Eleven years and nobody ever LOOKED at it. Tell the desk Walter says you\'re okay.', 'I\'ll tell the floor to stay back. Nobody\'s getting near that hamper.', 'I owe you. I was about to call my boss, but that can wait. I have to sit with this.'][i]]]);
+      await m.use(cart, 'Take the cart', { text: 'Take the empty laundry cart', sub: 'Fill it inside. Bring it out the back.', r: 2.6, icon: 'cash' }); m.sfx('coin'); await m.heard(9); m.v.load = 0; m.v.units = undefined;
     },
+    ...INSIDE,
     async m => {
-      stock(m); const { r } = FED(m), s = SWAP(m); m.free(m.has('van'), m.has('cart'), m.has('guard'), m.has('dot'), m.has('f')); ['van', 'cart', 'guard', 'dot', 'f'].forEach(m.drop);
-      m.v.cash = 1; await m.hold(m.mount(['van', 'truck'])); if (!m.again || !m.me.car) await m.hold(m.drive(m.off(r, 4.4, 6), r.yaw)); cash(m, WASH);
+      stock(m); const s = SWAP(m); ['cart', 'guard', 'dot', 'f'].forEach(m.drop); if (m.game.host.inside.on) leave(m); m.indoors(null);
+      m.v.cash = 1; await m.hold(m.mount(['van', 'truck'])); if (!m.again || !m.me.car) await m.hold(m.drive(ct(528.4, -406.5), 2.48)); m.ui?.fade?.(false, .4); cash(m, WASH);
       m.chat([['fitzy', 'That\'s EVERY cop in Boston! Even the one on the boat! He can\'t get here!'], ['fitzy', 'The back door\'s a shower curtain, so drive NICE! And FAST! Nice and fast!'], ['dot', 'Don\'t lose the ones! I need the ones for the dryer!']], .4);
       await flee(m, { text: 'Get to the swap car', level: m.v.heat || 5, until: () => m.go(s.spot, { text: 'Get to the swap car', sub: 'Congress Street. Floor it. Hard turns lose cash.', r: 13, slow: 9, car: true, keep: m.markAt, icon: 'car' }) }); m.onBump = null; m.v.half = m.v.cash;
     },
     async m => {
-      stock(m); const { S } = m.cut, s = SWAP(m), law = m.law, y = s.yaw; law?.freeze?.(true); law?.hold?.(true); m.v.cash = max(.5, m.v.half || 1);
+      stock(m); const { S } = m.cut, s = SWAP(m), law = m.law, y = s.yaw; law?.freeze?.(true); law?.hold?.(true); m.v.cash = max(min(.9, .5 + (m.tries || 0) * .1), m.v.half || 1);
       const gt = m.get('gt', () => m.car(['storrow-gt'], m.off(s, 3, 9), y)), f = m.get('f3', () => m.actor('fitzy', m.off(s, 5.2, 7.4), y - PI / 2)), k = m.get('k3', () => m.actor('mack', m.off(s, 5, 5.6), y));
       await m.scene({ at: gt.spot, yaw: y }, [
         S.orbit({ on: gt, u: .7 }, { r: 5.6, h: 1.1, a: 40, b: -30, fov: 40, t: 3, wide: true, music: 'heist', say: ['fitzy', 'There she is. The Storrow GT. I need a minute alone with it.'] }),
@@ -209,7 +203,7 @@ const laundry = {
       await m.go(n.spot, { text: 'Take the cash to Nana\'s', sub: 'North End. Still smooth.', r: 12, slow: 5, car: true, leash: 3, keep: m.markAt }); m.onBump = null; m.meter('cash', null); m.v.end = m.v.cash;
     },
     async m => {
-      stock(m); const { S } = m.cut, n = NANA(m), side = m.yawTo(n, m.road(n).spot), base = { spot: n, yaw: side }, q = m.v.end || 1; m.style = { score: clamp((q - .25) / .6, 0, 1), label: 'Cash that made it', text: `${Math.round(q * 100)}%` };
+      stock(m); const { S } = m.cut, n = NANA(m), side = m.yawTo(n, m.road(n).spot), base = { spot: n, yaw: side }, q = m.v.end || 1, mods = m.game.mods, mine = mods.garage?.has?.('storrow-gt'), rich = m.game.cash + dollars(m, q) * (mods.story.save.done.laundry ? .4 : 1) >= 180000; m.style = { score: clamp((q - .25) / .6, 0, 1), label: 'Cash that made it', text: `${Math.round(q * 100)}%` };
       const rope = m.get('rope', () => m.prop('clothesline', m.off(base, 0, 1.1), { yaw: side })), dot = m.get('dot2', () => m.actor('dot', m.off(base, .7, 2), side)), f = m.get('f4', () => m.actor('fitzy', m.off(base, -.7, 3.3), side + PI)), k = m.get('k4', () => m.actor('mack', m.off(base, 1, 3.6), side + PI)); void rope; f.face(dot.spot); k.face(dot.spot); dot.face(f.spot);
       m.flags.paid = true; await m.scene(base, [
         { from: [-1.6, 1.9, 4.4], to: [1.2, 1.9, 3.8], look: [0, 1.8, 0], fov: 46, wide: true, t: 3, music: 'comedy', say: ['fitzy', 'Nana. Where\'s the money. Why is there a clothesline.'] },
@@ -220,7 +214,7 @@ const laundry = {
         S.close(dot, { t: 3, act: () => m.act(dot, 'point'), say: ['dot', 'That pile didn\'t make it. This pile did. That\'s fifty. That\'s yours.'] }),
         ...(m.flags.ending === undefined ? [S.close(f, { side: -1, d: 1.35, t: 1.8, say: ['fitzy', '...It\'s not a boat, Nana.'] }), S.close(dot, { side: -1, d: 1.35, t: 2.4, say: ['dot', 'I know it\'s not a boat, sweetheart. Go pay it.'] })]
           : [S.close(f, { side: -1, d: 1.35, t: 1.8, say: ['fitzy', 'Nana, you didn\'t have to do that.'] }), S.close(dot, { side: -1, d: 1.35, t: 2.4, say: ['dot', 'I wanted to. Go pay the bank. Then come back and peel.'] })]),
-        S.two(dot, k, { t: 2.8, act: () => { dot.face(k.spot); m.act(dot, 'point'); }, say: ['dot', 'Eighty grand came out clean, Mack. Go buy that stupid blue car.'] }),
+        S.two(dot, k, { t: 2.8, act: () => { dot.face(k.spot); m.act(dot, 'point'); }, say: ['dot', mine ? 'The rest came out clean, Mack. Go wash that stupid blue car.' : rich ? 'The rest came out clean, Mack. Go buy that stupid blue car.' : 'The rest came out clean, Mack. It\'s not a whole blue car. It\'s most of one.'] }),
         S.close(dot, { d: 1.3, t: 2, say: ['dot', 'I\'m keeping the quarters. I earned the quarters.'] }),
       ], { face: side + PI });
     },
@@ -254,7 +248,7 @@ function creep(m, h, guards, { tour, safe, range = 7.2, rate = .5 } = {}) {
 }
 
 const shill = {
-  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [300, 450], clean: [9, 20], pay: 22000, tod: 'golden',
+  id: 'shill', title: 'Beacon Shill', by: 'fitzy', icon: 'lock', after: ['ramraid'], at: m => m.off(BEACON(m), -8.4, -4), pitch: 'A man from Quincy wants a secret file. He is smarter than you. Low bar.', par: [300, 450], clean: [9, 20], pay: 22000, hard: 1.2, tod: 'golden',
   moral: 'Steve is expected back from lunch any minute.', unlock: { id: 'kenny', text: 'Kenny Lau has your number now. You did not give it to him.' },
   end(m) { m.indoors(null); const I = m.game.host.inside; if (I.place?.id === 'statehouse') I.leave('front'); },
   stages: [
@@ -333,7 +327,7 @@ const shill = {
         S.close(k, { t: 2, act: () => m.sfx('deny'), say: ['fitzy', 'Mack? Why is his coffee still WARM?'] }),
         { from: [-.8, 1.9, 1.7], to: [-.4, 1.75, 2.1], look: [0, 1.4, 0], fov: 46, free: true, t: 2.4, act: () => { m.ui?.flash?.('#ff2a1a'); k.face(h.at(-24, -40.5)); m.act(k, 'hands'); }, say: ['cop', 'ALL UNITS! Somebody in this building is GETTING SOMETHING DONE!'] },
         { from: [.4, 1.2, -8.5], to: [.4, 1.3, -7.8], look: [.4, 1.3, -20], fov: 44, free: true, t: 2.4, act: () => run.forEach((a, i) => a.to(h.at(-20 + i * 1.3, -40.5 + (i - 1) * .7), { speed: 3.4 })), say: ['kenny', 'Now walk. Don\'t run. Nobody runs in there. That\'s the whole problem.'] },
-        S.close(k, { side: -1, d: 1.5, t: 1.6, act: () => m.act(k, 'idle'), say: ['fitzy', 'RUN! RUN LIKE IT\'S A PENSION!'] }),
+        S.close(k, { side: -1, d: 1.5, t: 1.6, act: () => m.act(k, 'idle'), say: ['fitzy', 'RUN, you lazy bastard! RUN!'] }),
       ], { face: EAST + h.turn }); m.v.alarm = yell;
     },
     async m => {
@@ -353,7 +347,7 @@ const shill = {
       await h.walk([6.4, -8.4], { text: 'Get back to Doric Hall', sub: 'Down the side aisle', r: 1.7 });
       m.chat([['kenny', 'Take the front doors. They only open for governors. Walk out like you quit.']], 0); m.each(() => { if (h.on && h.mine()[1] > 9) h.leaving = true; });
       await h.walk([0, 10.8], { text: 'Burst out the front doors', sub: 'Only governors use these', done: () => !h.on || h.mine()[1] > 9.9 && abs(h.mine()[0]) < 2.4 }); h.leaving = true; m.sfx('door'); bell?.stop(); if (h.on) { await m.ui?.fade?.(true, .12); m.game.host.inside.leave('front'); m.ui?.fade?.(false, .35); } m.sfx('cheer', { vol: .5 }); m.free(m.v.crew); m.v.crew = [];
-      m.chat([['fitzy', 'The FRONT doors?! Mack, that\'s like peeing on a flag!']], 0); await m.wait(.4); const r = BEACON(m);
+      m.chat([['fitzy', 'The FRONT doors?! Mack, that\'s like pissin\' on a flag!']], 0); await m.wait(.4); const r = BEACON(m);
       m.goal('Get to the car', 'Down the steps'); m.mark(m.off(r, -6.4, 4), { r: 3, icon: 'car' }); await m.until(() => m.far(m.off(r, -6.4, 4)) < 5, { kind: 'go', spot: m.off(r, -6.4, 4), thing: m.off(r, -6.4, 4), r: 5, foot: true }); m.unmark();
     },
     async m => {
@@ -460,7 +454,7 @@ function dusk(m, h) {
 }
 
 const mass = {
-  id: 'mass', title: 'Mass Destruction', by: 'prof', icon: 'heart', after: ['ramraid'], at: m => m.off(MEMORIAL(m), 8, 0), pitch: 'Break the professor\'s robot out of MIT before they erase him at six.', par: [420, 600], clean: [8, 18], pay: 15000, tod: 'golden',
+  id: 'mass', title: 'Mass Destruction', by: 'prof', icon: 'heart', after: ['ramraid'], at: m => m.off(MEMORIAL(m), 8, 0), pitch: 'Break the professor\'s robot out of MIT before they erase him at six.', par: [420, 600], clean: [8, 18], pay: 15000, hard: 1.15, tod: 'golden',
   moral: 'Brenda the forklift has asked for his number.', unlock: { id: 'gerald', text: 'Gerald says hi. Your brakes are fine. He checked.' },
   end(m) { m.indoors(null); const I = m.game.host.inside; if (I.place?.id === 'mit') I.leave('front'); },
   stages: [
@@ -499,7 +493,7 @@ const mass = {
       const h = await campus(m, ...(m.v.leg ? [2.9, [0, -71.7, -39.6][m.v.leg], WEST] : [0, -92.4, PI])); m.music('tension');
       const guards = [h.guard('cop', [[.3, -66.5, undefined, 2.4], [.3, -81.5, PI, 2.6]], { speed: 1.15, shift: 1 }), h.guard('cop3', [[-.3, -36.5, undefined, 2], [-.3, -60, undefined, 2.4]], { speed: 1.15, shift: 0 }), h.guard('cop2', [[0, -21.4, 0, 2.6], [0, -34.2, undefined, 1.6]], { speed: 1.05 })];
       const kids = [h.guard('student', [[-1.2, -80, 0, 4], [-1.2, -70, PI, 5]], { speed: .9, solid: false }), h.guard('jogger2', [[1.2, -54, PI, 5], [1.2, -42, EAST, 6]], { speed: .9, solid: false }), h.guard('local', [[6.2, -41.8, 0, 9], [6.9, -48.2, 0, 7]], { speed: .8, solid: false }), h.guard('tourist', [[-1.2, -36, WEST, 6], [-1.2, -25, WEST, 6]], { speed: .9, solid: false })];
-      const eyes = smarts(m, h, guards, { kids }); m.chat([['fitzy', 'How long IS this hallway?!'], ['prof', 'It is called the Infinite Corridor. We are scientists, not poets.'], ['prof', 'You also have pizza. Throw it and stand back. They have not eaten since the grant ran out.']], .6);
+      const eyes = smarts(m, h, guards, { kids }); m.chat([['fitzy', 'How long IS this fuckin\' hallway?!'], ['prof', 'It is called the Infinite Corridor. We are scientists, not poets.'], ['prof', 'You also have pizza. Throw it and stand back. They have not eaten since the grant ran out.']], .6);
       m.each(() => { for (const g of kids) if (m.far(g.a) < 3 && g.mode === 'beat') m.bark('nerd', ['Are you the new TA? Blink if you\'ve slept.', 'Don\'t go in there. Greg\'s in there.', 'I\'ve been walking this hallway since sophomore year.', 'Is this the exam? Is this ALL the exam?'], 11); });
       await h.walk([0, -71.4], { text: 'Sneak down the Infinite Corridor', sub: 'Cut through the classroom, or hide at a board', done: () => h.mine()[1] > -72, r: 1.4 }); m.v.leg ||= 1;
       await h.walk([0, -39.4], { text: 'Sneak down the Infinite Corridor', sub: 'Next one. The lounge has two doors.', done: () => h.mine()[1] > -40, r: 1.4 }); m.v.leg = 2;
@@ -545,7 +539,7 @@ const mass = {
       [[1.45, -70], [-1.45, -65.5], [1.45, -58]].forEach(([x, z], i) => h.actor(['local', 'student', 'tourist'][i], x, z, PI + (i % 2 ? -.2 : .2), { play: 'phone', solid: false }));
       h.chase(first, { slick: pool, speed: 3.4, why: 'Tackled in the Infinite Corridor. It really did feel infinite.' }); let leaks = 0, sunny = false;
       m.button('leak', { label: 'Make him leak', near: .9, cool: 5, icon: 'heart', when: () => leaks < 4 && h.on, run: () => { leaks++; pool.push(h.spill(pet.pos[0], pet.pos[1], 1.05)); m.sfx('splash', { vol: .5 }); if (leaks === 1) m.chat([['gerald', 'I AM LEAKING ON PURPOSE. IT IS ONLY COOLANT. TELL THEM I AM SORRY ABOUT THEIR HIPS.']], 0); else m.bark('fitzy', ['He\'s PISSING on them! Good boy! GOOD BOY!', 'How much does he HOLD?!'], 5); } });
-      h.onSlip = () => { m.v.slips = (m.v.slips || 0) + 1; m.bark('fitzy', ['HA! Look at him go! That\'s PHYSICS!', 'Down goes the master\'s degree!'], 6); };
+      h.onSlip = () => { m.v.slips = (m.v.slips || 0) + 1; m.bark('fitzy', ['HA! Right on his ass! That\'s PHYSICS!', 'Down goes the master\'s degree!'], 6); };
       m.each(() => {
         const [x, z] = h.mine(), wake = (g, quick) => { if (g.mode === 'beat') { g.a.halt(); g.mode = 'hunt'; g.step = 0; g.quick = quick; first.push(g); m.bark('cop', ['Stop! That robot is GRANT FUNDED!', 'Freeze! I will taze you AND grade you!'], 5); } };
         if (z > -34 && z < -21) wake(side[0], .8); if (z > -16.5) last.forEach((g, i) => wake(g, .82 - i * .1)); if (z > -58 && z < -47 && !sunny) { sunny = true; m.chat([['nerd', 'DOWN IN FRONT! The sun only lines up with the hallway TWICE A YEAR!']], 0); }

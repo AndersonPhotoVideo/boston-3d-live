@@ -1,6 +1,6 @@
 // Architectural details in wall-local metres. The wall origin is its midpoint
 // at pavement level. +u runs to the viewer's right, +d faces the plaza.
-export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
+export function sculpt({g,lin,cyl,THREE,extra,landmarks,replaced}){
   const rose=lin('#a77d6c'), red=lin('#673c31'), pale=lin('#cfb190'), limestone=lin('#c0b1a2');
   const dark=lin('#211b1b'), bronze=lin('#514137'), glass=lin('#293642'), copper=lin('#435954');
   const pi=Math.PI;
@@ -103,6 +103,7 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
       for(const end of [a,b]){
         poly([[end,y,d+.17],[u,y+h,d+.17],[u,y+h+.32,d+.17],[end,y+.32,d+.17]],edging);
         poly([[end,y+.32,d+.17],[u,y+h+.32,d+.17],[u,y+h+.32,d-.34],[end,y+.32,d-.34]],edging,0,[0,1,0]);
+        poly([[end,y,d+.17],[u,y+h,d+.17],[u,y+h,d],[end,y,d]],edging,0,[0,-1,0]);
       }
     }
     function roseWindow(u,y,r,d){
@@ -129,123 +130,6 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
     return {P,poly,block,column,ring,portal,gable,roseWindow,sign};
   }
 
-  // The 1890s west porch sits forward of the nave. Groups of coupled shafts
-  // support three nested round arches with lower roofs on the flanks.
-  function trinity(){
-    const {block,column,portal,ring,gable}=facade(158.06,83.46,-1,.1005);
-    for(let i=0;i<6;i++)block(0,29-i*.25,i*.155,.16,8.2-i*.37,rose,4,3);
-    // Open the porch through the front plane. The oak doors are set back
-    // behind vaulted soffits. Keep solid returns outside the three openings.
-    const porch=facade(158.06,83.46,-1,.1005);
-    block(0,28.4,.9,9.3,3.39,rose,3.46,15);
-    for(const side of [-1,1]){
-      block(side*13.4425,1.515,.9,9.3,5.25,rose,1.88,15);
-      block(side*5.8975,6.195,.9,9.3,5.25,rose,1.88,15);
-    }
-    for(const i of [-1,0,1]){
-      const u=i*10.84,w=i?3.69:5.6,r=w/2,spring=5.16;
-      portal(u,.93,spring+r,w,3.45,red,rose,.27,true);
-      const edge=t=>[u+r*Math.cos(t),spring+r*Math.sin(t),5.25];
-      for(let j=0;j<24;j++){
-        const a=edge(j*pi/24),b=edge((j+1)*pi/24);
-        porch.poly([b,a,[a[0],10.2,5.25],[b[0],10.2,5.25]],rose,15);
-      }
-      ring(u,spring,r,.49,5.56,red,false,rose,2.16);
-      for(const side of [-1,1]){
-        block(u+side*(r+.16),.32,.93,spring-.93,5.58,red,2.17,3);
-        for(let j=0;j<3;j++)column(u+side*(r-.16),.95,4.19,.136,3.94+j*.54,red,pale);
-      }
-      ring(u,spring,r+.48,.18,6.02,pale);
-      ring(u,spring,r+.68,.34,6.15,red,false,rose);
-      gable(u,i?7.35:10.6,i?7.35:8.15,i?2.78:3.45,5.81,rose,red);
-      for(const side of [-1,1])for(let j=0;j<3;j++){
-        column(u+side*(r+.15+j*.39),.95,4.24,.185,5.58+.18*j,j===1?red:rose,pale);
-      }
-    }
-    for(const s of [-1,1]){
-      block(6.22*s,3.72,1,6.9,5.9,red,.79,3);
-      for(let j=-1;j<=1;j++){
-        column(6.22*s+j*.89,.96,4.2,.27,6.06,rose,pale);
-        portal(6.22*s+j*.89,5.64,7.21,.55,6,rose,pale,.09);
-      }
-      block(6.22*s,4.15,7.74,.34,6.36,rose,1.2);
-    }
-    block(0,28.56,9.78,.43,5.56,red,5.66);
-    block(0,28.47,10.2,.57,5.33,rose,5.6,15);
-    block(0,28.65,10.74,.19,5.48,pale,5.6);
-    // West windows, alternating stone diaper band and bracketed eaves.
-    block(0,28.3,10.94,10.46,.28,rose,.58,15);
-    for(let j=-2;j<=2;j++)portal(j*2.91,11.92,19.56,2.14,.38,red,rose,.29);
-    for(let j=-3;j<=3;j++)column((j+.5)*2.91,11.81,6.84,.22,.74,rose,pale);
-    for(const s of [-1,1]){
-      for(const j of [-1,1])portal(s*11+j*1.38,13.9,19.58,1.74,.4,red,rose,.34);
-      const u=s*11.02;
-      block(u,6.52,20.6,4.95,.24,rose,.6,15);
-      for(let j=-1;j<=1;j++)portal(u+j*1.7,21.95,25.04,1.05,.31,red,rose,.24);
-      block(u,7,25.34,.39,.6,red,.9);
-      for(const a of [-1,1])column(u+a*2.94,21.58,4.23,.32,.35,red,pale);
-      gable(u,3.3,24.96,1.86,.38,rose,red);
-    }
-    for(let j=0;j<46;j++){
-      const u=(j-22.5)*.608;
-      block(u,.38,20.92,.51,.71,red,.48);
-      for(let k=0;k<2;k++)block(u,.59,19.9+k*.46,.46,.34,(j+k)%2?rose:red,.1);
-    }
-    block(0,29,21.36,.39,.93,red,1.16);
-    block(0,29.4,21.74,.16,1,pale,1.24);
-    // The west wall has a low parapet. The high round opening belongs
-    // to the crossing tower well behind it (HABS west elevation).
-    gable(0,15.78,21.78,4.36,.23,rose,red);
-    for(let k=-5;k<=5;k++){
-      const h=3.24-Math.abs(k)*.56;
-      block(k*1.06,1,22,h,.32,red,.18);
-      block(k*1.06,.74,22.13,h-.23,.38,rose,.16,15);
-    }
-    gable(0,5.5,21.91,2.65,.76,rose,red);
-    // Corbel table, horizontal mouldings and recessed stone roundels.
-    for(let i=-13;i<=13;i++){
-      const u=i*.98;
-      block(u,.72,10.96,.28,5.55,red,.44);
-      block(u,.42,10.67,.31,5.59,rose,.35);
-      block(u,.64,10.57,.16,5.62,pale,.28);
-    }
-    for(const s of [-1,1]){
-      for(const y of [11.38,13.02,19.69,25.42]){
-        block(s*11.02,6.42,y,.14,.56,red,.37);
-      }
-      for(let j=0;j<7;j++)block(s*14.05,.71,11.52+j*1.38,.61,.49,red,.45,15);
-      for(let j=0;j<5;j++)ring(6.22*s+(j-2)*.61,5.44,.14,.095,6.35,rose,true);
-    }
-    // Four-sided crossing tower with paired Romanesque belfry openings.
-    const {c:[cx,cz],u,v,a,b:half}=crossing;
-    for(const [axis,distance,width] of [[u,a,half],[v,half,a]])for(const side of [-1,1]){
-      const nx=side*axis[0],nz=side*axis[1];
-      const b=facade(cx+nx*distance,cz+nz*distance,nx,nz);
-      b.block(0,width*2,28,11.2,.02,rose,1.04,15);
-      b.block(0,17.4,30,.54,.34,red,.94);
-      for(let k=-2;k<=2;k++)b.portal(k*2.73,31.45,37.03,k===0?2.25:1.62,.09,red,rose,.32);
-      b.block(0,17.35,37.56,.65,.53,red,1.2);
-      for(let k=-9;k<=9;k++)b.block(k*.86,.33,38.22,.45,.38,pale,.65);
-      b.block(0,17.2,38.61,.48,.41,rose,1.1);
-      b.gable(0,8.4,38.95,7.63,.16,rose,red);
-      // Return the dormer cheeks into the steep tile roof.
-      for(const s of [-1,1]){
-        const R=b.P(0,46.87,.32),E=b.P(4.2*s,39.2,.32);
-        const A=b.P(0,46.87,-distance*.53),B=b.P(4.2*s,39.2,-distance*.53);
-        g.poly(s>0?[R,A,B,E]:[R,E,B,A],red,4,[s*nz*.86,.51,-s*nx*.86]);
-        for(let i=1;i<8;i++)b.block(s*(4.2-i*.525),.24,39.1+i*.95,.31,.43,pale,.34);
-      }
-      for(let k=-1;k<=1;k++)b.portal(k*1.32,39.24,40.72,.86,.23,red,pale,.13);
-      b.roseWindow(0,42.22,.94,.36);
-      if(Math.abs(nx)>.9&&nx<0){
-        b.block(0,.17,55.07,2.9,-distance+.09,bronze,.18);
-        b.block(0,1.75,56.39,.17,-distance+.09,bronze,.18);
-      }
-    }
-    cyl(g,cx,cz,.16,.16,53.7,55.6,bronze,8);
-    cyl(g,cx,cz,.32,.28,54.83,55.28,pale,12);
-  }
-
   function prudential(){
     for(let j=0;j<4;j++){
       const a=j*pi/2-.075, nx=Math.sin(a),nz=Math.cos(a),dist=j%2?25.75:27.47;
@@ -258,6 +142,6 @@ export function sculpt({g,lin,cyl,THREE,extra,landmarks,crossing,replaced}){
       f.sign('P R U D E N T I A L',0,222.5,w*.87,5.9,.42,'#99938e','#222627');
     }
   }
-  if(landmarks){trinity();if(!replaced?.has('prudential-tower'))prudential();}
+  if(landmarks&&!replaced?.has('prudential-tower'))prudential();
   return {facade,walls,red,rose,limestone,glass,dark,copper,pale};
 }

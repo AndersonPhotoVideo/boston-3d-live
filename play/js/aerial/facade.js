@@ -104,7 +104,8 @@ const FACADE = `
       vec3 lampC = mix(mix(vec3(1., .58, .27), vec3(1., .77, .5), sHash(vec2(seed, 5.1))), vec3(.86, .94, 1.), office);
       lampC = mix(lampC, vec3(1., .82, .58), shopRow);
       float on = mix(occ * .85, step(1. - occ, h2), near);
-      sEmit += lampC * uNight * (.5 - .22 * office) * (.75 + .5 * h1) * (1. + .9 * shopRow) * pane * on;
+      float shut = .3 + .75 * sHash(vec2(seed, 8.3));
+      sEmit += lampC * uNight * (.5 - .22 * office) * (.75 + .5 * h1) * (1. + .9 * shopRow) * pane * on * (1. - .82 * shopRow * smoothstep(shut, shut + .04, uLate));
     }
   }
 `;

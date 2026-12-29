@@ -1,6 +1,7 @@
 import { SURF, rect, circle, area } from './kit.js';
 import { onTod } from '../night.js';
 import { lawnCuts } from '../lawns.js';
+import { MAPS, convert, within as covers } from './maps.js';
 
 // Statues and monuments of the east half of the city, each a hero (aerial/index.js): New England Holocaust Memorial, Franklin and
 // Quincy at Old City Hall, Curley, Auerbach, Bobby Orr, the Irish Famine Memorial, Prescott and the rest of the list in
@@ -277,11 +278,11 @@ function inlay(k, cx, cz, rot, w, d, draw, y = .05, px = 256) {
 
 // ---------- collision, added after the streetscape has run ----------
 const solidDone = new WeakMap();
-function solid(world, name, rings) {
+function solid(world, key, home, name, rings) {
   if (!world?.addObstacle) return;
   const done = solidDone.get(world) || solidDone.set(world, new Set()).get(world);
   if (done.has(name)) return; done.add(name);
-  for (const r of rings) world.addObstacle(r);
+  for (const r of key === home ? rings : rings.map(r => r.map(q => convert(home, key, q[0], q[1]))).filter(r => covers(MAPS[key], r[0][0], r[0][1], -4))) world.addObstacle(r);
 }
 const ground = (world, x, z) => world?.pavementY ? Math.min(0, Math.max(-GR, world.pavementY(x, z) - GR)) : 0;
 
@@ -393,7 +394,7 @@ function holocaust(k, home, world) {
   if (world) {
     const rs = [];
     for (let i = 0; i < 6; i++) { const [x, z] = hmAt(i); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rs.push(rect(x + u[0] * a * half + v[0] * b * half, z + u[1] * a * half + v[1] * b * half, post, post, HM.yaw)); for (const s of [-1, 1]) rs.push(rect(x + v[0] * s * (half - .02), z + v[1] * s * (half - .02), HM.W, .06, HM.yaw)); }
-    solid(world, 'holocaust', rs);
+    solid(world, home, 'civic', 'holocaust', rs);
   }
 }
 const hmOutline = rect(...hmAt(2.5), HM.dz * 5 + 8, 3.2, HM.yaw);
@@ -422,7 +423,7 @@ const oval = (cx, cz, a, b, rot, ph, n = 44) => Array.from({ length: n }, (_, i)
 });
 const rounded = (pts, times = 2) => { for (let n = 0; n < times; n++) pts = pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [[p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75]]; }); return pts; };
 const within = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
-function pad(k, world, key, pts) {
+function pad(k, world, key, home, name, pts) {
   const T = k.T, n = pts.length, KERB = .26;
   const area2 = pts.reduce((s, p, i) => s + p[0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * p[1], 0), sg = area2 > 0 ? 1 : -1;
   const out = pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] + dz / l * KERB * sg, p[1] - dx / l * KERB * sg]; });
@@ -443,7 +444,7 @@ function pad(k, world, key, pts) {
   kg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); kg.setAttribute('normal', new T.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
   const km = new T.Mesh(kg, new T.MeshStandardMaterial({ color: 0x9a9892, roughness: .8, ...flush, polygonOffsetFactor: -3 }));
   km.position.set(cx, GR + .03, cz); km.receiveShadow = true; km.name = 'brick-kerb'; k.extras.push(km);
-  if (world) lawnCuts.set(key, { world, inside: (x, z) => within([x, z], out) });
+  if (world) lawnCuts.set(name + ':' + key, { world, inside: key === home ? (x, z) => within([x, z], out) : (x, z) => within(convert(key, home, x, z), out) });
 }
 const SHOULDER = (dy, s, slim = 1) => [0, .785 + dy, s * .143 * slim];
 
@@ -460,7 +461,7 @@ const MARBLE = '#a8a690', MARBLE_L = '#bab8a4';
 
 function franklin(k, home, world) {
   const { x, z, face, H } = FRK, lod = k.lod;
-  pad(k, world, 'franklin', oval(x, z, 4.7, 4.4, face, 1));
+  pad(k, world, home, 'civic', 'franklin', oval(x, z, 4.7, 4.4, face, 1));
   blocks(k, x, z, face, [[2.9, 2.9, 0, .45, GRANITE_L], [2.25, 2.25, .45, 1.72, '#9c9a94']]);
   blocks(k, x, z, face, [[1.62, 1.62, 1.72, 1.86, MARBLE], [1.5, 1.5, 1.86, 2.02, MARBLE_L], [1.38, 1.38, 2.02, 3.38, MARBLE], [1.62, 1.62, 3.38, 3.56, MARBLE_L], [1.3, 1.3, 3.56, 3.7, MARBLE], [1.12, .92, 3.7, 3.86, '#3a3d33']], SURF.NONE);
   plate(k, x, z, face, 2.25, 1.0, 1.75, .62, ['BENJAMIN FRANKLIN', 'BORN IN BOSTON 17 JANUARY 1706', 'DIED IN PHILADELPHIA 17 APRIL 1790'], { px: 640 });
@@ -482,12 +483,12 @@ function franklin(k, home, world) {
     },
   });
   if (lod === 0) uplight(k, 'franklin', x, z, 3.3, 3.7 + 2.4);
-  if (world) solid(world, 'franklin', [rect(x, z, 2.9, 2.9, face + Math.PI / 2)]);
+  if (world) solid(world, home, 'civic', 'franklin', [rect(x, z, 2.9, 2.9, face + Math.PI / 2)]);
 }
 
 function quincy(k, home, world) {
   const { x, z, face, H } = QNC, lod = k.lod;
-  pad(k, world, 'quincy', oval(x, z, 4.1, 3.9, face, 2));
+  pad(k, world, home, 'civic', 'quincy', oval(x, z, 4.1, 3.9, face, 2));
   blocks(k, x, z, face, [[2.4, 2.4, 0, .4, GRANITE_M], [1.9, 1.9, .4, 1.9, '#74726d'], [2.05, 2.05, 1.9, 2.1, '#7d7b75'], [1.55, 1.55, 2.1, 2.7, '#6e6c67'], [1.0, 1.0, 2.7, 2.82, '#57554f']]);
   plate(k, x, z, face, 1.9, 1.05, 1.5, .6, ['JOSIAH QUINCY', 'MAYOR OF BOSTON', '1823  1828'], { ground: '#84827c', px: 512 });
   figure(k, x, 2.82, z, face, H, {
@@ -497,13 +498,13 @@ function quincy(k, home, world) {
     armL: [SHOULDER(0, -1), [.03, .66, -.17], [.085, .6, -.12]], grip: [.4, .6],
   });
   if (lod === 0) uplight(k, 'quincy', x, z, 2.6, 2.82 + 2.55);
-  if (world) solid(world, 'quincy', [rect(x, z, 2.4, 2.4, face + Math.PI / 2)]);
+  if (world) solid(world, home, 'civic', 'quincy', [rect(x, z, 2.4, 2.4, face + Math.PI / 2)]);
 }
 
 // the Democratic donkey in the School Street paving, with its two bronze footprints "stand in opposition"
 const DNK = { x: -215.0, z: 221.8, rot: 1.62 };
 function donkey(k, home, world) {
-  pad(k, world, 'donkey', oval(DNK.x, DNK.z, 3.3, 2.5, DNK.rot, 3));
+  pad(k, world, home, 'civic', 'donkey', oval(DNK.x, DNK.z, 3.3, 2.5, DNK.rot, 3));
   inlay(k, DNK.x, DNK.z, DNK.rot, 2.4, 1.7, (c, W, Hh) => {
     c.fillStyle = '#a8a59d'; c.fillRect(0, 0, W, Hh);
     c.fillStyle = '#4b4f58'; c.beginPath(); c.ellipse(W * .5, Hh * .5, W * .26, Hh * .2, 0, 0, TAU); c.fill();
@@ -533,7 +534,7 @@ function prescott(k, home, world) {
     extra: F => { F.limb([[.05, .53, .115], [.02, .26, .13], [-.03, .035, .15]], [.008, .007, .005], BRONZE_L); F.blob([.0, .035, .14], [.05, .014, .05], BRONZE_L); },
   });
   if (k.lod === 0) uplight(k, 'prescott', x, z, 3, 5.1);
-  if (world) solid(world, 'prescott', [rect(x, z, 2.7, 2.7, face + Math.PI / 2)]);
+  if (world) solid(world, home, 'charlestown', 'prescott', [rect(x, z, 2.7, 2.7, face + Math.PI / 2)]);
 }
 
 // ======================================================================================================
@@ -554,7 +555,7 @@ function auerbach(k, home, world) {
     extra: F => { F.limb([[.2, .555, .045], [.27, .56, .03]], [.009, .009], BRONZE_L); },
   });
   k.cyl(x + sx * .55, z + sz * .55, .12, .12, .0, .24, '#6a3d1f');
-  if (world) solid(world, 'auerbach', [rect(x - sx * .6, z - sz * .6, 2.0, .6, face + Math.PI / 2)]);
+  if (world) solid(world, home, 'civic', 'auerbach', [rect(x - sx * .6, z - sz * .6, 2.0, .6, face + Math.PI / 2)]);
 }
 
 // ======================================================================================================
@@ -563,20 +564,20 @@ function auerbach(k, home, world) {
 // ======================================================================================================
 const CUR = { x: -17.6, z: -82.4, face: 0.3 }, CUS = { x: -10.2, z: -77.4, face: Math.PI + .5 };
 function curley(k, home, world) {
-  pad(k, world, 'curley', oval(-14.2, -79.5, 7.2, 4.9, .6, 4));          // the round brick plaza the pair sit on, wide enough that no lawn edge is near them
+  pad(k, world, home, 'civic', 'curley', oval(-14.2, -79.5, 7.2, 4.9, .6, 4));          // the round brick plaza the pair sit on, wide enough that no lawn edge is near them
   { const { x, z, face } = CUR, fx = Math.cos(face), fz = Math.sin(face);
     bench(k, x - fx * .02, z - fz * .02, face, 1.9);
     figure(k, x - fz * .45 - fx * .06, 0, z + fx * .45 - fz * .06, face, 1.95, {
       hip: .27, coat: 'jacket', hair: 'short', lean: .015, hem: .3, turn: .25,
       legs: SEAT, armR: [SHOULDER(-.23, 1), [.06, .43, .16], [.24, .33, .1]], armL: [SHOULDER(-.23, -1), [-.02, .44, -.17], [.0, .37, -.16]], grip: [.3, .3] });
-    if (world) solid(world, 'curley-seat', [rect(x, z, 1.9, .6, face + Math.PI / 2)]); }
+    if (world) solid(world, home, 'civic', 'curley-seat', [rect(x, z, 1.9, .6, face + Math.PI / 2)]); }
   { const { x, z, face } = CUS;
     slab(k, x, z, face, .9, .9, 0, .12, GRANITE_M);
     figure(k, x, .12, z, face, 1.9, {
       coat: 'jacket', hair: 'short', lean: .02, turn: -.2,
       legs: { R: [[.0, .5, .06], [.0, .285, .058], [.0, .045, .06]], L: [[.0, .5, -.06], [.05, .29, -.064], [.08, .045, -.066]] },
       armR: [SHOULDER(0, 1), [.1, .7, .21], [.21, .8, .23]], armL: [SHOULDER(0, -1), [.02, .65, -.15], [.03, .55, -.125]], grip: [.1, .5] });
-    if (world) solid(world, 'curley-stand', [rect(x, z, .9, .9, face)]); }
+    if (world) solid(world, home, 'civic', 'curley-stand', [rect(x, z, .9, .9, face)]); }
 }
 
 // ======================================================================================================
@@ -599,7 +600,7 @@ function orr(k, home, world) {
     extra: F => { F.limb([[-.1, .99, .2], [-.2, 1.25, .18], [-.33, 1.6, .15]], [.008, .007, .006], '#9a9d9a'); F.limb([[-.33, 1.6, .15], [-.4, 1.7, .15], [-.5, 1.74, .15]], [.006, .008, .01], '#9a9d9a'); },
   });
   if (lod === 0) uplight(k, 'orr', x, z, 3.4, 3.6);
-  if (world) solid(world, 'orr', [rect(x, z, 1.7, 1.7, face)]);
+  if (world) solid(world, home, 'zakim', 'orr', [rect(x, z, 1.7, 1.7, face)]);
 }
 
 // ======================================================================================================
@@ -611,7 +612,7 @@ const FAM = { x: -148.4, z: 271.7 }, FAP = { x: -138.0, z: 268.8 };
 // the triangular brick plaza between Washington and School Streets (outline read from the MassGIS photo, kept 1 m inside the kerbs)
 const FAM_PLAZA = rounded([[-151, 260.5], [-137, 264.2], [-131.5, 267.6], [-132.8, 271], [-137.6, 273.6], [-142.8, 277], [-147, 279.8], [-151.6, 278], [-152.4, 272], [-152.2, 264.5]], 2);
 function famine(k, home, world) {
-  pad(k, world, 'famine', FAM_PLAZA);
+  pad(k, world, home, 'civic', 'famine', FAM_PLAZA);
   const lean = { slim: .74, coat: null, hair: 'short', shoes: 'bare', toe: .3 };
   { const { x, z } = FAM;
     figure(k, x - .5, 0, z - .2, -.9, 1.72, { ...lean, coat: 'long', hem: .3, lapels: false, armR: [SHOULDER(0, 1, .74), [.0, .98, .17], [.01, 1.12, .12]], armL: [SHOULDER(0, -1, .74), [.1, .62, -.2], [.2, .56, -.3]], nod: -.02, grip: [.1, .4] });
@@ -624,7 +625,7 @@ function famine(k, home, world) {
     figure(k, x + .7, 0, z - .35, go, 1.62, { coat: 'long', hair: 'short', legs: step, armR: [SHOULDER(0, 1), [.04, .66, .15], [.08, .6, .125]], armL: [SHOULDER(0, -1), [.0, .63, -.14], [.0, .5, -.125]] });
     figure(k, x + .25, 0, z + 1.0, go, 1.05, { coat: 'frock', hair: 'short', legs: step });
   }
-  if (world) solid(world, 'famine', [rect(FAM.x, FAM.z, 3.2, 3.2, 0), rect(FAP.x + .3, FAP.z + .3, 2.6, 2.6, 0)]);
+  if (world) solid(world, home, 'civic', 'famine', [rect(FAM.x, FAM.z, 3.2, 3.2, 0), rect(FAP.x + .3, FAP.z + .3, 2.6, 2.6, 0)]);
 }
 
 // ======================================================================================================
@@ -639,7 +640,7 @@ function columbus(k, home, world) {
   plate(k, x, z, face, 1.3, y + 1.6, 1.3, .8, ['ERECTED BY', 'FRIENDS OF CHRISTOPHER', 'COLUMBUS COMMITTEE'], { ground: '#a9a7a0', ink: '#5b5a55', px: 512 });
   const fx = Math.cos(face), fz = Math.sin(face), sx = -fz, sz = fx;
   for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(x + sx * a * 1.6 + fx * b * 1.7, z + sz * a * 1.6 + fz * b * 1.7, .36, .36, y, y + 1.2, GRANITE_L, { rot: face, finish: SURF.GRANITE });
-  if (world) solid(world, 'columbus', [rect(x, z, 2.4, 2.1, face)]);
+  if (world) solid(world, home, 'civic', 'columbus', [rect(x, z, 2.4, 2.1, face)]);
 }
 
 // ======================================================================================================
@@ -664,7 +665,7 @@ function russell(k, home, world) {
     extra: F => { F.ell([.115, .765, .045], [.068, 0, 0], [0, .068, 0], [0, 0, .068], BRONZE_L, { seg: 16 }); },
   });
   if (lod === 0) uplight(k, 'russell', x, z, 3.6, 3.8);
-  if (world) solid(world, 'russell', rects);
+  if (world) solid(world, home, 'civic', 'russell', rects);
 }
 
 // ======================================================================================================

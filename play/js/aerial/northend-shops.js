@@ -1,6 +1,7 @@
 import { WALLS } from './northend-data.js';
 import { Shop, paint, facing, along, shift, beam, front, xyz, SURF, CAFE, CASES, rect, rim, menu, smooth } from './northend-parts.js';
 import { cantina, neptune, monicas, giacomos, umberto } from './northend-shops2.js';
+import { bench, clay, drain, tins } from './worn.js';
 
 // The North End's best-known shops and restaurants, built onto the buildings the map already has (`bare`: no building is replaced).
 // Each front is a real shopfront: cladding with openings, recessed windows and doors, awnings, raised letters, neon tubes, projecting signs.
@@ -27,7 +28,7 @@ function blade(S, f, s, d0, d1, y0, y1, t, colour, draw, { lit = .5, edge = .02,
 
 // ============================================================ Mike's Pastry: pink stucco, red granite, the big yellow script on its V-shaped board
 function mikes(k) {
-  const S = new Shop(k, WALLS.mikes, .32), f = S.f, G = S.signs, L = S.L, bays = [[.5, 1.95], [2.6, 4.05], [7.1, 8.5], [9.1, 10.5]], door = [4.75, 6.5, 0, 2.75];
+  const S = new Shop(k, WALLS.mikes, .32), f = S.f, G = S.signs, L = S.L, bays = [[.5, 1.95], [2.6, 4.05], [7.1, 8.5], [9.1, 10.5]], door = [4.75, 6.5, 0, 2.75]; S.worn = true;
   const ops = [...bays.map(b => [...b, .5, 3.0]), door];
   S.skin(0, 0, 3.12, ops, '#9c6257', { finish: SURF.GRANITE });                             // polished red granite up to the window heads
   S.skin(0, 3.12, 5.3, [], '#b98f87', { finish: SURF.CONCRETE });                            // pink stucco with a pale metal coping
@@ -91,7 +92,7 @@ function oriel(S, f, s0, s1, levels, top) {
   k.sweep(at, top, [[0, -.35], [.12, -.3], [.22, -.05], [.22, .08], [0, .08]], '#8f8d78', { closed: false }); k.cap(at, top + .08, '#6f6d60');
 }
 function vittoria(k) {
-  const S = new Shop(k, WALLS.vittoria, .3), f = S.f, G = S.signs, L = S.L, grey = '#b4b8bb', stone = '#b3a595', rough = '#9f9080';
+  const S = new Shop(k, WALLS.vittoria, .3), f = S.f, G = S.signs, L = S.L, grey = '#b4b8bb', stone = '#b3a595', rough = '#9f9080'; S.worn = true;
   const wins = [[.85, 2.85, .8, 2.8], [4.35, 5.95, .8, 2.8], [10.0, 11.5, .8, 2.8], [12.9, 14.7, .8, 2.8]], door = [2.95, 4.25, 0, 2.8], door2 = [11.6, 12.8, 0, 2.8], arch = [7.35, 8.85, 0, 2.75];
   S.skin(0, 0, 3.5, [...wins, door, door2, arch], stone, { finish: SURF.GRANITE });
   S.skin(0, 3.5, 4.0, [], '#b3a183', { finish: SURF.CONCRETE });
@@ -134,9 +135,9 @@ function vittoria(k) {
 // ============================================================ Modern Pastry: one green band over both houses, the red palette in white neon, the striped awning
 const PALETTE = smooth([[-1.05, -.1], [-.98, -.5], [-.6, -.72], [-.15, -.7], [.15, -.52], [.42, -.66], [.62, -.6], [.6, -.3], [.86, -.02], [1.02, .3], [.86, .62], [.5, .74], [.22, .62], [-.1, .72], [-.5, .7], [-.85, .45]]);
 function modern(k) {
-  const S = new Shop(k, WALLS.modern, .3), f = front(S.line[0], S.line[2]), G = S.signs, green = '#0f5743', trim = '#7cc4b4';
+  const S = new Shop(k, WALLS.modern, .3), f = front(S.line[0], S.line[2]), G = S.signs, green = '#0f5743', trim = '#7cc4b4'; S.worn = true;
   const a1 = [[.55, 2.5, .55, 2.75], [3.95, 6.3, .55, 2.75], [6.6, 9.2, .55, 2.75]], d1 = [2.65, 3.75, 0, 2.75], a2 = [[1.75, 3.6, .55, 2.75], [3.8, 5.7, .55, 2.75]], d2 = [.45, 1.55, 0, 2.75];
-  S.skin(0, 0, 3.0, [...a1, d1], '#26272a', { finish: SURF.GRANITE }); S.skin(1, 0, 3.0, [...a2, d2], '#26272a', { finish: SURF.GRANITE });
+  S.skin(0, 0, 3.0, [...a1, d1], '#4b4845', { finish: SURF.GRANITE }); S.skin(1, 0, 3.0, [...a2, d2], '#4b4845', { finish: SURF.GRANITE });
   a1.forEach((w, i) => S.window(0, w, { theme: i ? CASES[i] : CAFE[0], cols: 2 })); a2.forEach((w, i) => S.window(1, w, { theme: CASES[i + 2], cols: 2 }));
   S.door(0, d1, { theme: CAFE[1] }); S.door(1, d2, { theme: CASES[0] });
   S.box(.1, f.L - .1, 0, .22, 2.95, 3.95, green, { f });
@@ -167,6 +168,8 @@ function modern(k) {
     S.box(w[0] + .1, w[1] - .1, -.25, -.09, .74 + y * .4, .77 + y * .4, '#cfcac0', { f: S.F[i], metal: true });
     for (let g = 0; g < 7; g++) { const s = w[0] + .2 + g * (w[1] - w[0] - .5) / 6; S.box(s, s + .13, -.23, -.12, .77 + y * .4, .85 + y * .4, ['#d9b06a', '#f0e6cf', '#7c4a2a', '#b3413a'][(g + y) % 4], { f: S.F[i] }); }
   }
+  for (const [i, w] of [...a1.map(w => [0, w]), ...a2.map(w => [1, w])]) S.box(w[0] - .06, w[1] + .06, 0, .07, .47, .55, '#8f8a80', { f: S.F[i], finish: SURF.GRANITE });
+  bench(S, S.F[1], a2[1][0] + .1, a2[1][1] - .1, .1, '#5f4630'); tins(S, S.F[0], a1[2][0] + .3, .16, { n: 4, red: ['#0f5743', '#b3312a', '#d8b24a'] }); clay(S, S.F[0], .26, .26, { r: .2, tall: .55 }); drain(S, S.F[0], S.F[0].L - .06, 2.95, '#41443f');
   G.pool(f, f.L / 2, 1.4, f.L * 1.1, 4, '#ffe2b0', .5);
   S.done();
 }
@@ -227,7 +230,7 @@ const bovaFace = (c, W, H) => {
   rect(c, W * .08, H * .84, W * .84, H * .1, '#c8202c'); paint(c, 'fira', 'OPEN 24hrs', W / 2, H * .89, H * .05, W * .72, '#ffffff');
 };
 function bovas(k) {
-  const S = new Shop(k, WALLS.bovas, .24, .21), G = S.signs, F = S.F, l = F.map(f => f.L), steel = '#b9b9b5';
+  const S = new Shop(k, WALLS.bovas, .24, .21), G = S.signs, F = S.F, l = F.map(f => f.L), steel = '#b9b9b5'; S.closing = 15;
   const ops = [[[.5, 2.75, .95, 2.6]], [[.35, 1.35, 0, 2.6]], [[.35, l[2] - .25, .95, 2.75]], [[.5, 1.55, 0, 2.6], [1.85, l[3] - .2, .95, 2.6]], [[.5, 3.1, .95, 2.6], [3.7, 4.7, 0, 2.6], [5.4, 7.7, .95, 2.6]]];
   F.forEach((f, i) => {
     S.skin(i, 0, 2.95, ops[i], '#cdc8bd', { finish: SURF.PAINT });

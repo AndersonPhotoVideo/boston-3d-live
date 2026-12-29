@@ -89,7 +89,7 @@ export function create(G) {
       else await G.wait(quiet ? 0.05 : 1.1);
       const ok = await M.swap(id, { at: spot, yaw: p.yaw }); if (ok === false) return false; fit(); mine.current = id; G.dirty();
       noise('horn', { at: spot, vol: 0.6 }); G.mods.ui?.map?.mark?.('garage-car', { spot, icon: 'car', colour: '#f3b62c', label: `Your ${c.name}` }); G.after(40, () => G.mods.ui?.map?.mark?.('garage-car', null));
-      if (!quiet) say(['He moved your seat. All the way back.', 'He ate something in it.', 'The radio is on polka now.', 'Do not check the mileage.'][Math.floor(Math.random() * 4)], { ms: 3000 }); return true;
+      if (!quiet) say(['He moved your seat. All the way back.', 'He ate something in it.', 'The radio is on polka now.', 'Do not check the mileage.'][Math.floor(Math.random() * 4)], { ms: 3000, soft: true }); return true;
     } catch (e) { console.error('garage call', e); return false; } finally { calling = null; }
   }
 
@@ -108,11 +108,11 @@ export function create(G) {
   const dream = () => { const c = byId.get(DREAM); return has(DREAM) ? null : { id: DREAM, name: c.name, price: c.price, cash: G.cash, part: Math.max(0, Math.min(1, G.cash / c.price)) }; };
   G.on('cash', e => {
     const d = e.n > 0 && dream(); if (!d) return; let n = mine.nudge || 0; while (n < NUDGES.length && d.part >= NUDGES[n][0]) n++;
-    if (n === (mine.nudge || 0)) return; mine.nudge = n; G.dirty(); const talk = () => { if (G.busy) return void G.after(4, talk); say(NUDGES[n - 1][1], { tone: 'good', ms: 4600 }); }; G.after(3, talk);
+    if (n === (mine.nudge || 0)) return; mine.nudge = n; G.dirty(); const talk = () => { if (G.busy) return void G.after(4, talk); say(NUDGES[n - 1][1], { tone: 'good', ms: 4600, soft: NUDGES[n - 1][0] < 1 }); }; G.after(3, talk);
   });
   G.on('swap', () => { rig = null; });
   G.on('horn', e => { if (e?.on === false || mine.secret) return; if (G.dist(LAGOON) < 70 && G.time - honked < 12) mine.honks++; else mine.honks = G.dist(LAGOON) < 70 ? 1 : 0; honked = G.time; if (mine.honks >= 3) reveal(); });
-  G.on('play', () => { if (mine.current && has(mine.current) && !told) { told = 1; G.after(3, () => { if (!G.me.car && !G.busy) say(`Your ${byId.get(mine.current).name} is in the Garage app.`, { ms: 3600 }); }); } });
+  G.on('play', () => { if (mine.current && has(mine.current) && !told) { told = 1; G.after(3, () => { if (!G.me.car && !G.busy) say(`Your ${byId.get(mine.current).name} is in the Garage app.`, { ms: 3600, soft: true }); }); } });
   for (const id of Object.keys(mine.cars)) if (byId.has(id)) wear(id); else delete mine.cars[id];
 
   const api = {

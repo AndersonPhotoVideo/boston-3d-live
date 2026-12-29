@@ -1,8 +1,11 @@
 import { PLACES } from '../inside/places.js';
 import { createShops } from './places-shops.js';
 import { createCloset } from './places-wear.js';
+import { BAR_LOOK } from './places-bars.js';
+import { GREEN_LOOK } from './places-green.js';
+import { KEY_LOOK } from './places-key.js';
 
-const LOOK = { joes: ['heart', '#e8489a'], joes2: ['heart', '#e8489a'], sullys: ['star', '#1f7a4a'], lou: ['gun', '#e0ad1f'], threads: ['star', '#17171a'], nana: ['heart', '#8a2f24'], prof: ['nitro', '#2aa7b8'], club: ['star', '#a02fd8'], barber: ['star', '#1f3f7a'] };
+const LOOK = { joes: ['heart', '#e8489a'], joes2: ['heart', '#e8489a'], sullys: ['star', '#1f7a4a'], lou: ['gun', '#e0ad1f'], threads: ['star', '#17171a'], nana: ['heart', '#8a2f24'], prof: ['nitro', '#2aa7b8'], club: ['star', '#a02fd8'], barber: ['star', '#1f3f7a'], mikes: ['heart', '#1e3f9a'], modern: ['heart', '#b3261c'], sigari: ['star', '#7a4a22'], giacomos: ['heart', '#8a4a22'], ...BAR_LOOK, ...GREEN_LOOK, ...KEY_LOOK };
 
 export function create(G) {
   const inside = G.host.inside, guns = G.host.guns, sound = (n, o) => G.mods.sound?.play?.(n, o), ui = () => G.mods.ui;

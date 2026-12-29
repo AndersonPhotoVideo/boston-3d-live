@@ -1,3 +1,4 @@
+import { TEST } from '../tour.js';
 import { icon } from './ui-icons.js';
 import { cast, face, nameOf, colourOf } from './ui-faces.js';
 import { createMap } from './ui-map.js';
@@ -12,6 +13,7 @@ const html = document.documentElement;
 export function create(G) {
   const root = document.createElement('div'), cfg = G.keep('ui', { steer: 'm', look: 'm', left: false, difficulty: 1, haptics: true, started: false, spot: null });
   const touch = matchMedia('(pointer:coarse)').matches || G.mobile && navigator.maxTouchPoints > 0;
+  if (TEST && touch && !cfg.thumbs) { cfg.steer = 'l'; cfg.look = 's'; cfg.thumbs = true; }
   root.id = 'game-ui'; html.classList.add('game'); html.classList.toggle('touch', touch); document.body.append(root);
   const make = (tag, cls = '', inner = '', into = root) => { const e = document.createElement(tag); if (cls) e.className = cls; if (inner) e.innerHTML = inner; if (tag === 'button') e.type = 'button'; into?.append(e); return e; };
   const write = (el, text) => { text = String(text); if (el.textContent !== text) el.textContent = text; };
@@ -23,7 +25,14 @@ export function create(G) {
   function buzz(ms = 12) { if (!cfg.haptics) return; try { if (navigator.vibrate) navigator.vibrate(ms); else click?.click(); } catch {} }
   const tick = () => { sound('tick'); buzz(8); };
 
-  const ui = { root, G, cfg, make, write, pop, sound, buzz, tick, icon, face, nameOf, colourOf, cast, touch, screen: 'load', quiet: false };
+  const SHUT = '<i class="shut" aria-hidden="true"><kbd>Enter</kbd><u>×</u></i>', notes = new Map();
+  function dismiss(e, ms) {
+    const shut = () => { if (!notes.delete(e)) return; e.classList.add('gone'); setTimeout(() => e.remove(), 220); };
+    notes.set(e, shut); e.addEventListener('pointerdown', v => v.stopPropagation()); e.addEventListener('click', v => { v.stopPropagation(); shut(); }); setTimeout(shut, ms); return shut;
+  }
+  function clearNote() { for (const [e, shut] of [...notes].reverse()) { if (!e.isConnected) { notes.delete(e); continue; } if (!e.getClientRects().length) continue; shut(); return true; } return false; }
+
+  const ui = { root, G, cfg, SHUT, dismiss, make, write, pop, sound, buzz, tick, icon, face, nameOf, colourOf, cast, touch, screen: 'load', quiet: false };
 
   const holds = new Set(); let mineToFree = false;
   function hold(name, on) {
@@ -45,13 +54,14 @@ export function create(G) {
 
   const hud = make('div', '', '', root); hud.id = 'g-hud';
   const map = createMap(G, ui); ui.map = map; hud.append(map.el);
-  const side = make('div', '', `<button type="button" id="g-cam" class="round" aria-label="Change camera">${icon('camera')}</button><button type="button" id="g-road" class="round" aria-label="Put the car back on the road">${icon('road')}</button><button type="button" id="g-radio" class="round" aria-label="Next radio station">${icon('radio')}</button><span id="g-station" class="soft out" role="status"></span>`, hud); side.id = 'g-side';
+  const side = make('div', '', `<button type="button" id="g-cam" class="round" aria-label="Change camera">${icon('camera')}</button><button type="button" id="g-road" class="round" aria-label="Put the car back on the road"><svg class="gi" viewBox="0 0 24 24"><use href="#reset"/></svg></button><button type="button" id="g-radio" class="round" aria-label="Next radio station">${icon('radio')}</button><span id="g-station" class="soft out" role="status"></span>`, hud); side.id = 'g-side';
   const purse = make('div', '', `<div class="row"><button type="button" id="g-phone" class="round" aria-label="Phone">${icon('phone')}<i hidden></i></button><button type="button" id="g-pause" class="round" aria-label="Pause">${icon('pause')}</button></div><div class="row money"><svg id="g-pint" class="soft out" viewBox="0 0 30 40" role="img" aria-label="Health"><defs><clipPath id="g-glass"><path d="M4 7h22l-2.5 29h-17Z"/></clipPath></defs><path d="M4 7h22l-2.5 29h-17Z" fill="#0d1a16cc"/><g clip-path="url(#g-glass)"><g class="ale"><rect x="0" y="9" width="30" height="34" fill="#f2a81d"/><rect x="0" y="5" width="30" height="6" rx="3" fill="#fffaf0"/></g></g><path d="M4 7h22l-2.5 29h-17Z" fill="none" stroke="#17120f" stroke-width="5"/><path d="M4 7h22l-2.5 29h-17Z" fill="none" stroke="#fff" stroke-width="2.2"/></svg><b id="g-cash" class="soft out">$0</b></div><div id="g-heat" class="soft out" role="img" aria-label="Wanted level"></div><div id="g-combo"></div>`, hud); purse.id = 'g-purse';
   const time = make('div', '', '<div id="g-clock" hidden><small class="soft"></small><b></b></div><div id="g-meters"></div>', hud); time.id = 'g-time';
   const lane = make('div', '', '<div id="g-goal" class="soft out" role="status"><strong></strong><span></span></div><div id="g-toasts" role="status"></div>', hud); lane.id = 'g-lane';
   const tag = make('button', 'soft out', `<span><svg viewBox="0 0 20 20"><path d="M10 1.5 17 17l-7-3.6L3 17Z"/></svg><b>Job</b></span>`, hud); tag.id = 'g-tag'; tag.setAttribute('aria-label', 'What am I doing?');
   const speed = make('div', '', '<b>0</b><small>mph</small>', hud); speed.id = 'g-speed';
   const act = make('button', '', `<span class="disc"></span><span class="word"></span><kbd>E</kbd>`, hud); act.id = 'g-act'; act.hidden = true;
+  const also = make('button', '', act.innerHTML, hud); also.id = 'g-also'; also.hidden = true; let extra = null;
   const pads = make('div', 'pads', `<button type="button" id="g-nitro" class="pad" aria-label="Boost" hidden>${icon('nitro')}</button><button type="button" id="g-out" class="pad" aria-label="Get out of the car">Get<br>out</button><button type="button" id="g-run" class="pad" aria-label="Run" aria-pressed="false">${icon('run')}</button><button type="button" id="g-reload" class="pad" aria-label="Reload">${icon('reload')}<b></b></button>`, hud); pads.id = 'g-pads';
   const curtain = make('div'); curtain.id = 'g-fade';
   const bands = make('div', '', '<i></i><i></i>'); bands.id = 'g-bars';
@@ -166,9 +176,9 @@ export function create(G) {
     if (!e) { e = make('div', 'gauge', '<span class="soft"></span><i><u></u></i>', $('g-meters')); gauges.set(id, e); }
     const label = o.label || '', key = label.replace(/\d+/g, '#') + (o.tone || ''); if (e.dataset.key !== key) { e.dataset.key = key; stay(e.children[0], /\d/.test(label) ? Infinity : 4); } e.setAttribute('aria-label', label + ' ' + (o.text ?? '')); e.dataset.tone = o.tone || 'gold'; write(e.children[0], label); e.children[1].firstChild.style.transform = `scaleX(${Math.max(0, Math.min(1, o.value || 0)).toFixed(3)})`;
   }
-  function toast(text, { icon: name = '', tone = 'info', ms = 2800 } = {}) {
-    if (ui.screen === 'explore') return; const box = $('g-toasts'), e = make('div', 'toast ' + tone, `${icon(name)}<span></span>`, layers.length ? root : box); e.lastChild.textContent = text; if (layers.length) e.classList.add('over');
-    while (box.children.length > 1) box.firstChild.remove(); wake(); setTimeout(() => { e.classList.add('gone'); setTimeout(() => e.remove(), 220); }, ms); return e;
+  function toast(text, { icon: name = '', tone = 'info', ms = 2800, soft = false } = {}) {
+    if (ui.screen === 'explore' || soft && !ui.chatty) return; const box = $('g-toasts'), e = make('div', 'toast ' + tone, `${icon(name)}<span></span>${SHUT}`, layers.length ? root : box); e.querySelector('span').textContent = text; if (layers.length) e.classList.add('over');
+    while (box.children.length > 1) box.firstChild.remove(); wake(); dismiss(e, ms); return e;
   }
 
   const offers = new Map(); let now = null, turn = 0;
@@ -181,7 +191,8 @@ export function create(G) {
   const doorWord = t => t.replace(/^(.*?)(tap here|press e)\s*:\s*/i, (_, a) => /walk in/i.test(a) ? '' : /walk out/i.test(a) ? 'Out to ' : '');
   function choose() {
     const list = []; const tip = $('doorTip'), s = G.host.session?.();
-    for (const o of offers.values()) list.push([o.spot ? G.dist(o.spot) : o.near ?? 1, o]);
+    const two = [...offers.values()].find(o => o.also) || null; if (two?.id !== extra?.id || two?.label !== extra?.label) { also.hidden = !two; if (two) { also.children[0].innerHTML = icon(two.icon || 'action'); write(also.children[1], brief(two.label)); also.setAttribute('aria-label', two.label); write(also.children[2], two.key); pop(also, 'drop'); } } extra = two;
+    for (const o of offers.values()) if (!o.also) list.push([o.spot ? G.dist(o.spot) : o.near ?? 1, o]);
     if (!G.me.car && tip && !tip.hidden) list.push([1.2, { id: 'door', label: doorWord(tip.textContent), icon: 'in', door: true, run: () => tip.click() }]);
     if (!G.me.car && !G.me.inside && s?.nearParked?.(G.me.x, G.me.z, 5)) list.push([Math.hypot(s.parked.x - G.me.x, s.parked.z - G.me.z) * .6, { id: 'car', label: 'Get in', icon: 'car', run: () => G.host.setDrive(true) }]);
     const off = needOut(.12); if (touch) $('g-out').classList.toggle('call', off); else if (off) list.push([G.mods.motors?.wrecked || G.mods.motors?.damage >= 1 ? -1 : 1.3, { id: 'out', label: 'Get out', icon: 'out', run: ui.getOut }]);
@@ -190,6 +201,7 @@ export function create(G) {
     if (!next && !now) return; now = next; act.hidden = !now; if (!now) return;
     act.children[0].innerHTML = icon(now.icon || 'action'); write(act.children[1], brief(now.label)); act.setAttribute('aria-label', now.label); wake(); write(act.children[2], now.key && now.key.length < 6 ? now.key : 'E'); pop(act, 'drop');
   }
+  also.onclick = () => { if (extra) { buzz(14); sound('tick'); extra.run?.(); } };
   act.onclick = () => { if (now) { buzz(14); sound('tick'); pop(act, 'hitit'); setTimeout(() => act.classList.remove('hitit'), 140); now.run?.(); } };
 
   let shut = 0;
@@ -197,7 +209,7 @@ export function create(G) {
   function fade(on, s = .4) { curtain.style.transitionDuration = s + 's'; void curtain.offsetWidth; curtain.classList.toggle('on', !!on); const mine = ++shut; return new Promise(ok => setTimeout(() => ok(mine === shut), s * 1000 + 30)); }
   function flash(colour = '#fff') { if (G.reduced) return; spark.style.background = colour; pop(spark, 'go'); }
 
-  Object.defineProperties(ui, { difficulty: { get: () => cfg.difficulty }, objectiveText: { get: () => goal?.text ?? null }, heat: { get: () => shown.heat }, secondsLeft: { get: () => clock && !clock.up ? clock.s : null } });
+  Object.defineProperties(ui, { chatty: { get: () => cfg.chat === 'all' }, difficulty: { get: () => cfg.difficulty }, objectiveText: { get: () => goal?.text ?? null }, heat: { get: () => shown.heat }, secondsLeft: { get: () => clock && !clock.up ? clock.s : null } });
   Object.assign(ui, { toast, objective, timer, meter, prompt, bars, fade, flash, stars, health, hold, letGo, dollars, mark: map.mark, route: map.route,
     boost(o) { boost = o || null; $('g-nitro').hidden = !o; if (o) $('g-nitro').style.setProperty('--full', Math.max(0, Math.min(1, o.value ?? 1))); }, guns(on) { html.classList.toggle('unarmed', !on); } });
   Object.defineProperties(ui, Object.getOwnPropertyDescriptors(createTalk(G, ui))); ui.phone = createPhone(G, ui); ui.menus = createMenus(G, ui, { restore });
@@ -225,7 +237,9 @@ export function create(G) {
     }
     if (ui.screen !== 'play') return;
     if (ui.talkKey(e)) { stop(); return; }
+    if (/Enter$/.test(e.code) && !e.repeat && clearNote()) { stop(); return; }
     if (ui.quiet) { stop(); return; }
+    if (extra && e.code === 'Key' + extra.key) { stop(); if (!e.repeat) also.click(); return; }
     if (['KeyO', 'KeyF', 'KeyV', 'KeyX'].includes(e.code) || e.code === 'KeyT' && html.classList.contains('unarmed')) { stop(); return; }
     if (e.repeat) return;
     if (e.code === 'Escape' || e.code === 'KeyP') { stop(); ui.menus.pause(); }
@@ -239,11 +253,12 @@ export function create(G) {
     else if (e.code === 'KeyR' && !G.me.car) { stop(); G.host.guns?.reload?.(); }
     else if (e.code === 'KeyH') { stop(); held = true; honk(true); }
     else if (e.code === 'ShiftLeft' && G.me.car && boost) { boost.run?.(true); }
+    else if (e.code === 'KeyG' && G.city.one && !G.session && !G.me.car && !G.me.inside && !G.busy && G.me.free) { stop(); G.host.setDrive(true); }
     else if (e.code === 'KeyG' && !G.me.car && G.mods.motors && !G.host.session?.()?.nearParked?.(G.me.x, G.me.z, 25)) { stop(); toast('No car of yours around. Borrow one.', { icon: 'car', tone: 'bad' }); }
   }, true);
   addEventListener('keyup', e => { if (held && e.code === 'KeyH') { held = false; honk(false); } if (e.code === 'ShiftLeft') boost?.run?.(false); }, true);
   addEventListener('blur', () => { honk(false); running = false; $('g-run').setAttribute('aria-pressed', false); });
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && ui.screen === 'play' && !layers.length && !ui.quiet && !G.me.car && !G.host.guns?.busy && document.hasFocus()) ui.menus.pause(); });
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && ui.screen === 'play' && !layers.length && !ui.quiet && !G.state.drive && !G.host.guns?.busy && document.hasFocus()) ui.menus.pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && ui.screen === 'play' && !layers.length && !ui.quiet) ui.menus.pause(); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#steerPad,#pedals,#stick,#look,canvas')) wake(); }, true);
   for (const id of ['stick', 'look']) { const e = $(id), hold = on => e.classList.toggle('held', on); e.addEventListener('pointerdown', () => hold(true)); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(t, () => hold(false)); }
@@ -252,7 +267,7 @@ export function create(G) {
     if (busy) wake(); else if ((calm += dt) > 6) html.classList.add('calm');
   }
 
-  const safe = ui.safe = { l: 0, t: 0, r: innerWidth, b: innerHeight, on: false }, tops = ['g-mini', 'g-tag', 'g-purse', 'g-lane'], lows = ['g-act', 'g-speed', 'g-run', 'g-reload', 'g-nitro', 'g-out', 'stick', 'look', 'gunBtn', 'fireBtn', 'punchBtn', 'tossBtn', 'gunHud', 'steerPad', 'pedalHand', 'g-mini'];
+  const safe = ui.safe = { l: 0, t: 0, r: innerWidth, b: innerHeight, on: false }, tops = ['g-mini', 'g-tag', 'g-purse', 'g-lane'], lows = ['g-act', 'g-also', 'g-speed', 'g-run', 'g-reload', 'g-nitro', 'g-out', 'stick', 'look', 'gunBtn', 'fireBtn', 'punchBtn', 'tossBtn', 'gunHud', 'steerPad', 'pedalHand', 'g-mini'];
   const boxOf = e => { const r = e?.getBoundingClientRect(); return r && r.width > 2 && r.height > 2 ? r : null; };
   let gauge = 0; new ResizeObserver(() => html.style.setProperty('--talk', $('g-say').offsetHeight + 'px')).observe($('g-say'));
   new ResizeObserver(() => html.style.setProperty('--time', time.offsetHeight ? time.offsetHeight + 6 + 'px' : '0px')).observe(time);
@@ -284,7 +299,7 @@ export function create(G) {
     if (roof !== !!G.me.inside) { roof = !!G.me.inside; html.classList.toggle('indoors', roof); if (roof) { map.unpeek(); if (document.body.classList.contains('armed')) G.host.guns.pick(-1); } }
     if (seat !== G.me.car) { seat = G.me.car; html.classList.toggle('driving', seat); if (seat && running) run(false); if (seat) { walkman = false; tunes = null; if (mute = G.store.sound?.on === false) G.session?.hush?.(true); } }
     if (seat) { const v = Math.round(Math.abs(G.me.speed) * 2.237), fast = v > 15; if (v !== mph) { mph = v; speed.children[0].textContent = v; html.classList.toggle('fast', fast); } }
-    if ((saved -= dt) <= 0) { saved = 5; if (G.me.free && !G.me.inside && !G.busy) { cfg.spot = { k: G.me.k, x: +G.me.x.toFixed(1), z: +G.me.z.toFixed(1), yaw: +G.me.yaw.toFixed(2), car: G.me.car }; } }
+    if ((saved -= dt) <= 0) { saved = 5; if (G.me.free && !G.me.inside && !G.busy) { const p = G.saveSpot(); cfg.spot = { ...p, x: +p.x.toFixed(1), z: +p.z.toFixed(1), yaw: +p.yaw.toFixed(2) }; } }
   }
   G.on('ready', () => { map.load().catch(e => console.warn('game map', e)); ui.menus.arrive(); });
   return Object.assign(ui, { update });

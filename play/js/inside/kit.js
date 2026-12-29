@@ -211,7 +211,7 @@ export class Kit {
       if (o.solid !== false) this.solid([A[0], A[2]], [B[0], B[2]], min(A[1], B[1]) - .1, max(A[1], B[1]) + H);
     }
   }
-  sign(A, B, C, D, px, draw, o = {}) { const n = this.N(unit(cross(sub(B, A), sub(D, A)))); this.signs.push({ room: this.r.name, p: [A, B, C, D].map(p => this.P(p)), n, px, draw, glow: o.glow || 0, clear: !!o.clear, gloss: o.gloss || 0 }); }
+  sign(A, B, C, D, px, draw, o = {}) { const n = this.N(unit(cross(sub(B, A), sub(D, A)))); this.signs.push({ room: this.r.name, p: [A, B, C, D].map(p => this.P(p)), n, px, draw, glow: o.glow || 0, clear: !!o.clear, gloss: o.gloss || 0, fade: !!o.fade }); }
   pane(A, B, C, D, o = {}) { this.panes.push({ room: this.r.name, p: [A, B, C, D].map(p => this.P(p)), n: this.N(unit(cross(sub(B, A), sub(D, A)))), col: lin(o.tint || '#bcd2d2'), op: o.op ?? .12 }); }
 
   light(x, y, z, o = {}) { this.lights.push({ p: this.P([x, y, z]), power: o.power ?? 60, col: lin(o.col || '#ffd9a8'), r: o.r ?? .12 }); }

@@ -22,7 +22,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     KEYS.forEach((key, i) => {
       const m = models[i], p = k.parts, off = i === 2 ? k.pack('hand_pump', 'hand_pump_arm') : k.pack('fist_r', 'fist_r_arm'); m.clear();
       const u = { slide: p[key + '_slide'], trigger: p[key + '_trigger'], mag: p[key + '_mag'], hand: p['hand_' + key], off };
-      m.add(p[key + '_body'], u.slide, u.trigger, u.mag, u.hand, p['hand_' + key + '_arm']); m.add(off); if (i === 2) u.mag.visible = false; else { off.visible = false; off.scale.x = -1; off.rotation.set(-.12, 0, .58); u.hold = new T.Vector3(...HOLD[i]).sub(new T.Vector3(.030, -.016, -.078).applyEuler(off.rotation)); } m.userData = u;
+      m.add(p[key + '_body'], u.slide, u.trigger, u.mag, u.hand, p['hand_' + key + '_arm']); m.add(off); if (i === 2) u.mag.visible = false; else { off.visible = false; off.scale.x = -1; off.rotation.set(-.12, 0, .58); u.hold = new T.Vector3(...HOLD[i]).sub(new T.Vector3(.030, -.016, -.078).applyEuler(off.rotation)); } u.arms = [u.hand, p['hand_' + key + '_arm']]; m.userData = u;
     });
   }
   function hands() { return asked ||= loadHands(T, wire).catch(e => { asked = null; tries++; throw e; }); }
@@ -71,12 +71,12 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   }
   function pick(i) { if (i >= 0 && !walking()) return; if (rule && i >= 0) { while (i < GUNS.length && !rule.has(i)) i++; if (i >= GUNS.length && now < 0) { rule.none?.(); return; } } now = i >= GUNS.length ? -1 : i; held = false; loading = now >= 0 && !ammo[now] ? GUNS[now].reload : 0; wait = .25; swing = 1; models.forEach((m, k) => { m.visible = k === now; }); since = 9; if (now >= 0) { wake(); need(); } hud(); }
   // Where a shot ends, and at what.
-  function trace(o, d, range) {
+  function trace(o, d, range, skip = .6) {
     const city = getCity(), w = city.world, life = city.life; let floor = 0;
-    for (let t = .6, i = 0; t < range; t += .3, i++) {
+    for (let t = skip, i = 0; t < range; t += .3, i++) {
       at.copy(o).addScaledVector(d, t); if (i % 4 === 0) floor = city.height(at.x, at.z) + w.pavementY(at.x, at.z);
       const h = at.y - floor; if (h <= 0) return { kind: 'ground' };
-      if (h < 1.85) { const a = life?.people?.hit(at.x, at.z, .02); if (a && h < 1.8 * (a.size || 1)) return { kind: 'person', a }; }
+      if (h < 1.85) { const a = life?.people?.hit(at.x, at.z, .02); if (a && h < 1.8 * (a.size || 1) && (!a.touched || a.touched(at, d))) return { kind: 'person', a }; }
       if (h < 1.45 && life?.traffic?.hit(at.x, at.z, .02)) return { kind: 'car' };
       if (w.buildingAt(at.x, at.z)) return { kind: 'wall' };
     }
@@ -96,7 +96,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
       const s = swingTo(a); if (s.far < 1 || s.far > range) continue;
       const room = wide(a) + .5 / s.far, k = Math.hypot(s.dx, s.dy * .7) / room * (a === mark ? .75 : 1) + s.far / range * .15; if (k < score) { score = k; best = a; }
     }
-    if (!best) return null; chest(best, to).sub(camera.position); const far = to.length(), end = trace(camera.position, to.normalize(), far); return end && (end.kind === 'wall' || end.kind === 'ground') ? null : best;
+    if (!best) return null; chest(best, to).sub(camera.position); const far = to.length(), end = trace(camera.position, to.normalize(), far, start()); return end && (end.kind === 'wall' || end.kind === 'ground') ? null : best;
   }
   function assist(dt) {
     if (!touch()) { mark = null; state.steady = 1; return; }
@@ -109,6 +109,14 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     camera.getWorldDirection(line); if (!mark || !touch()) return line;
     const s = swingTo(mark); if (Math.hypot(s.dx, s.dy) < (mark.hostile ? .13 : .06) + .35 / s.far) { chest(mark, line).sub(camera.position).normalize(); } return line;
   }
+  let hero = null, walker = null; const third = () => !!hero && walker.mix > .6 && !!walker.hero, start = () => third() ? (walker.reach || 0) + .55 : .6;
+  const muzzle = new T.Vector3(), beams = Array.from({ length: 10 }, () => { const m = new T.Mesh(new T.CylinderGeometry(.006, .012, 1, 5, 1, true).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); m.visible = false; m.frustumCulled = false; m.userData.t = 0; scene.add(m); return m; }); let beam = 0;
+  function tracer(end) { const m = beams[beam++ % beams.length], far = muzzle.distanceTo(end), l = Math.min(far * .7, 7); if (far < 1.5) return; m.userData.t = .07; m.userData.far = far; m.userData.l = l; m.lookAt(end.x - muzzle.x + m.position.x, end.y - muzzle.y + m.position.y, end.z - muzzle.z + m.position.z); m.userData.from = muzzle.clone(); m.userData.to = end.clone(); m.visible = true; }
+  let tick = 0; function struck(big) { tick = big ? .22 : .14; $('aim').classList.add('hit'); $('aim').classList.toggle('big', !!big); navigator.vibrate?.(big ? 24 : 10); }
+  const grip = new T.Matrix4(), palm = new T.Matrix4(), one = new T.Vector3(1, 1, 1);
+  function carry() {
+    const h = walker.hand(), g = walker.grip; if (!h || !g) return false; h.updateWorldMatrix(true, false); palm.copy(h.matrixWorld); grip.compose(new T.Vector3(...g.at), new T.Quaternion(...g.q), one); palm.multiply(grip); palm.decompose(root.position, root.quaternion, root.scale); root.scale.setScalar(1.08); return true;
+  }
   function shoot() {
     const g = GUNS[now], people = getCity().life?.people; ammo[now]--; since = 0; stats.shots++; wait = 1 / g.rate; recoil = 1; glow = .045; play(g.tail + .05, 6500, 260, g.loud, g.low);
     flash.rotation.z = Math.random() * 6; const size = now === 2 ? 1.9 : 1; flash.scale.setScalar(size * (.8 + Math.random() * .5));
@@ -116,19 +124,19 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
     for (let i = 0; i < g.pellets; i++) {
       dir.copy(line); side.set(1, 0, 0).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       const r = g.spread * loose * Math.sqrt(Math.random()), a = Math.random() * 6.283; dir.addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
-      const end = trace(camera.position, dir, g.range); if (!end) continue;
-      puff(at, end.kind); if (end.kind === 'person') { if (people.shot(end.a, dir.x, dir.z, g.push)) stats.people++; } else stats[end.kind === 'car' ? 'cars' : end.kind === 'wall' ? 'walls' : 'ground']++;
+      const end = trace(camera.position, dir, g.range, start()); if (third() && i < 3) tracer(end ? at : at.copy(camera.position).addScaledVector(dir, g.range)); if (!end) continue;
+      puff(at, end.kind); if (end.kind === 'person') { if (people.shot(end.a, dir.x, dir.z, g.push)) { stats.people++; struck(end.a.down || end.a.body); } } else stats[end.kind === 'car' ? 'cars' : end.kind === 'wall' ? 'walls' : 'ground']++;
     }
     if (scare <= 0) { people?.bang(state.x, state.z); scare = .6; }
     state.pitch = Math.min(1.5, state.pitch + g.kick * (loose < 1 ? .5 : 1) * (.7 + Math.random() * .6)); state.yaw += (Math.random() - .5) * g.kick * .7;
     if (!ammo[now]) { loading = g.reload; play(.09, 2600, 900, .12); } hud();
   }
   const fire = on => { held = on; if (on) { again = true; wake(); } }, canvas = document.querySelector('#viewport canvas') || document.querySelector('canvas');
-  canvas.addEventListener('pointerdown', e => { if (now >= 0 && e.pointerType === 'mouse' && e.button === 0) fire(true); });
-  for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => { if (t === 'blur' || e.pointerType === 'mouse') held = false; });
+  canvas.addEventListener('mousedown', e => { if (now >= 0 && e.button === 0 && !matchMedia('(pointer:coarse)').matches) fire(true); });
+  for (const t of ['mouseup', 'blur']) addEventListener(t, e => { if (t === 'blur' || e.button === 0) held = false; });
   addEventListener('keydown', e => {
     if (e.metaKey || e.altKey || e.ctrlKey || e.target.tagName === 'INPUT') return;
-    if (now >= 0 && e.code === 'Space') { e.preventDefault(); if (!e.repeat) fire(true); return; }
+    if (now >= 0 && e.code === 'Space' && !third()) { e.preventDefault(); if (!e.repeat) fire(true); return; }
     if (e.repeat || !walking()) return;
     if (e.code === 'KeyT') pick(now + 1); else if (/^Digit[0-3]$/.test(e.code)) pick(+e.code[5] - 1);
   });
@@ -137,14 +145,16 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   const b = $('fireBtn'); b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); fire(true); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { held = false; };
 
   return {
-    guns: GUNS, hands, stats, line, pick, fire, hud, also(f) { more = f; }, assist(v) { help = v; }, get mark() { return mark; }, rule(r) { rule = r; if (r) ammo.forEach((_, i) => { ammo[i] = r.clip(i); }); if (now >= 0 && r && !r.has(now)) pick(-1); hud(); }, reload() { if (now < 0 || loading > 0 || ammo[now] === GUNS[now].mag || rule && !rule.spare(now)) return; loading = GUNS[now].reload; play(.09, 2600, 900, .12); hud(); }, get now() { return now; }, get ammo() { return ammo; },
+    guns: GUNS, hands, stats, line, pick, fire, hud, hero(h, w) { hero = h; walker = w; }, get held() { return held; }, get since() { return since; }, get loading() { return Math.max(0, loading); }, get muzzle() { return muzzle; }, also(f) { more = f; }, assist(v) { help = v; }, get mark() { return mark; }, rule(r) { rule = r; if (r) ammo.forEach((_, i) => { ammo[i] = r.clip(i); }); if (now >= 0 && r && !r.has(now)) pick(-1); hud(); }, reload() { if (now < 0 || loading > 0 || ammo[now] === GUNS[now].mag || rule && !rule.spare(now)) return; loading = GUNS[now].reload; play(.09, 2600, 900, .12); hud(); }, get now() { return now; }, get ammo() { return ammo; },
     update(dt) {
       for (const m of puffs) if (m.visible) { const u = m.userData; u.t -= dt; u.v.y -= 9 * dt; m.position.addScaledVector(u.v, dt); m.scale.setScalar(u.s * Math.min(1, u.t * 4)); if (u.t <= 0) m.visible = false; }
+      for (const m of beams) if (m.visible) { const u = m.userData; u.t -= dt; if (u.t <= 0) { m.visible = false; continue; } const k = 1 - u.t / .07, a = Math.min(u.far - u.l, k * u.far); m.position.copy(u.from).lerp(u.to, (a + u.l / 2) / u.far); m.scale.set(1, 1, u.l); m.lookAt(u.to); m.material.opacity = .75 * (1 - k * k); }
+      if (tick > 0 && (tick -= dt) <= 0) $('aim').classList.remove('hit', 'big');
       if (now >= 0 && !walking()) pick(-1);
       root.visible = now >= 0; if (now < 0) return;
       const g = GUNS[now]; wait -= dt; scare -= dt; assist(dt);
       if (loading > 0) { loading -= dt; if (loading <= 0) { ammo[now] = rule ? rule.draw(now, g.mag) : g.mag; if (!ammo[now]) { rule.empty?.(now); pick(-1); return; } play(.07, 3800, 1200, .16); hud(); } }
-      else if (held && wait <= 0 && (g.auto || again)) { again = false; shoot(); }
+      else if (held && wait <= 0 && (g.auto || again) && (!third() || hero.ready)) { again = false; shoot(); }
       glow -= dt; recoil = Math.max(0, recoil - dt * (now === 2 ? 3.2 : 9)); swing = Math.max(0, swing - dt * 4);
       flash.visible = glow > 0; flash.position.set(...g.tip);
       const dip = loading > 0 ? Math.sin(Math.PI * Math.min(1, loading / g.reload)) : 0, k = reduced ? 0 : 1, tall = Math.min(1, camera.aspect);      // a narrow phone screen: nearer the middle
@@ -152,6 +162,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
       const pace = Math.min(1, moved / Math.max(dt, .001) / 3); sway += (pace - sway) * (1 - Math.exp(-dt * 6)); stride += dt * (5 + pace * 4.5); act(busy);
       const w = sway * k, low = Math.min(1, (1 - tall) / .54), bx = Math.sin(stride) * .006 * w, by = -Math.abs(Math.cos(stride)) * .007 * w, P = PLACE[now];
       root.quaternion.copy(camera.quaternion); root.position.set(P[0] + (P[3] - P[0]) * low + bx, P[1] + (P[4] - P[1]) * low + by + dip * LIFT[now] * tall - swing * swing * .26, P[2] + (P[5] - P[2]) * low + recoil * KICK[now] * k).applyQuaternion(camera.quaternion).add(camera.position);
+      const back = third(), u = models[now].userData; if (u.arms) { for (const m of u.arms) m.visible = !back; if (back) u.off.visible = false; else if (now === 2) u.off.visible = true; } if (back && carry()) { muzzle.set(...g.tip).applyQuaternion(root.quaternion).add(root.position); return; } root.scale.setScalar(1);
       root.rotateY(.05 + dip * .30 * k - bx * 1.5); root.rotateX(recoil * recoil * [.03, .13, .15][now] * k + dip * .26 * k - swing * .8); root.rotateZ(-dip * .42 * k + bx * 2);
     },
   };

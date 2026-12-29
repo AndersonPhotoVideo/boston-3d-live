@@ -23,7 +23,7 @@ export function createFight(G, people, beasts, env) {
 
   const eyeOf = () => ({ x: G.me.x, y: G.me.y + (G.me.car ? .95 : 1.35), z: G.me.z });
   function sight(ax, az, bx, bz) { const w = G.city.world, d = hypot(bx - ax, bz - az), n = Math.ceil(d / .5); for (let i = 1; i < n; i++) if (w.buildingAt(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; }
-  function hurt(by, amount, dx, dz) { G.emit('hurt', { by, amount, dx, dz }); if (!G.me.car) { const f = near(atan2(-dx, dz) - state.yaw); api.shake = min(1, api.shake + amount * .04); api.shakeSide = sin(f); } }
+  function hurt(by, amount, dx, dz) { G.emit('hurt', { by, amount, dx, dz }); if (!G.me.car) G.host.walker?.hero?.struck?.(dx, dz, amount); if (!G.me.car) { const f = near(atan2(-dx, dz) - state.yaw); api.shake = min(1, api.shake + amount * .04); api.shakeSide = sin(f); } }
   function gunshot(a, hit) {
     const g = muzzle(a), e = eyeOf(), miss = hit ? 0 : .55 + random() * .7, s = random() < .5 ? -1 : 1, d = hypot(e.x - g.x, e.z - g.z) || 1, rx = -(e.z - g.z) / d * s * miss, rz = (e.x - g.x) / d * s * miss, far = hit ? 1 : 1.35, to = { x: g.x + (e.x + rx - g.x) * far, y: g.y + (e.y + (hit ? 0 : random() * .5 - .1) - g.y) * far, z: g.z + (e.z + rz - g.z) * far };
     shots.push({ a: g, b: to, t: .07 }); if (shots.length > 10) shots.shift(); bang.position.set(g.x, g.y, g.z); bang.scale.setScalar(.13 + random() * .07); bangT = .05; sound('shot', a.spot, { vol: .8 }); G.life?.people?.bang?.(a.x, a.z); if (!hit) burst(to.x, max(G.ground(to.x, to.z) + .05, to.y), to.z, 4, 0xb9ac99, { speed: 1.5 }); G.emit('shot', { by: a, hit });

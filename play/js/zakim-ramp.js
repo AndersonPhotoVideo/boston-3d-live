@@ -1,6 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
 import { FLY } from './aerial/flyover-data.js';
 import { hole as opened } from './crest.js';
+import { MAPS } from './aerial/maps.js';
+import { LINING, lining, tunnelMaterial } from './aerial/tunnel-look.js';
 
 // South approach of the Zakim Bridge and the north portal of the O'Neill Tunnel (I-93).
 //
@@ -96,7 +98,7 @@ const neg = v => v.map(x => -x);
 const ASPHALT = 0x45464a, STEEL = 0x77838a, GRANITE = 0xd7d6d0, CONCRETE = 0xaaa69d, FASCIA = 0xbdb9af, PIER = 0x9a968d;
 
 export function zakimRamp(group, world) {
-  const solid = builder(), dark = builder();
+  const solid = builder(), dark = lining(T);
   // Axis-aligned (in s, t, y) box with outward faces only where asked.
   const box = (b, sa, sb, ta, tb, ya, yb, color, faces = 'nsewu') => {
     const P = (s, t, y) => at(s, t, y);
@@ -183,21 +185,21 @@ export function zakimRamp(group, world) {
   for (const t of [-1, 1]) solid.quad(at(p0, t, roof), at(p0, t, floor), at(p1, t, floor), at(p1, t, roof), t < 0 ? neg(EAST) : EAST, CONCRETE);
 
   // Inside: the road and walls fade to black, so the mouth reads as a tunnel.
-  const fade = s => Math.max(0, 1 - (portal - s) / 52) ** 1.6;
-  const lit = (hex, f) => new T.Color(hex).multiplyScalar(f), through = FLY.names.includes('O\'Neill Tunnel'), bay = through ? 22.65 : t0, sides = through ? [[bay, EAST], [t1, neg(EAST)]] : [[t0, EAST], [t1, neg(EAST)], [-1, neg(EAST)], [1, EAST]], lights = through ? [27] : [-11, 11, 27];
-  for (let s = portal; s > end + .01; s -= 2) {
-    const sb = Math.max(end, s - 2), m = (s + sb) / 2, f = fade(m);
-    const P = (ss, t, y) => at(ss, t, y);
-    dark.quad(P(s, bay, floor), P(s, t1, floor), P(sb, t1, floor), P(sb, bay, floor), UP, lit(0x56575b, f));
-    dark.quad(P(s, bay, roof), P(s, t1, roof), P(sb, t1, roof), P(sb, bay, roof), neg(UP), lit(0x6d6a64, f * .9));
-    for (const [t, out] of sides) dark.quad(P(s, t, floor), P(sb, t, floor), P(sb, t, roof), P(s, t, roof), out, lit(0x8b887f, f * .8));
-    for (const t of SOLID.filter(t => t > bay)) dark.quad(P(s, t - .085, floor + .03), P(s, t + .085, floor + .03), P(sb, t + .085, floor + .03), P(sb, t - .085, floor + .03), UP, lit(lineColor(t), f));
-    if (Math.round(s) % 6 === 0) for (const t of lights) dark.quad(P(s, t - .5, roof - .03), P(s, t + .5, roof - .03), P(s - 1.2, t + .5, roof - .03), P(s - 1.2, t - .5, roof - .03), neg(UP), lit(0xfff1c8, Math.min(1, f * 2.2)));
+  const through = FLY.names.includes('O\'Neill Tunnel'), bay = through ? 22.65 : t0, sides = through ? [bay, t1] : [t0, t1, -1, 1], lights = through ? [27] : [-11, 11, 27];
+  const H = roof - floor, mid = (bay + t1) / 2, wide = (t1 - bay) / 2, u = [-NORTH[0], -NORTH[2]];
+  const inside = (kind, list, more, lanes) => dark.add(kind, list.map(([s, t, y, a, b]) => ({ at: at(s, t, y), a, b, u, l: wide, r: wide, ol: 1, or: 1, dm: portal - s, ...more })), lanes);
+  for (let s = portal; s > end + .01; s -= 4) {
+    const e = Math.max(end, s - 4), flat = (kind, t, w, y, lanes) => inside(kind + LINING.DEAD, [[s, t - w], [s, t + w], [e, t + w], [e, t - w]].map(([k, x]) => [k, x, y, portal - k, x - mid]), {}, lanes);
+    flat(LINING.ROAD, mid, wide, floor, 2); flat(LINING.ROOF, mid, wide, roof);
+    for (const t of sides) inside(LINING.WALL + LINING.DEAD, [[s, 0], [s, H], [e, H], [e, 0]].map(([k, h]) => [k, t, floor + h, portal - k, h]), { l: H });
+    for (const t of SOLID.filter(t => t > bay)) flat(LINING.WHITE, t, .085, floor + .03);
   }
-  dark.quad(at(end, bay, floor), at(end, t1, floor), at(end, t1, roof), at(end, bay, roof), NORTH, 0x000000);
-  const skirt = new T.Color().setRGB(.1, .11, .115), tile = new T.Color().setRGB(.86, .82, .68);
-  if (through) for (const [a, b, c, d, o] of [[p0, bay, -330.7, 18.8, neg(EAST)], [p1, t0 + 1.2, -330.7, -20.9, EAST]])
-    for (const [y0, y1, k] of [[floor, floor + 1, skirt], [floor + 1, floor + 3.6, tile], [floor + 3.6, roof, skirt]]) dark.quad(at(a, b, y0), at(c, d, y0), at(c, d, y1), at(a, b, y1), o, k);
+  for (let s = portal - 1; s - 2.4 > end; s -= 3) for (const t of lights) inside(LINING.LAMP + LINING.DEAD, [[s, t - .12], [s, t + .12], [s - 2.4, t + .12], [s - 2.4, t - .12]].map(([k, x]) => [k, x, roof - .06, portal - k, 0]));
+  inside(LINING.WALL + LINING.DEAD, [[bay, 0], [t1, 0], [t1, H], [bay, H]].map(([t, h]) => [end, t, floor + h, t, h]), { l: H, dm: 52 });
+  if (through) for (const [a, b, c, d, from, way] of [[p0, bay, -330.7, 18.8, 240, -1], [p1, t0 + 1.2, -330.7, -20.9, 164.433, 1]]) {
+    const k0 = from + way * Math.hypot(a - c, b - d);
+    inside(LINING.WALL, [[a, b, 0, k0], [a, b, H, k0], [c, d, H, from], [c, d, 0, from]].map(([s, t, h, k]) => [s, t, floor + h, k, h]), { l: H });
+  }
 
   if (through) solid.quad(at(portal + .6, t0, floor - .02), at(portal + .6, t1, floor - .02), at(portal - 16, t1, floor - .02), at(portal - 16, t0, floor - .02), UP, ASPHALT);
   if (through) solid.quad(at(p0, t0 + 1.2, roof), at(p0, t0 + 1.2, floor), at(p1, t0 + 1.2, floor), at(p1, t0 + 1.2, roof), EAST, CONCRETE);
@@ -206,7 +208,7 @@ export function zakimRamp(group, world) {
   const ramp = new T.Mesh(solid.geometry(), std);
   ramp.name = 'I-93 south ramp';
   ramp.castShadow = ramp.receiveShadow = true;
-  const tunnel = new T.Mesh(dark.geometry(), new T.MeshBasicMaterial({ vertexColors: true }));
+  const tunnel = new T.Mesh(dark.geometry(), tunnelMaterial(T, [MAPS.zakim.e, MAPS.zakim.s, MAPS.zakim.k]));
   tunnel.name = 'O\'Neill Tunnel portal interior';
 
   // The street layers are painted in order with depth always passing (see js/world.js). A flat sheet painted after them,

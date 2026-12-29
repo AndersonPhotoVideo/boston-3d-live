@@ -17,7 +17,7 @@ export function createStage(G, talk) {
   const recent = name => G.time - deeds.get(name) < FRESH;
   const night = () => (G.host.tod?.night ?? 0) > .5;
   function fits(l, pair) {
-    const w = l.when; if (w.k && !w.k.includes(G.key)) return false; if (w.t === 'night' && !night() || w.t === 'day' && (night() || G.raining) || w.t === 'rain' && !G.raining) return false;
+    const w = l.when; if (w.k && !w.k.includes(G.district)) return false; if (w.t === 'night' && !night() || w.t === 'day' && (night() || G.raining) || w.t === 'rain' && !G.raining) return false;
     if (w.deed) { if (w.deed === 'silly' ? !look : w.deed === 'stars' ? !(stars > 0 || recent('stars')) : !recent(w.deed)) return false; if (w.story && !(G.time - passed.get(w.story) < 900)) return false; }
     return !(G.time - last.get(l.id) < AGAIN) && (!pair || pair(l));
   }

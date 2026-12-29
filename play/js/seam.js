@@ -41,6 +41,13 @@ export function seamGap(a, b, x, z) {
   }
   return best;
 }
+export function hostOf(lead, x, z, whole, rise) {
+  const own = ownerAt(lead, x, z);
+  if (own === lead) return null;
+  const up = rise(own, x, z), off = Math.abs(rise(lead, x, z) - up) > .5;
+  if (whole.includes(own) && (off || seamGap(lead, own, x, z) > 5)) return own;
+  return off ? whole.find(k => Math.abs(rise(k, x, z) - up) < .5) || null : null;
+}
 
 export const world = {
   uCutOn: { value: 0 }, uCutWorld: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutWide: { value: 1 }, uCutLead: { value: new THREE.Vector4() },
@@ -137,7 +144,7 @@ const maskFor = async (key, mobile) => {
 export async function createSide(key, mobile) {
   await loadSeams();
   if (!matesOf(key).length) return null;
-  const [image, edge, looks] = await Promise.all([maskFor(key, mobile), json('data/city/edge/' + key + '.json'), json('data/city/looks/' + key + '.json')]);
+  const [image, edge, looks, street] = await Promise.all([maskFor(key, mobile), json('data/city/edge/' + key + '.json'), json('data/city/looks/' + key + '.json'), json('data/city/street/' + key + (mobile ? '-m' : '') + '.json').catch(() => null)]);
   const m = MAPS[key], cell = mobile ? 1 : .5, map = new THREE.DataTexture(image.data, image.width, image.height, THREE.RedFormat);
   map.flipY = false; map.generateMipmaps = false; map.minFilter = map.magFilter = THREE.NearestFilter; map.unpackAlignment = 1; map.needsUpdate = true;
   const u = {
@@ -204,10 +211,18 @@ export async function createSide(key, mobile) {
     u.uCutLeads.value = lead === key ? 1 : 0;
   }
   place(key);
+  const holds = e => {
+    const b = u.uCutBox.value, w = image.width, cell = b.z / w;
+    for (let i = 0; i < e.length; i += 7) for (let k = 0; k <= 4; k++) for (const d of [.4, 0, -.4]) {
+      const [E, N] = out(m, e[i] + (e[i + 2] - e[i]) * k / 4 + e[i + 4] * d, e[i + 1] + (e[i + 3] - e[i + 1]) * k / 4 + e[i + 5] * d);
+      if (image.data[Math.floor((N - b.y) / cell) * w + Math.floor((E - b.x) / cell)] >> 4 !== INDEX[key]) return false;
+    }
+    return true;
+  };
   const at = new THREE.Vector3();
   const look = () => { const e = eyeUniform.value, v = at.set(e.x, e.z, 1).applyMatrix3(u.uCutInto.value); eye.value.set(v.x, e.y, v.y, e.w); };
   const dispose = () => { for (const m of held_) { forget(m); const [f, k] = me.first.get(m); m.onBeforeCompile = f; m.customProgramCacheKey = named(k); owned.delete(m); m.dispose(); } held_.clear(); map.dispose(); for (const m of solids) m.dispose(); for (const m of [...alphas.values(), ...copies.values()]) m.dispose(); };
-  return Object.assign(me, { key, ...borrow(key, looks), wire, light, place, look, dispose, road: edgeRoads(key, edge) });
+  return Object.assign(me, { key, ...borrow(key, looks), wire, light, place, look, holds, dispose, road: edgeRoads(key, edge), street });
 }
 
 function edgeRoads(key, edge) {
@@ -233,11 +248,11 @@ export function trim(c, joined) {
       let away = false;
       if (joined.length) {
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-        const b = o.geometry.boundingSphere;
-        if (b.radius < 260) {
+        const b = o.geometry.boundingSphere, wide = b.radius * o.scale.x;
+        if (wide < 260) {
           spot.copy(b.center).applyMatrix4(o.matrixWorld).applyMatrix4(spare.copy(from).invert());
           const who = ownerAt(c.key, spot.x, spot.z);
-          away = who !== c.key && joined.includes(who) && seamGap(c.key, who, spot.x, spot.z) > b.radius + 110;
+          away = who !== c.key && joined.includes(who) && seamGap(c.key, who, spot.x, spot.z) > wide + 110;
         }
       }
       o.layers.mask = away ? OFF : 1;

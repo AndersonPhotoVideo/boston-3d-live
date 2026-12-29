@@ -48,9 +48,22 @@ void main(){
 export function createLook(T) {
   const uniforms = { uLamp: { value: 1.7 }, uWarm: { value: new T.Vector3(.86, 1, 1.24) }, uDay: { value: 1 }, uGain: { value: 1 }, uDayTint: { value: new T.Vector3(1, 1, 1) }, uSky: { value: new T.Vector3(1.6, 1.9, 2.3) }, uLow: { value: new T.Vector3(1.1, 1.1, 1.05) } };
   const room = new T.ShaderMaterial({ uniforms, vertexShader: vertex, fragmentShader: fragment });
-  const sign = map => new T.ShaderMaterial({ transparent: true, depthWrite: true, uniforms: { ...uniforms, map: { value: map }, lit: { value: new T.Vector3(1, 1, 1) }, sun: { value: new T.Vector3() }, glow: { value: 0 } },
-    vertexShader: 'varying vec2 q; void main(){q=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform sampler2D map; uniform vec3 lit, sun, uDayTint, uWarm; uniform float glow, uLamp, uDay, uGain; varying vec2 q;
+  const sign = (map, fade) => new T.ShaderMaterial({ transparent: true, depthWrite: true, defines: fade ? { FADE: 1 } : {}, uniforms: { ...uniforms, map: { value: map }, lit: { value: new T.Vector3(1, 1, 1) }, sun: { value: new T.Vector3() }, glow: { value: 0 } },
+    vertexShader: `varying vec2 q;
+      #ifdef FADE
+      attribute vec3 lamp, day; varying vec3 lit, sun;
+      #endif
+      void main(){q=uv;
+      #ifdef FADE
+      lit=lamp; sun=day;
+      #endif
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 uDayTint, uWarm; uniform float glow, uLamp, uDay, uGain; varying vec2 q;
+      #ifdef FADE
+      varying vec3 lit, sun;
+      #else
+      uniform vec3 lit, sun;
+      #endif
       void main(){ vec4 t=texture2D(map,q); if(t.a<.02)discard; gl_FragColor=vec4(t.rgb*(lit*uLamp*uWarm+sun*uDay*uDayTint+glow)*uGain,t.a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

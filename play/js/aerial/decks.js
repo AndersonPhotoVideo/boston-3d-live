@@ -40,6 +40,7 @@ export const LONG = {
     [[-590, -641.9, 6, 6.2], [-574, -640.4, 6, 6.05], [-558, -638.6, 6.2, 5.6], [-546, -636.4, 6.3, 5], [-535, -634.5, 7.6, 4.2], [-521, -631.7, 9, 3], [-507, -629, 10, 1.75], [-493, -625.5, 10.8, .75], [-478, -621.5, 11.5, 0]],
     [[-590, -661.8, 6, 6.2], [-574, -660.2, 5.9, 6.05], [-558, -658.8, 5.6, 5.6], [-546, -658, 6, 5], [-535, -657.6, 6.6, 4.2], [-521, -657.2, 7.8, 3], [-507, -657, 8.8, 1.75], [-493, -658.6, 10, .75], [-478, -660.8, 11.4, 0]],
   ],
+  apron: [[-491.49, -669.21, .6], [-487.12, -672.3, .02], [-479.65, -672.08, 0]],
   // The Red Line runs on between them to Charles/MGH station.
   track: [[-590, -651.8], [-565, -649.6], [-540, -647.6], [-490, -643.2], [-440, -639.4]],
 };
@@ -73,8 +74,12 @@ export function deck(e, s) {
     if (a >= LONG.from - .01 && a <= LONG.end && Math.abs(t) <= LONG.half) return LONG.h(a) + (Math.abs(t) > 13.2 ? .14 : 0);
     if (a < LONG.from) for (const R of LONG.ramps) for (let i = 1; i < R.length; i++) {
       const p = R[i - 1], q = R[i], dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy, k = ((e - p[0]) * dx + (s - p[1]) * dy) / l;
-      if (k < -.02 || k > 1.02) continue;
+      if (k < (i === 1 ? -.09 : -.02) || k > 1.02) continue;
       if (Math.abs((e - p[0]) * dy - (s - p[1]) * dx) / Math.sqrt(l) <= p[2] + (q[2] - p[2]) * k) return Math.max(0, p[3] + (q[3] - p[3]) * k);
+    }
+    if (a < LONG.from) {
+      const [p, q, r] = LONG.apron, d = (q[1] - r[1]) * (p[0] - r[0]) + (r[0] - q[0]) * (p[1] - r[1]), i = ((q[1] - r[1]) * (e - r[0]) + (r[0] - q[0]) * (s - r[1])) / d, j = ((r[1] - p[1]) * (e - r[0]) + (p[0] - r[0]) * (s - r[1])) / d;
+      if (i >= 0 && j >= 0 && i + j <= 1) return i * p[2] + j * q[2];
     }
   } else if (e < -1960 && e > -2245 && s > -190 && s < 505) {
     const [a, t] = H.to(e, s);
@@ -100,6 +105,19 @@ export const painted = (key, line) => {
 // Between the two carriageways of the Longfellow: tracks behind a fence.
 const tracks = (e, s) => { if (s > -590 || s < -725) return false; const [a, t] = L.to(e, s); return a > LONG.from && a < LONG.end - 30 && Math.abs(t) < LONG.rail; };
 
+const carriageway = (e, s) => {
+  if (s < -725 || s > -600 || e < -1185 || e > -478) return null;
+  const [a, t] = L.to(e, s), side = t < 0 ? 0 : 1;
+  if (a >= LONG.from) return a > LONG.end - 45 ? null : L.at(a, (side ? 1 : -1) * (LONG.rail + 13.2) / 2);
+  const R = LONG.ramps[side]; let best = null;
+  for (let i = 1; i < R.length; i++) {
+    const p = R[i - 1], q = R[i], dx = q[0] - p[0], dy = q[1] - p[1], k = Math.max(0, Math.min(1, ((e - p[0]) * dx + (s - p[1]) * dy) / (dx * dx + dy * dy))), c = [p[0] + dx * k, p[1] + dy * k], d = Math.hypot(e - c[0], s - c[1]);
+    if (!best || d < best[2]) best = [...c, d, p[3] + (q[3] - p[3]) * k];
+  }
+  if (best[2] > 9) return null;
+  const w = Math.min(1, best[3] / .75); return [e + (best[0] - e) * w, s + (best[1] - s) * w];
+};
+
 // deck() in the metres of one district, or null for the districts neither bridge touches.
 export function held(key) {
   if (key !== 'backbay' && key !== 'beacon' && key !== 'kendall') return null;
@@ -123,7 +141,13 @@ export function carry(B, key, plan) {
     }
     return mine.get(i);
   };
-  return { ground: PAVED, ways: [], groundParts: () => null, ...base, held: up,
+  B.roads.forEach((r, i) => { if (r[3] & 1 && /Longfellow/.test(B.names[r[2]]) && spans(i)) r[1] = Math.min(r[1], 10.6); });
+  const centre = (i, x, z) => {
+    if (!spans(i)) return null;
+    const p = carriageway(...out(m, x, z)); return p && convert('common', key, ...p);
+  };
+  return { ground: PAVED, ways: [], groundParts: () => null, ...base, held: up, centre,
+    road: (x, z, y) => { const d = up(x, z); return d !== null && d > .02 && Math.abs(d - y) < 3 ? d : null; },
     lift(i) { const b = base?.lift(i) || null; return spans(i) ? (x, z) => Math.max(b ? b(x, z) : 0, laid(x, z) || 0) : b; } };
 }
 // The lamps and trees of the flat street go, once everything is placed (so nothing else in the district moves).

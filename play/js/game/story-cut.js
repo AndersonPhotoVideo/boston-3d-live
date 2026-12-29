@@ -83,14 +83,14 @@ export function createCut(G, kit) {
   });
 
   const press = new Set();
-  const down = e => { if (live?.canSkip && (e.type !== 'keydown' || ['Space', 'Enter', 'Escape'].includes(e.code))) press.add(e.code || e.pointerId); };
+  const down = e => { if (live?.canSkip && !e.repeat && (e.type !== 'keydown' || ['Space', 'Enter', 'Escape'].includes(e.code))) press.add(e.code || e.pointerId); };
   const up = e => { press.delete(e.code || e.pointerId); };
   for (const [t, f] of [['pointerdown', down], ['keydown', down], ['pointerup', up], ['pointercancel', up], ['keyup', up]]) addEventListener(t, f, true);
   addEventListener('blur', () => press.clear());
   function ring(v) {
     if (!skip && v <= 0) return;
     if (!skip) {
-      skip = document.createElement('div'); skip.id = 'cutSkip'; skip.innerHTML = '<svg viewBox="0 0 40 40" width="26" height="26"><circle cx="20" cy="20" r="16" fill="none" stroke="#fff4" stroke-width="5"/><circle cx="20" cy="20" r="16" fill="none" stroke="#ffd24a" stroke-width="5" stroke-dasharray="101" stroke-dashoffset="101" transform="rotate(-90 20 20)"/></svg><span>Keep holding to skip</span>';
+      skip = document.createElement('div'); skip.id = 'cutSkip'; skip.innerHTML = '<svg viewBox="0 0 40 40" width="26" height="26"><circle cx="20" cy="20" r="16" fill="none" stroke="#fff4" stroke-width="5"/><circle cx="20" cy="20" r="16" fill="none" stroke="#ffd24a" stroke-width="5" stroke-dasharray="101" stroke-dashoffset="101" transform="rotate(-90 20 20)"/></svg><span>Hold to skip</span>';
       skip.style.cssText = 'position:fixed;z-index:60;right:calc(18px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));display:flex;gap:8px;align-items:center;color:#fff;font:600 14px/1 system-ui,sans-serif;pointer-events:none;text-shadow:0 1px 3px #000;transition:opacity .15s';
       document.body.append(skip);
     }
@@ -102,10 +102,10 @@ export function createCut(G, kit) {
   async function run(where, shots, opts = {}) {
     if (live) return;
     const s = G.state, was = { yaw: s.yaw, pitch: s.pitch, fov: camera.fov, near: camera.near };
-    live = { frame: frameOf(where.at || where.spot || where, where.yaw || 0), shot: null, t: 0, canSkip: opts.skip !== false, cut: false, showMe: opts.showMe };
+    live = { frame: frameOf(where.at || where.spot || where, where.yaw || 0), shot: null, t: 0, canSkip: opts.skip !== false, cut: false, showMe: opts.showMe, need: opts.firm ? 3 : .8 };
     G.held = true; kit.mute?.(); kit.veil?.(true); calm(true); press.clear(); held = 0; shake = 0;
     if (!opts.keepRadio) kit.ui?.bars?.(true);
-    G.emit('cut', { on: true });
+    G.emit('cut', { on: true, firm: !!opts.firm });
     try {
       for (const shot of shots) {
         if (!shot || live.cut) { if (shot?.must) shot.act?.(); continue; }
@@ -140,8 +140,8 @@ export function createCut(G, kit) {
     run, S, get on() { return !!live; }, stop() { if (live) live.cut = true; }, shake(v = 1) { shake = max(shake, v); G.emit('shake', { size: v }); },
     update(dt) {
       if (!live) return; hide(); glow(true); calm(false);
-      held = press.size && live.canSkip ? held + dt : 0; ring(held > .18 ? (held - .18) / .62 : 0);
-      if (held > .8) { live.cut = true; press.clear(); }
+      held = press.size && live.canSkip ? held + dt : 0; ring(held > .18 ? (held - .18) / (live.need - .18) : 0);
+      if (held > live.need) { live.cut = true; press.clear(); }
     },
   };
 }

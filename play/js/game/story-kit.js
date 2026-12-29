@@ -34,6 +34,7 @@ export function createKit(G) {
     return Promise.resolve(said ?? fallbackLine(who, text, ms));
   };
   kit.hush = () => { guard(() => kit.ui?.hush?.()); if (caption) caption.hidden = true; };
+  kit.ready = (shots, most = .8) => { const lines = shots.filter(s => s?.say).slice(0, 3).map(s => s.say), p = !bot && lines.length && kit.snd?.tapes?.prime?.(lines); if (!p) return; let t = most, done = false; p.then(() => { done = true; }, () => { done = true; }); return kit.until(dt => done || (t -= dt) <= 0); };
   kit.cut = createCut(G, kit);
 
   let goes = 0;
@@ -70,7 +71,7 @@ export function createKit(G) {
     for (let i = 0; i < n; i++) { const q = w.nearestRoadPoint(x + sin(y) * 4 * s, z - cos(y) * 4 * s); if (!q || q.dist > 8) break; let t = q.heading; if (cos(t - y) < 0) t += PI; if (cos(t - y) < .2) break; x = q.x; z = q.z; y = t; }
     return { spot: G.there(x + cos(y) * side, z + sin(y) * side, spot.k), yaw: y - p.turn, width: r?.width || 8 };
   };
-  kit.scene = async (where, shots, o = {}) => { const key = 'saw ' + shots.find(s => s?.say)?.say[1]; if (kit.skipCuts && (!o.fresh || o.fresh[key])) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.heard(); await kit.hold(kit.cut.run(where, shots, o)); if (o.fresh) o.fresh[key] = true; check(); };
+  kit.scene = async (where, shots, o = {}) => { const key = 'saw ' + shots.find(s => s?.say)?.say[1]; if (kit.skipCuts && (!o.fresh || o.fresh[key])) { for (const s of shots) if (s?.must) s.act?.(); return; } if (bot && !kit.slow) for (const s of shots) if (s) s.t = min(s.t || 3, 1.1); await kit.heard(); await kit.ready(shots, o.wait); await kit.hold(kit.cut.run(where, shots, { firm: kit.firm, ...o })); if (o.fresh) o.fresh[key] = true; check(); };
   kit.dark = (mode = 'night') => { if (G.host.tod.mode !== mode) G.host.tod.set(mode, bot, false); };
   let mine = null, peek = 0, shy = false;
   const arms = hex => G.host.guns?.hands?.().then(h => h.sleeves?.(hex), () => {});
@@ -79,7 +80,7 @@ export function createKit(G) {
     kit.coat = look ? [look, { show: 0, sleeve }] : null;
     if (!look) { w.dress(mine.look); arms(null); if (peek > 0 && shy) w.set(false); mine = null; peek = 0; return; }
     if (!mine) mine = { look: w.look }; w.dress({ ...look, fig: look.fig || mine.look?.fig || 'm1', hair: mine.look?.hair || 0 }); arms(sleeve);
-    if (show && !(peek > 0)) { shy = !w.third; if (shy) { w.set(true); localStorage.setItem('boston.third', 'off'); } peek = show; }
+    if (show && !(peek > 0)) { shy = !w.third; if (shy) { w.set(true); localStorage.setItem('boston.third2', 'off'); } peek = show; }
   };
   kit.dressed = () => !!mine;
   function undress(dt) { if (!(peek > 0) || kit.cut.on || (peek -= dt) > 0) return; peek = 0; if (shy) G.host.walker.set(false); }
@@ -125,8 +126,8 @@ export function createKit(G) {
     if (!b) { b = document.createElement('button'); b.className = 'storyBtn'; b.style.cssText = 'position:fixed;z-index:54;right:calc(20px + env(safe-area-inset-right));bottom:46%;min-height:48px;padding:10px 18px;border-radius:24px;border:0;background:#ffd23c;color:#1a1408;font:700 16px system-ui,sans-serif'; document.body.append(b); chips.set(id, b); }
     b.textContent = o.label; b.onclick = () => o.run();
   }
-  kit.button = (id, { label, key = 'E', run, cool = 0, when, near = 0, icon }) => {
-    let rest = 0, shown = null; const o = { label, key, cool, near, icon, run() { if (rest > 0) return; rest = cool; run(); } };
+  kit.button = (id, { label, key = 'E', run, cool = 0, when, near = 0, icon, also = false }) => {
+    let rest = 0, shown = null; const o = { label, key, cool, near, icon, also, run() { if (rest > 0) return; rest = cool; run(); } };
     const show = v => { if (v === shown) return; shown = v; if (!v) { guard(() => kit.ui?.prompt?.(id, null)); plain(id, null); return; } if (kit.ui?.prompt) guard(() => kit.ui.prompt(id, o)); else plain(id, o); };
     buttons.add(id); const off = kit.each(dt => { if (!buttons.has(id)) { off(); return; } rest -= dt; show(rest <= .02 && (!when || when()) && !kit.cut.on); }); show(!when || when());
     return { press: o.run, label(t) { o.label = t; shown = null; }, off() { off(); unbutton(id); } };
@@ -150,8 +151,12 @@ export function createKit(G) {
 
   kit.seat = async (spot, yaw = 0) => {
     const p = G.here(spot), s = G.session;
-    if (G.key !== spot.k && !G.within(G.MAPS[G.key], p.x, p.z, 0)) { await G.teleport(spot, yaw); return; }
+    if ((!G.city.one || spot.k === 'dorchester') && G.key !== spot.k && !G.within(G.MAPS[G.key], p.x, p.z, 0)) { await G.teleport(spot, yaw); return; }
     const y = yaw + p.turn;
+    if (G.city.one && Math.hypot(p.x - G.me.x, p.z - G.me.z) > 90) {
+      if (!G.me.car || !s) { await G.teleport(spot, yaw); return; }
+      await G.host.fillDestination({ x: p.x, z: p.z, yaw: y });
+    }
     if (G.me.car && s) { s.car.vx = s.car.vy = s.car.yawRate = 0; s.adopt(p.x, p.z, y); G.state.x = p.x; G.state.z = p.z; G.state.yaw = y; }
     else Object.assign(G.state, { x: p.x, z: p.z, yaw: y, pitch: 0 });
   };
@@ -215,11 +220,11 @@ export function createKit(G) {
     const a = h(from), dx = G.me.x - a.x, dz = G.me.z - a.z, d = hypot(dx, dz); if (d > range) return 0; if (abs(near(atan2(dx, -dz) - yaw - a.turn)) > half && d > 1.6) return 0; if (home()) return house.seen(from) ? 1 - .6 * d / range : 0;
     const w = G.city.world; for (let s = 1; s < d; s += 1) if (w.buildingAt(a.x + dx * s / d, a.z + dz * s / d)) return 0; return 1 - .6 * d / range;
   }
-  kit.sneak = (guards, { range = 11, half = .62, rate = .9, calm = .22, label = 'Suspicion', excuse, why = 'Spotted. Subtle, you are not.' } = {}) => {
+  kit.sneak = (guards, { range = 11, half = .62, rate = .9, calm = .22, label = 'Suspicion', excuse, know, why = 'Spotted. Subtle, you are not.' } = {}) => {
     let v = 0; const cones = guards.map(() => kit.own(props.sector(range, half)));
     kit.meter('sneak', { label, value: 0, tone: 'bad' }); let t = 0;
     const off = kit.each(dt => {
-      let seen = 0; guards.forEach((g, i) => { const p = h(g), k = g.down ? 0 : sees(g, g.yaw || 0, range, half) * (abs(G.me.speed) > 2.6 ? 1.7 : 1); seen = max(seen, k); cones[i].mesh.visible = !g.down; cones[i].set(p.x, kit.floor(p.x, p.z), p.z, (g.yaw || 0) + p.turn, k); });
+      let seen = 0; guards.forEach((g, i) => { const p = h(g), mind = know ? know(g) : 1, k = g.down || !mind ? 0 : sees(g, g.yaw || 0, range, half) * (know ? mind : abs(G.me.speed) > 2.6 ? 1.7 : 1); seen = max(seen, k); cones[i].mesh.visible = !g.down && mind > 0; cones[i].set(p.x, kit.floor(p.x, p.z), p.z, (g.yaw || 0) + p.turn, k); });
       const ex = excuse ? excuse() : 0; v = clamp(v + (seen > 0 ? seen * rate * (kit.ease || 1) * (1 - ex) : -calm) * dt, 0, 1); if ((t += dt) > .1) { t = 0; kit.meter('sneak', { label, value: v, tone: v > .6 ? 'bad' : 'warn' }); }
       if (v >= 1 && !bot) { off(); kit.fail(why, 'goon'); }
     });
@@ -229,7 +234,7 @@ export function createKit(G) {
 
   const strike = kit.strike = (a, n = 34, push = 2) => guard(() => { const p = h(a), dx = p.x - G.me.x, dz = p.z - G.me.z, l = hypot(dx, dz) || 1; a.hurtBy ? a.hurtBy(n, dx / l, dz / l, { push }) : a.hit(n / 100); });
   kit.brawl = async (list, { text = 'Fight!', sub, gun } = {}) => {
-    goals(text, sub); for (const a of list) guard(() => kit.cast?.brawl?.(a, gun ? { gun: true } : { fists: true })); const own = !kit.cast?.punch && !kit.cast?.fists;
+    goals(text, sub); if (!bot && kit.ease > 0) for (const a of list) if (a.hp > 0) a.hp = Math.round(a.hp * clamp(kit.ease, .75, 1.3)); for (const a of list) guard(() => kit.cast?.brawl?.(a, gun ? { gun: true } : { fists: true })); const own = !kit.cast?.punch && !kit.cast?.fists;
     const close = () => list.filter(a => !a.down && a.hp > 0).sort((a, b) => kit.far(a) - kit.far(b))[0], hit = () => { const a = close(); if (!a || kit.far(a) > 2.8) return; kit.sfx('punch'); strike(a, 34); };
     const b = own ? kit.button('punch', { label: 'Punch', run: hit, cool: .35, when: () => { const a = close(); return !!a && kit.far(a) < 2.8; } }) : null; let shown = null;
     await kit.until(() => { const a = close(); if (a && G.me.car && kit.far(a) < 16) kit.ui?.alight?.(); if (a !== shown) { shown = a; if (a) kit.mark(a, { r: 1.4, ring: false, icon: 'target', colour: '#ff4a3d', route: false }); } return !a; }, { kind: 'brawl', list, hit: a => strike(a, 9999) });

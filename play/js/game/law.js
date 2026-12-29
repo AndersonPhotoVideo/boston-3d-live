@@ -9,7 +9,7 @@ const RULES = {
   steal: { add: 1, cap: 2.6, see: 34, hear: 0 }, stealcop: { add: 2, cap: 4, see: 60, hear: 20 }, assault: { add: .6, cap: 2.8, see: 26, hear: 5 }, brawl: { add: .3, cap: 1.4, see: 22, hear: 5 }, coffee: { add: .4, cap: 1.9, see: 22, hear: 4 },
   hitrun: { add: .7, cap: 3.3, see: 40, hear: 12 }, gun: { add: .5, cap: 3.2, see: 45, hear: 95, quick: true }, shot: { add: 1, cap: 4.2, see: 50, hear: 95, quick: true }, boom: { add: 1.5, cap: 4.4, see: 90, hear: 170, quick: true },
   cop: { add: .8, cap: 4.4, see: 60, hear: 30, quick: true }, copdown: { add: 1, cap: 5, see: 60, hear: 30, quick: true }, wreck: { add: .8, cap: 5, see: 90, hear: 170, quick: true }, ram: { add: .3, cap: 3.6, see: 60, hear: 30, first: 1 },
-  crash: { add: .15, cap: 1.6, see: 26, hear: 0 }, smash: { add: .1, cap: 1.2, see: 20, hear: 0 }, speeding: { add: 1, cap: 1, see: 0, hear: 0 }, run: { add: 1, cap: 2.4, see: 0, hear: 0 }, bribe: { add: .6, cap: 3.5, see: 0, hear: 0 }, horn: { add: .34, cap: 1.1, see: 0, hear: 0 }, story: { add: 1, cap: 5, see: 40, hear: 20 },
+  crash: { add: .15, cap: 1.6, see: 26, hear: 0 }, smash: { add: .1, cap: 1.2, see: 20, hear: 0 }, speeding: { add: 1, cap: 1, see: 0, hear: 0 }, dui: { add: 1, cap: 1.4, see: 30, hear: 0 }, run: { add: 1, cap: 2.4, see: 0, hear: 0 }, bribe: { add: .6, cap: 3.5, see: 0, hear: 0 }, horn: { add: .34, cap: 1.1, see: 0, hear: 0 }, story: { add: 1, cap: 5, see: 40, hear: 20 },
 };
 const HIDE = [0, 7, 11, 16, 22, 30], TELL = [null, 'one', 'two', 'three', 'four', 'five'];
 
@@ -27,9 +27,9 @@ export function create(G) {
   law.radio = (name, rank = 1, o = {}) => {
     if (G.busy === 'cut' || held || ui()?.talking && rank < 4 || clock < radioAt && rank <= radioRank) return; const list = Array.isArray(name) ? name : LINES[name]; if (!list) return;
     const text = pick(list).replace(/@/g, o.street || kit.street()).replace(/%/g, o.what || 'somebody').replace(/^./, c => c.toUpperCase()), secs = !ui()?.talking && G.mods.sound?.speak?.(text, { who: name === 'duggan' ? 'duggan' : 'cop' }) || 0, ms = max(1700 + text.length * 42, secs * 1000 + 400); radioAt = clock + ms / 1000 + .8; radioRank = rank;
-    ui()?.toast?.(text, { icon: 'radio', tone: 'info', ms }); G.emit('radio', { text, name });
+    ui()?.toast?.(text, { icon: 'radio', tone: 'info', ms, soft: true }); G.emit('radio', { text, name });
   };
-  law.shout = (f, text) => { const who = f.kind === 'duggan' ? 'duggan' : 'cop'; if (G.mods.talk?.bark && G.mods.talk.say) { G.mods.talk.say(f.a, text, { who }); return; } if (f.d > 45) return; ui()?.toast?.((f.kind === 'duggan' ? 'Duggan: ' : '') + text, { icon: 'speech', ms: 2300 }); if (clock > radioAt - 1.5) G.mods.sound?.speak?.(text, { who }); G.emit('shout', { text, kind: f.kind }); };
+  law.shout = (f, text) => { const who = f.kind === 'duggan' ? 'duggan' : 'cop'; if (G.mods.talk?.bark && G.mods.talk.say) { G.mods.talk.say(f.a, text, { who }); return; } if (f.d > 45) return; ui()?.toast?.((f.kind === 'duggan' ? 'Duggan: ' : '') + text, { icon: 'speech', ms: 2300, soft: true }); if (clock > radioAt - 1.5) G.mods.sound?.speak?.(text, { who }); G.emit('shout', { text, kind: f.kind }); };
 
   const units = createUnits(G, kit, law), air = createAir(G, kit, law), scenes = createScenes(G, kit, law, units);
   law.crime = crime; law.heal = heal; law.clear = clear; law.quiet = () => { air.stop(true); music(''); drop(); };
@@ -92,7 +92,7 @@ export function create(G) {
     if (ped) {
       if (!flag) { const c = ui()?.map?.stamp?.('phone', '#c4171f'); const map = c ? new G.T.CanvasTexture(c) : null; if (map) { map.colorSpace = G.T.SRGBColorSpace; (c.wait ||= []).push(() => { map.needsUpdate = true; }); } flag = new G.T.Sprite(new G.T.SpriteMaterial({ map, color: map ? '#fff' : '#ff3322', depthTest: false, transparent: true, fog: false })); flag.name = 'Witness'; flag.renderOrder = 8; G.scene.add(flag); }
       flag.visible = true; flag.position.set(x, (w.y ?? G.ground(x, z)) + 2.25 + .08 * sin(clock * 9), z); const d = hypot(x - G.camera.position.x, z - G.camera.position.z); flag.scale.setScalar(max(.42, min(2.6, d * .05)));
-      const close = !G.me.car && hypot(x - G.me.x, z - G.me.z) < 3.4; if (close !== hush) { hush = close; ui()?.prompt?.('hush', close ? { label: 'Hush money $25', icon: 'cash', near: .2, run: () => { if (!call || !G.spend(25, 'Hush money')) return; ui()?.toast?.(pick(HUSHED), { icon: 'speech', tone: 'good' }); G.emit('hushed', {}); drop(); } } : null); } if (close) call.left += dt * .7;
+      const close = !G.me.car && hypot(x - G.me.x, z - G.me.z) < 3.4; if (close !== hush) { hush = close; ui()?.prompt?.('hush', close ? { label: 'Hush money $25', icon: 'cash', near: .2, run: () => { if (!call || !G.spend(25, 'Hush money')) return; ui()?.toast?.(pick(HUSHED), { icon: 'speech', tone: 'good', soft: true }); G.emit('hushed', {}); drop(); } } : null); } if (close) call.left += dt * .7;
     }
     if (call.left <= 0) { const { list, spot } = call; drop(); if (!awake()) return; if (!law.last || law.phase !== 'chase') { law.last = spot; } const fresh = !law.level; for (const [kind, rule] of list) { charge(kind); raise(rule.add, rule.cap, kind); } if (fresh && law.level) { law.seenAt = clock; } else if (law.level && G.dist(spot) < 60) law.last = spot; }
   }
@@ -134,6 +134,7 @@ export function create(G) {
     const guns = G.host.guns?.stats, folk = G.life?.people?.stats, m = G.me; if (guns) { if (guns.shots !== shots) { const n = guns.shots - shots; shots = guns.shots; if (n > 0) { armedAt = clock; crime('gun'); } } if (guns.people !== shotFolk) { if (guns.people > shotFolk) crime('shot'); shotFolk = guns.people; } }
     if (folk) { if (folk.hits > hits && m.car && abs(m.speed) > 2.5 && G.life.people.list.some(a => a.body && hypot(a.x - m.x, a.z - m.z) < 9)) crime('hitrun'); hits = folk.hits; }
     const now = outfit(); if (now !== ride) { ride = now; if (law.phase === 'search') { law.radio('swap', 2); } else if (law.phase === 'chase' && clock - law.seenAt < 1.5) law.known = now; }
+    if (!law.level && m.car && abs(m.speed) > 5 && !G.busy && G.mods.places?.shops?.night?.level > 1) { for (const u of units.cars) if (u.role === 'beat' && u.near < 40 && u.sees) { crime('dui', null, { cop: true }); break; } }
     if (!law.level && m.car && abs(m.speed) > 24) { for (const u of units.cars) if (u.role === 'beat' && u.near < 34 && u.sees) { crime('speeding', null, { cop: true }); break; } }
   }
 

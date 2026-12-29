@@ -30,7 +30,7 @@ export function createBirds(G, { count, record, prizes }) {
   function buy(k) { const b = inside(k).filter(o => !save.found[o.i] && !save.hints[o.i]).sort((p, q) => G.dist(p) - G.dist(q))[0]; if (!b) { ui()?.toast?.('You know everything I know, kid.', { icon: 'flamingo' }); return null; } if (!G.spend(25, 'Bird informant')) { ui()?.toast?.('Informant wants $25. He is a pigeon.', { icon: 'cash', tone: 'bad' }); return null; } hint(b); ui()?.map?.route?.(b); ui()?.toast?.(text(b), { icon: 'flamingo', ms: 5000 }); return b; }
   function app(root) {
     const U = ui(); U.phone.row(root, { title: `${total()} of ${list.length} recovered`, sub: 'Stolen off Nana\'s lawn. A pigeon sells hints.', side: '$' + total() * 40 });
-    const near = [...new Set(list.map(b => b.k))].sort((p, q) => (p === G.key ? -1 : q === G.key ? 1 : 0)); for (const k of near) { const n = got(k), of = inside(k).length; U.phone.row(root, { title: WHERE[k], sub: n === of ? 'All of them. Creepy.' : inside(k).filter(b => save.hints[b.i] && !save.found[b.i]).map(text)[0] || '', side: `${n}/${of}`, ...(n < of ? { word: 'Hint $25', act: () => { U.phone.close(); buy(k); } } : {}) }); }
+    const near = [...new Set(list.map(b => b.k))].sort((p, q) => (p === G.district ? -1 : q === G.district ? 1 : 0)); for (const k of near) { const n = got(k), of = inside(k).length; U.phone.row(root, { title: WHERE[k], sub: n === of ? 'All of them. Creepy.' : inside(k).filter(b => save.hints[b.i] && !save.found[b.i]).map(text)[0] || '', side: `${n}/${of}`, ...(n < of ? { word: 'Hint $25', act: () => { U.phone.close(); buy(k); } } : {}) }); }
   }
   function update(dt) {
     t += dt; if (G.time > look) {

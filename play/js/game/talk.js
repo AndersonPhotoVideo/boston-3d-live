@@ -6,7 +6,7 @@ import { CLIPS } from './talk-clips.js';
 
 const { hypot, min, max, random, sin, cos, abs, atan2, PI } = Math, REST = 1200, PHONE = 1;
 const RANK = { gun: 5, shout: 5, hit: 4, dhit: 4, stolen: 4, bump: 3, nearmiss: 3, crash: 3, sidewalk: 3, dhorn: 3, dcut: 3, horn: 3, cop: 2, goose: 2, stare: 2, dblock: 2, win: 2, lose: 2, naked: 2, scene: 2 };
-const QUIET = { gun: 4, hit: 3, bump: 5, nearmiss: 7, crash: 9, sidewalk: 9, dhorn: 4, horn: 4, dcut: 13, dhit: 6, dblock: 16, stare: 26, cop: 22, goose: 25, naked: 30, win: 12, lose: 12, stolen: 8 };
+const QUIET = { gun: 4, hit: 3, bump: 5, nearmiss: 7, crash: 9, sidewalk: 9, dhorn: 4, horn: 4, dcut: 13, dhit: 6, dblock: 16, stare: 26, cop: 22, goose: 25, naked: 30, drunk: 8, high: 8, win: 12, lose: 12, stolen: 8 };
 const LOUD = new Set(['gun', 'shout', 'hit', 'dhit', 'stolen', 'bump', 'nearmiss', 'crash', 'sidewalk', 'dhorn', 'dcut', 'horn', 'dblock', 'dpass', 'names', 'venue', 'win', 'naked']);
 const WHERE = { eastcambridge: 'kendall', northeastern: 'college' }, CAMPUS = new Set(['kendall', 'northeastern', 'fenway', 'eastcambridge', 'backbay', 'cambridgeport']), SIGHTS = new Set(['common', 'northend', 'backbay', 'charlestown', 'civic', 'beacon']);
 const SILLY = new Set(['track', 'nun', 'runner', 'paint', 'night', 'gold']), HATS = /lobster|traffic|donut|shark|tricorn|cowboy|chef/;
@@ -20,7 +20,7 @@ export function create(G) {
 
   let capped = -99; const REPLY = new Set(['horn', 'dhorn', 'bump']), heard = () => voice.allowed() && voice.awake;
   function room(tag) {
-    const U = G.mods.ui; if (!cfg.bubbles) return false; if (document.body.classList.contains('armed') || (U?.heat || 0) >= 2 || (U?.secondsLeft ?? 99) < 20) return false;
+    const U = G.mods.ui; if (!cfg.bubbles || !U?.chatty && (RANK[tag] || 1) < 4) return false; if (document.body.classList.contains('armed') || (U?.heat || 0) >= 2 || (U?.secondsLeft ?? 99) < 20) return false;
     return REPLY.has(tag) || abs(G.me.speed) < 17.9 && G.time - capped > (heard() ? 8 : 5);
   }
   const replying = () => !!G.mods.ui?.replying;
@@ -46,7 +46,7 @@ export function create(G) {
   const quiet = () => !cfg.on || story() || !!(G.mods.chaos?.kit?.scene || G.mods.chaos?.kit?.says) || (G.mods.ui?.screen || 'play') !== 'play';
 
   function start(line, mouths, { why = line.tag, behind = false, near = false, from = 0 } = {}) {
-    const cap = near ? cfg.bubbles && !document.body.classList.contains('armed') && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
+    const cap = near ? cfg.bubbles && !!G.mods.ui?.chatty && !document.body.classList.contains('armed') && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
     now = { line, mouths, why, cap, behind, turn: from - 1, t: 0, bubble: null, clip: null, rank: RANK[line.tag] || 1, kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
     for (const m of mouths) if (m.o && typeof m.o === 'object') tired.set(m.o, G.time);
     turn(); return line.key;
@@ -90,9 +90,9 @@ export function create(G) {
   function driver(reach, ahead = -1, test) { let best = null, least = reach; for (const c of cars()) { if (test && !test(c)) continue; const { d, f } = toward(c); if (d < least && f > ahead) { least = d; best = c; } } return best; }
 
   function mood() {
-    const k = WHERE[G.key] || G.key, bag = [['pass', 1], [k, by.has(k) ? .95 : 0]], cash = G.cash;
-    if (G.host.tod?.night > .5) bag.push(['night', .55]); if (SIGHTS.has(G.key)) bag.push(['tourist', .22]); if (CAMPUS.has(G.key)) bag.push(['college', .24]);
-    if (G.raining) bag.push(['rain', .8]); if (cash > 25000) bag.push(['rich', .3]); else if (cash < 15) bag.push(['broke', .3]); if (silly) bag.push(['naked', .6]); if (G.stats.played > 240) bag.push(['names', .09]); if (wanted) bag.push(['cop', .5]);
+    const k = WHERE[G.district] || G.district, bag = [['pass', 1], [k, by.has(k) ? .95 : 0]], cash = G.cash;
+    if (G.host.tod?.night > .5) bag.push(['night', .55]); if (SIGHTS.has(G.district)) bag.push(['tourist', .22]); if (CAMPUS.has(G.district)) bag.push(['college', .24]);
+    if (G.raining) bag.push(['rain', .8]); if (cash > 25000) bag.push(['rich', .3]); else if (cash < 15) bag.push(['broke', .3]); if (silly) bag.push(['naked', .6]); if (G.stats.played > 240) bag.push(['names', .09]); if (wanted) bag.push(['cop', .5]); const night = G.mods.places?.shops?.night; if (night?.level > 1) bag.push(['drunk', .9]); else if (night?.high > 0) bag.push(['high', .8]);
     return bag;
   }
   function remark(a, why) {

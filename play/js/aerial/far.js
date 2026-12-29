@@ -54,7 +54,7 @@ void setDepth(inout vec4 p, float push){
 `;
 export const COMMON = atmosphere + `
 uniform vec3 sunCol, hemiSky, hemiGround, uHazeCol;
-uniform float uHaze, uHazeSlow, uNight, uSkyGlow, farLimit, farHaze;
+uniform float uHaze, uHazeSlow, uNight, uLate, uSkyGlow, farLimit, farHaze;
 uniform vec4 farFlood[8]; uniform vec3 farFloodCol[8];
 float hash1(vec2 p){ vec3 a = fract(p.xyx * .1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 // How much of what is r metres away the air hides, and what it puts there: the sky just over the horizon.
@@ -112,6 +112,8 @@ vec3 shopAt(float fine, vec3 trim, out float lit){
   room = mix(room, paint * 1.3, frame);
   float pier = smoothstep(w * .5 - .32 - fine, w * .5 - .32 + fine, side), base = 1. - smoothstep(.45 - fine, .45 + fine, vAt.y);
   lit = (1. - frame) * (1. - max(pier, base));
+  float shut = .15 + .95 * fract(h * 53.7 + .41);
+  lit *= 1. - .86 * smoothstep(shut, shut + .04, uLate);
   return mix(room, paint, max(pier, base));
 }
 vec3 litWindows(vec2 q, vec2 px){
@@ -127,7 +129,8 @@ vec3 litWindows(vec2 q, vec2 px){
   vec3 lamp = mix(mix(vec3(1., .58, .27), vec3(1., .77, .5), hash1(vec2(seed, 5.1))), vec3(.86, .94, 1.), office);
   lamp = mix(lamp, vec3(1., .82, .58), shop);
   lamp = mix(lamp, vec3(1., .76, .45), .6 * smoothstep(500., 1800., distance(vWorld, cameraPosition)));      // a skyline glows warmer than a window close by
-  return lamp * (.62 - .25 * office) * (1. + .9 * shop) * on;
+  float shut = .3 + .75 * hash1(vec2(seed, 8.3));
+  return lamp * (.62 - .25 * office) * (1. + .9 * shop) * on * (1. - .82 * shop * smoothstep(shut, shut + .04, uLate));
 }
 vec3 face(){
   vec3 n = normalize(vNormal0), v = normalize(cameraPosition - vWorld), e = lightOn(n, vWorld);
@@ -224,13 +227,13 @@ bool among(vec2 q){
 }`;
 // Trees: one upright card each, turned to the eye, with the street tree's own crown on it and a round crown's light.
 const TREE_V = VERT + `
-attribute vec2 at; attribute vec4 look;
+attribute vec2 at; attribute vec4 look; attribute float up;
 uniform float ownFrom2; uniform vec2 ownRange;
 ${AMONG}
 varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot;
 void main(){
-  vec3 o = (modelMatrix * vec4(at.x * .125, 0., at.y * .125, 1.)).xyz; vec2 f = o.xz - cameraPosition.xz; float d = length(f), id = float(gl_InstanceID);
-  vec2 q = at * .125;                                                        // a neighbour's tree on this district's ground counts as its own
+  vec3 o = (modelMatrix * vec4(at.x / 6., up * 25.5, at.y / 6., 1.)).xyz; vec2 f = o.xz - cameraPosition.xz; float d = length(f), id = float(gl_InstanceID);
+  vec2 q = at / 6.;                                                        // a neighbour's tree on this district's ground counts as its own
   bool own = id >= ownRange.x && id < ownRange.y || among(q);
   if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
   float size = look.x * 2.55; vSide = vec3(-f.y, 0., f.x) / max(d, .01);
@@ -250,12 +253,12 @@ void main(){
   gl_FragColor = vec4(hazed(t.rgb / max(t.a, .05) * vTint * lightOn(n, vWorld) * (1.05 - .6 * uNight), vWorld), 1.);
 }`;
 const LAMP_V = VERT + `
-attribute vec2 at; uniform float lampFrom, pixels; uniform vec2 ownRange; varying float vGlow; varying vec3 vWorld;
+attribute vec2 at; attribute float up; uniform float lampFrom, pixels; uniform vec2 ownRange; varying float vGlow; varying vec3 vWorld;
 ${AMONG}
 void main(){
-  vec4 w = modelMatrix * vec4(at.x * .125, 4.3, at.y * .125, 1.); float d = distance(w.xyz, cameraPosition), id = float(gl_VertexID);
+  vec4 w = modelMatrix * vec4(at.x / 6., 4.3 + up * 25.5, at.y / 6., 1.); float d = distance(w.xyz, cameraPosition), id = float(gl_VertexID);
   gl_PointSize = 1.; ${AWAY}; vGlow = 0.; vWorld = w.xyz;
-  bool own = id >= ownRange.x && id < ownRange.y || among(at * .125);     // a neighbour's list reaches in here too
+  bool own = id >= ownRange.x && id < ownRange.y || among(at / 6.);     // a neighbour's list reaches in here too
   if (own && d < lampFrom || d > 5200.) return;
   gl_Position = projectionMatrix * viewMatrix * w; setDepth(gl_Position, .2);
   float s = 1.7 * pixels / gl_Position.w; gl_PointSize = clamp(s, 2., 24.); vGlow = min(1., s * s / 4. + .16);
@@ -294,7 +297,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   const FLOODS = [['backbay', 184, 20, 76, 62, [1, .8, .5], 20], ['backbay', 183, 205, 171, 105, [.5, .68, 1], 10], ['backbay', -462, 196, 213, 105, [1, .84, .58], 10], ['backbay', 331, 130, 156, 80, [.5, .65, 1], 7],
     ['zakim', -73, 70, -86, 130, [.12, .4, 1], 22], ['zakim', 73, 64, 86, 130, [.12, .4, 1], 22],
     ['common', 136.9, 26, -312.4, 95, [1, .78, .42], 24]];
-  const u = { ...light.uniforms, uMineral: SURF_U.uMineral, uNight: SURF_U.uNight, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
+  const u = { ...light.uniforms, uMineral: SURF_U.uMineral, uNight: SURF_U.uNight, uLate: SURF_U.uLate, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
     sunCol: { value: new T.Vector3() }, hemiSky: { value: new T.Vector3() }, hemiGround: { value: new T.Vector3() }, farLimit: { value: 2250 }, farHaze: { value: 1 / 9000 },
     farFlood: { value: flood }, farFloodCol: { value: floodCol }, show: { value: Array.from({ length: 32 }, () => new T.Vector4()) }, ownFrom: { value: 400 }, ownFrom2: { value: 450 }, lampFrom: { value: 120 },
     ownRange: { value: new T.Vector2() }, pixels: { value: 900 }, crowns: { value: null }, cutBox: { value: new T.Vector4() }, cutMate: { value: [new T.Vector4(), new T.Vector4()] }, picture: { value: mobile ? 7800 : 21600 }, sea: { value: 0 }, lift: { value: 0 }, level: { value: 0 } };
@@ -305,7 +308,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
 
   // A phone gives its own copy of the numbers back once the graphics card has them.
   const freed = g => { if (mobile) for (const a of [...Object.values(g.attributes), g.index]) (a?.isInterleavedBufferAttribute ? a.data : a)?.onUpload(function () { this.array = null; }); return g; };
-  const bounded = (g, [a, b, c, d, h]) => { g.boundingSphere = new T.Sphere(new T.Vector3((a + c) / 2, h / 2, (b + d) / 2), Math.hypot(c - a, d - b, h) / 2 + 2); return g; };
+  const bounded = (g, [a0, b0, c0, d0, h, slide = 0]) => { const a = a0 + slide, b = b0 - slide, c = c0 + slide, d = d0 - slide; g.boundingSphere = new T.Sphere(new T.Vector3((a + c) / 2, h / 2, (b + d) / 2), Math.hypot(c - a, d - b, h) / 2 + 2); g.boundingBox = new T.Box3(new T.Vector3(a, 0, b), new T.Vector3(c, h, d)); return g; };
   function add(list, g, m, order = 0) { g.boundingSphere ??= new T.Sphere(new T.Vector3(), 6e4); const o = new T.Mesh(freed(g), m); o.renderOrder = order; list?.push(o); root.add(o); return o; }
   const rest = () => new Promise(requestAnimationFrame);
 
@@ -323,7 +326,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
       g.setAttribute('position', new T.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex(QUAD); g.instanceCount = count;
       g.setAttribute('span', inst(pos.slice(from * 4, to * 4), 4)); g.setAttribute('rise', inst(ys.slice(from * 2, to * 2), 2));
       ['look', 'cell', 'glaze', 'deep'].forEach((name, i) => g.setAttribute(name, new T.InterleavedBufferAttribute(mix, 4, i * 4, true)));
-      add(parts.walls, bounded(g, box), wallM);
+      add(parts.walls, bounded(g, box), wallM).position.set(-(box[5] || 0), 0, box[5] || 0);
     }
     await rest();
     const tp = part('triPos', Int16Array), tl = part('triLook', Uint8Array), ti = part('triIndex', Uint16Array), solidM = shader(SOLID_V, SOLID_F, { side: T.DoubleSide });
@@ -333,7 +336,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
       const at = new T.BufferAttribute(tp.slice(base * 4, to * 4), 4);
       g.setAttribute('at', at); g.setAttribute('position', at); g.setAttribute('turn', new T.BufferAttribute(side, 4, true)); g.setAttribute('look', new T.BufferAttribute(look, 4, true));
       g.setIndex(new T.BufferAttribute(ti.slice(from, from + count), 1));
-      add(parts.solids, bounded(g, box), solidM);
+      add(parts.solids, bounded(g, box), solidM).position.set(-(box[5] || 0), 0, box[5] || 0);
     }
     await rest();
     const op = part('outerPos', Int16Array), os = part('outerSize', Uint8Array), unit = new T.BoxGeometry().translate(0, .5, 0), blockM = shader(BLOCK, FACE);
@@ -348,7 +351,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     near = part('reach', Uint8Array).slice(); open = { f: head.open, data: part('open', Uint8Array).slice() };
     ground(part);
     plants(part);
-    for (const o of [...parts.walls, ...parts.solids, parts.trees]) { const c = new T.Mesh(o.geometry, o.material); c.frustumCulled = o.frustumCulled; mirror.add(c); }
+    for (const o of [...parts.walls, ...parts.solids, parts.trees]) { const c = new T.Mesh(o.geometry, o.material); c.frustumCulled = o.frustumCulled; c.position.copy(o.position); mirror.add(c); }
     const l = new T.Points(parts.lamps.geometry, parts.lamps.material); l.frustumCulled = false; mirror.add(l);
     state = 'ready';
     if (current) enter(current);
@@ -401,9 +404,9 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     u.crowns.value = target.texture;
     const p = part('treePos', Int16Array), g = new T.InstancedBufferGeometry(); g.setIndex(QUAD); g.instanceCount = p.length / 2;
     g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
-    g.setAttribute('at', new T.InstancedBufferAttribute(p.slice(), 2)); g.setAttribute('look', new T.InstancedBufferAttribute(part('treeLook', Uint8Array).slice(), 4, true));
+    g.setAttribute('at', new T.InstancedBufferAttribute(p.slice(), 2)); g.setAttribute('look', new T.InstancedBufferAttribute(part('treeLook', Uint8Array).slice(), 4, true)); g.setAttribute('up', new T.InstancedBufferAttribute(part('treeUp', Uint8Array).slice(), 1, true));
     parts.trees = add(null, g, shader(TREE_V, TREE_F, { side: T.DoubleSide })); parts.trees.frustumCulled = false;
-    const q = new T.BufferGeometry(), spots = new T.BufferAttribute(part('lampPos', Int16Array).slice(), 2); q.setAttribute('at', spots); q.setAttribute('position', spots); q.boundingSphere = new T.Sphere(new T.Vector3(), 6e4);
+    const q = new T.BufferGeometry(), spots = new T.BufferAttribute(part('lampPos', Int16Array).slice(), 2); q.setAttribute('at', spots); q.setAttribute('position', spots); q.setAttribute('up', new T.BufferAttribute(part('lampUp', Uint8Array).slice(), 1, true)); q.boundingSphere = new T.Sphere(new T.Vector3(), 6e4);
     parts.lamps = new T.Points(q, shader(LAMP_V, LAMP_F, { blending: T.AdditiveBlending, transparent: true, depthWrite: false }, lampU)); parts.lamps.frustumCulled = false; root.add(parts.lamps);
   }
 
@@ -439,7 +442,8 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     drawn = here;
     const mates = KEYS.filter((k, i) => k !== current && here >> i & 1);
     u.cutMate.value.forEach((v, i) => { const m = MAPS[mates[i]]; if (m) v.set(m.box[0] + m.e, m.box[1] + m.s, m.box[2] + m.e, m.box[3] + m.s); else v.set(0, 0, 0, 0); });
-    head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask & here ? kind ? 2 : 1 : 0));
+    const lead = 1 << KEYS.indexOf(current), offMap = here & ~(1 << KEYS.indexOf('backbay')) | lead;
+    head.slots.forEach(([mask, kind], i) => u.show.value[i >> 2].setComponent(i & 3, mask & (kind === 3 ? offMap : here) ? kind ? 2 : 1 : 0));
   }
   // Once a frame. y: height above the ground; high: the district is drawn whole, however far (walk.js).
   function update(camera, y, high, driving, trees) {
@@ -449,7 +453,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     vec(u.sunCol, sun.color, sun.intensity); vec(u.hemiSky, fill.color, fill.intensity); vec(u.hemiGround, fill.groundColor, fill.intensity);
     u.farHaze.value = n > .5 ? 1 / 16000 : n > 0 ? 1 / 12000 : 1 / 9000;
     u.farLimit.value = camera.far;
-    u.pixels.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2;
+    u.pixels.value = post.tall * camera.projectionMatrix.elements[5] / 2;
     const away = 1 - smooth(margin(MAPS[current], p.x, p.z), 0, 80);
     u.sea.value = smooth(y, 2.6, 5); u.lift.value = Math.max(smooth(y, 5, 36), away * u.sea.value);    // as world.js flightContext()
     // Near the eye the district draws its own low buildings (walk.js hides its far tiles past about the same distance).

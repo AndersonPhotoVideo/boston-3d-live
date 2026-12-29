@@ -6,6 +6,7 @@
 //   S stone and roofs   W glass (windows, lamps, skylights)   D fine ornament, near only   L carved lettering, near only
 // `glow` on a vertex is how much of the night floodlighting reaches it. It travels in the fraction of the surface number.
 import { applySurface, SURF, SURF_U } from './surfaces.js';
+import { share } from './squeeze.js';
 import { lettering, panes, PANE, LW, LH, GW, GH } from './library-sheets.js';
 
 const SY = .15, pi = Math.PI;
@@ -28,7 +29,7 @@ export function terrace(x, z) {
 function canvas(THREE, w, h, k, draw) {
   const cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k;
   const g = cv.getContext('2d'); g.scale(k, k); draw(g);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return share(t);
 }
 
 function materials(THREE, mobile) {

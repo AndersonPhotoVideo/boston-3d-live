@@ -100,7 +100,7 @@ export const STOPS = [
   ['fenway', -683, -209.2, -0.35, "Keswick Street", "Beacon Street", 11, 1],
   ['eastcambridge', -492.6, -320.3, 0.17, "Fifth Street", "Gore Street", 15, 1],
   ['eastcambridge', 592.6, 535.9, 0.34, "Charles Street", "Blossom Street", 17, 1],
-  ['eastcambridge', 571.6, -464.9, -1.01, "Leverett Connector", "Austin Street", 15, -1],
+  ['eastcambridge', 572.8, -466.8, -1.01, "Leverett Connector", "Austin Street", 15, -1],
   ['eastcambridge', -216.2, 476.9, 1.74, "Linskey Way", "Second Street", 9, 1],
   ['eastcambridge', 19.2, -458.5, 1.73, "Water Street", "Morgan Avenue", 8, 1],
   ['eastcambridge', -23.4, 5.8, 0.16, "First Street", "Thorndike Street", 14, 1],

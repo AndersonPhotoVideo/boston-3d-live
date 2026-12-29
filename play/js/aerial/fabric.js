@@ -102,6 +102,7 @@ function context(ix, R) {
   }
   return { dup, lift, anchor, above, tierAbove: above.length > 0 };
 }
+export function whole(b, district) { const ix = indexFor(district), c = context(ix, addRecord(ix, b)); return !c.dup && !c.lift; }
 // True where some taller part stands on top of this roof.
 const blockedAt = (ctx, p) => ctx.above.some(o => inside(p, o.ring));
 

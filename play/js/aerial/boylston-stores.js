@@ -1,6 +1,7 @@
 import { SURF, beam, rng } from './kit.js';
 import { Glasshouse, Sheet, lamplit, rgb } from './glasshouse.js';
 import { FRONT888 } from './prudential.js';
+import { share } from '../squeeze.js';
 
 // Three shops on Boylston Street.
 //   Apple Boylston Street, 815 (2008, Bohlin Cywinski Jackson): OpenStreetMap footprint 815-825 with the shop's own pin inside it.
@@ -89,7 +90,7 @@ function print(T) {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
     for (const [key, [x, y, w, h]] of Object.entries(SPOT)) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); DRAW[key](c, w, h); c.restore(); }
-    sheet = new T.CanvasTexture(cv); sheet.colorSpace = T.SRGBColorSpace; sheet.anisotropy = 8;
+    sheet = new T.CanvasTexture(cv); sheet.colorSpace = T.SRGBColorSpace; sheet.anisotropy = 8; share(sheet);
   }
   const m = lamplit(T, 'boylston-signs', { color: '#ffffff', emissive: '#ffffff', map: sheet, d: .35, n: 1.1 });
   if (!m.alphaTest) { m.alphaTest = .5; m.needsUpdate = true; }

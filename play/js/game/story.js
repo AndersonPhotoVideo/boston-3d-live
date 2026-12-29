@@ -4,13 +4,15 @@ import { TWO } from './story-two.js';
 import { THREE } from './story-three.js';
 import { FOUR } from './story-four.js';
 import { HEISTS } from './story-heists.js';
+import { GREEN } from './story-green.js';
+import { NORTHEND } from './story-northend.js';
 import { NAGS, FAILS, FINDS, credits, hook } from './story-words.js';
 
 const MEDAL = ['', 'bronze', 'silver', 'gold'], hue = { fitzy: '#53c178', dot: '#c792ff', prof: '#ffd23c', duggan: '#6aa8ff', chip: '#ff9fb8' };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function create(G) {
-  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS], book = new Map(list.map(m => [m.id, m]));
+  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND], book = new Map(list.map(m => [m.id, m]));
   const save = G.keep('story', { done: {}, best: {}, flags: {}, last: '', over: false, calls: {} });
   const plain = (o, deep = 0) => {
     if (o === null || typeof o === 'string' || typeof o === 'boolean' || Number.isFinite(o)) return o;
@@ -52,7 +54,7 @@ export function create(G) {
 
   async function resume() {
     const l = save.live; if (!l || current || !book.has(l.id) || l.stage >= book.get(l.id).stages.length) { save.live = null; return false; }
-    kit.toast('Right where you left off', { icon: 'reload', ms: 2600 }); return start(l.id, l.stage, l);
+    kit.toast('Right where you left off', { icon: 'reload', ms: 2600, soft: true }); return start(l.id, l.stage, l);
   }
   async function start(id, from = 0, kept = null) {
     const M = book.get(id); if (!M || current || !G.claim('story')) return false;
@@ -68,7 +70,7 @@ export function create(G) {
       while (m.stage < M.stages.length) {
         kit.begin(); await new Promise(ok => G.after(.05, ok)); const mark = { spot: kit.mine(), yaw: G.me.yaw - G.here(kit.mine()).turn, car: !!G.state.drive, time: m.time }; m.markAt = mark; note(m);
         kit.onHit(v => { if (!kit.cut.on) { m.hits++; m.onBump?.(v); } });
-        kit.skipCuts = m.again; kit.ease = 1 / (1 + m.tries * .5); try { await M.stages[m.stage](m); kit.clearHits(); kit.stop(new Quit('next')); m.stage++; m.again = false; m.falls = 0; kept = null; }
+        kit.skipCuts = m.again; kit.firm = m.first; kit.ease = (M.hard || 1) / (1 + m.tries * .5); try { await M.stages[m.stage](m); kit.clearHits(); kit.stop(new Quit('next')); m.stage++; m.again = false; m.falls = 0; kept = null; }
         catch (e) {
           kit.clearHits(); kit.cut.stop(); m.onBump = null;
           if (e?.quit) break;
@@ -85,7 +87,7 @@ export function create(G) {
       m.closed = true; save.live = null; G.dirty();
       kit.stop(new Quit()); kit.scrub(); kit.music(null); G.held = false; m.onBump = null; kit.costume(null); if (M.end) try { M.end(m); } catch (e) { console.warn(e); }
       kit.skipCuts = false; if (m.rode && kit.motors?.swap) try { const back = m.was ?? m.rode.was; if (back) await kit.motors.swap(back); else { await kit.walk(null); await kit.motors.none(); } } catch (e) { console.warn(e); }
-      kit.law?.hold?.(false); kit.law?.clear?.(); if (G.host.tod.mode === 'night' && !M.stayDark) G.host.tod.set('golden', false, false);
+      kit.law?.hold?.(false); kit.law?.clear?.(); if (!M.stayDark) G.host.tod.rest();
       current = null; stale = true; freeAt = G.time;
     }
     if (passed && !M.stays) kit.lookOut();
@@ -114,10 +116,10 @@ export function create(G) {
   async function won(M, m) {
     const p = M.par || [240, 420], c = M.clean || [6, 16], st = m.style ? clamp(m.style.score, 0, 1) : 1;
     const medal = m.time <= p[0] && m.hits <= c[0] && st >= .66 && !m.tries ? 3 : m.time <= p[1] && m.hits <= c[1] && st >= .33 ? 2 : 1, old = save.best[M.id], first = !save.done[M.id];
-    const pay = Math.min(M.cap ?? Infinity, Math.round((M.pay || 200) * [0, 1, 1.4, 2][medal] * (first ? 1 : .4) / 10) * 10);
+    const pay = Math.min(M.cap ?? Infinity, Math.round((M.pay || 200) * [0, 1, 1.4, 2][medal] * (first ? 1 : .25) / 10) * 10), got = M.take ? Math.min(M.cap ?? Infinity, Math.round(M.take(m, first) / 10) * 10) : pay;
     save.done[M.id] = (save.done[M.id] || 0) + 1; if (!old || medal > old.medal || medal === old.medal && m.time < old.time) save.best[M.id] = { medal, time: Math.round(m.time) }; save.last = M.id; G.dirty(); board();
-    kit.sfx('pass'); kit.music('victory'); G.pay(pay, M.title); G.emit('medal', { id: M.id, medal, first });
-    const stats = [['Time', clock(m.time)], ['Things hit', String(m.hits)]]; if (m.style) stats.push([m.style.label, m.style.text]); stats.push(['Paid', '$' + pay]);
+    kit.sfx('pass'); kit.music('victory'); G.pay(got, M.title); G.emit('medal', { id: M.id, medal, first });
+    const stats = [['Time', clock(m.time)], ['Things hit', String(m.hits)]]; if (m.style) stats.push([m.style.label, m.style.text]); stats.push(['Paid', '$' + got]);
     if (!kit.bot || kit.slow) await Promise.race([Promise.resolve(G.mods.ui?.banner?.(M.won || M.title, M.moral || '', { tone: 'pass', stats, medal: MEDAL[medal] })), new Promise(r => setTimeout(r, 16000))]);
     kit.music(null); if (first && M.unlock) { G.emit('unlock', { id: M.unlock.id, by: M.id }); kit.toast(M.unlock.text, { icon: 'star', tone: 'pass', ms: 5000 }); }
   }
@@ -128,7 +130,7 @@ export function create(G) {
       if (G.busy || current || calling || G.me.inside) { if (++tries < 40) G.after(6, go); return; }
       calling = true; save.calls[call.id] = 1; G.dirty(); kit.sfx('phone');
       try {
-        if (!kit.bot) { G.mods.ui?.toast?.(call.name + ' is calling', { icon: 'phone', ms: 2200 }); await G.wait(1.6); }
+        if (!kit.bot) { G.mods.ui?.toast?.(call.name + ' is calling', { icon: 'phone', ms: 2200, soft: true }); await G.wait(1.6); }
         for (const l of call.lines) { if (current || G.busy) break; await kit.line(...l); }
       } finally { calling = false; }
     };
@@ -145,7 +147,7 @@ export function create(G) {
   function wonder(dt) {
     if (current || G.busy || !started || calling) { idle = 0; return; }
     idle += dt; if (idle < nag) return; idle = 0; nag = 150 + Math.random() * 90; const m = next()[0];
-    const l = m ? pick(NAGS[m.by] || NAGS.fitzy) : pick(FINDS); kit.line(l[0], l[1].replace('%', m?.title || 'nothing'), {});
+    const l = m ? pick(NAGS[m.by] || NAGS.fitzy) : pick(FINDS); kit.line(l[0], l[1].replace('%', m?.title || 'nothing'), { soft: true });
   }
 
   function app(root) {
@@ -163,7 +165,7 @@ export function create(G) {
 
   const news = () => { G.mods.ui?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }) ?? G.mods.ui?.phone?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }); };
   G.on('ready', news);
-  G.on('play', e => { if (started) return; started = true; stale = true; if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (!save.done.prologue && !G.params.has('nostory')) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
+  G.on('play', e => { if (started) return; started = true; stale = true; if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (!save.done.prologue && !G.params.has('nostory') && !G.host.tour?.at) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
   const lost = why => () => { if (current && !kit.cut.on) kit.fail(why); };
   G.on('busted', lost('Busted. Sergeant Duggan says hi. And that you smell like crullers.')); G.on('wasted', lost('Wicked hurt. The ambulance ride cost more than the car.'));
   G.on('wreck', e => { if (current && !kit.cut.on && (!e || e.mine !== false && !e.car)) kit.fail(pick(['You broke it. The car, and also the plan.', 'That car is now modern art.'])); });

@@ -1,13 +1,14 @@
 import { skinMaterial, skinMesh, kit, figureShells, sculptSteps } from './cast-skin.js';
 import { faces, BROW as BROW_ } from './cast-face.js';
+import { share } from '../squeeze.js';
 
 const TORSO = [0, 1, 2], UP = [5, 8], FORE = [6, 9], HAND = [7, 10], THIGH = [11, 15], SHIN = [12, 16], FOOT = [13, 14, 17, 18], NECK = 3, HEAD = 4, { sin, cos, min, max, abs, hypot, sqrt, PI } = Math;
 const PINK = 0xe79a93, NAVY = 0x243560, POLO = 0xd9788a, KHAKI = 0xb7a27c;
 
 export const LOOKS = {
-  mack: { name: 'Mack', fig: 'm1' },
-  fitzy: { name: 'Fitzy', fig: 'm5', top: 0x118a4d, low: 0x8f9499, hair: 0x12281c, wear: 'fitzy', stance: 'hip', gait: { sway: 1.35, foot: 1.3, swing: 1.15, stride: 1.03 } },
-  dot: { name: 'Nana Dot', fig: 'f3', size: .86, low: 0x201e26, top: 0x25232c, wear: 'dot', hold: 'bag', stance: 'bag', gait: { stride: .66, foot: 1.1, sway: 1.5, lean: .07, swing: .5 } },
+  mack: { name: 'Mack', fig: 'm1', size: 1.05 },
+  fitzy: { name: 'Fitzy', fig: 'm5', size: 1.125, girth: .36, hull: 1.35, top: 0x118a4d, low: 0x8f9499, hair: 0x12281c, wear: 'fitzy', stance: 'hip', gait: { sway: 1.35, foot: 1.3, swing: 1.15, stride: 1.03 } },
+  dot: { name: 'Nana Dot', fig: 'f3', size: .9, girth: .29, hull: 1.15, low: 0x201e26, top: 0x25232c, wear: 'dot', hold: 'bag', stance: 'bag', gait: { stride: .66, foot: 1.1, sway: 1.5, lean: .07, swing: .5 } },
   prof: { name: 'Prof', fig: 'm2', top: 0xc3d0e6, low: 0x4a4038, wear: 'prof', gait: { stride: 1.02, swing: 1.2, lean: .05 } },
   duggan: { name: 'Sgt. Duggan', fig: 'f2', size: 1.04, top: NAVY, low: 0x18213a, hair: 0x8a3210, wear: 'duggan', stance: 'belt', hp: 200 },
   chip: { name: 'Chip Worthington IV', fig: 'm4', low: 0xe8788f, wear: 'chip', hold: 'vape', stance: 'vape', gait: { swing: 1.1, sway: 1.1 }, hp: 160 },
@@ -44,7 +45,7 @@ function atlas(T) {
   { const [x, y, r] = mid('star'); g.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2 - PI / 2, q = i % 2 ? r * .62 : r * .95; g[i ? 'lineTo' : 'moveTo'](x + cos(a) * q, y + sin(a) * q); } g.fill(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x, y, r * .3, 0, 7); g.lineWidth = r * .1; g.stroke(); g.globalCompositeOperation = 'source-over'; }
   { const [x, y, r] = mid('shamrock'); for (let i = 0; i < 3; i++) { const a = i * PI * 2 / 3 - PI / 2; g.beginPath(); g.arc(x + cos(a - .32) * r * .48, y + sin(a - .32) * r * .48, r * .3, 0, 7); g.arc(x + cos(a + .32) * r * .48, y + sin(a + .32) * r * .48, r * .3, 0, 7); g.fill(); } g.fillRect(x - r * .06, y, r * .12, r * .9); }
   { const [x, y, r] = mid('crest'); g.beginPath(); g.moveTo(x - r * .8, y - r * .9); g.lineTo(x + r * .8, y - r * .9); g.quadraticCurveTo(x + r * .85, y + r * .5, x, y + r); g.quadraticCurveTo(x - r * .85, y + r * .5, x - r * .8, y - r * .9); g.fill(); }
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return share(t);
 }
 
 export function dressing(T, D, mobile) {
@@ -182,12 +183,13 @@ export function dressing(T, D, mobile) {
         ...[-1, 1].map(s => [fit(put(new T.CylinderGeometry(.034, .038, .034, 20), { at: [s * .040, M.eye + .082, h.z - h.d - .010], turn: [PI / 2 - .34, 0, 0] }), 0x2a2d33, HEAD), fit(put(new T.SphereGeometry(.031, 16, 8, 0, PI * 2, 0, PI / 2), { at: [s * .040, M.eye + .087, h.z - h.d - .026], turn: [-PI / 2 - .34, 0, 0], size: [1, .45, 1] }), lens, HEAD)]), hat(M, [[1, -.013], [1, .013]], 0x1b1d22, M.eye + .074, { lo: M.eye + .062, hi: M.eye + .086, tilt: .06 })];
     },
     duggan(M) { return [...WEAR.police(M, 0xe2b13c, false), look(M, { eyes: { iris: 0x4c8a5a, up: .26, low: .40 }, brows: 0x8a3210, brow: { r: .0044, tilt: .14 } }), ...boots(M, 0x121216, M.knee - .035), shell(M.fig, 0, { bones: [0, ...THIGH], clip: [below(M.hip + .02), p => p[2] - M.at(11)[2] + .014, p => M.at(11)[2] + .014 - p[2], p => abs(p[0]) - .07], out: .006, ink: 0xe2b13c }), ...[0, 1, 2].map(i => fit(put(new T.TorusGeometry(.021, .0032, 4, 3), { at: [M.at(8)[0] + .052, M.sho - .10 - i * .017, M.at(8)[2]], turn: [0, PI / 2, PI / 2] }), 0xe2b13c, 8)), sculpt(T, [{ b: HEAD, a: [0, M.eye + .01, M.head.z1 + .012], c: [0, M.eye - .035, M.head.z1 + .045], r: .035, e: .028, ink: 0x8a3210 }, { b: 3, a: [0, M.eye - .05, M.head.z1 + .045], c: [0, M.eye - .20, M.head.z1 + .03], r: .027, e: .012, ink: 0x7a2a0c }], { cell: .012 })]; },
-    police(M, badge = 0xd9b44a, open = true) {
+    police(M, badge = 0xd9b44a, open = true, shirt = 0x263a68, word = CELLS.police) {
       const y = M.waist + .015, c = M.cut(y, [0, 1]);
-      return [shell(M.fig, 0, { bones: [...TORSO, NECK, ...UP, ...FORE], clip: [p => M.at(3)[1] + .012 - p[1], p => p[1] > M.sho || abs(p[0]) < .19 ? 1 : p[1] - M.wri - .015, open ? vee(9, M.waist, .0, M.sho + .03, .052) : () => 1], out: M.F.name === 'f2' ? .014 : .010, ink: 0x263a68 }), ...peaked(M, NAVY, 0x0e1322, badge), belt(M, y, 0x0c0d11, .052, .034), box(.05, .04, .014, 0xb9bcc2, 0, { at: [0, y, c.z0 - .036] }), box(.045, .13, .06, 0x121318, 0, { at: [c.x1 + .035, y - .065, c.z] }), box(.035, .06, .035, 0x17181d, 0, { at: [c.x0 - .030, y - .012, c.z - .02] }), box(.05, .055, .03, 0x17181d, 0, { at: [-.10, y - .005, c.z1 + .03] }), box(.03, .085, .03, 0x1a1b20, 2, { at: [M.at(5)[0] * .62, M.sho + .0, M.cut(M.sho - .01, [2], .03, .13).z0 - .012], turn: [-.4, 0, 0] }), collar(M, NAVY),
-        chest(M, CELLS.star, badge, { x: -.085, y: M.sho - .085, w: .062, h: .062, out: .018 }), chest(M, CELLS.police, 0xf4f4f0, { y: M.sho - .10, w: .25, h: .075, back: true, out: .018 })];
+      return [shell(M.fig, 0, { bones: [...TORSO, NECK, ...UP, ...FORE], clip: [p => M.at(3)[1] + .012 - p[1], p => p[1] > M.sho || abs(p[0]) < .19 ? 1 : p[1] - M.wri - .015, open ? vee(9, M.waist, .0, M.sho + .03, .052) : () => 1], out: M.F.name === 'f2' ? .014 : .010, ink: shirt }), ...peaked(M, NAVY, 0x0e1322, badge), belt(M, y, 0x0c0d11, .052, .034), box(.05, .04, .014, 0xb9bcc2, 0, { at: [0, y, c.z0 - .036] }), box(.045, .13, .06, 0x121318, 0, { at: [c.x1 + .035, y - .065, c.z] }), box(.035, .06, .035, 0x17181d, 0, { at: [c.x0 - .030, y - .012, c.z - .02] }), box(.05, .055, .03, 0x17181d, 0, { at: [-.10, y - .005, c.z1 + .03] }), box(.03, .085, .03, 0x1a1b20, 2, { at: [M.at(5)[0] * .62, M.sho + .0, M.cut(M.sho - .01, [2], .03, .13).z0 - .012], turn: [-.4, 0, 0] }), collar(M, NAVY),
+        chest(M, CELLS.star, badge, { x: -.085, y: M.sho - .085, w: .062, h: .062, out: .018 }), chest(M, word, 0xf4f4f0, { y: M.sho - .10, w: .25, h: .075, back: true, out: .018 })];
     },
     cop(M) { return [...WEAR.police(M), look(M, { eyes: null, brows: 0x3a2114 }), tash(M, 0x4a2a18, .82), ...shades(M, 0x1d3a3c, { frame: 0xb9bcc2, r: .034 }), strip(M, [[0, M.sho + .015, .013], [0, M.sho - .02, .012], [0, M.sho - .14, .022], [0, M.waist + .04, .026]], 0x101420, .016)]; },
+    sentry(M) { return [...WEAR.police(M, 0xc9ced4, true, 0x71869c, CELLS.security), look(M, { brows: 0x3a2114 }), tash(M, 0x8d8a86, .9), strip(M, [[0, M.sho + .015, .013], [0, M.sho - .02, .012], [0, M.sho - .14, .022], [0, M.waist + .04, .026]], 0x1c2230, .016)]; },
     chip(M) {
       const ink = 0x1c2a52, z = y => M.cut(y, [1, 2], .03, .09).z0, cream = 0xf2e6cf;
       return [shell(M.fig, 0, { bones: [...TORSO, NECK, ...UP], clip: [p => M.at(3)[1] + .012 - p[1], p => .17 - abs(p[0])], out: .011, ink: 0xffc4d0 }), shell(M.fig, 0, { bones: [...TORSO, ...UP, ...FORE], clip: [vee(9, M.waist + .05, .025, M.sho + .02, .085), p => p[1] > M.sho || abs(p[0]) < .2 ? 1 : p[1] - M.wri - .04], out: .022, ink }), skirt(M, ink, M.waist + .05, M.hip - .075, .022, { from: .20, to: PI * 2 - .20, out: .026 }), ...[-1, 1].map(s => strip(M, [[s * .062, M.sho - .12, .022], [s * .030, M.waist + .09, .006]], 0x2b3d72, .034)), ...[0, 1].map(i => ball(.0095, 0xe0b84a, 1, { at: [.048, M.waist + .115 - i * .075, z(M.waist + .1) - .028] }, 8)), box(.05, .018, .008, 0xff7fa0, 2, { at: [-.105, M.sho - .135, z(M.sho - .13) - .020], turn: [0, 0, .1] }), collar(M, 0xf08aa0),

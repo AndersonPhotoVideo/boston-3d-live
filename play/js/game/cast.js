@@ -4,6 +4,7 @@ import { createPlayer } from './cast-player.js';
 import { createBeasts } from './cast-beasts.js';
 import { createRide } from './cast-ride.js';
 import { LOOKS } from './cast-looks.js';
+import { createHull } from './cast-hull.js';
 
 const { sin, cos, abs, hypot, min, max } = Math;
 
@@ -11,6 +12,7 @@ export function create(G) {
   const env = { car: { on: false, x: 0, z: 0, fx: 0, fz: 0, v: 0, vy: 0, hl: 2.3, hw: 1, top: 1.35, y: 0, mx: 0, mz: 0, gone: false, lost: 0, thump: 0 }, floor: G.ground, free: false,
     slide(p, dx, dz, r) { if (env.free) { p.x += dx; p.z += dz; return; } const w = G.city.world; if (w.submerged?.(p.x + dx, p.z + dz) && !w.submerged(p.x, p.z)) return; w.moveWalker(p, dx, dz, r); } };
   const people = createPeople(G, { env }), beasts = createBeasts(G, people), fight = createFight(G, people, beasts, env), player = createPlayer(G, people, beasts, fight);
+  people.hull = createHull(people); people.Actor.prototype.touched = function (p, d) { this.struckPart = ''; if (!people.D || !(this.row >= 0) || this.body) return true; const q = people.hull.ray(this, p.x - d.x * .5, p.y - d.y * .5, p.z - d.z * .5, d.x, d.y, d.z, .06); if (!q || q.t > 1.4) return false; this.struckPart = q.part; p.set(q.x, q.y, q.z); return true; };
   const ride = createRide(G, people, beasts, fight, player);
   beasts.fight = fight; let mid = 0, shots = 0, carry = 0;
 
@@ -21,7 +23,7 @@ export function create(G) {
     p.shot = (a, dx, dz, push) => a.hurtBy ? shotAt(a, dx, dz, push) : shot(a, dx, dz, push);
     p.struck = (c, me) => { env.car.hl = me.hl; env.car.hw = me.hw; mid = me.mid || 0; env.car.top = me.top || 1.35; const n = struck(c, me), t = env.car.thump; if (t) { c.vx *= 1 - min(.12, env.car.lost); env.car.thump = env.car.lost = 0; } return max(n, t); };
   }
-  const shotAt = (a, dx, dz, push = 3) => { const l = hypot(dx, dz) || 1; return a.hurtBy(18 + push * 5, dx / l, dz / l, { push: push * .8, by: 'gun', floor: push > 4.5 }); };
+  const shotAt = (a, dx, dz, push = 3) => { const l = hypot(dx, dz) || 1; return a.hurtBy((18 + push * 5) * (a.struckPart === 'head' ? 1.6 : 1), dx / l, dz / l, { push: push * .8, by: 'gun', floor: push > 4.5 }); };
   function wild() {
     const n = G.host.guns.stats.shots; if (n === shots) return; shots = n; if (G.life?.people) return; const c = G.camera, d = G.host.guns.line;
     for (let t = .6; t < 90; t += .3) { const x = c.position.x + d.x * t, y = c.position.y + d.y * t, z = c.position.z + d.z * t, g = G.ground(x, z); if (y < g || G.city.world.buildingAt(x, z)) return; const a = people.hit(x, z, .02) || beasts?.hit(x, z, .02); if (a && y < g + a.height) { shotAt(a, d.x, d.z); return; } }
@@ -39,7 +41,11 @@ export function create(G) {
   const api = {
     ride, mount: b => ride.mount(b || beasts.all.filter(x => x.who === 'horse').sort((p, q) => p.d2 - q.d2)[0]), dismount: () => ride.dismount(),
     beasts, animals: beasts.all, beast: (who, opts) => beasts.spawn(who, opts),
-    looks: LOOKS, people, actors: people.all, fight, player, env, spawn: (who, opts) => people.spawn(who, opts), load: () => people.ready(), async warm() { await people.ready(); const W = people.W; if (!W) return; W.want(LOOKS.goon); while (W.waiting) { W.clear(); await new Promise(requestAnimationFrame); } await beasts.load('goose'); }, brawl: (a, o) => fight.brawl(a, o), calm: () => fight.calm(), get enemies() { return fight.enemies; }, drop: fight.drop, puff: a => fight.vape(a), punch: player.punch, toss: player.toss,
+    looks: LOOKS, people, actors: people.all, fight, player, env, spawn: (who, opts) => people.spawn(who, opts), load: () => people.ready(), async dressed(...who) {
+      await people.ready(); const W = people.W, late = new Promise(ok => setTimeout(ok, 9000)), jobs = [];
+      for (const w of who) { if (LOOKS[w]) W?.want(LOOKS[w], LOOKS[w].hold); else jobs.push(beasts.load(w)); if (w === 'mack') jobs.push(people.rig('mack')); }
+      W?.finish(); await Promise.race([Promise.all(jobs), late]); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    }, async warm() { await people.ready(); const W = people.W; if (!W) return; W.want(LOOKS.goon); while (W.waiting) { W.clear(); await new Promise(requestAnimationFrame); } await beasts.load('goose'); }, brawl: (a, o) => fight.brawl(a, o), calm: () => fight.calm(), get enemies() { return fight.enemies; }, drop: fight.drop, puff: a => fight.vape(a), punch: player.punch, toss: player.toss,
     clear() { for (const a of [...people.all]) a.free(); for (const b of [...beasts.all]) b.free(); },
     update(dt) { hook(); wild(); drive(dt); fight.update(dt); beasts.update(dt); people.update(dt); player.update(dt); ride.late(dt); for (const a of people.all) if (a.act === 'puff' && a.actT > .95 && !a.blown) { a.blown = true; fight.vape(a); } else if (a.act !== 'puff') a.blown = false; },
   };

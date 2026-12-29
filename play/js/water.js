@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 // Distance bands around actual contact lines, not the edges of the map crop.
-function contactMap(lines) {
+export function contactMap(lines) {
   if (!lines.length) return null;
   let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
   for (const [x,z,u,v,w] of lines) {
@@ -38,7 +38,7 @@ function contactMap(lines) {
 
 // Refine only within reach of the eye. Both neighbours make the same split
 // decision on a shared edge, so the varying wave heights cannot open cracks.
-function refine(base,x,z,mobile) {
+export function refine(base,x,z,mobile) {
   const src=base.attributes.position.array, index=base.index.array;
   const vertices=[], limit=mobile ? .76 : .54;
   const radius=16;

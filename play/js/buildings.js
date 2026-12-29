@@ -4,12 +4,15 @@
 // LOD 1 (mid):  same massing (bays, mansards, dormers, cornices, chimneys) with flush window panes.
 // LOD 2 (far):  the plain world tiles (world.buildingGroup).
 import { applySurface, SURF, TUNING } from './surfaces.js';
-import { HEROES, dress, roofTop, Kit, createMaterials, townOf } from './aerial/index.js';
+import { carve } from './passage.js';
+import { HEROES, dress, whole, roofTop, Kit, createMaterials, townOf } from './aerial/index.js';
 import { frontages } from './aerial/frontages.js';
 import { elevation, relief } from './elevations.js';
 import { finishCrossings } from './crossings.js';
 import { groundParts } from './grounding.js';
-import { createBlocks, lighten } from './aerial/blocks.js';
+import { bite } from './sight.js';
+import { createBlocks } from './aerial/blocks.js';
+import { shrink, seat, lighten, lightenStreets, corners } from './pack.js';
 import { crossfade } from './dissolve.js';
 import { createNewbury } from './newbury.js';
 import { finish } from './steps.js';
@@ -109,7 +112,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
     const idx = P.map(p => { const t = uvOf(p, n); return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], col); });
     for (let k = 1; k < idx.length - 1; k++) gb.tri(idx[0], idx[k], idx[k + 1], n[0], n[1], n[2]);
   }
-  const worn = new Set([0, SURF.BROWNSTONE, SURF.ASHLAR, SURF.GRANITE, SURF.CONCRETE]);
+  const worn = new Set([0, SURF.BROWNSTONE, SURF.ASHLAR, SURF.GRANITE, SURF.CONCRETE, SURF.LACQUER]);
   function hewn(gb, P, n, col, left, right, low, high) {
     const first = gb.count, z = (left + 3 * right + 9 * low + 27 * high) * 3;
     poly(gb, P, n, col);
@@ -515,7 +518,10 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
     return Math.abs(size) > .74 * best;
   }
+  let asPlanned = false;
+  const shown = b => b.now ? { ...b, ...b.now, now: null } : b;
   function plan(b) {
+    if (!asPlanned) b = shown(b);
     chinaEdge = false;
     const r = rng(b.id * 2654435761 + 977);
     const raw = b.ring, ring = [];
@@ -660,6 +666,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
       else if (shops) e.ped = shops;
     }
     P.chinaEdge = chinaEdge;
+    opts.veil?.(b, P);
     return P;
   }
 
@@ -704,6 +711,8 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   function draw(b, lod, T, P = b.detached ? null : plan(b)) {
     if (!P) return;
+    b = shown(b);
+    if (b.through) (T.open ??= []).push(b.through);
     const r = rng(P.seed * 7919 + 13);
     elevation(b,P,house);
     // Only apply relief after the fabric builder accepts a wall. Upper
@@ -1009,13 +1018,13 @@ export function* buildingSteps(THREE, world, opts = {}) {
         if (o.kind==='win') {
           if (mobile) rect(T.body,f,a-.1,b+.1,y,y+.21,.12,accent);
           else {
-            box(T.body,f,a-.13,b+.13,y,y+.23,0,.2,accent,true);
-            box(T.body,f,a-.17,b+.17,o.v0-.17,o.v0,0,.27,accent,true);
+            box(T.body,f,a-.135,b+.135,y-.012,y+.23,0,.2,accent,true);
+            box(T.body,f,a-.17,b+.17,o.v0-.17,o.v0+.012,0,.27,accent,true);
             if (P.detail.seed%2) box(T.body,f,(a+b)/2-.12,(a+b)/2+.12,y-.04,y+.32,.15,.24,P.trim,true);
           }
         } else {
           for(const u of [a-.11,b+.11])box(T.body,f,u-.1,u+.1,o.v0,y,0,.23,accent);
-          box(T.body,f,a-.31,b+.31,y,y+.23,0,.42,accent,true);
+          box(T.body,f,a-.31,b+.31,y-.012,y+.23,0,.42,accent,true);
         }
       }
     }
@@ -1442,7 +1451,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   // ?facades=data swaps a building's kit, and the new kit has other stoops and fences. Street trees, lamps and props are
   // placed around those obstacles, so they would all move. The old kit's obstacles stay as `ghost`s: placement sees them (collide),
   // the walker does not (moveWalker), so the street furniture lands exactly where it does by default.
-  const dataGhosts = [];
+  const dataGhosts = [], passing = [];
   const ghosts = [];   // Chinatown: the stoop, bay and fence footprints the shopfronts no longer have
   let turn = 0;
   yield;
@@ -1457,10 +1466,11 @@ export function* buildingSteps(THREE, world, opts = {}) {
       continue;
     }
     if (!mapped && !['civic', 'northend', 'common', 'beacon'].includes(opts.district)) continue;
-    const P = plan(b);
+    asPlanned = !!b.now; const P = plan(b); asPlanned = false;
     planShops(b, P);
     if (!mapped) continue; // roadless edges never supplied obstacles
-    (b.sealed ? ghosts : obstacles).push(...P.obstacles);
+    if (b.now) { const now = new Set(plan(b).obstacles.map(o => JSON.stringify(o))); for (const o of P.obstacles) if (now.has(JSON.stringify(o))) obstacles.push(o); else passing.push(o); }
+    else (b.sealed ? ghosts : obstacles).push(...P.obstacles);
     for (const e of P.edges) if (e.fac?.nb) shopBays.push(...nb.bays(e));
     if (b.styleDice !== undefined && b.facadeTag !== undefined) {
       const now = { style: b.style, kit: b.kit, fam: b.fam, wood: b.wood, tint: b.tint };
@@ -1486,10 +1496,11 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
     retired.clear();
     world.ghostObstacles = ghosts.map(o => world.addObstacle(o));
+    for (const o of passing) world.openUp(world.addObstacle(o));
     for (const o of dataGhosts) world.addObstacle(o).ghost = true;
   }
 
-  const FULL = 24000;
+  const FULL = opts.raw ? 60000 : 24000;
   const fresh = lod => ({ body: new GB(true), glass: new GB(false, lod === 1), iron: new GB(), shop: new GB(), sign: new GB(), kit: new Kit(THREE, lod, mobile) });
   function start(t) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + t.want;
@@ -1497,6 +1508,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   const ROLES = { body: () => M.body, glass: () => M.glass, iron: () => M.iron, shop: () => nb.materials.shop, sign: () => nb.materials.sign };
   const roleOf = m => { for (const k in ROLES) if (m.material === ROLES[k]()) return k; for (const k of ['body', 'facade', 'metal']) if (m.name === 'aerial-' + k) return m.name; throw Error('no role for ' + m.name); };
+  const fits = m => [M.body, M.glass, nb.materials.shop, air.body, air.facade].includes(m.material);
   const materialOf = role => ROLES[role]?.() || air[role.slice(7)];
   function brief(b) {
     if (b.detached || b.look?.gone) return null;
@@ -1506,7 +1518,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
       const P = plan(own);
       nb.nameAll(P);
       for (const e of P.edges) if (!e.fac || P.kind === 'plain') openWall(own, e);
-      return { P, own, frame: FRAMES.indexOf(P.frame), home: b.look && own.home, town: own.town || null, b: { ...own, look: undefined, edges: undefined, stores: undefined, open: undefined, fronts: undefined, here: undefined } };
+      return { P, own, frame: FRAMES.indexOf(P.frame), home: b.look && own.home, town: own.town || null, b: { ...own, veil: undefined, look: undefined, edges: undefined, stores: undefined, open: undefined, fronts: undefined, here: undefined } };
     } finally { dwell(opts.district); }
   }
   function bake(T, one, last) {
@@ -1519,19 +1531,19 @@ export function* buildingSteps(THREE, world, opts = {}) {
   const begin = lod => ({ lod, parts: [], made: [], ...fresh(lod) });
   const PARTS = [['body', () => M.body, true], ['glass', () => M.glass, true], ['iron', () => M.iron, !mobile], ['shop', () => nb.materials.shop, true], ['sign', () => nb.materials.sign, true]];
   function pack(T, all) {
-    const next = fresh(T.lod);
+    const next = fresh(T.lod), cut = g => T.open ? carve(THREE, g, T.open, SY) : g;
     for (const [name, mat, shadow] of PARTS) {
       const gb = T[name];
       if (gb.empty || !all && gb.count < FULL) continue;
       T[name] = next[name];
-      T.parts.push(g => { const m = new THREE.Mesh(gb.geo(), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.used / 3; });
+      T.parts.push(g => { const m = new THREE.Mesh(cut(gb.geo()), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.used / 3; });
     }
     const kit = T.kit;
-    if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); stats.tris += kit.triangles; }); }
+    if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); for (const m of g.children) if (m.isMesh && !m.isInstancedMesh) cut(m.geometry); stats.tris += kit.triangles; }); }
   }
   function assemble(T) {
     const g = new THREE.Group(); T.parts.shift()(g); opts.onTile?.(g);
-    if (T.lod === 0) for (const m of g.children) if (m.isMesh && !m.isInstancedMesh) lighten(m.geometry);
+    if (!opts.raw) T.loose = g.children.filter(m => m.isMesh && !m.isInstancedMesh);
     T.made.push(...g.children);
   }
   function show(T, m, unseen) {
@@ -1541,7 +1553,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   function scrap(T) {
     group.remove(T.group);
-    for (const m of [...T.group.children, ...T.made]) { stats.tris -= (m.geometry.index?.count || 0) / 3; m.geometry.dispose(); }
+    for (const m of [...T.group.children, ...T.made]) { stats.tris -= corners(m.geometry) / 3; m.geometry.dispose(); }
   }
   const stats = { tris: 0, tiles: tiles.size, lod0: 0, lod1: 0, buildMs: 0 };
   const queue = [], all = Array.from(tiles.values());
@@ -1570,7 +1582,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
       if (old) {
         group.remove(old);
         for (const mesh of old.children) {
-          stats.tris -= mesh.geometry.index.count / 3;
+          stats.tris -= corners(mesh.geometry) / 3;
           mesh.geometry.dispose();
         }
       }
@@ -1611,7 +1623,8 @@ export function* buildingSteps(THREE, world, opts = {}) {
       for (const q of made) {
         const m = new THREE.Mesh(q.geometry, materialOf(q.role));
         m.castShadow = q.cast; m.receiveShadow = true; if (q.role.startsWith('aerial-')) m.name = q.role;
-        stats.tris += q.geometry.index.count / 3;
+        if (q.geometry.userData.pack) seat(m);
+        stats.tris += corners(q.geometry) / 3;
         T.made.push(m);
       }
       const all = new THREE.Group(); for (const m of T.made) all.add(m); opts.wire?.(all); T.made = [...all.children];
@@ -1639,12 +1652,13 @@ export function* buildingSteps(THREE, world, opts = {}) {
     }
   }
   function build(T) {
-    if (T.parts.length) assemble(T);
+    if (T.loose?.length) { const m = T.loose.pop(); if (!fits(m) || !shrink(m, true)) bite(m.geometry); if (T.lod === 0) lighten(m.geometry); }
+    else if (T.parts.length) assemble(T);
     else if (T.next < T.tile.list.length) { emit(T.tile.list[T.next++], T.lod, T); pack(T, T.next === T.tile.list.length); }
-    return T.parts.length > 0 || T.next < T.tile.list.length;
+    return T.loose?.length > 0 || T.parts.length > 0 || T.next < T.tile.list.length;
   }
   function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0, ox = x, oz = z) {
-    if (!settled) { groundParts(tiles, opts.district); finishCrossings(world); settled = true; }
+    if (!settled) { groundParts(tiles, opts.district); finishCrossings(world); lightenStreets(world); settled = true; }
     const late = Math.min(120, Math.max(0, rush - 15)*4), wx = x - ox, wz = z - oz, going = Math.hypot(wx, wz) > 5;
     queue.length = 0;
     for (let i = 0; i < all.length; i++) {
@@ -1723,5 +1737,5 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   // Between builds, join one block of distant tiles per call to save draw calls.
   const settle = () => blocks?.join();
-  return { group, update, setReach, settle, obstacles, stats, materials: M, plan, dispose, brief, begin, bake, roleOf };
+  return { group, tiles: all, whole: b => whole(b, opts.district), update, setReach, settle, obstacles, stats, materials: M, plan, dispose, brief, begin, bake, roleOf };
 }

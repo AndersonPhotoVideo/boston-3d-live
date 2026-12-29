@@ -1,5 +1,6 @@
 // Three species share one generated cutout atlas. Each spray starts at the
 // twig attachment, so its stem follows the bent mesh all the way to the tip.
+import { share } from './squeeze.js';
 let atlas;
 function sequence(seed) {
   return () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
@@ -63,7 +64,7 @@ export function foliageAtlas(T) {
   }
   const tex=new T.CanvasTexture(atlas);
   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
-  return tex;
+  return share(tex);
 }
 
 // Same scaffold and crown in both LODs. Random draws for bark and leaves

@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import { townOf } from '../aerial/index.js';
+import { dress } from '../pack.js';
 
 const stub = b => ({ id: b.id, ring: b.ring, c: b.c, h: b.h, minH: b.minH, colour: b.colour, material: b.material, fam: b.fam, tint: b.tint, facadeVary: b.facadeVary });
 
@@ -33,10 +34,12 @@ export function createHelper(mobile) {
     },
   };
 }
-function unpack({ role, cast, attributes, index, ball }) {
+function unpack({ role, cast, bag, attributes, index, ball, bites }) {
+  if (bag) return { role, cast, geometry: dress(bag) };
   const geometry = new T.BufferGeometry();
   for (const [name, array, size, norm] of attributes) geometry.setAttribute(name, new T.BufferAttribute(array, size, norm));
   geometry.setIndex(new T.BufferAttribute(index, 1));
   geometry.boundingSphere = new T.Sphere(new T.Vector3(ball[0], ball[1], ball[2]), ball[3]);
+  geometry.userData.bites = bites;
   return { role, cast, geometry };
 }

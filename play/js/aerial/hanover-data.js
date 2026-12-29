@@ -98,3 +98,5 @@ export const HANOVER = {
   polcari: [[114.8, -467.6], [110.5, -470.1], [108.5, -469.7], [106.6, -464.63]],
   giorgio: [[104.3, -518.1], [105.3, -525.4]],
 };
+
+export const HOURS = new Map(Object.entries({ cvs: 15, paradiso: 15, bricco: 14, improv: 13, sport: 14, strega: 13, thinking: 7, optics: 4, dental: 3, cleaners: 3, citizens: 2, post: 2, salumeria: 5, seven: 15 }).map(([k, v]) => [HANOVER[k], v]));

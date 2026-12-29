@@ -12,6 +12,7 @@ import { SURF_U } from '../surfaces.js';
 import { onTod } from '../night.js';
 import { MAPS, convert, out, within } from './maps.js';
 import { LONG, HARV, axis, deck } from './decks.js';
+import { surfaces } from './flyovers.js';
 
 const UP = .15;      // the kit stands everything on the pavement, this far up; heights here are above the street
 const GRANITE = '#aaa497', WARM = '#9d9484', STEEL = '#3b403f', RIB = '#a7aaa6', BLUE = '#56646f', FASCIA = '#b3a88f', ROAD = '#4b4b4d', WALK = '#77746e', IRON = '#262a2b', PAINT = '#c9c7bf', YELLOW = '#c79a35';
@@ -185,10 +186,13 @@ export function createBridges(T, { mobile, light }) {
       A.ramps.forEach((R, side) => {
         for (let i = 1; i < R.length; i++) {
           const p = R[i - 1], q = R[i], d = axis(p, q), Z = pen(body, d), l = d.L, g = p[2], w = q[2];
-          Z.quad([0, -g, p[3]], [0, g, p[3]], [l, w, q[3]], [l, -w, q[3]], [0, 1, 0], ROAD, SURF.ASPHALT);
+          const o = i === 1 ? -1.3 : 0, low = side && i === R.length - 1;
+          Z.quad([o, -g, p[3] + o * .01], [o, g, p[3] + o * .01], [l, w, q[3]], [l, -w, q[3]], [0, 1, 0], ROAD, SURF.ASPHALT);
           for (const k of [-1, 1]) {
             if (q[3] < .05 && p[3] < .5) continue;
-            Z.bar([0, k * (g - .18), p[3] + .5], [l, k * (w - .18), q[3] + .5], .36, 1, GRANITE, SURF.ASHLAR);
+            const f = low && k * d.v[1] < 0 ? .2 : 1, wide = g + (w - g) * f, rise = p[3] + (q[3] - p[3]) * f;
+            Z.bar([0, k * (g - .18), p[3] + .5], [l * f, k * (wide - .18), rise + .5], .36, 1, GRANITE, SURF.ASHLAR);
+            if (f < 1) body.poly([[l * f, k * wide], [l * f + 4.8, k * (wide + 2.4)], [l, k * w]].map(([s, t], j) => { const [e, n] = d.at(s, t); return [e, A.apron[j][2] - .15, n]; }), ROAD, SURF.ASPHALT, [0, 1, 0]);
             const open = i < 3;                          // clear of the lanes of Storrow Drive
             Z.quad([0, k * g, open ? p[3] - 1 : -.3], [l, k * w, open ? q[3] - 1 : -.3], [l, k * w, q[3]], [0, k * g, p[3]], [0, 0, k], open ? STEEL : GRANITE, open ? 0 : SURF.ASHLAR);
           }
@@ -353,15 +357,14 @@ export function createBridges(T, { mobile, light }) {
 
   // ---------------------------------------------------------------- BU Bridge, a low steel arch between concrete ones
   stretch('BU', null, body => {
-    const A = axis([-3711, 212], [-3736, 453]), Q = pen(body, A), y = 9.5, C = '#a39b8c';
-    Q.bar([0, 0, y - .6], [A.L, 0, y - .6], 21, 1.2, C, SURF.CONCRETE);
-    const spans = [[10, 72], [78, 163], [169, 231]];
-    spans.forEach(([a, b], i) => {
-      const mid = (a + b) / 2, h = (b - a) / 2, X = steps(a, b, 6), at = x => 1.6 + (i === 1 ? 7 : 5.6) * (1 - ((x - mid) / h) ** 2);
-      for (const g of [-1, 1]) for (let k = 1; k < X.length; k++) { Q.quad([X[k - 1], g * 10.4, at(X[k - 1])], [X[k], g * 10.4, at(X[k])], [X[k], g * 10.4, i === 1 ? at(X[k]) + 1.1 : y - .9], [X[k - 1], g * 10.4, i === 1 ? at(X[k - 1]) + 1.1 : y - .9], [0, 0, g], i === 1 ? '#6c5a4c' : C); }
-      for (let x = a + 5; i === 1 && x < b; x += 5) for (const g of [-1, 1]) Q.post(x, g * 10.4, .4, .4, at(x), y - .6, '#6c5a4c');
-    });
-    for (const s of [5, 75, 166, 236]) Q.post(s, 0, 7, 24, -1.5, y - 1, C, SURF.CONCRETE);
+    const A = axis([-3711, 212], [-3736, 453]), Q = pen(body, A), C = '#a39b8c', IRON = '#6c5a4c', deckY = x => { const [e, s] = A.at(x, 0), f = surfaces(e, s).find(f => f.S.name === 'bu-bridge'); return f ? f.y : 0; };
+    const a = 70, b = 154, mid = (a + b) / 2, h = (b - a) / 2, X = steps(a, b, 6), at = x => 1.6 + 10.4 * (1 - ((x - mid) / h) ** 2);
+    for (const g of [-1, 1]) {
+      for (let k = 1; k < X.length; k++) for (const w of [9.75, 10.35]) Q.quad([X[k - 1], g * w, at(X[k - 1])], [X[k], g * w, at(X[k])], [X[k], g * w, at(X[k]) + 1.1], [X[k - 1], g * w, at(X[k - 1]) + 1.1], [0, 0, w > 10 ? g : -g], IRON, SURF.CONCRETE);
+      for (let k = 1; k < X.length; k++) for (const up of [0, 1.1]) Q.quad([X[k - 1], g * 9.75, at(X[k - 1]) + up], [X[k - 1], g * 10.35, at(X[k - 1]) + up], [X[k], g * 10.35, at(X[k]) + up], [X[k], g * 9.75, at(X[k]) + up], [0, up ? 1 : -1, 0], IRON, SURF.CONCRETE);
+      for (let x = a + 6; x < b - 3; x += 6) { const y = deckY(x) - .9, q = at(x) + .2; if (Math.abs(y - q) > .4) Q.post(x, g * 10.05, .3, .3, Math.min(y, q), Math.max(y, q), IRON); }
+    }
+    for (const x of [a - 2, b + 2, 180]) Q.post(x, 0, 4, 22, -1.5, deckY(x) - 1.2, C, SURF.CONCRETE);
   });
 
   // ---------------------------------------------------------------- meshes

@@ -38,7 +38,7 @@ function escape(k,f,levels,seed) {
   const a=.32+(f.L-4.1)*(.16+(seed%5)*.17), b=a+3.35;
   const line=(s,t,y,h,d,w)=>k.poly([xyz(f,s-w,d,y),xyz(f,s+w,d,y),xyz(f,t+w,d,h),xyz(f,t-w,d,h)],iron,0,[f.n[0],0,f.n[1]]);
   levels.forEach((y,j)=>{
-    slab(k,f,a,b,0,1.13,y-.12,y,iron,{bottom:true});
+    slab(k,f,a,b,y>4.7&&!k.mobile?.17:0,1.13,y-.12,y,iron,{bottom:true});
     pane(k,f,a,b,y+.91,y+1,iron,{d:1.13});
     for(let i=0;i<=12;i+=k.mobile?2:1) line(a+i*3.35/12,a+i*3.35/12,y,y+.96,1.12,.024);
     for(const s of [a,b]) slab(k,f,s-.035,s+.035,0,1.13,y+.93,y+1,iron);

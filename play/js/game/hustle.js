@@ -46,7 +46,7 @@ export function create(G) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   G.courseLength = {}; for (const id in LINES) { const l = LINES[id]; let n = 0; for (let i = 4; i < l.length; i += 4) n += hypot(l[i] - l[i - 4], l[i + 1] - l[i - 3]); G.courseLength[id] = max(200, n - (8 + TAIL) * STEP); }
   const board = { sum: k => save.sum[k] || 0, best: k => save.best[k] || 0 };
-  function record(k, v) { if (v > (save.best[k] || 0)) { const had = save.best[k]; save.best[k] = v; G.dirty(); if (had && BOARD.some(b => b[0] === k) && v > had * 1.05) { const b = BOARD.find(q => q[0] === k); G.emit('best', { id: k, value: v }); G.after(1.2, () => ui()?.toast?.(`${b[1]}: ${b[2](v)}`, { icon: 'trophy', tone: 'good' })); } } if (k === 'combo') prizes.check(); }
+  function record(k, v) { if (v > (save.best[k] || 0)) { const had = save.best[k]; save.best[k] = v; G.dirty(); if (had && BOARD.some(b => b[0] === k) && v > had * 1.05) { const b = BOARD.find(q => q[0] === k); G.emit('best', { id: k, value: v }); G.after(1.2, () => ui()?.toast?.(`${b[1]}: ${b[2](v)}`, { icon: 'trophy', tone: 'good', soft: true })); } } if (k === 'combo') prizes.check(); }
   function count(k, n = 1) {
     save.sum[k] = (save.sum[k] || 0) + n; G.dirty(); today(); if (ON.dares) for (const d of save.list) { if (d.k !== k || d.done) continue; d.n += n; if (d.n >= d.goal) { d.done = true; const pay = d.pay; G.after(.8, () => { G.pay(pay, 'Daily dare'); G.mods.sound?.play?.('pass', { vol: .6 }); ui()?.toast?.(`Dare done: ${label(d)}. $${pay}`, { icon: 'check', tone: 'good', ms: 3600 }); all(); }); } }
   }
@@ -84,7 +84,7 @@ export function create(G) {
     const U = ui(), i = await U.ask('Quick race', ROUTES.map(r => { const b = races.best(r.id); return { label: r.name, sub: `${r.where}. ${b.time ? 'Best ' + face(b.time) : (G.courseLength[r.id] / 1609).toFixed(1) + ' miles'}`, icon: b.medal === 'gold' ? 'trophy' : 'flag' }; }), { close: 'Back', sub: 'Three rivals. No story. No cops.' }); if (i < 0) return false;
     if (!G.claim('race')) return false; await U.menus.start(!!U.cfg.started, true); G.release('race'); return races.start(ROUTES[i].id, 'race', { quick: true });
   }
-  G.on('ready', apps); G.on('play', () => { today(); prizes.check(); if (!save.told) { save.told = true; G.after(40, () => ui()?.phone?.ping?.('dot', 'Somebody stole 60 flamingos off my lawn. Find them, sweetheart. I pay per bird.')); } });
+  G.on('ready', apps); G.on('play', () => { today(); prizes.check(); if (!save.told) { save.told = true; const tell = () => { if (G.mods.story?.current) { G.after(25, tell); return; } ui()?.phone?.ping?.('dot', 'Somebody stole 60 flamingos off my lawn. Find them, sweetheart. I pay per bird.'); }; G.after(40, tell); } });
   G.every(60, today);
   return {
     meter, races, jobs, birds, prizes, board, daily: { get list() { today(); return save.list.map(d => ({ ...d, label: label(d) })); }, get streak() { return save.streak; } }, routes: ROUTES,

@@ -1,6 +1,7 @@
 import { SURF, beam, circle, tidy } from './kit.js';
 import { Glasshouse, Sheet, lamplit } from './glasshouse.js';
 import { lawnCuts } from '../lawns.js';
+import { share } from '../squeeze.js';
 
 // The small structures round Copley Square. OpenStreetMap has their footprints with no height or kind, so each stood as a blank box.
 //   kiosk      the ticket kiosk at Dartmouth and Boylston (Graham Gund, 1992): wood panels, a flared lattice, a green bell roof
@@ -48,7 +49,7 @@ function prints(T) {
       const x = i * 270; fill(bg, x, 440, 250, 420); fill('#c3242b', x, 440, 250, 50); text('BOSTIX', x + 125, 467, 40, '#fff', 220);
       text(a, x + 125, 555, 58, ink, 226); text(b, x + 125, 615, 58, ink, 226); disc(x + 80 + i * 24, 730, 46, ink); disc(x + 160, 765, 34, ink); fill('#f4f2ec', x, 820, 250, 40);
     });
-    sheet = new T.CanvasTexture(cv); sheet.colorSpace = T.SRGBColorSpace; sheet.anisotropy = 8;
+    sheet = new T.CanvasTexture(cv); sheet.colorSpace = T.SRGBColorSpace; sheet.anisotropy = 8; share(sheet);
   }
   return lamplit(T, 'copley-print', { color: '#ffffff', emissive: '#ffffff', map: sheet, d: .08, n: .8 });
 }

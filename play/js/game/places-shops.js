@@ -1,10 +1,17 @@
-import './places-tunes.js';
-import { createFx } from './places-fx.js';
 
-const TUNE = { joes: 'shop', joes2: 'shop', sullys: 'bar', lou: 'heist', threads: 'shop', nana: 'kitchen', prof: 'lab', club: 'club', barber: 'bar2' }, BUZZ = { sullys: .45, club: .8 };
+import { createFx } from './places-fx.js';
+import { createBuzz } from './places-buzz.js';
+import { createBars, BAR_TUNE, BAR_BUZZ, BAR_HELLO } from './places-bars.js';
+import { createGreen, GREEN_TUNE } from './places-green.js';
+import { createKey, KEY_TUNE } from './places-key.js';
+import { drawl } from './places-tunes.js';
+import { createNanaHome } from './nana-home.js';
+
+const TUNE = { joes: 'shop', joes2: 'shop', sullys: 'bar', lou: 'heist', threads: 'shop', nana: 'kitchen', prof: 'lab', club: 'club', barber: 'bar2', mikes: 'shop', modern: 'shop', sigari: 'bar', giacomos: 'kitchen', ...BAR_TUNE, ...GREEN_TUNE, ...KEY_TUNE }, BUZZ = { sullys: .45, club: .8, mikes: .4, giacomos: .5, ...BAR_BUZZ }, NORTH = new Set(['mikes', 'modern', 'sigari', 'giacomos']);
 const pick = l => l[Math.floor(Math.random() * l.length)], zzz = ms => new Promise(r => setTimeout(r, ms));
 
 const HELLO = {
+  ...BAR_HELLO,
   joes: ['joe', ["Mug o' Joe's. What do you want and why is it a Boston cream?", 'We got hot, we got iced, we got attitude.', 'Next! No, you. The one who looks like that.']],
   joes2: ['joe', ["Same menu as the other one. Don't ask me why it's better.", 'You want fresh? Come back in 1998.']],
   sullys: ['sully', ['Sit down. Not there. Fine, there.', 'Beer\'s cold. I\'m not.', 'If Kevin asks, we\'re closed.']],
@@ -26,13 +33,15 @@ export const GADGETS = [
 ];
 
 export function createShops(G, P) {
-  const { sound, inside } = P, ui = () => G.mods.ui, ask = async (t, l, o) => (await ui()?.ask?.(t, l, o)) ?? -1, toast = (t, icon = 'star', tone = 'info') => ui()?.toast?.(t, { icon, tone }), say = (who, t, o) => ui()?.say?.(who, t, o);
+  const { sound, inside } = P, ui = () => G.mods.ui, ask = async (t, l, o) => (await ui()?.ask?.(t, l, o)) ?? -1, toast = (t, icon = 'star', tone = 'info', soft = false) => ui()?.toast?.(t, { icon, tone, soft }), say = (who, t, o) => ui()?.say?.(who, t, o);
   const mem = G.keep('shops', { safe: 0, day: 0, junk: 0, gear: {}, jukes: 0, round: 0 }), heal = amount => G.emit('heal', { amount }), crowd = () => inside.crowd;
-  const fx = createFx(G);
-  let drunk = 0, ray = 0, hush = null, mine = null, buzz = null, party = 0, wob = 0;
+  const fx = createFx(G), night = createBuzz(G, { toast, sound, say });
+  let ray = 0, hush = null, mine = null, buzz = null, party = 0;
   const bought = (id, kind) => { sound('buy'); G.emit('bought', { id, kind, place: P.now?.id }); };
   const games = () => import('./places-games.js');
-  function tune(name) { const s = G.mods.sound; if (!s?.music || !name && !mine || s.now && s.now !== mine) return; mine = name; s.music(name); }
+  let want = null, lull = 0, slowed = false;
+  function tune(name) { const s = G.mods.sound; if (!s?.music || !name && !mine || s.now && s.now !== mine) return; want = name; mine = name && night.high > 0 ? drawl(name) : name; s.music(mine); }
+  function mellow(dt) { if ((lull -= dt) > 0) return; lull = .5; const on = night.high > 0, s = G.mods.sound; if (on !== slowed) { slowed = on; if (want && want !== 'haze') tune(want); } if (on && !want && !G.me.car && !G.me.inside && !s?.now && !G.busy) tune('haze'); else if (want === 'haze' && (!on || G.me.car || G.busy === 'cut')) tune(null); }
   const calm = n => { const l = G.mods.law; if (!l?.level) return false; if (l.level > n) return false; l.clear?.(); return true; };
   const jab = s => { ui()?.flash?.(s); G.emit('shake', { size: .5 }); };
   const today = () => Math.floor(Date.now() / 864e5);
@@ -41,10 +50,10 @@ export function createShops(G, P) {
 
   async function donuts() {
     const list = [
-      ['Regular coffee', 'Four sugars. That is regular', 3, () => { heal(12); say('mack', 'Hot. Bad. Perfect.'); }],
-      ['Boston cream', 'Feels like a hug from a bank teller', 5, () => { heal(30); toast('Health up', 'heart', 'good'); }],
-      ['The Trash Cruller', 'Every donut, once more, with feeling', 12, () => { heal(100); sound('burp'); toast('Fully healed. Slightly haunted.', 'heart', 'good'); }],
-      ['A dozen for the cops', 'Lose up to 2 stars', 60, () => { if (calm(2)) { sound('cheer'); toast('Two dozen officers have lost interest in you.', 'star', 'good'); } else toast(G.mods.law?.level > 2 ? 'They took the donuts and kept the grudge.' : 'No cops around. You ate the dozen.', 'star'); heal(20); }],
+      ['Regular coffee', 'Four sugars. That is regular', 3, () => { food(12, 10); say('mack', 'Hot. Bad. Perfect.'); }],
+      ['Boston cream', 'Feels like a hug from a bank teller', 5, () => { food(30); toast('Health up', 'heart', 'good'); }],
+      ['The Trash Cruller', 'Every donut, once more, with feeling', 12, () => { food(100, 40); sound('burp'); toast('Fully healed. Slightly haunted.', 'heart', 'good'); }],
+      ['A dozen for the cops', 'Lose up to 2 stars', 60, () => { if (calm(2)) { sound('cheer'); toast('Two dozen officers have lost interest in you.', 'star', 'good'); } else toast(G.mods.law?.level > 2 ? 'They took the donuts and kept the grudge.' : 'No cops around. You ate the dozen.', 'star'); food(20, 25); }],
     ];
     const i = await ask("Mug o' Joe's", list.map(([label, sub, price]) => ({ label, sub, price, icon: 'heart' })), { who: 'joe', sub: 'Order fast. There is a guy behind you. There is always a guy.', close: 'Just the smell' });
     if (i < 0) return; if (!G.spend(list[i][2], list[i][0])) return; bought(list[i][0], 'food'); list[i][3]();
@@ -52,20 +61,20 @@ export function createShops(G, P) {
   async function mystery() {
     if (!G.spend(2, 'Mystery donut')) return; sound('splash', { vol: .4 }); await zzz(350); const n = G.keep('visits').mystery = (G.keep('visits').mystery || 0) + 1, r = Math.random();
     if (n === 3 || r < .1) { P.closet.win('donut'); return; }
-    if (r < .34) { sound('burp'); heal(15); toast('Clam jelly. You kind of like it.', 'heart', 'good'); } else if (r < .52) { const c = 5 + Math.floor(Math.random() * 40); G.pay(c, 'Money in a donut'); toast(`There was $${c} in it. Do not ask.`, 'cash', 'good'); } else if (r < .72) { sound('fart'); jab('#c8ff5a'); toast('Expired. So is your dignity.', 'question', 'bad'); G.emit('hurt', { by: 'donut', amount: 4 }); } else if (r < .88) { drunk = Math.max(drunk, 14); toast('Rum filling. It is nine in the morning somewhere.', 'star'); } else { sound('quack'); toast('It quacked. You both walk away.', 'question'); }
+    if (r < .34) { sound('burp'); heal(15); toast('Clam jelly. You kind of like it.', 'heart', 'good'); } else if (r < .52) { const c = 5 + Math.floor(Math.random() * 40); G.pay(c, 'Money in a donut'); toast(`There was $${c} in it. Do not ask.`, 'cash', 'good'); } else if (r < .72) { sound('fart'); jab('#c8ff5a'); toast('Expired. So is your dignity.', 'question', 'bad'); G.emit('hurt', { by: 'donut', amount: 4 }); } else if (r < .88) { night.sip(14); toast('Rum filling. It is nine in the morning somewhere.', 'star'); } else { sound('quack'); toast('It quacked. You both walk away.', 'question'); }
   }
   async function photo() { if (!G.spend(5, 'Souvenir photo')) return; sound('camera'); ui()?.flash?.('#ffffff'); crowd()?.cheer(1.2); await zzz(300); toast(pick(['You are now legally a cruller.', 'Eyes closed. Again.', 'That one is going on the wall of shame.']), 'camera', 'good'); }
 
   async function bar() {
     const list = [
-      ['Sully Lager', 'It is beer', 6, () => { heal(8); tipsy(16); }], ['Dumpster Water', 'House cocktail. Glows', 14, () => { heal(18); tipsy(34); sound('burp'); }], ['Pickled egg', 'From the jar. THE jar', 1, () => { Math.random() < .5 ? (heal(25), toast('Delicious. This scares you.', 'heart', 'good')) : (sound('fart'), G.emit('hurt', { by: 'egg', amount: 6 }), toast('That egg could vote.', 'question', 'bad')); }], ['Buy the regulars dinner', 'They will talk about it for years', 120, () => { crowd()?.cheer(4); sound('cheer'); mem.round++; toast(`Loved at Sully's: ${mem.round} time${mem.round > 1 ? 's' : ''}`, 'heart', 'good'); }], ['Glass of water', 'Sobers you up. Shame included', 0, () => { drunk = 0; toast('Everyone saw you order that.', 'heart'); }]];
+      ['Sully Lager', 'It is beer', 6, () => { heal(8); tipsy(16); }], ['Dumpster Water', 'House cocktail. Glows', 14, () => { heal(18); tipsy(34); sound('burp'); }], ['Pickled egg', 'From the jar. THE jar', 1, () => { Math.random() < .5 ? (food(25), toast('Delicious. This scares you.', 'heart', 'good')) : (sound('fart'), G.emit('hurt', { by: 'egg', amount: 6 }), toast('That egg could vote.', 'question', 'bad')); }], ['Buy the regulars dinner', 'They will talk about it for years', 120, () => { crowd()?.cheer(4); sound('cheer'); mem.round++; toast(`Loved at Sully's: ${mem.round} time${mem.round > 1 ? 's' : ''}`, 'heart', 'good'); }], ['Glass of water', 'Sobers you up. Shame included', 0, () => { night.water(); toast('Everyone saw you order that.', 'heart'); }]];
     const i = await ask("Sully's", list.map(([label, sub, price]) => ({ label, sub, price, icon: 'heart' })), { who: 'sully', sub: 'Cash only. No tabs. Especially not you.', close: 'Just sitting' });
     if (i < 0) return; if (list[i][2] && !G.spend(list[i][2], list[i][0])) return; bought(list[i][0], 'drink'); list[i][3]();
   }
-  const tipsy = s => { drunk = Math.min(80, drunk + s); };
+  const tipsy = s => night.sip(s), food = (n, k = 14) => { heal(night.food(n)); night.eat(k); };
   async function darts() {
     const w = await wager('Darts for money', 'sully', [['Kevin', 'Cannot find the board', 20, 'kevin'], ['Fitzy', 'Cheats, badly', 100, 'fitzy'], ['Sully himself', 'He owns the board', 500, 'sully']], 'Two rounds, three darts each. High score takes it all.');
-    if (!w || !G.spend(w[2], 'Darts bet')) return; const r = await (await games()).darts(G, { rival: w[3], drunk: Math.min(1, drunk / 40), sound });
+    if (!w || !G.spend(w[2], 'Darts bet')) return; const r = await (await games()).darts(G, { rival: w[3], drunk: Math.min(1, night.drunk / 60), sound });
     if (r.win) { G.pay(w[2] * 2, `Beat ${w[0]} at darts`); sound('coin'); crowd()?.cheer(3); toast(`+$${w[2]} from ${w[0]}`, 'cash', 'good'); } else if (r.tie) { G.pay(w[2], 'Darts tie'); toast('Tie. Bets back.', 'cash'); } else if (!r.quit) say('sully', 'The wall\'s undefeated.');
     G.emit('game', { id: 'darts', win: !!r.win, score: r.you, rival: w[3] });
   }
@@ -98,11 +107,11 @@ export function createShops(G, P) {
 
   async function nana() {
     const i = await ask("Nana Dot's kitchen", [{ label: 'Eat something', sub: 'Not a question. Full health', price: 0, icon: 'heart' }, { label: 'Save and take a nap', sub: 'Everything kept. Plastic on the couch', price: 0, icon: 'flag' }, { label: 'Ask Nana for advice', sub: 'You will regret the volume', price: 0, icon: 'speech' }, { label: "Slip a twenty in Nana's purse", sub: 'She will know', price: 20, icon: 'cash' }], { who: 'dot', close: 'Love you, bye' });
-    if (i === 0) await sauce(); else if (i === 1) { await ui()?.fade?.(true, .5); heal(100); drunk = 0; G.dirty(); G.emit('save', {}); await zzz(700); await ui()?.fade?.(false, .5); toast('Saved. You smell like garlic.', 'flag', 'good'); }
+    if (i === 0) await sauce(); else if (i === 1) { await ui()?.fade?.(true, .5); heal(100); night.nap(); G.dirty(); G.emit('save', {}); await zzz(700); await ui()?.fade?.(false, .5); toast('Saved. You smell like garlic.', 'flag', 'good'); }
     else if (i === 2) await say('dot', pick(['Never trust a man in a clean truck.', 'If a cop asks, you were here. Eating. You had seconds.', 'Loan sharks are like pasta. Hot water, ten minutes, they go soft.', 'Buy low, sell high, and hide it in the freezer behind the peas.', 'That Chip? I changed his father. Ugly then too.', 'You want respect in this town? Double-park with confidence.']));
     else if (i === 3 && G.spend(20, "Nana's purse")) { sound('coin'); mem.gift = (mem.gift || 0) + 1; say('dot', mem.gift % 3 ? 'I saw that. You\'re my favorite. Don\'t tell Fitzy.' : 'Again with the twenties? Fine. When I go, you get the good lamp.'); }
   }
-  async function sauce() { sound('splash', { vol: .4 }); await zzz(300); heal(100); drunk = 0; toast('Full health. Full everything.', 'heart', 'good'); say('dot', pick(['Too much? What\'s too much? Hold the plate up.', 'You\'re skin and bones and bad decisions.', 'You want the secret? I was angry at your grandfather when I made it.'])); }
+  async function sauce() { sound('splash', { vol: .4 }); await zzz(300); food(100, 110); toast('Full health. Full everything.', 'heart', 'good'); say('dot', pick(['Too much? What\'s too much? Hold the plate up.', 'You\'re skin and bones and bad decisions.', 'You want the secret? I was angry at your grandfather when I made it.'])); }
   const stash = () => { const d = today(); mem.last ||= d; const n = Math.min(14, d - mem.last); if (n > 0 && mem.safe) { const got = Math.round(mem.safe * (1.02 ** n - 1)); mem.safe += got; mem.last = d; G.dirty(); return got; } mem.last = d; return 0; };
   async function safe() {
     const grew = stash();
@@ -152,23 +161,26 @@ export function createShops(G, P) {
     joes: { joe: donuts, mystery, photo }, sullys: { sully: bar, darts, bell, juke: jukebox, scratch, kevin: async () => { await say('kevin', pick(KEVIN)); } }, lou: { lou: guns, junk, shark }, threads: { till: threads, hats, mirror },
     nana: { dot: nana, sauce, closet: () => P.closet.wardrobe(), safe, cards, candle }, prof: { prof: lab, coil, robot }, club: { bar: clubbar, dance: floor, dj, sticky }, barber: { chair: cut, vinny: async () => { await say('vinny', pick(GOSSIP)); }, tonic },
   };
-  ACT.joes2 = ACT.joes;
+  ACT.joes2 = ACT.joes; const bars = createBars(G, P, { ask, say, toast, sound, night, food, heal, bought, crowd, games, mem }); for (const id of ['musket', 'lowbridge', 'raindelay']) ACT[id] = bars[id]; const green = createGreen(G, P, { ask, say, toast, sound, night, food, heal, bought, mem }); const tkey = createKey(G, P, { ask, say, toast, sound, mem }); Object.assign(ACT, green.acts, tkey.acts);
+  let north = null, asked = null;
+  const home = createNanaHome(G, P);
+  const northend = () => asked ||= import('./places-northend.js').then(m => north = m.createNorthend(G, P, { ask, toast, say, sound, heal, crowd, bought, tipsy, mem, zzz, pick, today, calm }), e => { asked = null; throw e; });
 
   function badge() { const n = Object.values(mem.gear).reduce((a, b) => a + b, 0); phone(); ui()?.phone?.badge?.('gadgets', 0); return n; }
   function phone() {
     const ph = ui()?.phone; if (!ph?.app) return;
-    ph.app('gadgets', { name: 'Gadgets', icon: 'nitro', colour: '#2aa7b8', order: 4, open(b) { const have = GADGETS.filter(g => mem.gear[g.id] > 0); if (!have.length) { b.innerHTML = '<p class="empty">No gadgets. Prof sells them out of a basement by MIT. Bring cash and eyebrows.</p>'; return; } for (const g of have) ph.row(b, { title: `${g.name} x${mem.gear[g.id]}`, sub: g.sub, word: 'Use', act: () => { ph.close(); gadget(g.id); } }); } });
+    ph.app('gadgets', { name: 'Gadgets', icon: 'nitro', colour: '#2aa7b8', order: 4, open(b) { const have = GADGETS.filter(g => mem.gear[g.id] > 0); if (mem.cannoli > 0) ph.row(b, { title: `Cannoli x${mem.cannoli}`, sub: 'Eat one, or walk up to somebody and give it away', word: 'Eat', act: () => { ph.close(); northend().then(n => n.snack()); } }); green.rows(b, ph); tkey.rows(b, ph); if (!have.length && !green.own().length && !mem.gear.tkey && !(mem.cannoli > 0)) { b.innerHTML = '<p class="empty">No gadgets. Prof sells them out of a basement by MIT. Bring cash and eyebrows.</p>'; return; } for (const g of have) ph.row(b, { title: `${g.name} x${mem.gear[g.id]}`, sub: g.sub, word: 'Use', act: () => { ph.close(); gadget(g.id); } }); } });
   }
-  G.on('ready', phone); G.on('busted', () => { drunk = 0; }); G.on('home', () => { if (ray > 0) sizes(hush); });
+  G.on('ready', phone); G.on('home', () => { if (ray > 0) sizes(hush); });
   function sizes(k) { for (const a of G.life?.people?.all || []) { a.full ??= a.size; a.size = k ? a.full * k : a.full; } }
 
   return {
-    act: (id, a) => ACT[id]?.[a], label: (id, a) => a.label, gadget, gear: mem.gear, mem, get drunk() { return drunk; }, tipsy,
-    greet(p, n) { const h = HELLO[p.id]; fx.on(p.id, inside.on?.group); tune(TUNE[p.id] || null); if (BUZZ[p.id]) buzz = G.mods.sound?.loop?.('crowd', { vol: BUZZ[p.id] }); if (!h || G.busy || G.params.has('hush')) return; const id = p.id, t = h[1][(n - 1) % h[1].length]; setTimeout(() => { if (P.now?.id === id && !P.busy && !G.busy) say(h[0], t, { ms: 2600 }); }, 900); },
-    bye(p) { fx.off(); tune(null); mine = null; buzz?.stop(); buzz = null; party = 0; },
+    act: (id, a) => NORTH.has(id) ? async () => (await northend()).act(id, a)?.() : ACT[id]?.[a], label: (id, a) => north?.label(a) ?? a.label, northend, gadget, gear: mem.gear, mem, green, tkey, get drunk() { return night.drunk; }, night, tipsy,
+    greet(p, n) { if (NORTH.has(p.id)) northend().then(o => { if (P.now?.id === p.id) o.greet(p, n); }, e => console.error('north end', e)); const h = HELLO[p.id]; bars.welcome(p, n); green.welcome(p); fx.on(p.id, inside.on?.group); tune(TUNE[p.id] || null); if (BUZZ[p.id]) buzz = G.mods.sound?.loop?.('crowd', { vol: BUZZ[p.id] }); if (!h || G.busy || G.params.has('hush')) return; const id = p.id, t = h[1][(n - 1) % h[1].length]; setTimeout(() => { if (P.now?.id === id && !P.busy && !G.busy) say(h[0], t, { ms: 2600, soft: true }); }, 900); },
+    bye(p) { north?.bye(); home.leave(); fx.off(); tune(null); mine = null; buzz?.stop(); buzz = null; party = 0; },
     tick(dt) {
-      fx.tick(dt);
-      if (drunk > 0) { drunk -= dt; wob += dt; const k = Math.min(1, drunk / 12); if (!G.me.car && !G.reduced && !P.busy) { G.state.yaw += Math.sin(wob * 1.3) * .0042 * k; G.state.pitch += Math.cos(wob * 1.9) * .0011 * k; } if (drunk <= 0) toast('Sober. It is worse.', 'heart'); }
+      fx.tick(dt); home.tick(); if (north) north.tick(dt); else if (mem.cannoli > 0) northend().catch(() => {});
+      night.tick(dt); green.tick(dt); tkey.tick(dt); mellow(dt);
       if (ray > 0 && (ray -= dt) <= 0) { sizes(0); toast('Everyone is normal size. More or less.', 'nitro'); } else if (ray > 0 && Math.floor(ray) !== Math.floor(ray + dt)) sizes(hush);
       if (party > 0) { party -= dt; if (Math.floor(party / 6) !== Math.floor((party + dt) / 6)) crowd()?.cheer(1.6); }
     },

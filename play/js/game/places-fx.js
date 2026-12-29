@@ -26,7 +26,14 @@ export function createFx(G) {
     const g = new T.Group(), c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, '#ffffffff'); r.addColorStop(1, '#ffffff00'); x.fillStyle = r; x.fillRect(0, 0, 64, 64); const map = new T.CanvasTexture(c), puffs = Array.from({ length: 5 }, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0, color: 0xfff4e4 })); s.userData.p = i / 5; g.add(s); return s; });
     return { g, tick(dt) { for (const s of puffs) { const p = s.userData.p = (s.userData.p + dt * .28) % 1; s.position.set(-1.44 + sin(p * 5 + s.id) * .05, 1.26 + p * .55, -6.9 + p * .05); s.scale.setScalar(.12 + p * .3); s.material.opacity = sin(p * PI) * .2; } } };
   }
-  const KIND = { club, prof: lab, nana: pot };
+  function smoke(list, col) {
+    const g = new T.Group(), c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, '#ffffffff'); r.addColorStop(.5, '#ffffff55'); r.addColorStop(1, '#ffffff00'); x.fillStyle = r; x.fillRect(0, 0, 64, 64); const map = new T.CanvasTexture(c), puffs = [];
+    for (const [px, y, z, n, rise, size, dim, pace] of list) for (let i = 0; i < n; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0, color: col, fog: false })); s.userData = { p: i / n, px, y, z, rise, size, dim, pace, k: i * 2.4 }; g.add(s); puffs.push(s); }
+    return { g, tick(dt) { for (const s of puffs) { const u = s.userData, p = u.p = (u.p + dt * u.pace) % 1; s.position.set(u.px + sin(p * 5 + u.k) * u.size * .35, u.y + p * u.rise, u.z + cos(p * 4 + u.k) * u.size * .35); s.scale.setScalar(u.size * (.35 + p * .9)); s.material.opacity = sin(p * PI) * u.dim; } } };
+  }
+  const parlour = () => smoke([[1.85, -1.95, -12.3, 4, .9, .3, .2, .13], [-1.12, -2.07, -12.85, 4, .9, .28, .2, .12], [-.6, -1.55, -13.74, 3, .7, .24, .18, .14], [.4, -1.0, -10.4, 3, .35, 2.4, .05, .03], [-1.4, -.95, -12.4, 3, .3, 2.6, .05, .025], [1.6, -1.05, -12.8, 3, .35, 2.4, .06, .03]], 0xe8d8c0);
+  const steam = () => smoke([[-2.3, 1.05, -8.98, 3, .8, .4, .22, .3], [-1.1, 1.05, -8.98, 3, .8, .4, .22, .27], [.1, 1.05, -8.98, 3, .8, .4, .22, .33]], 0xffffff);
+  const KIND = { club, prof: lab, nana: pot, sigari: parlour, giacomos: steam };
   return {
     on(id, room) { this.off(); const make = KIND[id]; if (!make || !room) return; let f = made.get(id); if (!f) { f = make(); f.g.name = 'Place effects'; f.g.userData.indoors = true; made.set(id, f); } f.g.position.copy(room.position); f.g.rotation.copy(room.rotation); f.g.visible = true; scene.add(f.g); live = f; },
     off() { if (live) scene.remove(live.g); live = null; beat = null; }, beat(b) { beat = b; last = t; },

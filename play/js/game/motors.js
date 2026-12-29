@@ -18,7 +18,7 @@ export function create(G) {
   const cars = createCars(G, { floor, fx, bars, prey });
   const dents = createDents(G, { fx, kinds: KINDS, floor: (x, z) => floor.at(x, z), visible: (x, z) => cars.visible(x, z), sims: { mine: () => cars.art, traffic: () => G.life?.traffic?.cars } }); if (G.params.has('nodents')) dents.on = false;
   let told = false; G.on('impact', e => { told = true; dents.hit(e); });
-  const shelf = new Map(); let mine = null, taking = false, target = null, lookAt = 0, shownNear = 0, arrow = null, shown = '', gripes = [], smashes = 0, wrapped = null;
+  const shelf = new Map(); let mine = null, took = null, lent = null, loan = false, taking = false, target = null, lookAt = 0, shownNear = 0, arrow = null, shown = '', gripes = [], smashes = 0, wrapped = null;
 
   const hot = {
     kind: () => { const s = G.session?.spec; return s?.look || s?.id || 'storrow-gt'; },
@@ -89,7 +89,7 @@ export function create(G) {
       G.session.drop(rig); return body;
     }
     if (!at || toast) { hot.mend(); put(rig); return null; }
-    const c = cars.make(shelfKey(rig.spec), at.x, at.z, at.heading, { rig, left: true, keep: true, onDrop(c) { put(c.rig); } }); if (!c) put(rig); return c;
+    const c = cars.make(shelfKey(rig.spec), at.x, at.z, at.heading, { rig, hp: max(.05, 1 - dmg), left: true, keep: true, onDrop(c) { put(c.rig); } }); if (!c) put(rig); return c;
   }
   function wear(spec, paint, tint) {
     const s = G.session; if (mine && (!spec?.street || mine.kindName !== spec.look)) { cars.free(mine); mine = null; }
@@ -97,21 +97,26 @@ export function create(G) {
   }
   async function swap(id, o = {}) {
     const spec = specOf(id), key = shelfKey(spec), s = G.session;
-    if (!s) { G.state.seat = { spec }; if (o.at) { const p = G.here(o.at); G.state.seat = { spec, x: p.x, z: p.z, heading: (o.yaw || 0) + p.turn }; await G.host.enterDrive(); G.host.setDrive(false); } return true; }
-    if (!o.force && shelfKey(s.spec) === key && !(spec && s.spec !== spec && typeof id === 'object')) { ride.repair(); return true; }
+    if (!s) { G.state.seat = { spec }; if (o.at) { const p = G.here(o.at); G.state.seat = { spec, x: p.x, z: p.z, heading: (o.yaw || 0) + p.turn }; await G.host.enterDrive(); G.host.setDrive(false); took = G.session?.rig || null; } return true; }
+    if (!o.force && shelfKey(s.spec) === key && !(spec && s.spec !== spec && typeof id === 'object')) { ride.repair(); if (!s.active && o.at) { const p = G.here(o.at); s.stand({ x: p.x, z: p.z, heading: (o.yaw || 0) + p.turn }); } keep(s); return true; }
     const was = await s.swap(takeOff(key) || spec); if (!was) return false;
     const stay = was.at, body = mine; mine = null; if (body) cars.free(body); hot.mend();
     if (was.rig.spec?.street) s.drop(was.rig); else put(was.rig);
     wear(s.spec, o.paint, o.tint); ride.repair();
     if (!s.active) { const p = o.at && G.here(o.at); if (p) s.stand({ x: p.x, z: p.z, heading: (o.yaw || 0) + p.turn }); else if (stay) s.stand({ x: stay.x, z: stay.z, heading: stay.heading }); }
-    G.emit('swap', { kind: hot.kind() }); return true;
+    keep(s); G.emit('swap', { kind: hot.kind() }); return true;
   }
+  function keep(s) { if (s.rig !== lent) took = s.rig; }
 
+  const YOURS = 1.3;
   function reach(x, z, r, yaw = null) {
-    let best = null, d = r; const look = (from, o, gap) => { if (gap >= r) return; let rank = gap; if (yaw != null) { const dx = o.x - x, dz = o.z - z, face = (dx * sin(yaw) - dz * cos(yaw)) / (hypot(dx, dz) || 1); if (gap > 1.6 && face < -.1) return; rank += (1 - face) * .9; if (target && target.o === o) rank -= .5; } if (rank < d + (yaw != null ? 1.8 : 0) && (!best || rank < best.rank)) best = { from, o, gap, rank }; };
-    const s = G.session, p = !G.mods.ui && s?.parked; if (p && p.key === G.key && !ride.me.wrecked && !ride.me.countdown) { parkedBox.x = p.x; parkedBox.z = p.z; parkedBox.h = p.heading; parkedBox.hl = s.outline.hl; parkedBox.hw = s.outline.hw; look('mine', p, gapTo(parkedBox, x, z) - .3); }
+    let best = null, d = r; const away = o => { const dx = o.x - x, dz = o.z - z; return (1 - (dx * sin(yaw) - dz * cos(yaw)) / (hypot(dx, dz) || 1)) * .9; };
+    const look = (from, o, gap) => { if (gap >= r) return; let rank = gap; if (yaw != null) { const turned = away(o); if (gap > 1.6 && turned > .99) return; rank += turned; if (o.left && !o.valet) rank -= YOURS; if (target && target.o === o) rank -= .5; } if (rank < d + (yaw != null ? 1.8 : 0) && (!best || rank < best.rank)) best = { from, o, gap, rank }; };
+    const s = G.session, p = s?.parked, own = p && p.key === G.key && !ride.me.wrecked && !ride.me.countdown; if (own) { parkedBox.x = p.x; parkedBox.z = p.z; parkedBox.h = p.heading; parkedBox.hl = s.outline.hl; parkedBox.hw = s.outline.hw; if (!G.mods.ui) look('mine', p, gapTo(parkedBox, x, z) - .3); }
+    if (own && G.city.one && G.mods.ui && yaw != null && s.nearParked(x, z, 5) && gapTo(parkedBox, x, z) < 1.4) return null;
     for (const c of cars.list) if (!c.driven && !c.wrecked && !(c.burn > 0) && !c.locked) look('actor', c, gapTo(c, x, z));
     if (cars.sim) for (const c of cars.sim.list) if (c.v < 10) look('traffic', c, gapTo(c, x, z));
+    if (best && own && G.mods.ui && yaw != null && s.nearParked(x, z, 5) && gapTo(parkedBox, x, z) + away(p) - YOURS < best.rank + (target ? 0 : .3)) return null;
     return best;
   }
   function nameFor(t) { if (t.from === 'mine') return 'your ride'; return t.o.name || describe(nameOf(t.o)).name; }
@@ -133,7 +138,7 @@ export function create(G) {
       else {
         const was = await G.session.swap(rig || takeOff(shelfKey(spec)) || spec); leave(was); mine = body; ride.me.damage = 0; ride.me.wrecked = false; ride.me.countdown = 0; G.state.seat = seat; await G.host.enterDrive();
       }
-      if (t.from === 'actor' && c.model) { c.rig = null; c.onDrop = () => {}; if (rig) c.group = null; cars.free(c); }
+      loan = false; lent = null; took = G.session?.rig || null; if (t.from === 'actor' && c.model) { if (!rig && c.group && took) { Object.assign(took.carGroup.userData, { body: took.body, materials: took.mats, wheels: took.wheels }); dents.move(c.group, took.carGroup); } c.rig = null; c.onDrop = () => {}; if (rig) c.group = null; cars.free(c); }
       ride.me.damage = max(0, min(.8, 1 - hp)); if (moving > 1 && G.session) { G.session.car.vx = moving * .6; }
       G.emit('steal', { kind: id, name: describe(id).name, from: t.from, occupied: !!occupied, spot: G.there(x, z) }); return true;
     } catch (e) { console.error('game motors steal', e); return false; } finally { taking = false; }
@@ -141,7 +146,7 @@ export function create(G) {
   async function evict(x, z, h, moving) {
     const lx = -cos(h), lz = -sin(h), at = { x: x + lx * 1.9 - sin(h) * 1.2, z: z + lz * 1.9 + cos(h) * 1.2 }, far = { x: x + lx * 4.5 - sin(h) * 9, z: z + lz * 4.5 + cos(h) * 9 };
     if (!gripes.length) gripes = GRIPES.slice().sort(() => random() - .5); const line = gripes.pop();
-    const secs = G.mods.sound?.speak?.(line, { who: 'driver' }) || 0; G.mods.ui?.toast?.(line, { icon: 'angry', ms: Math.max(2600, secs * 1000 + 400) });
+    const secs = G.mods.sound?.speak?.(line, { who: 'driver' }) || 0; G.mods.ui?.toast?.(line, { icon: 'angry', soft: true, ms: Math.max(2600, secs * 1000 + 400) });
     const who = await G.mods.cast?.spawn?.('jogger', { spot: G.there(at.x, at.z), yaw: h + 1.4 }); if (!who) return;
     who.play?.(moving > 3 ? 'fall' : 'wave'); G.after(1.8, () => { who.play?.('point'); who.face?.(G.there(G.me.x, G.me.z)); }); G.after(4, () => who.to?.(G.there(far.x, far.z), { speed: 2.4 })); G.after(14, () => who.free?.());
   }
@@ -173,7 +178,9 @@ export function create(G) {
     else {
       if (!s.hook) { s.hook = ride.hook; ride.hook.seat(); }
       if (s.spec?.street && !mine) wear(s.spec); if (mine && !s.spec?.street) { cars.free(mine); mine = null; }
-      const p = s.parked, away = !s.active && (!p || p.key !== G.key);
+      if (loan) { loan = false; lent = s.rig; took = null; }
+      const ui = G.mods.ui, real = s.rig === took || s.rig === lent; if (!real && (!ui || ui.screen === 'play')) { if (s.active) took = s.rig; else if (s.parked) s.unpark(); }
+      const p = s.parked, away = !s.active && !p?.here;
       if (mine) {
         mine.hidden = away; if (!away) {
           const c = s.car, L = ride.lift, at = s.active ? c : { x: p.x, z: p.z, heading: p.heading }; if (!s.active && !L.live) floor.ride(L, 0, at.x, at.z, at.heading, 0);
@@ -181,7 +188,7 @@ export function create(G) {
           mine.spin += (c.wRL + c.wRR) * .5 * mine.R * dt * (s.active ? 1 : 0); mine.brake = s.active && (s.input.brake > .08 || s.input.handbrake); mine.v = abs(c.vx); mine.vx = s.active ? sin(at.heading) * c.vx : 0; mine.vz = s.active ? -cos(at.heading) * c.vx : 0;
         }
       }
-      prey.box = !s.active && p && p.key === G.key ? Object.assign(parkedBox, { x: p.x, z: p.z, h: p.heading, hl: s.outline.hl, hw: s.outline.hw }) : null;
+      prey.box = !s.active && p?.here ? Object.assign(parkedBox, { x: p.x, z: p.z, h: p.heading, hl: s.outline.hl, hw: s.outline.hw }) : null;
     }
     const m = G.me, c = s?.active ? s.car : null; prey.car = !!c; prey.x = c ? c.x : m.x; prey.z = c ? c.z : m.z; prey.h = c ? c.heading : m.yaw; prey.hl = c ? s.outline.hl : .4; prey.hw = c ? s.outline.hw : .4;
     if (c) { const f = sin(c.heading), k = -cos(c.heading); prey.vx = f * c.vx + k * c.vy; prey.vz = k * c.vx - f * c.vy; prey.speed = hypot(c.vx, c.vy); } else { prey.vx = prey.vz = 0; prey.speed = 0; }
@@ -204,13 +211,13 @@ export function create(G) {
     wreck: ride.wreck, repair: ride.repair, hurt: (n, by) => ride.hurt(n), boost: ride.boost, shake: ride.shake,
     boom: (spot, power = 1, by) => { const p = G.here(spot); cars.boom(p.x, p.z, floor.at(p.x, p.z), null, by, power); },
     tune(o) { Object.assign(ride.me, o); }, paint(colour) { if (mine) { mine.fresh = mine.paint = paintOf(colour); cars.dress(mine); return true; } return false; },
-    get current() { return G.session && G.me.car ? hot.kind() : null; },
     async lend() {
       const s = G.session, shop = G.mods.garage, race = G.busy === 'race', here = s ? shelfKey(s.spec) : 'storrow-gt'; if (G.state.seat || G.busy && !race || shop?.has?.(here) || here !== 'storrow-gt' && !(race && here === 'southie-smidge')) return;
-      const id = shop?.owned?.().includes(shop.current) ? shop.current : race ? 'pike-rally' : 'southie-smidge'; await swap(id);
+      if (s && !ride.me.wrecked && (s.rig === took || !race && s.nearParked(G.state.x, G.state.z))) return;
+      const id = shop?.owned?.().includes(shop.current) ? shop.current : race ? 'pike-rally' : 'southie-smidge'; await swap(id); loan = true;
     },
-    async none() { const s = G.session; if (!s || s.active) return; await swap('storrow-gt'); s.unpark(); s.rig.carGroup.visible = false; },
-    get damage() { return ride.me.damage; }, get tank() { return ride.me.tank; }, set tank(v) { ride.me.tank = max(0, min(1, v)); }, get boosting() { return ride.me.boosting; }, get air() { return ride.lift.air; }, get drifting() { return ride.trick.drift; }, get wrongway() { return ride.trick.wrong?.told || false; }, get wrecked() { return ride.me.wrecked; }, get current() { return hot.kind(); }, get vehicle() { return hot.kind(); },
+    async none() { const s = G.session; if (!s || s.active) return; await swap('storrow-gt'); s.unpark(); s.rig.carGroup.visible = false; took = lent = null; },
+    get damage() { return ride.me.damage; }, get tank() { return ride.me.tank; }, set tank(v) { ride.me.tank = max(0, min(1, v)); }, get boosting() { return ride.me.boosting; }, get air() { return ride.lift.air; }, get drifting() { return ride.trick.drift; }, get wrongway() { return ride.trick.wrong?.told || false; }, get wrecked() { return ride.me.wrecked; }, get current() { const s = G.session; return s && (s.active || s.rig === took || s.rig === lent) ? hot.kind() : null; }, get vehicle() { return hot.kind(); },
     valet: cars.valet, clear() { for (const c of [...cars.list]) if (!c.driven && !c.keep) cars.free(c); }, ready: cars.loading, debug: { cars, ride, fx, floor, prey, get mine() { return mine; }, crumple },
   };
 }

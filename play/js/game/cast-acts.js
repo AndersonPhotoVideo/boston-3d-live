@@ -68,8 +68,12 @@ export const ACTS = {
   cower(o, a, t) { o.crouch = .30; L(o, 1, .05, .34, -.14, 1.3); R(o, 1, .05, .36, -.10, 1.3); o.nod = -.5; o.dx = .012 * sin(a.t * 34); o.rate = 12; },
   hands(o, a, t) { L(o, 1, .30, .47, -.14, 1.2); R(o, 1, .30, .47, -.14, 1.2); o.dx = .01 * sin(a.t * 13); o.rate = 12; },
   ride(o, a, t) { a.sitTo = 1; const g = a.rein || 0; L(o, 1, .05, -.17 + .05 * g, -.31, .5); R(o, 1, .05, -.17 + .05 * g, -.31, .5); o.F[0] = -.29; o.F[3] = .29; o.F[1] = o.F[4] = .13; o.F[2] = o.F[5] = a.stirrup || .62; o.lean = a.rideLean || 0; },
+  hamper(o, a, t) { a.sitTo = 1; const s = a.sway || 0, j = .012 * sin(t * 23); L(o, 1, .17, -.36 + j, -.20, .5); R(o, 1, .17, -.36 - j, -.20, .5); o.F[0] = .02; o.F[3] = -.02; o.F[1] = o.F[4] = .60; o.F[2] = .52 + j; o.F[5] = .52 - j; o.lean = -.16; o.chest = -.16 * s; o.look = .1 * s; o.nod = -.12; },
   steer(o, a, t) { a.sitTo = 1; L(o, 1, .13, .02, -.42, .5); R(o, 1, .13, .02, -.42, .5); o.F[1] = o.F[4] = .55; o.F[2] = o.F[5] = .05; },
+  push(o, a, t) { const h = a.haste || 0, w = a.load || 0; L(o, 1, .21, -.31 + .03 * h, -.40 - .05 * h, .75); R(o, 1, .21, -.31 + .03 * h, -.40 - .05 * h, .75); o.lean = .07 + .13 * h + .07 * w; o.crouch = .02 + .03 * w; o.nod = -.03 - .1 * h; o.rate = 14; },
+  fetch(o, a, t) { const w = bell(a.reach ?? 9, 0, .1, .2, .5), i = .015 * sin(t * 2.3); L(o, 1, .16, -.16 + i, -.34 - .24 * w, .8); R(o, 1, .12, -.14 - i - .10 * w, -.36 - .30 * w, .8); o.lean = .12 + .2 * w; o.nod = -.3; o.crouch = .04 + .04 * w; o.rate = 26; },
+  stir(o, a, t) { STANCE.hip?.(o); R(o, 1, .1 + .09 * sin(t * 3), -.1, -.36 + .07 * cos(t * 3), 1); o.nod = -.2; },
   lean(o, a, t) { o.lean = -.09; STANCE.crossed(o); o.F[4] = .10; o.look = .25 * sin(a.t * .5 + a.seed); },
 };
-export const LOOPS = new Set(['idle', 'talk', 'argue', 'text', 'drunk', 'phone', 'sit', 'dance', 'floss', 'cower', 'hands', 'ride', 'steer', 'lean', 'aim', 'guard', 'windup']);
+export const LOOPS = new Set(['idle', 'stir', 'talk', 'argue', 'text', 'drunk', 'phone', 'sit', 'dance', 'floss', 'cower', 'hands', 'ride', 'steer', 'lean', 'aim', 'guard', 'windup', 'push', 'hamper', 'fetch']);
 export { mix, sat, smooth, bell };

@@ -29,9 +29,9 @@ const { PI, sin, cos, min, max, hypot, floor, random, atan2 } = Math;
 const pick = l => l[floor(random() * l.length)];
 let style = null;
 
-function board(G, name, { pause = true, cls = '' } = {}) {
+export function board(G, name, { pause = true, cls = '' } = {}) {
   if (!style) { style = document.createElement('style'); style.textContent = CSS; document.head.append(style); }
-  const el = document.createElement('div'), ui = G.mods.ui; el.className = 'pg ' + cls; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', name);
+  const el = document.createElement('div'), ui = G.mods.ui; ui?.hush?.(); el.className = 'pg ' + cls; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', name);
   const quit = document.createElement('button'); quit.className = 'pg-quit'; quit.type = 'button'; quit.textContent = 'Quit'; el.append(quit);
   const B = { el, quit: () => {}, over: false, close() { if (B.over) return; B.over = true; removeEventListener('keydown', key, true); ui?.unlayer ? ui.unlayer(el) : el.remove(); setTimeout(() => el.remove(), 400); }, keys: null,
     top(...t) { let d = el.querySelector('.pg-top'); if (!d) { d = document.createElement('div'); d.className = 'pg-top'; el.append(d); } while (d.children.length < t.length) d.append(document.createElement('b')); t.forEach((v, i) => { const s = Array.isArray(v) ? v[0] : v; if (d.children[i].textContent !== s) d.children[i].textContent = s; d.children[i].className = Array.isArray(v) && v[1] ? 'on' : ''; }); },
@@ -42,13 +42,13 @@ function board(G, name, { pause = true, cls = '' } = {}) {
   if (ui?.layer) ui.layer(el, { name: 'game-' + name, close: () => B.quit(), pause }); else document.body.append(el);
   return B;
 }
-function sheet(B) {
+export function sheet(B) {
   const c = document.createElement('canvas'), g = c.getContext('2d'); B.el.prepend(c);
   const S = { c, g, w: 0, h: 0, fit() { const r = min(2, devicePixelRatio || 1), w = innerWidth, h = innerHeight; if (S.w !== w || S.h !== h || S.r !== r) { S.w = w; S.h = h; S.r = r; c.width = w * r; c.height = h * r; } g.setTransform(r, 0, 0, r, 0, 0); } };
   return S;
 }
-const loop = (B, fn) => { let was = performance.now(); const step = now => { if (B.over) return; const dt = min(.05, (now - was) / 1000); was = now; fn(dt, now / 1000); requestAnimationFrame(step); }; requestAnimationFrame(step); };
-const zzz = ms => new Promise(r => setTimeout(r, ms));
+export const loop = (B, fn) => { let was = performance.now(); const step = now => { if (B.over) return; const dt = min(.05, (now - was) / 1000); was = now; fn(dt, now / 1000); requestAnimationFrame(step); }; requestAnimationFrame(step); };
+export const zzz = ms => new Promise(r => setTimeout(r, ms));
 
 const N = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
 export function score(x, y) {

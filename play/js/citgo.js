@@ -5,6 +5,7 @@
 // citgoSign(THREE, feature, kit) draws the lattice into kit.g (a GB for metal) and returns the face meshes;
 // setCitgoGlow(0..1) lights the faces (0 by day, 1 at night).
 import { onTod } from './night.js';
+import { share } from './squeeze.js';
 let faceMat = null, texture = null;
 export const setCitgoGlow = night => { if (faceMat) faceMat.emissiveIntensity = .35 + 1.6 * night; };
 
@@ -26,7 +27,7 @@ function paint(THREE) {
   g.strokeStyle = '#8fb8ff'; g.lineWidth = 8; const r = 130, m = 22;                                            // and round the border
   g.beginPath(); g.moveTo(m + r, m); g.arcTo(S - m, m, S - m, S - m, r); g.arcTo(S - m, S - m, m, S - m, r); g.arcTo(m, S - m, m, m, r); g.arcTo(m, m, S - m, m, r); g.closePath(); g.stroke();
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+  return share(t);
 }
 
 function roundRect(THREE, hw, hh, r) {

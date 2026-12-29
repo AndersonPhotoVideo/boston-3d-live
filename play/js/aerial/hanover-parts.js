@@ -1,5 +1,7 @@
 import { LETTERS } from './northend-letters.js';
+import { fascia, bracket, drain, meters, tins, clay, crates, bench } from './worn.js';
 import { Shop, paint, facing, along, shift, rect, rim, menu, beam, front, xyz, SURF, CAFE, CASES, SHELVES } from './northend-parts.js';
+import { HOURS } from './hanover-data.js';
 
 LETTERS.slab = { cap: 350, g: {
   ' ': [140, ''],
@@ -10,16 +12,19 @@ LETTERS.slab = { cap: 350, g: {
 } };
 
 export const GOLD = '#e2b84f', BRASS = '#c9a75a', IRON = '#1b1b1c', STONE = '#b9b2a4', LEAF = ['#3f5f35', '#4c6b3a', '#2f4d2c'];
+export { fascia, bracket, drain, meters, tins, clay, crates, bench };
 export { Shop, paint, facing, along, shift, rect, rim, menu, beam, front, xyz, SURF, CAFE, CASES, SHELVES };
 
 export function row(k, list) {
-  let S = null, G = null, P = null;
-  for (const [line, deep, draw, gap = .1] of list) {
-    S = new Shop(k, line, deep, gap);
-    if (G) { S.signs = G; S.panes = P; } else { G = S.signs; P = S.panes; }
+  let S = null, G = null; const P = [];
+  for (const [line, deep, draw, gap = .1, worn = false] of list) {
+    S = new Shop(k, line, deep, gap); S.worn = worn;
+    if (G) S.signs = G; else G = S.signs;
+    S.closing = HOURS.get(line) ?? S.closing;
+    S.panes = P[+worn] ||= S.panes;
     draw(S, G, S.f, S.L);
   }
-  S.done();
+  S.done(P[1], P[0]);
 }
 
 export function plan(s0, s1, text, pier = .3, end = pier) {
@@ -63,7 +68,7 @@ export function panels(S, f, list, y0, y1, col, edge = col) {
   }
 }
 const MOULD = { small: [[0, -.08], [.07, -.08], [.12, .04], [0, .06]], wood: [[0, -.2], [.06, -.2], [.1, -.06], [.24, .04], [.24, .12], [0, .12]], bold: [[0, -.3], [.1, -.28], [.14, -.12], [.32, .02], [.32, .14], [0, .14]] };
-export const cornice = (S, y, col, kind = 'wood', line = S.line) => S.k.sweep(line, y, MOULD[kind], col, { closed: false });
+export const cornice = (S, y, col, kind = 'wood', line = S.line) => S.k.sweep(line, y, MOULD[kind], col, { closed: false, finish: S.worn ? SURF.WORN : 0 });
 export function dentils(S, f, y, col, s0 = .1, s1 = f.L - .1, step = .2) { if (S.near) for (let s = s0; s < s1; s += step) S.box(s, s + step * .5, .02, .12, y, y + .09, col, { f }); }
 
 export function board(S, f, s0, s1, y0, y1, col, edge, { d = .1, lip = .05 } = {}) {
@@ -198,3 +203,20 @@ export function wares(S, i, p, kind, sill = .55) {
 export const pool = (S, col = '#ffd39a', power = .42, i = 0) => { const f = S.F[i]; S.signs.pool(f, f.L / 2, 1.2, f.L * 1.12, 3.4, col, power); };
 export const menus = (S, f, at, y = 1.55, d = .06) => { if (S.near) for (const s of at) { S.box(s - .17, s + .17, 0, d - .01, y - .25, y + .25, IRON, { f }); S.signs.board(facing(f, s, y, d), .3, .46, menu, { lit: .6 }); } };
 export const glassText = (S, i, p, y, h, lines, lit = .75) => S.signs.board(facing(S.F[i], (p.a + p.b) / 2, y, S.glass + .085), p.b - p.a - .2, h, sheet(lines), { lit });
+
+export const TOMATO = ['#c8323a', '#e07a2a', '#b8261f'], LEMON = ['#f2d02f', '#e8b82a', '#8fa83a'];
+export function dress(S, f, q, o = {}) {
+  const L = f.L, at = v => { if (typeof v !== 'string') return v < 0 ? L + v : v; const [i, t] = v.split(':').map(Number), p = q.w[i]; return p.a + (p.b - p.a) * t; };
+  if (o.fas) { const [col, trim, gild = null, y0 = 3.1, y1 = 3.8, s0 = .08, s1 = L - .08] = o.fas; fascia(S, f, s0, s1, y0, y1, col, trim, { d: .012, gild }); }
+  if (o.cor) cornice(S, 3.97, o.cor, 'small');
+  if (o.corbel) for (const s of o.on || [.1, -.1]) bracket(S, f, at(s), 3.4, 3.94, o.corbel, { w: .18 });
+  if (o.pier) piers(S, f, between(q.P, 0, L), { col: o.pier, w: .2 });
+  if (o.pan) panels(S, f, q.w.filter(p => p.t === 'w'), .08, (o.sill || .55) - .09, ...o.pan);
+  if (o.glow) { const [w, h = 1.1, y = 3.5, d = .022, power = .6] = o.glow; S.signs.halo(facing(f, L / 2, y, d), w, h, '#ffd9a0', power); }
+  if (o.drain != null) drain(S, f, at(o.drain), 3.98, o.pipe);
+  if (o.meters) meters(S, f, at(o.meters[0]), o.meters[1]);
+  if (o.tins) tins(S, f, at(o.tins[0]), o.tins[2] || .16, { n: o.tins[1], ...(o.reds ? { red: o.reds } : {}) });
+  for (const s of o.clay || []) clay(S, f, at(s), .27, { r: .16 + Math.abs(s * 7 % 3) * .015, tall: .4 + Math.abs(s * 5 % 3) * .07 });
+  if (o.crate) crates(S, f, at(o.crate[0]), .06, o.crate[1], o.crate[2]);
+  if (o.bench !== undefined) { const p = q.w[o.bench]; bench(S, f, p.a + .12, p.b - .12, .1, o.wood); }
+}

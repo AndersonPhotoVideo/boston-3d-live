@@ -1,4 +1,4 @@
-import { BUSTED, BOOKED, HURT, TICKETS, PAID, DONUTS, REFUSED, CHARGES, pick } from './law-words.js';
+import { BUSTED, BOOKED, HURT, TICKETS, PAID, DONUTS, REFUSED, CHARGES, SMELL, STEADY, WOBBLY, pick } from './law-words.js';
 
 const { sin, cos, min, max, round, random, PI } = Math;
 
@@ -50,10 +50,19 @@ export function createScenes(G, kit, law, units) {
     for (const f of units.feet) if (!f.down) { f.a.halt(); apart(f); }
     if (S.on || S.ticket) return; law.ticketing = true; const t = S.ticket = { done: false, x: G.me.x, z: G.me.z, k: G.key }, price = pockets(45 + 15 * law.save.tickets % 60), poor = price < 45, treat = 20;
     if (unit.car) unit.car.stop(); else { unit.a.halt(); unit.a.face('you'); unit.a.play('talk'); unit.guard = 60; }
+    if (G.me.car && night()?.drunk > 0 && !story()) return roadside(unit, t);
     const i = await say('cop', pick(TICKETS), { choices: [poor ? price ? `Empty my pockets ($${price})` : 'I have no money. None.' : `Pay the ticket ($${price})`, `Offer a donut ($${treat})`, 'Run'] });
     if (t.done) return; t.done = true; S.ticket = null; law.ticketing = false; if (unit.guard) unit.guard = 0;
     if (i === 0) { if (price) G.spend(price, 'Ticket'); law.save.tickets++; G.dirty(); law.clear(true); G.emit('ticket', { price }); say('cop', pick(PAID), { ms: 2200 }); }
     else if (i === 1) bribe(unit, treat); else { law.crime('run', null, { cop: true, level: 2 }); }
+  }
+  const night = () => G.mods.places?.shops?.night;
+  async function roadside(unit, t) {
+    const i = await say('cop', pick(SMELL), { choices: ['Take the test', 'Offer a donut ($20)', 'Run'] }); if (t.done) return; if (unit.guard) unit.guard = 0;
+    if (i !== 0) { t.done = true; S.ticket = null; law.ticketing = false; if (i === 1) bribe(unit, 20); else law.crime('run', null, { cop: true, level: 2 }); return; }
+    const r = await (await import('./places-night.js')).sobriety(G, { drunk: night().drunk, sound, test: window.sober }); if (t.done) return; t.done = true; S.ticket = null; law.ticketing = false; law.clear(true); G.emit('sobriety', { pass: r.pass });
+    if (r.pass) { say('cop', pick(STEADY), { ms: 3400 }); return; }
+    const price = pockets(120); if (price) G.spend(price, 'Roadside test'); law.save.tickets++; night().nap(); G.dirty(); G.host.setDrive(false); G.emit('ticket', { price }); say('cop', pick(WOBBLY), { ms: 4600 });
   }
   function bribe(unit, price = law.price()) {
     if (!G.spend(price, 'Donuts')) return false; const odds = [1, 1, .85, .6, .3, .1][law.level] ?? 1; law.save.bribes++; G.dirty();

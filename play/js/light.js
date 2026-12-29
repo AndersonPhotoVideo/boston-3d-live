@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { rest, through } from './sight.js';
+import { createWet, WET_MIX, WET_PARS } from './wet.js';
+import { createBloom, BLOOM_PARS, BLOOM_MIX } from './bloom.js';
 
 // The share of the depth range the near scene keeps; the rest is for the far city (js/aerial/far.js reserve()).
 export const DEPTH = .9;
@@ -49,6 +52,9 @@ float field(vec2 p){
 `;
 
 export function lightCity(scene, renderer, mobile) {
+  const tiled = new URLSearchParams(location.search).get('city') === 'one';
+  const slim = mobile && new URLSearchParams(location.search).get('tex') !== 'plain';
+  if (slim) T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('step( compare, unpackRGBAToDepth( texture2D( depths, uv ) ) )', 'step( compare, texture2D( depths, uv ).r )');
   const sun = new T.DirectionalLight(0xffdbaf, 3.65);
   sun.castShadow = true;
   const size = 2048;
@@ -71,7 +77,7 @@ export function lightCity(scene, renderer, mobile) {
   wide.shadow.bias = -.0004;
   wide.shadow.normalBias = mobile ? .7 : .5;
   scene.add(sun,sun.target,fill,wide,wide.target);
-  const dir = new T.Vector3(), time = {value:0};
+  const dir = new T.Vector3(), shade = new T.Vector3(), time = {value:0};
   const FLOOD = mobile ? 3 : 8;
   const flood = {a:Array.from({length:FLOOD},()=>new T.Vector4()), b:Array.from({length:FLOOD},()=>new T.Vector4())};
   // Every default below is the golden-hour value the shaders used to hard-code, so nothing moves until js/tod.js changes it.
@@ -285,29 +291,45 @@ export function lightCity(scene, renderer, mobile) {
   let wideTime = 0, wideYaw = 0, stale = true;
   // Centre a light's shadow map on a point, in whole shadow-map pixels, or every shadow edge jumps each time it follows the viewer.
   function aim(light,x,y,z,radius,reach,size) {
-    const texel=2*radius/size, side=new T.Vector3(0,1,0).cross(dir).normalize(), rise=dir.clone().cross(side);
-    const at=new T.Vector3(x,y,z), a=at.dot(side), b=at.dot(rise);
+    const texel=2*radius/size, head=light.shadow.camera.up, side=head.clone().cross(shade);
+    if(side.lengthSq()<.04)side.set(0,1,0).cross(shade);
+    const rise=shade.clone().cross(side.normalize());head.copy(rise);
+    const at=new T.Vector3(x,y,z), pin=light.userData.pin||=at.clone(), way=at.clone().sub(pin), a=way.dot(side), b=way.dot(rise);
     at.addScaledVector(side,Math.round(a/texel)*texel-a).addScaledVector(rise,Math.round(b/texel)*texel-b);
+    pin.copy(at);
     light.target.position.copy(at);
-    light.position.copy(at).addScaledVector(dir,reach);
+    light.position.copy(at).addScaledVector(shade,reach);
   }
   function widen(x,y,z,yaw) {
-    const now=performance.now(), since=now-wideTime, moved=Math.hypot(x-wideAt.x,z-wideAt.z), lit=!wideDir.equals(dir), turned=Math.cos(yaw-wideYaw)<.86;   // trees are only drawn the way you look
-    if (!(moved>60 || lit&&since>120 || turned&&since>400 || stale&&since>2500)) return;
-    wideAt.set(x,y,z); wideDir.copy(dir); wideTime=now; wideYaw=yaw; stale=false;
+    const now=performance.now(), since=now-wideTime, moved=Math.hypot(x-wideAt.x,z-wideAt.z), slip=wideDir.dot(shade), lit=slip<.9999, turned=Math.cos(yaw-wideYaw)<.86;   // trees are only drawn the way you look
+    const ease=1+(api.rest||0);
+    if (!(moved>(ease>1?80:60) || lit&&since>120 || slip<.9999999&&since>4000 || !mobile&&since>500&&swept(wideDir)>.8 || turned&&since>400*ease || stale&&since>2500*ease)) return;
+    wideAt.set(x,y,z); wideDir.copy(shade); wideTime=now; wideYaw=yaw; stale=false;
     const c=wide.shadow.camera, reach=WIDE+360;
     c.left=c.bottom=-WIDE; c.right=c.top=WIDE; c.far=reach*2; c.updateProjectionMatrix();
     aim(wide,x,y,z,WIDE,reach,wideSize);
     wide.shadow.needsUpdate=true;
     renderer.shadowMap.needsUpdate=true;
   }
+  function depthOnly(side) {
+    const gl = renderer.getContext(), was = renderer.getRenderTarget(), depthTexture = new T.DepthTexture(side, side, T.UnsignedShortType);
+    const map = new T.WebGLRenderTarget(side, side, { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture });
+    renderer.setRenderTarget(map);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.deleteTexture(renderer.properties.get(map.texture).__webglTexture);
+    map.texture = depthTexture;
+    renderer.setRenderTarget(was);
+    return map;
+  }
+  if (slim) for (const l of [sun, wide]) { l.shadow.map = depthOnly(l.shadow.mapSize.x); l.shadow.camera.updateProjectionMatrix(); }
   const cast = renderer.shadowMap.render;
   let kept = null, split = false, due = true, keptAt = 0;
   const frameOf = t => renderer.properties.get(t).__webglFramebuffer;
   function copy(from, to) {
     const gl = renderer.getContext();
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frameOf(from));
-    gl.blitFramebuffer(0,0,size,size,0,0,size,size,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+    gl.blitFramebuffer(0,0,size,size,0,0,size,size,slim ? gl.DEPTH_BUFFER_BIT : gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frameOf(to));
   }
   function without(hidden, draw) {
@@ -316,6 +338,7 @@ export function lightCity(scene, renderer, mobile) {
     try { draw(); } finally { for (const o of shown) o.visible = true; }
   }
   renderer.shadowMap.render = function (lights, root, camera) {
+    rest();
     if (!split || !this.needsUpdate || root !== scene || !lights.includes(sun)) return cast.call(this, lights, root, camera);
     const still = [], moving = [];
     for (const o of scene.children) {
@@ -325,7 +348,7 @@ export function lightCity(scene, renderer, mobile) {
     if (due || !kept) {
       without(moving, () => cast.call(this, lights, root, camera));
       const was = renderer.getRenderTarget();
-      kept ??= new T.WebGLRenderTarget(size, size, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+      kept ??= slim ? depthOnly(size) : new T.WebGLRenderTarget(size, size, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
       renderer.setRenderTarget(kept);
       copy(sun.shadow.map, kept);
       renderer.setRenderTarget(was);
@@ -338,7 +361,8 @@ export function lightCity(scene, renderer, mobile) {
   };
   function position(x,y,z,overview,force,yaw=0,live=false) {
     if (force) stale=due=true;
-    const apart = mobile && live && !overview;
+    follow(force || split && Math.abs(x-lastX)+Math.abs(z-lastZ)>=9);
+    const apart = (mobile || tiled) && live && !overview;
     if (apart !== split) { split = apart; due = true; lastX = Infinity; if (!split) { kept?.dispose(); kept = null; } }
     if (!overview) widen(x,y,z,yaw);   // from the air the first map covers the whole district
     if (split && kept) {
@@ -360,8 +384,18 @@ export function lightCity(scene, renderer, mobile) {
     renderer.shadowMap.needsUpdate=true;
   }
   const still = new T.Vector3(), up = new T.Vector3(0,1,0);
-  let twist = 0;
-  function turn(a) { twist = a; dir.copy(still).applyAxisAngle(up, a); uniforms.skySpin.value.set(Math.cos(a),Math.sin(a)); lastX = Infinity; }
+  let twist = 0, shadeAt = 0, leanAt = -Infinity;
+  const swept = from => Math.acos(Math.min(1,from.dot(dir)))*60/Math.max(.004,dir.y*dir.y);
+  function point(a) { twist = a; dir.copy(still).applyAxisAngle(up, a); uniforms.skySpin.value.set(Math.cos(a),Math.sin(a)); }
+  function turn(a) { for (const l of [sun,wide]) l.shadow.camera.up.applyAxisAngle(up, a-twist); point(a); shade.copy(dir); lastX = Infinity; }
+  function lean(a) { if (Math.abs(a-twist) < 1e-4) return; point(a); leanAt = performance.now(); }
+  function follow(now) {
+    const slip = shade.dot(dir), t = performance.now();
+    if (slip > 1-1e-14 || !now && (mobile ? slip > .99999999 || slip > .99995 && t-shadeAt < (t-leanAt < 500 ? 120 : 1000) : swept(shade) < (large ? .4 : .027))) return;
+    shade.copy(dir); shadeAt = t; lastX = Infinity;
+  }
+  function carry(to) { for (const l of [sun,wide]) { const p = l.userData.pin; if (p) [p.x,p.z] = to(p.x,p.z); } }
+  function sweep(hx,angle,hz) { still.set(hx, Math.tan(angle*Math.PI/180), hz).normalize();point(twist); }
   function setAngle(angle) {
     still.set(-.942,Math.tan(angle*Math.PI/180),.336).normalize();turn(twist);
     sun.color.set(0xffd7ab).lerp(new T.Color(0xfff6e8),angle/65);
@@ -373,7 +407,7 @@ export function lightCity(scene, renderer, mobile) {
   // sun or moon elevation in degrees; the colour and intensity ramps follow it exactly as setAngle always did.
   const hi = new T.Color(), v3 = (u, a) => uniforms[u].value.fromArray(a);
   function look(p) {
-    still.set(p.hx, Math.tan(p.angle*Math.PI/180), p.hz).normalize();turn(twist);
+    sweep(p.hx, p.angle, p.hz);
     sun.color.setRGB(...p.sunLo).lerp(hi.setRGB(...p.sunHi), p.angle/65);
     sun.intensity = p.sunI0 + p.angle*p.sunIk;
     fill.color.setRGB(...p.fillSky); fill.groundColor.setRGB(...p.fillGround);
@@ -381,7 +415,6 @@ export function lightCity(scene, renderer, mobile) {
     for (const k of ['skyZenith','skyHorizon','skyHaze','skyGround','skyTint','skyBand','cloudTint','discTint','glintTint']) v3(k, p[k]);
     for (const k of ['cloudAmt','starAmt','waterDark','mirrorGain']) uniforms[k].value = p[k];
     uniforms.floodOn.value = p.flood > 0 ? 1 : 0;
-    lastX=Infinity;
   }
   // Up to FLOOD landmark floodlights: [{x,y,z,r,rgb:[r,g,b],i}]. Strength is scaled by the mode's flood amount.
   function setFloods(list, amount) {
@@ -391,30 +424,41 @@ export function lightCity(scene, renderer, mobile) {
       flood.b[i].set(f ? f.rgb[0]*f.i*amount : 0, f ? f.rgb[1]*f.i*amount : 0, f ? f.rgb[2]*f.i*amount : 0, 0);
     }
   }
-  return {wire,position,turn,still,get twist(){return twist;},water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD};
+  const api={wire,position,turn,lean,carry,sweep,still,get twist(){return twist;},water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD,rest:0};
+  return api;
 }
 
 // One depth-aware composite. Color and depth are POT. The viewport occupies
 // the lower left of the texture so portrait and landscape share one shader.
-export function composite(renderer,scene,camera,mobile) {
-  const hdr=renderer.extensions.has('EXT_color_buffer_float');
+export function surface(mobile) {
+  if(!mobile)return undefined;
+  const canvas=document.createElement('canvas');
+  const gl=canvas.getContext('webgl2',{alpha:true,depth:false,stencil:false,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'low-power',failIfMajorPerformanceCaveat:false});
+  return gl?.getExtension('EXT_color_buffer_float')?canvas:undefined;
+}
+const FINE=2048, MOST=1.5;
+export function composite(renderer,scene,camera,mobile,sharp) {
+  const hdr=renderer.extensions.has('EXT_color_buffer_float'), scales=mobile&&hdr&&sharp!=='off';
   renderer.toneMapping=T.ACESFilmicToneMapping;
   const u={ tColor:{value:null}, tDepth:{value:null}, scale:{value:new T.Vector2()}, texel:{value:new T.Vector2()},
             clip:{value:new T.Vector2(camera.near,camera.far)},
             // Time of day (js/tod.js). Defaults reproduce the golden-hour grade exactly.
             uHaze:{value:0}, uHazeSlow:{value:1}, uHazeCol:{value:new T.Vector3(.6,.7,.85)}, uSat:{value:.935},
-            uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1} };   // kept in step with the camera in render()
+            uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1}, uSpan:{value:1}, uTaps:{value:4},
+            ...(scales?{toneMappingExposure:{value:1}}:{}) };   // kept in step with the camera in render()
+  const wet=!mobile&&hdr&&new URLSearchParams(location.search).get('wet')!=='off'?createWet(renderer,camera,u,DEPTH):null;
+  const bloom=hdr?createBloom(renderer,u,mobile):null;
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,
     vertexShader:`varying vec2 p; uniform vec2 scale;
     void main(){p=uv*scale; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
-    #define WIDE_N ${mobile?4:8}
+    ${scales?'#include <tonemapping_pars_fragment>':''}
     uniform sampler2D tColor, tDepth;
     uniform vec2 scale, texel, clip;
-    uniform float uHaze, uHazeSlow, uSat, uGlowAt, uGlowGain, uWide, uWideAt;
-    uniform vec3 uHazeCol;
+    uniform float uHaze, uHazeSlow, uSat, uGlowAt, uGlowGain, uWide, uWideAt, uSpan, uTaps;
+    uniform vec3 uHazeCol;${wet?WET_PARS:''}${bloom?BLOOM_PARS:''}
     varying vec2 p;
     vec2 bound(vec2 q){return clamp(q,.5*texel,scale-.5*texel);}
     float z(vec2 q) {
@@ -426,14 +470,17 @@ export function composite(renderer,scene,camera,mobile) {
     void main(){
       float depth=z(p), ao=0.;
       if(depth<85.){
-        vec2 r=texel*clamp(72./depth,1.6,10.);
+        vec2 r=texel*uSpan*clamp(72./depth,1.6,10.);
         for(int i=0;i<4;i++){
+          float part=clamp(uTaps-float(i&1)*2.-float(i>>1),0.,1.);
+          if(part<=0.)continue;
           float a=float(i)*.785398;
           vec2 v=vec2(cos(a),sin(a))*r;
           float a1=depth-z(p+v), a2=depth-z(p-v);
           float fall=max(.4,.055*depth);
-          ao+=smoothstep(.012,.20,a1+a2)*(1.-smoothstep(fall,fall*3.,max(abs(a1),abs(a2))));
+          ao+=part*smoothstep(.012,.20,a1+a2)*(1.-smoothstep(fall,fall*3.,max(abs(a1),abs(a2))));
         }
+        ao*=4./uTaps;
       }
       vec3 c=rgb(p);
       vec3 a=rgb(p+texel*vec2(1.,0.)), b=rgb(p-texel*vec2(1.,0.));
@@ -449,17 +496,9 @@ export function composite(renderer,scene,camera,mobile) {
         float diagonal=abs(tangent.x*tangent.y)*2.;
         c=mix(c,aa,edge*diagonal*.41);
       }
+      ${wet?WET_MIX:''}
       c+=max(vec3(0.),(a+b+d+e)*.25-vec3(uGlowAt))*uGlowGain;
-      if(uWide>0.){
-        // Night: light from lamps and lit windows spills past the pixel. Two rings of taps, no extra pass.
-        vec3 g=vec3(0.);
-        for(int i=0;i<WIDE_N;i++){
-          float an=float(i)*(6.2831853/float(WIDE_N));
-          vec2 dv=vec2(cos(an),sin(an))*texel;
-          g+=max(vec3(0.),rgb(p+dv*6.)-vec3(uWideAt))+.7*max(vec3(0.),rgb(p+dv*17.)-vec3(uWideAt));
-        }
-        c+=g*(uWide/float(WIDE_N));
-      }
+${bloom?BLOOM_MIX.slice(1):''}
       c*=1.-ao*.112;
       if(uHaze>0.&&depth<clip.y*.99)c=mix(c,uHazeCol,1.-exp(-(depth<450.?depth:450.+(depth-450.)*uHazeSlow)*uHaze));   // thinner far off in the evening and at night, or the skyline drowns
       vec2 v=p/scale-.5;
@@ -469,12 +508,69 @@ export function composite(renderer,scene,camera,mobile) {
       c*=1./(1.+.085*max(0.,peak-1.));
       c=mix(vec3(l(c)),c,uSat);
       gl_FragColor=vec4(c,1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
+      ${scales?'gl_FragColor=sRGBTransferOETF(vec4(ACESFilmicToneMapping(c),1.));':'#include <tonemapping_fragment>\n      #include <colorspace_fragment>'}
       gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))))-.5)/255.;
+      ${scales?'gl_FragColor.a=l(gl_FragColor.rgb);':''}
     }`
   }));
   screen.add(quad);
+  const eased={tShown:{value:null},seen:{value:new T.Vector2()},crisp:{value:.4}};
+  const last=scales?new T.Mesh(quad.geometry,new T.ShaderMaterial({
+    uniforms:eased,depthTest:false,depthWrite:false,toneMapped:false,
+    vertexShader:`varying vec2 p; void main(){p=uv; gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+    uniform sampler2D tShown;
+    uniform vec2 seen;
+    uniform float crisp;
+    varying vec2 p;
+    ivec2 o;
+    vec2 f, dir, squash;
+    float lobe, cut, sum, near;
+    vec3 col, soft;
+    vec4 at(int x,int y){return texelFetch(tShown,clamp(o+ivec2(x,y),ivec2(0),ivec2(seen)-1),0);}
+    void slope(inout vec2 g,inout float n,float w,float up,float left,float mid,float right,float down){
+      vec2 a=vec2(right-left,down-up), m=max(abs(vec2(right,down)-mid),abs(mid-vec2(left,up)));
+      vec2 r=clamp(abs(a)/max(m,vec2(1e-4)),0.,1.);
+      g+=a*w; n+=dot(r*r,vec2(w));
+    }
+    void tap(vec3 c,float x,float y){
+      vec2 d=vec2(x,y)-f, v=vec2(dot(d,dir),dot(d,vec2(-dir.y,dir.x)))*squash;
+      float q=min(dot(v,v),cut), b=.4*q-1., a=lobe*q-1., w=(1.5625*b*b-.5625)*a*a, g=exp(-1.15*dot(d,d));
+      col+=c*w; sum+=w; soft+=c*g; near+=g;
+    }
+    void main(){
+      vec2 q=p*seen-.5; f=fract(q); o=ivec2(floor(q));
+      vec4 b=at(0,-1),c=at(1,-1),e=at(-1,0),m=at(0,0),g=at(1,0),h=at(2,0),i=at(-1,1),j=at(0,1),k=at(1,1),l=at(2,1),n=at(0,2),u=at(1,2);
+      vec2 lean=vec2(0.); float len=0.;
+      slope(lean,len,(1.-f.x)*(1.-f.y),b.a,e.a,m.a,g.a,j.a);
+      slope(lean,len,f.x*(1.-f.y),c.a,m.a,g.a,h.a,k.a);
+      slope(lean,len,(1.-f.x)*f.y,m.a,i.a,j.a,k.a,n.a);
+      slope(lean,len,f.x*f.y,g.a,j.a,k.a,l.a,u.a);
+      float r=dot(lean,lean);
+      dir=r<3e-5?vec2(1.,0.):lean/sqrt(r);
+      len*=.5; len*=len;
+      squash=vec2(1.+(1./max(abs(dir.x),abs(dir.y))-1.)*len,1.-.5*len);
+      lobe=.5-.29*len; cut=1./lobe;
+      col=soft=vec3(0.); sum=near=0.;
+      tap(b.rgb,0.,-1.);tap(c.rgb,1.,-1.);tap(e.rgb,-1.,0.);tap(m.rgb,0.,0.);tap(g.rgb,1.,0.);tap(h.rgb,2.,0.);
+      tap(i.rgb,-1.,1.);tap(j.rgb,0.,1.);tap(k.rgb,1.,1.);tap(l.rgb,2.,1.);tap(n.rgb,0.,2.);tap(u.rgb,1.,2.);
+      vec3 low=min(min(m.rgb,g.rgb),min(j.rgb,k.rgb)), high=max(max(m.rgb,g.rgb),max(j.rgb,k.rgb));
+      col=clamp(col/sum,low,high); soft/=near;
+      vec3 room=sqrt(clamp(min(low,1.-high)/max(high,vec3(1e-3)),0.,1.)), spare=.07*(high-low);
+      col=clamp(col+(col-soft)*crisp*(.35+.65*room),low-spare,high+spare);
+      gl_FragColor=vec4(col+(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))))-.5)/255.,1.);
+    }`
+  })):null, finish=new T.Scene();
+  if(last)finish.add(last);
+  let baseX=0, baseY=0, now=1, shown;
+  function size(s) {
+    now=s;
+    if(!target)return;
+    const x=Math.min(target.width,Math.round(baseX*s)), y=Math.min(target.height,Math.round(baseY*s));
+    target.viewport.set(0,0,x,y); shown?.viewport.set(0,0,x,y);
+    u.scale.value.set(x/target.width,y/target.height);u.texel.value.set(1/target.width,1/target.height);u.uSpan.value=scales?s:1;
+    eased.seen.value.set(x,y);eased.crisp.value=.3*s-.05;
+  }
   let target;
   function resize() {
     const w=innerWidth, h=innerHeight;
@@ -485,27 +581,42 @@ export function composite(renderer,scene,camera,mobile) {
     camera.aspect=w/h;
     camera.fov=w<h?Math.min(83,58+(h/w-1)*28):58;
     camera.updateProjectionMatrix();
-    if(!hdr) return;
     const x=renderer.domElement.width,y=renderer.domElement.height;
-    const W=T.MathUtils.ceilPowerOfTwo(x),H=T.MathUtils.ceilPowerOfTwo(y);
+    baseX=x;baseY=y;
+    if(!hdr) return;
+    const room=n=>scales?Math.ceil(n*MOST/32)*32:T.MathUtils.ceilPowerOfTwo(n), W=room(x),H=room(y);
+    if(scales){
+      const full=Math.max(ratio,Math.min(window.devicePixelRatio,FINE/Math.max(w,h))), X=Math.floor(w*full), Y=Math.floor(h*full);
+      renderer.domElement.width=X;renderer.domElement.height=Y;
+      renderer.setViewport(0,0,(X+.01)/ratio,(Y+.01)/ratio);
+    }
     if(target?.width!==W||target.height!==H){
       target?.dispose();
       target=new T.WebGLRenderTarget(W,H,{type:T.HalfFloatType,stencilBuffer:true,depthTexture:new T.DepthTexture(W,H,T.UnsignedInt248Type,undefined,undefined,undefined,undefined,undefined,undefined,T.DepthStencilFormat)});
       if(!mobile&&renderer.capabilities.isWebGL2)target.samples=Math.min(2,renderer.capabilities.maxSamples);
       if(target.samples){renderer.setRenderTarget(target);renderer.setRenderTarget(null);target.stencilBuffer=false;}
       u.tDepth.value=target.depthTexture; u.tColor.value=target.texture;
+      if(scales){
+        shown?.dispose();
+        shown=new T.WebGLRenderTarget(W,H,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:false});
+        shown.texture.name='Shown';eased.tShown.value=shown.texture;
+      }
     }
-    target.viewport.set(0,0,x,y);
-    u.scale.value.set(x/W,y/H);u.texel.value.set(1/W,1/H);
+    size(scales?now:1);
+    wet?.size(x,y); bloom?.size(x,y);
   }
   function render() {
     u.clip.value.set(camera.near,camera.far);
+    if(scales)u.toneMappingExposure.value=renderer.toneMappingExposure;
     if(target) renderer.setRenderTarget(target);
-    renderer.render(scene,camera);
+    through(()=>renderer.render(scene,camera));
     if(target){
-      renderer.setRenderTarget(null);
+      wet?.draw(performance.now()); bloom.draw();
+      renderer.setRenderTarget(shown||null);
       renderer.render(screen,ortho);
+      if(shown){renderer.setRenderTarget(null);renderer.render(finish,ortho);}
     }
+    api.after?.();
   }
   // The shader programs `object` needs, made the way render() will use them: drawn into the HDR target when there is one,
   // lit by the scene's lights. Returns the materials (renderer.compile); their programs finish linking in the background.
@@ -528,5 +639,7 @@ export function composite(renderer,scene,camera,mobile) {
     renderer.shadowMap.needsUpdate=shadows;
     return true;
   }
-  return {resize,render,compile,upload,hdr,uniforms:u,dispose(){target?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();}};
+  const api={after:null,wet,resize,render,compile,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
+    dispose(){wet?.dispose();target?.dispose();shown?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();last?.material.dispose();}};
+  return api;
 }

@@ -641,7 +641,7 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
     deckHeights(x, z, found);
     let best = g, bd = Math.abs(g - ref);
     for (const c of found) {
-      if (c.clear < 1.9) return c.h;               // solid ramp or abutment: nothing passes beneath it
+      if (c.clear < 1.9 && (c.clear < 1.2 || c.h - ref < 1)) return c.h;               // solid ramp or abutment: nothing passes beneath it
       const d = Math.abs(c.h - ref);
       if (d < bd) { best = c.h; bd = d; }
     }

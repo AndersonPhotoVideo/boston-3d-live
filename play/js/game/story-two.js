@@ -11,7 +11,7 @@ const FACTS = [
 ];
 const WORTH = [[.2, .25, .1], [.25, .2, .1], [.2, .25, .05]], SHIP = ct(628, -341), RED = { wear: 'turncoat', top: 0xb3202a, low: 0xe9e3d3, hat: 'tricorn:#1c1a1a', belt: 'crossbelts:#f1ece0' };
 const tea = {
-  id: 'teaparty', title: 'Steep Harder', by: 'fitzy', icon: 'flag', after: ['dunked', 'storrowed'], at: ct(440, -515), pitch: 'Four tons of oat milk. One harbor. Bad costumes.', par: [300, 440], clean: [4, 10], pay: 500, tod: 'night', stayDark: false, moral: 'No oats without representation.',
+  id: 'teaparty', title: 'Steep Harder', by: 'fitzy', icon: 'flag', after: ['dunked', 'storrowed'], at: ct(440, -515), pitch: 'Four tons of oat milk. One harbor. Bad costumes.', par: [300, 440], clean: [4, 10], pay: 2500, hard: 1, tod: 'night', stayDark: false, moral: 'No oats without representation.',
   unlock: { id: 'redcoat', text: 'You may keep the costume. It is in your closet at Nana\'s.' },
   then: { id: 'after4', name: 'Prof', lines: [['prof', 'Ah, Mack. Nana gave me this number. I have a doctorate and a goose problem.'], ['prof', 'She got an eviction letter this morning, with a deed attached. I had proof that it is a fake. Then I went to feed the ducks.'], ['fitzy', 'And I still got that Zamboni key. Pick your poison.']] },
   stages: [
@@ -19,9 +19,9 @@ const tea = {
       const { S } = m.cut, at = ct(448, -506), y = 40 * D; m.dark(); const r = m.road(at), base = m.open(m.off(r, r.width / 2 + 2.4, 0), .4); m.v.base = base;
       const f = m.get('f', () => m.actor('fitzy', base, 0)), k = m.get('k', () => { m.costume(RED, { show: 0, sleeve: 0xb3202a }); return m.actor('mack', m.off({ spot: base }, 1.4, 1.1)); }), g = m.get('gang', () => [0, 1, 2, 3, 4].map(i => m.actor(['tourist', 'banker', 'tourist', 'bouncer', 'tourist'][i], m.off({ spot: base }, -3 - i * .9, 2.5 + (i % 2) * 1.2)))); f.face(k.spot); k.face(f.spot); g.forEach(a => a.face(k.spot));
       await m.scene({ at: base, yaw: m.yawTo(base, k.spot) }, [
-        { from: [3, 1, 4.4], to: [2.2, 1.5, 3.2], look: { on: k, u: 1.4 }, fov: 40, t: 2.4, music: 'comedy', say: ['fitzy', 'Okay, the costume guy only had redcoats.'] },
-        S.close(f, { t: 2.6, act: () => m.act(f, 'shrug'), say: ['fitzy', 'Yes, I know that\'s the wrong side. You look great.'] }),
-        S.close(k, { side: -1, t: 1.8, say: ['mack', 'Why are we dressed as anything?'] }),
+        { from: [3, 1, 4.4], to: [2.2, 1.5, 3.2], look: { on: k, u: 1.4 }, fov: 40, t: 2.4, music: 'comedy', say: ['fitzy', 'Costume guy only had redcoats. Cheap bastard.'] },
+        S.close(f, { t: 2.6, act: () => m.act(f, 'shrug'), say: ['fitzy', 'Yeah, I know it\'s the wrong fuckin\' side. Put the hat on.'] }),
+        S.close(k, { side: -1, t: 1.8, say: ['mack', 'Why the fuck are we dressed up at all?'] }),
         S.over(f, k, { t: 2.4, say: ['fitzy', 'We sneak to the ship, we dump the oat milk, nobody notices us.'] }),
         S.close(f, { side: 1, t: 3.2, say: ['fitzy', 'He bought it all on credit. Every coffee shop he\'s got runs on it. It goes in the water, he\'s broke by breakfast.'] }),
         { from: { on: g[0], r: 2, u: 1.5, f: 5 }, to: { on: g[0], r: 1, u: 1.6, f: 4 }, look: { on: g[2], u: 1.5 }, fov: 48, wide: true, t: 2.6, act: () => g.forEach(a => m.act(a, 'wave')), say: ['nigel', 'I say! Is this the nine o\'clock tour?'] },
@@ -34,7 +34,7 @@ const tea = {
       const stop = k => { const r = m.road({ k: 'chinatown', x: base.x + (SHIP.x - base.x) * k, z: base.z + (SHIP.z - base.z) * k }); const s = m.off(r, r.width / 2 + 1.6, 0), p = m.here(s); return m.game.city.world.submerged?.(p.x, p.z) ? m.off(r, r.width / 2 - 1.5, 0) : m.open(s, .4); };
       m.each(dt => { if ((t += dt) < .7) return; t = 0; [...gang, f].forEach((a, i) => { const s = m.behind(2.4 + (i >> 1) * 1.1, ((i % 3) - 1) * 1.2); if (m.gap(a, s) > 1.6) a.to(s, { speed: m.far(a) > 9 ? 3.6 : 1.9 }); else a.face(m.mine()); }); });
       let trust = .35; m.meter('tour', { label: 'Tour quality', value: trust, tone: 'gold' });
-      m.chat([['fitzy', 'Just walk to the water and say history stuff. Loud. Wrong is fine.']]);
+      m.chat([['fitzy', 'Walk \'em to the water and make shit up. They\'re tourists. They\'ll tip.']]);
       for (let i = 0; i < 3; i++) {
         const at = stop([.3, .62, .92][i]); if (i) m.actor('goon', m.off({ spot: at }, 1.6, 1.4)).play?.('lean');
         await m.go(at, { text: 'Give the tour', sub: `Stop ${i + 1} of 3. A happy tour helps you throw.`, r: 4, foot: true, icon: 'flag' }); const [q, opts, back] = FACTS[i], n = await m.choose(i ? 'nigel' : 'fitzy', q, opts); trust = clamp(trust + WORTH[i][n], 0, 1); m.meter('tour', { label: 'Tour quality', value: trust, tone: 'gold' }); gang.forEach(a => m.act(a, 'cheer')); m.sfx('cheer', { vol: .5 }); await m.talk([['nigel', back[n]]]);
@@ -63,7 +63,7 @@ const tea = {
         { free: true, from: [-2, 4.6, -4], to: [0, 9, -6.5], look: [0, -.5, 8], lookTo: [0, -.8, 11], fov: 54, t: 3.6, music: 'victory', act: () => m.sfx('cheer'), say: ['nigel', 'Harbor\'s gone white! Is it meant to do that?'] },
         S.close(c, { t: 2.6, music: 'comedy', act: () => m.act(c, 'hands'), say: ['chip', 'My oats. My beautiful, ethically milked OATS.'] }),
         S.close(c, { side: -1, d: 1.35, t: 2.4, say: ['chip', 'Who does this? Who dresses as the WRONG ARMY?'] }),
-        S.close(f, { t: 1.8, say: ['fitzy', 'I told you he\'d notice.'] }),
+        S.close(f, { t: 1.8, say: ['fitzy', 'Yeah. He noticed.'] }),
         S.over(k, c, { t: 2.6, act: () => m.act(c, 'point'), say: ['chip', 'You\'re with HER. The cone woman. Fine. FINE. She\'s out tomorrow. I have a DEED!'] }), S.close(gang[0], { t: 2.6, act: () => m.act(gang[0], 'cheer'), say: ['nigel', 'Five stars! Bit short on facts. Punched a man. Five stars.'] }),
       ]);
     },
@@ -77,9 +77,9 @@ function edge(m, from) {
 
 const LAGOON = bb(749, -249), VAN = bb(604, -210), OPEN = se(16, 18);
 const goose = {
-  id: 'fowlplay', title: 'Fowl Play', by: 'prof', icon: 'flamingo', after: ['teaparty'], at: bb(765, -240), pitch: 'A goose ate the evidence. The goose is also a jerk.', par: [330, 480], clean: [8, 18], pay: 550, moral: 'Gerald regrets nothing. Gerald has never regretted anything.',
+  id: 'fowlplay', title: 'Fowl Play', by: 'prof', icon: 'flamingo', after: ['teaparty'], at: bb(765, -240), pitch: 'A goose ate the evidence. The goose is also a jerk.', par: [330, 480], clean: [8, 18], pay: 3500, hard: 1.05, moral: 'Gerald regrets nothing. Gerald has never regretted anything.',
   unlock: { id: 'goose', text: 'Gerald likes you now. This is worse.' },
-  then: { id: 'after5', name: 'Fitzy', lines: [['fitzy', 'Prof told me. The two T\'s. So it wasn\'t me?'], ['mack', 'It wasn\'t you.'], ['fitzy', 'I haven\'t slept since August, Mack. ...I do still owe the fifty, though. That one\'s real.']] },
+  then: { id: 'after5', name: 'Fitzy', lines: [['fitzy', 'Prof told me. The two T\'s. So it wasn\'t me?'], ['mack', 'It wasn\'t you.'], ['fitzy', 'I ain\'t slept since August, Mack. I still owe the fifty, though. That part I fucked up all by myself.']] },
   stages: [
     async m => {
       const { S } = m.cut, at = m.open(LAGOON, .5); m.v.lag = at; const prof = m.get('prof', () => m.actor('prof', m.off({ spot: at }, 3, -2.6))), k = m.get('k', () => m.actor('mack', m.off({ spot: at }, 4.4, -2))), g = m.get('gerald', () => m.actor('goose', at)); prof.face(k.spot); k.face(prof.spot); g.face(prof.spot); m.dark('day');
@@ -151,17 +151,17 @@ const goose = {
 
 const RINK = zk(67, 390), ROUTE = [[67, 393], [215, 303], [353, 200], [362, 165], [192, -164], [150, -250], [95, -282]];
 const zam = {
-  id: 'zamboni', title: 'Zamboni Job', by: 'fitzy', icon: 'nitro', after: ['teaparty'], at: zk(60, 396), pitch: 'The slowest getaway in recorded history.', par: [230, 340], clean: [6, 14], pay: 600, moral: 'Top speed: nine miles an hour. Then, briefly, ninety.',
+  id: 'zamboni', title: 'Zamboni Job', by: 'fitzy', icon: 'nitro', after: ['teaparty'], at: zk(60, 396), pitch: 'The slowest getaway in recorded history.', par: [230, 340], clean: [6, 14], pay: 4000, hard: 1.07, moral: 'Top speed: nine miles an hour. Then, briefly, ninety.',
   unlock: { id: 'zamboni', text: 'The Zamboni is yours. The parking is not.' },
   then: { id: 'after6', name: 'Prof', lines: [['prof', 'Fitzy asked me what Chip is using for money. Other people\'s. He is at MIT today to ask twelve investors for more.'], ['prof', 'Mack. I am marking final exams. One is practical.'], ['prof', 'It involves a drone, a dome, and a small crime. Come to the big lawn at MIT.']] },
   stages: [
     async m => {
       const { S } = m.cut, r = m.road(RINK), z = m.get('z', () => m.car(['slippery', 'truck'], r.spot, m.yawTo(r.spot, zk(215, 303)))), y = z.yaw || 0, b = { spot: r.spot, yaw: y }, f = m.get('f', () => m.actor('fitzy', m.open(m.off(b, 3.2, 1), .4))), k = m.get('k', () => m.actor('mack', m.open(m.off(b, 3.6, 3), .4))); f.face(k.spot); k.face(f.spot); m.v.b = b; m.dark('golden');
       await m.scene(b, [
-        { from: [6, 1, 9], to: [4.6, 1.7, 7], look: { on: z, u: 1.6 }, fov: 42, t: 2.8, music: 'heist', say: ['fitzy', 'Chip hid cash in the ice machine. Fifty grand! Frozen solid. Like his heart.'] },
-        S.close(k, { t: 1.4, say: ['mack', 'Says who?'] }), S.close(f, { side: 1, t: 3.6, say: ['fitzy', 'Maureen. She saw him at two in the morning. In loafers. Pouring water on a box and crying.'] }),
+        { from: [6, 1, 9], to: [4.6, 1.7, 7], look: { on: z, u: 1.6 }, fov: 42, t: 2.8, music: 'heist', say: ['fitzy', 'Chip hid cash in the ice machine. Fifty grand! Froze solid, the dumb bastard.'] },
+        S.close(k, { t: 1.4, say: ['mack', 'Says who?'] }), S.close(f, { side: 1, t: 3.6, say: ['fitzy', 'Maureen. She saw him at two in the morning. In loafers. Pourin\' water on a box and bawlin\' his eyes out.'] }),
         S.close(k, { side: -1, t: 1.6, say: ['mack', 'So we melt it.'] }), S.close(f, { t: 2.6, act: () => m.act(f, 'shrug'), say: ['fitzy', 'No, we can\'t thaw it here. We take the whole Zamboni.'] }),
-        S.two(f, k, { t: 2.4, say: ['fitzy', 'How fast does it go? It\'s a Zamboni, Mack. It goes.'] }), S.close(f, { side: 1, t: 2.8, say: ['fitzy', 'It\'s exactly what I owe him. I\'m gonna pay the guy with his own money.'] }), S.close(f, { side: -1, d: 1.3, t: 2.2, say: ['fitzy', 'I did put in a red button. Do NOT touch the red button.'] }),
+        S.two(f, k, { t: 2.4, say: ['fitzy', 'How fast? It\'s a fuckin\' Zamboni, Mack. Nine.'] }), S.close(f, { side: 1, t: 2.8, say: ['fitzy', 'It\'s exactly what I owe him. I\'m gonna pay the guy with his own money.'] }), S.close(f, { side: -1, d: 1.3, t: 2.2, say: ['fitzy', 'I wired in a red button. I was hammered. Do NOT touch the red button.'] }),
       ]);
       m.free(z, f, k); ['z', 'f', 'k'].forEach(m.drop); await m.hold(m.mount(['slippery', 'southie-smidge'])); await m.hold(m.drive(r.spot, y));
     },
@@ -191,7 +191,7 @@ const zam = {
       await m.scene(b, [
         { from: [7, 1.2, 8.6], to: [5.6, 1.6, 7.2], look: { on: f, u: 1.2 }, fov: 42, t: 2.6, music: 'comedy', act: () => m.sfx('glass', { vol: .5 }), say: ['fitzy', 'It\'s thawing! Fifty grand! I can see the green!'] },
         { from: { on: cr, r: .8, u: 1.5, f: 1.7 }, look: { on: cr, u: .3 }, fov: 36, t: 2, say: ['fitzy', 'That\'s... coupons.'] }, S.close(f, { t: 2.6, act: () => m.act(f, 'hands'), say: ['fitzy', 'Fifty grand in beer coupons. Expired in 1998.'] }),
-        S.close(k, { t: 1.5 }), S.close(f, { side: -1, d: 1.35, t: 2.6, say: ['fitzy', 'He froze GARBAGE, Mack. Rich people are not okay.'] }),
+        S.close(k, { t: 1.5 }), S.close(f, { side: -1, d: 1.35, t: 2.6, say: ['fitzy', 'He froze GARBAGE, Mack. Rich people got shit for brains.'] }),
         S.close(k, { side: -1, t: 2.4, say: ['mack', 'If that\'s his savings, he isn\'t rich.'] }), S.close(f, { t: 3, say: ['fitzy', 'Then what\'s he buying Nana\'s building WITH?'] }),
       ]);
     },
@@ -200,7 +200,7 @@ const zam = {
 
 const LAWN = kd(-196, 384), DOME = kd(-251.9, 270), TOP = 51.4;
 const exam = {
-  id: 'finalexam', title: 'Final Exam', by: 'prof', icon: 'camera', after: ['fowlplay', 'zamboni'], at: LAWN, pitch: 'Put a hot tub on a famous dome. For science.', par: [240, 380], clean: [6, 14], pay: 700, tod: 'golden', moral: 'Peer reviewed. The peers were drunk.',
+  id: 'finalexam', title: 'Final Exam', by: 'prof', icon: 'camera', after: ['fowlplay', 'zamboni'], at: LAWN, pitch: 'Put a hot tub on a famous dome. For science.', par: [240, 380], clean: [6, 14], pay: 5000, hard: 1.12, tod: 'golden', moral: 'Peer reviewed. The peers were drunk.',
   unlock: { id: 'drone', text: 'Prof says keep the drone. Prof can\'t find the drone.' },
   then: { id: 'after7', name: 'Nana Dot', lines: [['dot', 'Mack, sweetheart. Do you like art?'], ['dot', 'There\'s a painting. It\'s worth two hundred grand. It\'s only a little bit stolen.'], ['dot', 'It would pay what Fitzy owes. He thinks I don\'t know about that. Let him think it.']] },
   stages: [

@@ -1,6 +1,6 @@
 const { hypot, min, max, abs, sin, cos, atan2, PI } = Math;
 
-export function createHouse(m, id, { nodes, level = 0 }) {
+export function createHouse(m, id, { nodes, level = 0, girth = .27 }) {
   const G = m.game, I = G.host.inside, place = I.PLACES.find(p => p.id === id), C = cos(place.turn), S = sin(place.turn), links = [];
   const at = (x, z) => ({ k: place.home, x: place.x + x * C - z * S, z: place.z + x * S + z * C });
   const room = p => { const h = G.here(p.spot || p), x = h.x - place.x, z = h.z - place.z; return [x * C + z * S, z * C - x * S]; };
@@ -25,10 +25,12 @@ export function createHouse(m, id, { nodes, level = 0 }) {
     while (open.size) { let i = -1; for (const j of open) if (i < 0 || cost[j] < cost[i]) i = j; open.delete(i); if (cost[i] >= best) break; if (end.has(i) && cost[i] + end.get(i) < best) { best = cost[i] + end.get(i); last = i; } for (const [d, j] of links[i] || []) if (cost[i] + d < cost[j]) { cost[j] = cost[i] + d; from[j] = i; open.add(j); } }
     const out = [b]; for (let i = last; i >= 0 && i !== undefined; i = from[i]) out.unshift(nodes[i]); return out;
   }
-  function lead(a, b) { const p = path(a, b); let i = min(p.length - 1, 5); while (i > 0 && !free(a, p[i], .27)) i--; return p[i]; }
+  function lead(a, b) { const p = path(a, b); let i = min(p.length - 1, 5); while (i > 0 && !free(a, p[i], girth)) i--; return p[i]; }
 
   const mine = () => room({ k: G.key, x: G.state.x, z: G.state.z }), up = () => I.feet.y > level + 1.9;
+  const doors = () => { const s = stage(); return s ? s.named ||= {} : {}; };
   const house = {
+    gate(name, a, b, y0 = 0, y1 = 3) { return doors()[name] ||= stage().gate(a, b, y0, y1); }, open() { for (const g of Object.values(doors())) g.shut = false; },
     place, at, room, floor, free, looks, path, lead, mine, nodes, get on() { return !!stage(); }, turn: place.turn, leaving: false,
     ray(a, b) { const s = stage(), p = room({ k: place.home, x: a.x, z: a.z }), q = room({ k: place.home, x: b.x, z: b.z }), dx = q[0] - p[0], dy = b.y - a.y, dz = q[1] - p[1], d = hypot(dx, dy, dz) || 1; return s ? s.sight(p[0], a.y - place.y, p[1], dx / d, dy / d, dz / d, d) / d : 1; },
     seen(a) { return !up() && looks(room(a), mine()); },

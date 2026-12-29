@@ -107,13 +107,13 @@ export function createKit(G) {
     if (clip && !S()?.tapes?.find?.(who, text) && (q.h = V.play(clip, { loud: 1.25 }))) { hear(q); return clip[3] / 100; } return S()?.speak?.(text, { who }) || 0;
   }
   function hear(q) { const e = G.camera.matrixWorld.elements, dx = q.o.x - G.me.x, dz = q.o.z - G.me.z, d = hypot(dx, dz); q.h?.place(min(1, 8 / (8 + max(0, d - 3))) * max(0, 1 - d / 60), clamp(((q.o.x - e[12]) * e[0] + (q.o.z - e[14]) * e[2]) / max(1, d), -.85, .85)); }
-  function say(o, text, { who = '', kind = 'loud', s = 0, up = 0, clip = null } = {}) {
+  function say(o, text, { who = '', kind = 'loud', s = 0, up = 0, clip = null, must = false } = {}) {
     if (!o || o.gone || o.freed) return null; for (const q of [...says]) if (q.o === o || says.length > 1) quiet(q); G.mods.talk?.hush?.(); bubbles ||= createBubbles(G, G.keep('talk', { on: true, voices: true, bubbles: true }));
-    const q = { o, up, pin: !!G.mods.chaos?.kit?.scene, t: s || 1.3 + text.split(' ').length * .3, b: bubbles.show(text, kind) }; says.push(q); q.t = max(q.t, voiced(q, text, who, clip) + .2, q.b?.secs || 0); if (o.play && !o.body && !o.act && o.base === 'idle' && !o.steer_) { o.play('talk'); q.idle = true; } follow(q); return q;
+    const q = { o, up, pin: !!G.mods.chaos?.kit?.scene, t: s || 1.3 + text.split(' ').length * .3, b: must || U()?.chatty ? bubbles.show(text, kind) : null }; says.push(q); q.t = max(q.t, voiced(q, text, who, clip) + .2, q.b?.secs || 0); if (o.play && !o.body && !o.act && o.base === 'idle' && !o.steer_) { o.play('talk'); q.idle = true; } follow(q); return q;
   }
   const quiet = q => { const i = says.indexOf(q); if (i >= 0) says.splice(i, 1); q.out = true; if (q.t > 0) q.h?.stop(.12); bubbles?.hide(q.b); if (q.idle && !q.o.freed) q.o.play('idle'); };
   function follow(q) { const o = q.o, y = (o.lift?.y ?? o.y ?? G.ground(o.x, o.z)) + (q.up || (o.height || (o.H ? o.H + .1 : 1.8)) * (o.body ? .4 : 1) + .2); bubbles?.move(q.b, o.x, y, o.z, q.pin); if (q.h) hear(q); }
-  const toast = (text, icon = 'star', tone = 'info', ms = 3000) => U()?.toast?.(text, { icon, tone, ms });
+  const toast = (text, icon = 'star', tone = 'info', ms = 3000, soft = true) => U()?.toast?.(text, { icon, tone, ms, soft }), warn = (text, icon, ms) => toast(text, icon, 'bad', ms, false);
   const win = (n, why, points = 0) => { if (n) G.pay(n, why); if (points) G.mods.hustle?.meter?.add?.('chaos', points, why); if (now) now.won = (now.won || 0) + n; };
   const prompt = o => { if (o) { prompted = true; U()?.prompt?.('chaos', { key: 'E', icon: 'action', near: .15, ...o }); } else if (prompted) { prompted = false; U()?.prompt?.('chaos', null); } };
   const offer = (o, r, label, icon, run) => { const on = o && !G.me.car && !G.me.inside && hypot(o.x - G.me.x, o.z - G.me.z) < r; prompt(on ? { label, icon, run } : null); return on; };
@@ -145,5 +145,5 @@ export function createKit(G) {
     for (const t of [...things, ...guests]) { if (t.moved === G.time) continue; t.moved = G.time; [t.x, t.z] = move(t.x, t.z); t.h += turn; const c = cos(turn), s = sin(turn), x = t.vx; t.vx = x * c - t.vz * s; t.vz = x * s + t.vz * c; }
     const L = now?.L; if (L) for (let i = 0; i < L.n; i++) [L.X[i], L.Z[i]] = move(L.X[i], L.Z[i]); now?.move?.(move, turn);
   });
-  return { G, T, props, warm, things, fx, lane, spotAhead, free, visible, inView, clearSight, inMe, thing, guest, person, beast, car, fetch, steer, say, toast, win, prompt, offer, sound, loop, confetti, cash, folk, topple, traffic, listen, own, begin, end, sweep, update, get lingering() { return lingering.length; }, get now() { return now; }, get says() { return says.length; }, get speaker() { return says.at(-1)?.o || null; }, get guests() { return guests.size; }, shake: k => M()?.shake?.(G.me.car ? k : k), get sim() { return sim; } };
+  return { G, T, props, warm, things, fx, lane, spotAhead, free, visible, inView, clearSight, inMe, thing, guest, person, beast, car, fetch, steer, say, toast, warn, win, prompt, offer, sound, loop, confetti, cash, folk, topple, traffic, listen, own, begin, end, sweep, update, get lingering() { return lingering.length; }, get now() { return now; }, get says() { return says.length; }, get speaker() { return says.at(-1)?.o || null; }, get guests() { return guests.size; }, shake: k => M()?.shake?.(G.me.car ? k : k), get sim() { return sim; } };
 }

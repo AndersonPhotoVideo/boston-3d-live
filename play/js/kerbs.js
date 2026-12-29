@@ -188,7 +188,7 @@ function soften(c, bend, fill) {
   c.p = out;
 }
 
-export function* outline(road, slack = .006, bend = .4, joins = []) {
+export function* outline(road, slack = .006, bend = .4, joins = [], was = null) {
   const runs = yield* openSides(road), starts = new Map(), pairs = [];
   runs.forEach((s, i) => drop(starts, cellOf(...s.a, 2), i));
   runs.forEach((e, i) => cells([e.b], 2, REACH, k => {
@@ -230,7 +230,8 @@ export function* outline(road, slack = .006, bend = .4, joins = []) {
     if (c.closed) {
       let area = 0, round = 0;
       c.p.forEach((a, i) => { const b = c.p[(i + 1) % c.p.length]; area += cross(...a, ...b) / 2; round += far(a, b); });
-      if (area < 0 && -2 * area / round < .42) { islands.push(c.p); return; }
+      const m = c.p.reduce((s, q) => [s[0] + q[0] / c.p.length, s[1] + q[1] / c.p.length], [0, 0]);
+      if (area < 0 && (-2 * area / round < .42 || was && c.p.every(q => far(q, m) < 6.5) && was(...m) === 0)) { islands.push(c.p); return; }
     }
     chains.push(c);
   };
