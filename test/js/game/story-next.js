@@ -1,13 +1,9 @@
 export const NEXT = {
   fitzy: {
     'So we get fifty grand. Or we piss him off so bad he leaves Boston.': 'So either we find fifty grand, or we make him so miserable he goes home and forgets I exist.',
-    'Also he put oat milk in the holy water at Saint Leonard\'s. Allegedly.': 'Also he wants Saint Leonard\'s for a gym. He asked Father Mike if the pews come out.',
     'NOM. That\'s a direct quote.': 'He waved! He\'s got powder all over his badge, and he WAVED!',
     'Six more. They\'re from Tuesday. He\'s a horse.': 'Six more. They\'re a little stale. He\'s a horse, Mack, he\'s not gonna say anything.',
     'So I borrowed his favourite recliner. It\'s going on YOUR roof.': 'So I took his recliner. The movers get fired if it\'s gone. Wherever that chair goes, they go.',
-    'Sarge, that bridge has a drinking problem.': 'No, Sarge. We were just out getting some air. With our recliner.',
-    'He froze GARBAGE, Mack. Rich people are not okay.': 'He\'s been getting up at two in the morning to visit COUPONS, Mack.',
-    'I CAN SEE SOUNDS!': 'I can hear my HAIR, Mack! It\'s growing!',
     'Beat him, and yell at the houses. Six signatures stops the condos.': 'So you race him past every window on the list. Six people sign, and the board can\'t say yes.',
     'It\'s the same lobster. But bigger. With investors.': 'That\'s Lorenzo\'s JOB. Eleven years, and they gave it to a guy with a contract.',
     'Look at \'em. Four days, eleven guys, and one tit between them. His.': 'Four days, eleven guys, one folding chair. They got a schedule for the chair.',
@@ -24,7 +20,6 @@ export const NEXT = {
     'Open it! It\'s aliens. It\'s gotta be aliens. Or tits.': 'Open it! Forty years they\'ve been hiding that. It\'s aliens. It\'s gotta be aliens.',
   },
   dot: {
-    'We got the deeds, the signatures, and a wicked angry goose.': 'You signed my name wrong, you lost your vote, and the goose remembers you.',
   },
   prof: {
     'I have attached a rocket to a shopping trolley! For science!': 'I have attached a rocket to a shopping trolley! I have TENURE!',

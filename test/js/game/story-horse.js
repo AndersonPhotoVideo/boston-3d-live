@@ -42,8 +42,8 @@ export async function gallop(m, truckKinds, cops) {
     await m.scene({ at: m.mine(), yaw: G.me.yaw }, [
       { from: { on: b, r: 3.4, u: .9, f: 7 }, to: { on: b, r: 2.5, u: 1.35, f: 4.9 }, look: { on: b, u: .95, f: .3 }, lookTo: { on: b, u: 1.35, f: .2 }, fov: 42, t: 3.4, swing: 0, music: 'chase', act: () => { beat(58, 38, 4)(); m.sfx('neigh', { at: b.spot }); }, say: ['duggan', 'This is Sergeant Duggan! I\'m gluten free! And I have a HORSE!'] },
       { from: { on: truck, r: -lane + 1.7, u: 1.5, f: -7.5 }, to: { on: truck, r: -lane + 1.5, u: 1.25, f: -7 }, look: { on: b, u: 1.35 }, fov: 40, wide: true, t: 2.7, swing: 0, act: () => { beat(33, 13, 7.5)(); m.sfx('siren', { at: two[0]?.spot || b.spot, vol: .6 }); } },
-      { from: { on: truck, r: -5.2, u: 2.4, f: 7.5 }, to: { on: truck, r: -4.4, u: 2, f: 6.2 }, look: { on: truck, r: -1.2, u: 1.7, f: -3.5 }, fov: 48, wide: true, t: 2.7, swing: 0, act: beat(17, 5, 6), say: ['fitzy', 'She\'s gluten free, Mack! We got NOTHING!'] },
-      { from: { on: b, r: -2.1, u: 2.2, f: 3.1 }, to: { on: b, r: -1.6, u: 2.35, f: 2.4 }, look: { on: b, u: 2.2, f: -.1 }, fov: 38, t: 2.2, swing: 0, act: beat(5, 4, 2), say: ['fitzy', 'Wait. Is the HORSE gluten free?'] },
+      { from: { on: truck, r: -5.2, u: 2.4, f: 7.5 }, to: { on: truck, r: -4.4, u: 2, f: 6.2 }, look: { on: truck, r: -1.2, u: 1.7, f: -3.5 }, fov: 48, wide: true, t: 2.7, swing: 0, act: beat(17, 5, 6), say: ['fitzy', 'Gluten free? Who the fuck\'s gluten free? We got NOTHING!'] },
+      { from: { on: b, r: -2.1, u: 2.2, f: 3.1 }, to: { on: b, r: -1.6, u: 2.35, f: 2.4 }, look: { on: b, u: 2.2, f: -.1 }, fov: 38, t: 2.2, swing: 0, act: beat(5, 4, 2), say: ['fitzy', 'Hang on. A horse\'ll eat any old shit.'] },
     ]);
   } finally {
     off(); b.steered = null; b.mx = b.mz = b.vx = b.vz = 0; if (mine) mine.visible = true; m.free(truck);
@@ -65,7 +65,7 @@ export async function feast(m, cops = []) {
       } },
       { from: { on: b, r: 2.9, u: 1, f: 3.6 }, to: { on: b, r: 2.5, u: .9, f: 3.2 }, look: { on: b, u: .42, f: 1.2 }, fov: 42, t: 2.8, swing: 0, act: () => bend(.15), say: ['duggan', 'Biscuit, no. Biscuit. BISCUIT, NO!'] },
       { from: { on: b, r: -1.7, u: 2.5, f: 2.9 }, to: { on: b, r: -1.4, u: 2.45, f: 2.5 }, look: { on: b, u: 2.15, f: -.1 }, fov: 36, t: 1.5, swing: 0, act: () => { bend(.15); if (crumbs.length) m.free(crumbs.splice(6, 4)); } },
-      { from: { on: b, r: 4.4, u: 1.9, f: 5.2 }, to: { on: b, r: 4.9, u: 2.1, f: 6 }, look: { on: b, u: 1.1, f: .6 }, fov: 42, wide: true, t: 2, swing: 0, act: () => bend(.15), say: ['fitzy', 'HA! Get in there, Biscuit!'] },
+      { from: { on: b, r: 4.4, u: 1.9, f: 5.2 }, to: { on: b, r: 4.9, u: 2.1, f: 6 }, look: { on: b, u: 1.1, f: .6 }, fov: 42, wide: true, t: 2, swing: 0, act: () => bend(.15), say: ['fitzy', 'HA! Suck on that, Sarge! Good horse!'] },
     ]);
   } finally { still(); b.safe = false; if (!m.ended) b.play('graze'); }
 }
