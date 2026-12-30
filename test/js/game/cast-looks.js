@@ -174,6 +174,11 @@ export function dressing(T, D, mobile) {
         shell(M.fig, 0, { bones: [HEAD], clip: [p => line(p[2]) - p[1], p => p[2] - .035 + max(0, min(.085, (abs(p[0] - f.x) - .050) * 9)), p => p[1] - 1.565 - max(0, .035 - p[2]) * .30], out: .004, ink: hair, bite: f }), ...beard(M, hair), f.eyes({ iris: 0x3f7d5a, up: .74, low: .60, r: .0185, out: .5 }), f.brows(0xa83c10, { w: .023, r: .0070, y: .027, tilt: -.05 }),
         chain(M, 0xe8b23a, .125, .30, .0085)];
     },
+    dinnerService(M) {
+      const white=0xfff4dd
+      return [M.F.name==='m5'?this.fitzy(M).slice(1,-1):look(M),shell(M.fig,0,{bones:[...TORSO,...UP,...FORE],clip:[above(M.hip-.037),below(M.sho+.035)],out:.014,ink:white}),shawl(M,white,0x211b24),collar(M,white),this.gala(M).slice(2)]
+    },
+    host(M) {return [look(M),collar(M,0xffedd9),chain(M,0xe4ab3d,.177,.42,.011)]},
     officiant(M) {
       const y=M.sho+.014,z=front(M,0,y)-.055
       return [this.fitzy(M).slice(1,-1),shell(M.fig,0,{bones:[...TORSO,...UP,...FORE],clip:[above(M.waist),below(M.sho+.03)],out:.009,ink:0x1c1b23}),zipped(M,0x171921,0xfffbe9),skirt(M,0xb7d7e4,M.waist+.015,M.knee+.03,.046,{fold:.014,out:.024}),...[-1,1].map(s=>ball(.038,0x171419,2,{at:[s*.034,y,z],size:[1.13,.77,.47]})),ball(.021,0x282023,2,{at:[0,y,z-.01]})]
@@ -288,6 +293,13 @@ export function dressing(T, D, mobile) {
 
   const TONE = { m1: 0xaf7871, f1: 0xb88066, m2: 0x945f52, f2: 0xaa8479, m3: 0x65534e, f3: 0xaf6f71, m4: 0x845344, f4: 0xa0766c, m5: 0xb58a76, m6: 0xb08181 };
   const PROPS = {
+    duck(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1]
+      return [ball(.145,0xad4e1c,b,{at:[x,y-.304,z],size:[.88,1.47,1.08]}),...[-1,1].map(s=>[
+        ball(.076,0xcb6825,b,{at:[x,y-.168,z+s*.08],size:[.84,1.61,.8]}),
+        cord([[x,y,z],[x,y-.082,z+s*.069],[x,y-.154,z+s*.08]],.024,0xf4daa4,b),
+        ball(.058,0x853716,b,{at:[x,y-.352,z+s*.122],size:[1.1,1.54,.66]})])]
+    },
     fists(M) {
       const ink = TONE[M.F.name] || 0xaf7871, z = M.F.name[0] === 'f' ? .84 : 1;
       return [0, 1].map(s => { const b = HAND[s], w = M.at(b), d = M.palm[s], q = s ? 1 : -1, at = (u, x, y) => [w[0] + d[0] * (u + M.tuck) + x * q, w[1] + d[1] * (u + M.tuck), w[2] + d[2] * (u + M.tuck) + y];

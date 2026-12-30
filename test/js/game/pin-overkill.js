@@ -52,7 +52,7 @@ function artillery(a,r,z){
   for(const s of [-1,1])a.shape(s*.69,.68,0,1.4,.2,1.4,0x533825,'round',p).rotation.z=1.57
   return p
 }
-const script={"id":"overkill","title":"1812 Overkill","by":"none","pay":150000,"after":["loosecannons"],"pitch":"he has the book, a buyer for every name in it, and Nana.","dialogue":[[["mack","What are they doin' here?","stopping"],
+const script={"id":"overkill","title":"1812 Overkill","by":"none","pay":300000,"after":["loosecannons"],"pitch":"he has the book, a buyer for every name in it, and Nana.","dialogue":[[["mack","What are they doin' here?","stopping"],
 ["sal","I like music.","from his chair, mild"],
 ["sal","She took my bets for thirty years. I'd like her back.","after a bite"],
 ["fitzy","He'd have had to carry so many fuckin' coats.","looking round at all of them, thick"]],

@@ -2,7 +2,7 @@ import {mission} from './act-story.js'
 import {stealth} from './act-stealth.js'
 import {museum,bedroom,steps} from './set-museum.js'
 
-const script={"id":"paintjob","title":"Paint Job","by":"prof","pay":50000,"after":["staywithme"],"pitch":"Brock is showing off Nana's trophy at a museum party. The Sox trophy, on a plinth, with a card that says \"On loan\".","dialogue":[[["prof","The trophy is here. And these are the lasers."],
+const script={"id":"paintjob","title":"Paint Job","by":"prof","pay":150000,"after":["staywithme"],"pitch":"Brock is showing off Nana's trophy at a museum party. The Sox trophy, on a plinth, with a card that says \"On loan\".","dialogue":[[["prof","The trophy is here. And these are the lasers."],
 ["fitzy","Is that my kidney?"],
 ["prof","That is the gift shop. Please don't breathe so much."],
 ["mack","How do I get past the lasers?"],
@@ -243,7 +243,7 @@ async function escape(x){
   await x.go(0,-2.32)
   off()
   await guards.finish()
-  if(clean&&m.v.quiet)x.bonus('On loan',10000)
+  if(clean&&m.v.quiet)x.bonus('On loan',30000)
 }
 async function list(x){
   const a=await x.set('museum','HUNTINGTON AVENUE',24,17,{height:14,noDoor:true,shell:steps},[1,-1.47])

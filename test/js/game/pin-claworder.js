@@ -8,7 +8,7 @@ function shed(x,boat=false){return x.set('pier',boat?'ENGINE ROOM':'BOSTON FISH 
     x.fx.breakable(a.shape(b,1.5,z,2,.44,2.3,0x7a6148),'crate')
   }
 }})}
-const script={"id":"claworder","title":"Claw and Order","by":"fitzy","pay":35000,"after":["merge"],"pitch":"blow up the guns before they reach the street.","dialogue":[[["mack","Why am I the lobster?","muffled"],
+const script={"id":"claworder","title":"Claw and Order","by":"fitzy","pay":60000,"after":["merge"],"pitch":"blow up the guns before they reach the street.","dialogue":[[["mack","Why am I the lobster?","muffled"],
 ["fitzy","'Cause I'm claustrophobic.","first grin in days"],
 ["mack","Since when?","muffled"],
 ["fitzy","Since I saw the suit.","zipping"],
@@ -65,7 +65,7 @@ async x=>{
     await x.m.scene(x.h.at(0,0),[x.m.S.move([.4,1.5,9],[-.14,1.24,10],[-.75,1.24,10.8],{t:2.5})],{face:x.h.turn})
     await x.work(0,-17,'Rig fuel tank',3)
     charge(x,0,'charge',-17.6)
-    if(x.m.v.quiet)x.bonus('Nobody noticed',5000)
+    if(x.m.v.quiet)x.bonus('Nobody noticed',12000)
   },
   async x=>{
     await shed(x)

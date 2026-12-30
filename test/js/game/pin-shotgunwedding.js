@@ -7,7 +7,7 @@ function church(x,ruined=false,start){
   return x.set('union','UNION CHURCH',18,30,{height:10.6,noDoor:true,shell:(m,a)=>chapel(m,a,ruined)},start)
 }
 
-const script={"id":"shotgunwedding","title":"Shotgun Wedding","by":"tina","pay":45000,"after":["paintjob"],"pitch":"Tina marries Kevin today. Mack knows something and hasn't said it.","dialogue":[[["dot","Stand still."],
+const script={"id":"shotgunwedding","title":"Shotgun Wedding","by":"tina","pay":50000,"after":["paintjob"],"pitch":"Tina marries Kevin today. Mack knows something and hasn't said it.","dialogue":[[["dot","Stand still."],
 ["fitzy","I am standin' still. It's all I can do."],
 ["dot","There's a breeze back here, Fitzy."],
 ["fitzy","I'm aware of it."],

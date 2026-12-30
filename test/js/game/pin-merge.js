@@ -8,7 +8,7 @@ async function bed(x,tunnel=false){
   x.m.each(()=>lanes.forEach((o,i)=>o.position.z=-34+(x.G.time*19+i*2.5)%34))
   return a
 }
-const script={"id":"merge","title":"Merge, Asshole","by":"dot","pay":35000,"after":["ratrace"],"pitch":"the men from the tunnel are leaving town with the guns. Nana takes the keys.","dialogue":[[["tina","I made too much.","softly"],
+const script={"id":"merge","title":"Merge, Asshole","by":"dot","pay":60000,"after":["ratrace"],"pitch":"the men from the tunnel are leaving town with the guns. Nana takes the keys.","dialogue":[[["tina","I made too much.","softly"],
 ["dot","He'd have asked for a container.","clearing the plate, careful"],
 ["fitzy","They're goin' up ninety-three. Tonight. Four trucks.","staring at the table"],
 ["kevin","Maybe we let the cops do it? I just think... maybe we let it go.","very pale"],
