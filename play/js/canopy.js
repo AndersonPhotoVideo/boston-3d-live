@@ -164,13 +164,13 @@ export function growTree(T,index,far,mobile) {
       const tip=radial(az,spreadR*(.88+rand()*.21),top+reach*(rand()-.5)*.19);
       const bend=fork.clone().lerp(tip,.56);bend.y+=.31;
       if(!far)limb([fork,bend,tip],[base*.61,base*.39,.038],mobile?3:4);
-      if(far){
-        for(let k=0;k<2;k++)fan(tip,radial(az+k*1.45,1,k?-.89:.72).normalize(),2.72*spray,2.49*spray,3);
-      }
       for(const sign of [-1,1]){
         const end=tip.clone().add(radial(az+sign*1.18,spray*.45,spray*(rand()-.36)));
         end.y=Math.max(3.18,end.y);
-        if(far)continue;
+        if(far){
+          for(let k=0;k<2;k++)fan(end.clone().addScaledVector(radial(az+k*Math.PI+sign*.7,.45,.1),spray),radial(az+sign*1.45+k*1.6,1,k?-.7:.8).normalize(),1.8*spray,1.8*spray,3);
+          continue;
+        }
         limb([tip,end],[.039,.014],3);
         const fans=mobile?5:12;
         for(let k=0;k<fans;k++){
