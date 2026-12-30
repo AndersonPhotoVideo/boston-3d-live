@@ -391,7 +391,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     for (const m of [lampIron, lampGlass, halos]) reach(m.geometry, 0, 1, NEAR_LAMP, NEAR_LAMP*.28);
   }
   const inSharp = (x, z, tall, crown, sun, flat) => Math.abs(x*sun.z - z*sun.x)/flat < 62 + crown && Math.abs((x*sun.x + z*sun.z)/flat*sun.y) < 66 + tall;
-  const SWAP = mobile ? 11 : 16;   // metres over which the near and far tree trade places
+  const SWAP = mobile ? 18 : 22;   // metres over which the near and far tree trade places
   // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
   function update(x, z, force = false, overview = false, camera, above = 0) {
     if (again) { again = false; force = true; }
