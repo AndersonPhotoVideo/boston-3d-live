@@ -273,6 +273,10 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
     for (const p of PLACES) if (p.home === city.key && !p.dev) for (const [id, d] of Object.entries(p.doors)) { const g = marker(); g.userData = { place: p, id, d, beam: g.children.slice() }; if (d.built || d.peek || d.front) g.add(g.userData.front = d.front ? fronts.shop(p, id, d) : d.built ? fronts.build(p, id, d) : fronts.peek(p, id, d)); g.position.set(d.x, city.height(d.x, d.z) + city.world.pavementY(d.x, d.z) + (d.lift || .04), d.z); }
   }
   return {
+    mission(place,group,kit,[x,z,yaw=0]) {
+      const it={place,group,kit,stage:createStage(kit),module:{},queue:[],spots:[{id:'out',p:[x,0,z+1.05],yaw:0}]};
+      swap(it,'out'); it.spots.length=0; state.yaw=yaw+place.turn;
+    },
     PLACES, world, stage, crowd, enter, leave, look, feet, stand(x, y, z, yaw = 0) { if (on) arrive(on, { p: [x, y, z], yaw }); }, get prepared() { return [...built.values()].filter(i => !i.queue.length).map(i => i.place.id); }, get working() { return [...jobs.keys()]; },
     get on() { return on; }, get busy() { return busy; }, get y() { return on ? on.place.y + feet.y : 0; }, get place() { return on?.place || null; },
     get near() { return near; }, get aloft() { return !!on && seen(); },

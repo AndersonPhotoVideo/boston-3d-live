@@ -130,8 +130,8 @@ export function create(G) {
   const shown = { cash: G.cash, to: G.cash, hp: 1, heat: 0 };
   const dollars = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US'); ui.dollars = dollars;
   write($('g-cash'), dollars(shown.cash));
-  G.on('cash', ({ n }) => {
-    shown.to = G.cash; if (ui.screen !== 'play') return;
+  G.on('cash', ({ n, silent }) => {
+    shown.to = G.cash; if(silent){stay($('g-cash'),4);return} if (ui.screen !== 'play') return;
     stay($('g-cash'), 3); pop($('g-cash'), n > 0 ? 'up' : 'down'); sound(n > 0 ? 'coin' : 'buy'); if (n > 0) buzz([10, 30, 10]);
   });
   G.on('broke', ({ n }) => { sound('deny'); buzz([30, 40, 30]); toast(`You're ${dollars(n - G.cash)} short.`, { icon: 'cash', tone: 'bad' }); });

@@ -42,7 +42,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
   function dress(l) {
     look = l; if (l?.wear && !asked) load(); if (!D || box) return; if (l?.wear) fit();
     const fig = max(0, D.meta.figures.findIndex(f => f.name === (l?.fig || FIGURE)));
-    F = D.meta.figures[fig]; a.fig = own && F.name === FIGURE && !l?.wear ? D.blank : fig; a.B = D.bodies[fig]; home = null;
+    F = D.meta.figures[fig]; a.fig = own && F.name === FIGURE && (!l?.wear || l.wear === 'nanamask') ? D.blank : fig; a.B = D.bodies[fig]; home = null;
     if (hat) { hat.removeFromParent(); hat.geometry.dispose(); hat = null; }
     if (l?.hat) { hat = gear(T, l.hat); hat.frustumCulled = false; D.group.add(hat); }
     if (belt) { belt.removeFromParent(); belt.geometry.dispose(); belt = null; }

@@ -29,7 +29,7 @@ export function createKit(G) {
   kit.line = (who, text, o = {}) => {
     const ms = o.ms || length(text);
     if (bot && !kit.slow) return Promise.resolve(0);
-    if (!kit.ui?.say) guard(() => kit.snd?.speak?.(text, { who }));
+    if (!o.silent && !kit.ui?.say) guard(() => kit.snd?.speak?.(text, { who }));
     const said = kit.ui?.say ? guard(() => kit.ui.say(who, text, { ms, ...o })) : null;
     return Promise.resolve(said ?? fallbackLine(who, text, ms));
   };
@@ -157,6 +157,8 @@ export function createKit(G) {
       if (!G.me.car || !s) { await G.teleport(spot, yaw); return; }
       await G.host.fillDestination({ x: p.x, z: p.z, yaw: y });
     }
+    const ride = kit.cast?.ride;
+    if (ride?.on) { ride.on.place(spot, yaw); ride.on.vx = ride.on.vz = ride.on.v = 0; }
     if (G.me.car && s) { s.car.vx = s.car.vy = s.car.yawRate = 0; s.adopt(p.x, p.z, y); G.state.x = p.x; G.state.z = p.z; G.state.yaw = y; }
     else Object.assign(G.state, { x: p.x, z: p.z, yaw: y, pitch: 0 });
   };

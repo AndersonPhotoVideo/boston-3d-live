@@ -106,7 +106,11 @@ export function createPeople(G, { env }) {
     let k = 0, d = 1e9; pts.forEach((p, i) => { const q = hypot(p[0] - a.x, p[1] - a.z); if (q < d) { d = q; k = i; } }); w.points = pts.slice(k).map(p => G.there(...p)); w.i = 0;
   }
   function clearTo(a, x, z) { if (a.floor || a.indoors) return true; probe.x = a.x; probe.z = a.z; const w = G.city.world, d = hypot(x - a.x, z - a.z), n = min(60, Math.ceil(d / .35)); for (let i = 0; i < n; i++) { const dx = (x - a.x) / n, dz = (z - a.z) / n, px = probe.x, pz = probe.z; w.moveWalker(probe, dx, dz, .25); if (hypot(probe.x - px - dx, probe.z - pz - dz) > .12) return false; } return true; }
-  function slide(a, dx, dz, r = .25) { if (a.floor || a.indoors) { a.x += dx; a.z += dz; return; } const n = max(1, min(60, Math.ceil(hypot(dx, dz) / .3))); for (let i = 0; i < n; i++) { probe.x = a.x; probe.z = a.z; G.city.world.moveWalker(probe, dx / n, dz / n, r); if (G.city.world.submerged?.(probe.x, probe.z) && !G.city.world.submerged(a.x, a.z)) return; a.x = probe.x; a.z = probe.z; } }
+  function slide(a, dx, dz, r = .25) { if (a.indoors && G.state.pinRoom && G.host.inside.on) {
+      const h=G.state.pinRoom, [x,z]=h.room(a), p={x,z,y:a.y-h.place.y}, c=cos(h.turn),s=sin(h.turn);
+      G.host.inside.on.stage.move(p,dx*c+dz*s,dz*c-dx*s,r);
+      const end=G.here(h.at(p.x,p.z)); a.x=end.x; a.z=end.z; return;
+    } if (a.floor || a.indoors) { a.x += dx; a.z += dz; return; } const n = max(1, min(60, Math.ceil(hypot(dx, dz) / .3))); for (let i = 0; i < n; i++) { probe.x = a.x; probe.z = a.z; G.city.world.moveWalker(probe, dx / n, dz / n, r); if (G.city.world.submerged?.(probe.x, probe.z) && !G.city.world.submerged(a.x, a.z)) return; a.x = probe.x; a.z = probe.z; } }
 
   function wish(a, dt) {
     let wx = 0, wz = 0, want = null; const w = a.way;
@@ -159,7 +163,7 @@ export function createPeople(G, { env }) {
     else if (a.eyes && a.v < .5 && !a.act && !a.sitTo && !a.mind && a.d2 < 400) { const d = ang(atan2(a.eyes.x - a.x, -(a.eyes.z - a.z)) - a.h); if (abs(d) < 1.5) o.look = o.look * .5 - max(-.8, min(.8, d)) * .7; }
     const q = 1 - exp(-dt * o.rate), slow = 1 - exp(-dt * min(9, o.rate));
     for (const [t, s] of [[a.armL, o.L], [a.armR, o.R]]) { const H = a.B.hipY / .92; if (t.k < .03 && s[0] > .1) { t.x = .2; t.y = -.36; t.z = -.1; } t.k += (s[0] - t.k) * q; if (s[0] > .02) { t.x += (s[1] * H - t.x) * q; t.y += (s[2] * H - t.y) * q; t.z += (s[3] * H - t.z) * q; t.out += (s[4] - t.out) * q; } }
-    a.look += (o.look - a.look) * slow; a.nod += (o.nod - a.nod) * q; a.chest += (o.chest - a.chest) * q; a.crouch += (o.crouch - a.crouch) * q; a.lean += (o.lean + a.leanTo - a.lean) * q; a.ox += (o.dx - a.ox) * q; a.oz += (o.dz - a.oz) * q; a.oup = o.up; a.sit += (a.sitTo - a.sit) * (1 - exp(-dt * (a.base === 'sit' ? 6 : 30)));
+    a.look += (o.look - a.look) * slow; a.nod += (o.nod - a.nod) * q; a.chest += (o.chest - a.chest) * q; a.crouch += ((a.ducking ? .46 : o.crouch) - a.crouch) * q; a.lean += (o.lean + a.leanTo - a.lean) * q; a.ox += (o.dx - a.ox) * q; a.oz += (o.dz - a.oz) * q; a.oup = o.up; a.sit += (a.sitTo - a.sit) * (1 - exp(-dt * (a.base === 'sit' ? 6 : 30)));
   }
 
   function bodily(a, dt) {

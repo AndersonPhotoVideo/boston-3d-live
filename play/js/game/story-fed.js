@@ -3,7 +3,7 @@ import { createCart, cartProps, PILE } from './story-cart.js';
 import { DOOR, MAT, COIN, LEVER, BAYS, BELT, STAND, SHUTTERS, CRATES, VAN, BEATS } from '../inside/fed-plan.js';
 
 const { PI, abs, sin, cos, max, min, hypot, random, exp, round } = Math, EAST = PI / 2, WEST = -PI / 2;
-export const BILLS = 6000, ENOUGH = 14;
+export const BILLS = 15000, ENOUGH = 14;
 const SPOTS = [[0, -2.4], [.6, -7.6], [.6, -11.2], [4.2, -11.2], [4.2, -14.6], [4.6, -17.8], [-1.6, -11.4], [-1.9, -17.8], [1.6, -18.8], [-7, -10], [-7, -5], [8.6, -10.4], [9, -16.6], [8.2, -18.6], [8.2, -20.6], [8.2, -24], [8.2, -28], [8.2, -33], [8.2, -38], [7.9, -43.2], [5.4, -44.2], [2, -44.2], [-.6, -44.2], [-.6, -48.4], [-9, -27], [0, -27],
   [-17.8, -50.4], [-11.6, -50.4], [-4, -50.4], [3, -50.4], [11, -50.4], [-17.8, -56.6], [-4.4, -53.6], [.4, -53.6], [11, -53.4], [-13.4, -56.9], [-7, -56.9], [1.2, -56.9], [6, -56.9], [9.4, -57], [-14, -60.4], [1.2, -60.4], [9.9, -61.6], [-16.9, -63.9], [-11.6, -63.9], [-5, -63.9], [1.2, -63.9], [6, -63.9], [10, -63.9], [-17.6, -67.4], [-4.2, -67.4], [8.6, -67.4], [-17.2, -70.9], [-12, -70.9], [-4.2, -70.9], [2.6, -70.9], [8.4, -71], [-12, -75], [-14.4, -77.4], [3.2, -75.2], [5.6, -75.4], [-4.4, -76.8],
   [-14.4, -82.6], [-14, -87.6], [-9.2, -87], [-7.7, -90.4], [-8, -94], [-8.3, -95.8], [-8.3, -99], [-8.3, -104.4], [-8.2, -109.2], [-6, -110.3], [-1, -110.3], [3.2, -110.3], [8, -110.3], [12.6, -110.6], [13.7, -113.4], [13.7, -117], [13.7, -119.8], [12.6, -124], [8, -126.8], [3.4, -127.2]];
@@ -14,7 +14,7 @@ let nth = 0; const OUTFIT = { like: 'cop', name: 'Bank Security', wear: 'sentry'
 export const WALTER = { ...OUTFIT, name: 'Walter', fig: 'm2', stance: 'belt' };
 const haul = m => { const k = 'haul' + m.stage; if (m.again && m.v[k]) [m.v.units, m.v.load] = m.v[k]; else m.v[k] = [m.v.units ??= 20, m.v.load ??= m.v.units]; };
 const units = m => m.v.units ?? 20, gap = (a, b) => hypot(a[0] - b[0], a[1] - b[1]);
-export const dollars = (m, kept = m.v.cash ?? 1) => max(80000, round(units(m) * BILLS * (.6 + .4 * kept) / 1000) * 1000);
+export const dollars = (m, kept = m.v.cash ?? 1) => max(200000, round(units(m) * BILLS * (.6 + .4 * kept) / 1000) * 1000);
 export const say = n => '$' + n.toLocaleString('en-US');
 
 async function enter(m, x, z, yaw, door, force) {

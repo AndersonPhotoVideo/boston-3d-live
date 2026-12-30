@@ -46,7 +46,7 @@ export function createShops(G, P) {
   const jab = s => { ui()?.flash?.(s); G.emit('shake', { size: .5 }); };
   const today = () => Math.floor(Date.now() / 864e5);
 
-  async function wager(title, who, list, sub) { const i = await ask(title, list.map(([label, s, bet]) => ({ label, sub: s, price: bet })), { who, sub, close: 'Not today' }); return i < 0 ? null : list[i]; }
+  async function wager(title, who, list, sub) { if(G.mods.story?.save.done.doorsclosing) list=list.filter(row=>!/kevin/i.test(row[0])); const i = await ask(title, list.map(([label, s, bet]) => ({ label, sub: s, price: bet })), { who, sub, close: 'Not today' }); return i < 0 ? null : list[i]; }
 
   async function donuts() {
     const list = [

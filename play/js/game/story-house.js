@@ -1,7 +1,7 @@
 const { hypot, min, max, abs, sin, cos, atan2, PI } = Math;
 
 export function createHouse(m, id, { nodes, level = 0, girth = .27 }) {
-  const G = m.game, I = G.host.inside, place = I.PLACES.find(p => p.id === id), C = cos(place.turn), S = sin(place.turn), links = [];
+  const G = m.game, I = G.host.inside, place = typeof id === "object" ? id : I.PLACES.find(p => p.id === id), C = cos(place.turn), S = sin(place.turn), links = [];
   const at = (x, z) => ({ k: place.home, x: place.x + x * C - z * S, z: place.z + x * S + z * C });
   const room = p => { const h = G.here(p.spot || p), x = h.x - place.x, z = h.z - place.z; return [x * C + z * S, z * C - x * S]; };
   const stage = () => I.on?.place === place ? I.on.stage : null, low = (x, z) => stage()?.height(x, z, level) ?? level;

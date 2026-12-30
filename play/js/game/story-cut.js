@@ -37,10 +37,28 @@ export function createCut(G, kit) {
     return 1;
   }
   function aimAt(s, e) { if (s.pos) s.pos(e, eye, live.frame, e * (s.t || 3)); else mix(s.from, s.to, e, eye); if (s.aim) s.aim(aim, e); else mix(s.look, s.lookTo, e, aim); }
+  const probe = new T.Vector3();
+  function indoorPath(x, y, z) {
+    const factor = kit.room().ray(aim, probe.set(x,y,z));
+    const dx=x-aim.x,dz=z-aim.z,len=dx*dx+dz*dz;
+    if(len<.01)return factor;
+    let score=factor;
+    for(const actor of crowd()){
+      if(actor.hidden || actor.freed || !actor.indoors || actor.body)continue;
+      const u=actor.x-aim.x,v=actor.z-aim.z;
+      if(u*u+v*v<.13)continue;
+      const k=clamp((dx*u+dz*v)/len,0,1);
+      if(k<.05 || aim.y+(y-aim.y)*k>actor.y+(actor.height||1.8)+.08)continue;
+      const r=hypot(u-k*dx,v-k*dz);
+      if(r<.48)score=min(score,.15+r*1.4);
+    }
+    return score;
+  }
   function scout(s) {
-    s.swing = 0; if (s.free || s.pan || kit.room()) return; let top = -1;
+    s.swing = 0; if (s.free || s.pan || kit.room() && !G.state.pinRoom) return; let top = -1;
+    const probePath = kit.room() ? indoorPath : path;
     for (const q of [0, .4, -.4, .8, -.8, 1.25, -1.25, 1.8, -1.8, 2.5, -2.5, PI]) {
-      let v = 1; for (const e of [0, .5, 1]) { aimAt(s, e); const dx = eye.x - aim.x, dz = eye.z - aim.z, c = cos(q), n = sin(q); v = min(v, path(aim.x + dx * c - dz * n, eye.y, aim.z + dx * n + dz * c)); if (v <= top) break; }
+      let v = 1; for (const e of [0, .5, 1]) { aimAt(s, e); const dx = eye.x - aim.x, dz = eye.z - aim.z, c = cos(q), n = sin(q); v = min(v, probePath(aim.x + dx * c - dz * n, eye.y, aim.z + dx * n + dz * c)); if (v <= top) break; }
       if (v > top + .02) { top = v; s.swing = q; } if (v === 1) break;
     }
   }

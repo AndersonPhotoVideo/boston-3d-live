@@ -40,6 +40,12 @@ export function create(G) {
   const open = async id => { const p = by(id); if (!p) return false; if (G.me.car) G.host.setDrive?.(false); if (P.now?.id === id) return true; await G.host.visit(id); return !!inside.on; };
 
   function arrive(p) {
+    if(p.id==='sullys' && G.mods.story?.save.done.doorsclosing){
+      const k=inside.on.kit
+      k.folk=k.folk.filter(a=>a.id!=='kevin')
+      k.acts=k.acts.filter(a=>a.id!=='kevin')
+      inside.crowd.show(inside.on)
+    }
     P.now = p; seen[p.id] = (seen[p.id] || 0) + 1; G.dirty(); G.emit('enter', { id: p.id, label: p.label, shop: !!p.shop, first: seen[p.id] === 1 }); sound('door', { vol: .7 });
     shops.greet(p, seen[p.id]);
   }

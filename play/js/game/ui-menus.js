@@ -126,6 +126,8 @@ export function createMenus(G, ui, { restore }) {
       for (const [v, n] of names) { const b = make('button', '', '', g); b.textContent = n; b.onclick = () => { set(v); paint(); kept(); ui.tick(); }; }
       paint();
     };
+    const pin = G.keep('pinControls', {assist:true});
+    flip('Aim help', () => pin.assist, v => { pin.assist = v; });
     flip('Sound', () => snd.on, v => { snd.on = v; });
     const slide = (label, key, done) => { const row = make('label', 'line', '<span class="what"><b></b></span>', into), range = document.createElement('input'); row.querySelector('b').textContent = label; Object.assign(range, { type: 'range', min: 0, max: 100, value: Math.round((snd[key] ?? .8) * 100) }); range.oninput = () => { snd[key] = range.value / 100; kept(); }; range.onchange = done; row.append(range); };
     slide('Volume', 'vol', () => ui.sound('coin')); slide('City sound', 'city');

@@ -333,6 +333,23 @@ const lin = h => { const f = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055)
 const table = list => { let sum = 0; for (const e of list) sum += e[0]; let t = 0; return list.map(e => [(t += e[0]) / sum, lin(e[1])]); };
 
 // { group, draw(cars, camera, frustum, clock, sun(car) -> 0..1), tod(cur), reach } for at most `max` cars.
+export async function stuntSUV(T,mobile) {
+  const models=await load(),level=mobile?1:0,b=BODIES[2]
+  const raw=withWheels(models['suv_'+level],models['wheel_'+level],b)
+  const g=new T.InstancedBufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(raw.position,4))
+  g.setAttribute('normal',new T.BufferAttribute(raw.normal,4,true))
+  g.setAttribute('aKind',new T.BufferAttribute(raw.kind,4,true))
+  for(const [name,v] of Object.entries({iR:[1,0,0],iU:[0,1,0],iB:[0,0,1],iP:[0,0,0],iCol:[.009,.012,.022,1],iState:[.2,0,0,0]})){
+    g.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(v),v.length))
+  }
+  g.setIndex(new T.BufferAttribute(raw.index,1))
+  g.instanceCount=1
+  g.boundingBox=new T.Box3(new T.Vector3(-b.hw,0,-b.hl),new T.Vector3(b.hw,b.H,b.hl))
+  g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
+  return new T.Mesh(g,carMaterial(T,{uNight:{value:1}},mobile?null:b.cabin,1))
+}
+
 export function* carSteps(T, { max, mobile }) {
   const meshes = yield load();
   yield;
