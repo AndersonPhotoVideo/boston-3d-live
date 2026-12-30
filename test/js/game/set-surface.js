@@ -81,7 +81,7 @@ export function studio(m,a){
       const u=x*k,v=y*k,i=u|0,j=v|0,s=u-i,t=v-j,b=(i+1)%k,d=(j+1)%k
       return (table[i+256*j]*(1-s)+table[b+256*j]*s)*(1-t)+(table[i+256*d]*(1-s)+table[b+256*d]*s)*t
     }
-    const brick=type==='brick',grow=type==='grow',road=type==='road'||grow,parquet=type==='parquet',wood=type==='wood'||parquet,block=type==='block',stone=type==='marble'||block,shop=type==='shop',subway=type==='transit',tile=type==='tile'||stone||subway
+    const glaze=type==='glaze',ballast=type==='ballast',brick=type==='brick'||glaze,grow=type==='grow',road=type==='road'||grow||ballast,inlay=type==='inlay',parquet=type==='parquet'||inlay,wood=type==='wood'||parquet,block=type==='block',onyx=type==='onyx',stone=type==='marble'||block||onyx,shop=type==='shop',subway=type==='transit',tile=type==='tile'||stone||subway
     const red=hex>>16,green=hex>>8&255,blue=hex&255
     for(let i=0;i<count;i++){
       const u=i%n/n,v=(i/n|0)/n,p=i*4,f=rand()-.5
@@ -97,6 +97,14 @@ export function studio(m,a){
         h=h*(brick?.9:.21)+bevel*(brick?.54:.13)
         tone=(tone+variation*(brick?.51:.16))*(.42+.58*bevel)
         if(brick)grey=(1-bevel)*(47+36*mottling)
+        if(glaze){
+          const streak=noise(u,(v*.09+.49),64)*.55+noise(u,v,8)*.45
+          const grime=Math.min(1,Math.max(0,(streak-.5)*4.8))
+          tone*=1-.67*grime
+          grey*=-.21
+          rough=.23+.28*grime+.25*mottling
+          h*=.4
+        }
         if(subway){
           const band=(y|0)===0||(x|0)===0
           if(band)grey=24*bevel
@@ -110,6 +118,16 @@ export function studio(m,a){
         }
         if(block){tone=.79+.31*mottling+variation*.053+f*.16;rough=.42+.15*mottling}
         if(wood){tone+=.074*Math.sin(520*v+noise(u,v,8)*14)+.05*f;rough=.4}
+      }
+      if(inlay){
+        const X=(u+v)*16,Y=(u-v+2)*16,i=Math.floor(X),j=Math.floor(Y),across=(i-j+64)%8<4
+        const x=across?X:Y,y=across?Y:X,course=Math.floor(y)
+        const row=across?course:course+1,k=Math.floor((x-row)/8)
+        const edge=Math.min(y-course,1-y+course,x-row-8*k,row+8*k+4-x)
+        const bevel=Math.min(1,Math.max(0,edge*19)),board=table[(row&7)*16+(k&7)+(across?0:128)]
+        tone=(.72+.47*board+.12*mottling+.065*Math.sin(46*y+4*noise(u,v,16)))*(.48+.52*bevel)
+        rough=.29+.14*board
+        h=.071*bevel+.021*mottling+.004*f
       }
       if(type==='eggshell'){tone=.945+.072*mottling+f*.015;h*=.13}
       if(shop){
@@ -147,7 +165,7 @@ export function studio(m,a){
           float slick=1.-roughnessFactor;
           vec2 off=vec2(abs(refl.x)-${road?'10.1':'9.6'},mod(refl.y+3.5,7.)-3.5);
           float streak=exp(-dot(off*vec2(.65,1.4),off*vec2(.65,1.4)));
-          ${road&&!grow?`float across=mod(refl.x+.575,1.15)-.575;
+          ${road&&!grow&&!ballast?`float across=mod(refl.x+.575,1.15)-.575;
           float depth=abs(mod(refl.y+10.,12.)-6.);
           streak+=.52*exp(-across*across*68.-depth*depth*.63);
           vec2 rear=vec2(mod(refl.x+1.55,3.1)-1.55,refl.y+15.5);
@@ -162,6 +180,9 @@ export function studio(m,a){
           streak=.53*exp(-dot(track*vec2(3.,1.32),track*vec2(3.,1.32)))+.42*exp(-abs(abs(refl.x)-1.3)*8.);`:''}
           float rim=pow(1.-abs(ray.z),3.);
           outgoingLight+=slick*slick*(.37+rim)*(${grow?'vec3(.05,.014,.058)':road?'vec3(.017,.041,.084)+vec3(2.7,1.21,.31)*streak':'vec3(.06,.05,.041)+vec3(1.1,.95,.65)*streak'});
+          ${ballast?`vec2 lamp=vec2(refl.x-3.21,mod(refl.y-.5,4.)-2.);
+          outgoingLight+=slick*(.32+rim)*vec3(1.52,.65,.19)*exp(-dot(lamp*vec2(1.92,.81),lamp*vec2(1.92,.81)));
+          outgoingLight+=slick*vec3(.014,.049,.063)*(.72+rim);`:''}
           ${grow?`vec2 bay=vec2(abs(refl.x)-4.,mod(refl.y+1.5,6.)-3.);
           float violet=exp(-dot(bay*vec2(1.,.61),bay*vec2(1.,.61)));
           outgoingLight+=slick*(.46+rim)*(vec3(.92,.068,1.46)*violet+vec3(1.,.4,.11)*exp(-abs(refl.x)*3.));`:''}
@@ -169,7 +190,7 @@ export function studio(m,a){
           float window=1.-smoothstep(.71,.83,abs(mod(projected.x+1.1,2.2)-1.1));
           float bars=smoothstep(.02,.12,fract(projected.x*3.6))*smoothstep(.04,.12,fract(projected.y*.71));
           float falloff=(1.-smoothstep(2.6,3.1,abs(projected.x)))*(1.-smoothstep(3.8,4.4,abs(projected.y-3.)));
-          outgoingLight+=diffuseColor.rgb*vec3(4.5,3.46,2.56)*window*bars*falloff;`:stone?`vec2 sun=floorPos.xy+vec2(0.,floorPos.x*.34);
+          outgoingLight+=diffuseColor.rgb*vec3(4.5,3.46,2.56)*window*bars*falloff;`:stone&&!onyx?`vec2 sun=floorPos.xy+vec2(0.,floorPos.x*.34);
           float span=mod(sun.y+2.7,7.)-3.5;
           float bars=step(.088,fract((span+.34)*1.18))*step(.067,fract(floorPos.x*.56));
           outgoingLight+=diffuseColor.rgb*vec3(3.3,2.6,1.7)*bars*(1.-smoothstep(1.3,1.83,abs(span)))*(1.-smoothstep(-7.,7.,floorPos.x));`:''}
@@ -185,14 +206,21 @@ export function studio(m,a){
     mesh.position.set(x,y,z)
     if(turn==='floor')mesh.rotation.x=-Math.PI/2
     else if(turn==='ceiling')mesh.rotation.x=Math.PI/2
-    else mesh.rotation.y=turn
+    else if(turn==='vault'){
+      const pos=geo.attributes.position
+      for(let i=0;i<pos.count;i++){
+        const t=pos.getX(i)*Math.PI/w
+        pos.setXYZ(i,a.W*Math.sin(t),(a.H-y)*Math.cos(t),pos.getY(i))
+      }
+      geo.computeVertexNormals()
+    }else mesh.rotation.y=turn
     mesh.updateMatrix()
     const {position,uv}=geo.attributes,p=new T.Vector3(),rgb=[]
     for(let i=0;i<position.count;i++){
       p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrix)
       if(type==='parquet')uv.setXY(i,uv.getY(i)*h/scale,uv.getX(i)*w/scale)
       else uv.setXY(i,uv.getX(i)*w/scale,uv.getY(i)*h/scale)
-      const edge=Math.min(w/2-Math.abs(position.getX(i)),h/2-Math.abs(position.getY(i)))
+      const edge=turn==='vault'?Math.min(p.y-y,-p.z,a.d+p.z):Math.min(w/2-Math.abs(position.getX(i)),h/2-Math.abs(position.getY(i)))
       let ao=(.55+.45*Math.min(1,edge*1.7))*(.9+.1*Math.sin(p.x*2+p.z*.8+p.y*.31)+.12*rand())
       if(turn==='floor')for(const [u,v,b,d] of shadows){
         const t=Math.max(0,Math.abs(p.x-u)-b),l=Math.max(0,Math.abs(p.z-v)-d)

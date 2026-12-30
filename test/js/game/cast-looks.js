@@ -161,6 +161,10 @@ export function dressing(T, D, mobile) {
   const tricorne = (M, ink, trim) => { const h = M.head, N = 48, y = M.eye + .052, W = M.ring(y - .022, y + .03), at = (a, v) => { const t = ((cos(a * 3) + 1) / 2) ** 1.8, e = v * (.012 + .092 * t), u = v * (.086 - .062 * t) + .016 * sin(v * PI) * (1 - t); const w = W(a) + .010 + e; return [h.x + sin(a) * w, y + u, h.z - cos(a) * w]; }, rows = [0, .25, .5, .75, 1].map(v => [...Array(N + 1)].map((_, i) => at(i / N * PI * 2, v))); return [sheet(M, rows, ink, [HEAD], true), sheet(M, rows, ink, [HEAD], false), cord([...Array(N)].map((_, i) => at(i / N * PI * 2, 1)), .0042, trim, HEAD, {}, 96)]; };
   const WEAR = {
     plain(M) { return look(M); },
+    gala(M) {
+      const y=M.sho-.023,z=front(M,0,y)-.061
+      return [look(M),shawl(M,0x181922,0xfffaf3),...[-1,1].map(s=>ball(.037,0x11121d,2,{at:[s*.033,y,z],size:[1.18,.69,.56]})),ball(.019,0x282023,2,{at:[0,y,z-.015]}),box(.044,.074,.007,0xf8ead1,2,{at:[.112,y-.112,front(M,.112,y-.112)-.048],turn:[0,-.23,-.17]})]
+    },
     fitzy(M) {
       const f = M.f, green = 0x118a4d, dark = 0x0a5a31, white = 0xf4f1e6, hair = 0xc24a17;
       const line = (z, u = 0) => u + (z < -.100 ? 1.678 : z < -.085 ? 1.690 : z < .03 ? 1.664 - (z + .085) * .304 : 1.629 - (z - .03) * .45);
@@ -170,6 +174,19 @@ export function dressing(T, D, mobile) {
         shell(M.fig, 0, { bones: [HEAD], clip: [p => line(p[2]) - p[1], p => p[2] - .035 + max(0, min(.085, (abs(p[0] - f.x) - .050) * 9)), p => p[1] - 1.565 - max(0, .035 - p[2]) * .30], out: .004, ink: hair, bite: f }), ...beard(M, hair), f.eyes({ iris: 0x3f7d5a, up: .74, low: .60, r: .0185, out: .5 }), f.brows(0xa83c10, { w: .023, r: .0070, y: .027, tilt: -.05 }),
         chain(M, 0xe8b23a, .125, .30, .0085)];
     },
+    officiant(M) {
+      const y=M.sho+.014,z=front(M,0,y)-.055
+      return [this.fitzy(M).slice(1,-1),shell(M.fig,0,{bones:[...TORSO,...UP,...FORE],clip:[above(M.waist),below(M.sho+.03)],out:.009,ink:0x1c1b23}),zipped(M,0x171921,0xfffbe9),skirt(M,0xb7d7e4,M.waist+.015,M.knee+.03,.046,{fold:.014,out:.024}),...[-1,1].map(s=>ball(.038,0x171419,2,{at:[s*.034,y,z],size:[1.13,.77,.47]})),ball(.021,0x282023,2,{at:[0,y,z-.01]})]
+    },
+    wedding(M) {
+      const y=M.sho-.03
+      return [look(M),shawl(M,0xffefd7,0xead6ac),shell(M.fig,0,{bones:TORSO,clip:[above(M.waist),below(y)],out:.012,ink:0xfff5e7}),chain(M,0xffe3a6,.097,.18,.006),skirt(M,0xf5eddc,M.waist+.07,M.ank+.04,.21,{fold:.069,out:.05}),belt(M,M.waist+.02,0xd9c9a0,.045,.024)]
+    },
+    borrowedCoat(M) {
+      const ink=0x2a222e,y=M.sho-.093
+      return [look(M),skirt(M,0xf5eddc,M.waist+.07,M.knee+.02,.115,{fold:.05,out:.035}),shell(M.fig,0,{bones:[...TORSO,...UP,...FORE],clip:[above(M.hip-.04),below(M.sho+.026)],out:.024,ink}),shawl(M,ink,0x483544),skirt(M,ink,M.waist+.04,M.hip-.145,.044,{fold:.009,out:.064}),ball(.016,0xe6bf78,2,{at:[0,y,front(M,0,y)-.048]})]
+    },
+    tornBride(M) {return [look(M),shawl(M,0xffefd7,0xead6ac),chain(M,0xffe3a6,.097,.18,.006),skirt(M,0xf5eddc,M.waist+.07,M.knee+.02,.115,{fold:.05,out:.035}),belt(M,M.waist+.02,0xd9c9a0,.045,.024)]},
     bride(M) {return [look(M),skirt(M,0xf5eddc,M.waist+.07,M.ank+.05,.14,{fold:.06,out:.05}),belt(M,M.waist+.02,0xd9c9a0,.045,.024)]},
     visor(M) {
       return [look(M),hat(M,[[1,-.018],[1,.018]],0xee4a16,M.eye+.056,{out:.012}),brim(M,0xff5823,{reach:.088,y:.04})]
@@ -287,6 +304,7 @@ export function dressing(T, D, mobile) {
     clipboard(M) { return aimed(M, [box(.22, .30, .008, 0x8b5a33, 10, { at: [-.06, .07, 0], turn: [-.5, 0, 0] }), box(.20, .27, .004, 0xf8f6ee, 10, { at: [-.06, .068, .009], turn: [-.5, 0, 0] })]); },
     bat(M) { return aimed(M, [tube(.033, .013, .74, 0xb98148, 10, { at: [0, .33, 0] }), ball(.033, 0xb98148, 10, { at: [0, .70, 0] }, 12), tube(.017, .017, .02, 0x7a5229, 10, { at: [0, -.05, 0] })]); },
     megaphone(M) { return aimed(M, [spun([[.022, .10], [.028, 0], [.045, -.09], [.095, -.21]], 0xf4f2ea, 10, { at: [0, .07, -.02], turn: [-PI / 2, 0, 0] }), spun([[.09, -.21], [.04, -.09], [0, -.05]], 0x9a2020, 10, { at: [0, .07, -.02], turn: [-PI / 2, 0, 0] }), box(.024, .08, .03, 0x15161a, 10, { at: [0, .01, .01] })]); },
+    weddingGun(M) { return aimed(M,[...[-1,1].map(s=>tube(.018,.018,.57,0x343135,10,{at:[s*.017,.047,.073],turn:[1.57,0,0]})),box(.069,.078,.21,0x5b3822,10,{at:[0,.034,.387]}),box(.079,.125,.33,0x824734,10,{at:[0,-.014,.65],turn:[.19,0,0]})]); },
     musket(M) { return aimed(M, [tube(.014, .016, 1.1, 0x55585e, 10, { at: [0, .05, -.55], turn: [PI / 2, 0, 0] }), box(.036, .05, .95, 0x6b3f22, 10, { at: [0, .022, -.36] }), box(.04, .10, .32, 0x6b3f22, 10, { at: [0, -.01, .2], turn: [-.16, 0, 0] })]); },
   };
   function aimed(M, list) { const g = M.grip[1], m = new T.Matrix4().makeRotationX(-PI / 2).setPosition(...g); return list.map(q => q.applyMatrix4(m)); }
