@@ -81,7 +81,7 @@ export function studio(m,a){
       const u=x*k,v=y*k,i=u|0,j=v|0,s=u-i,t=v-j,b=(i+1)%k,d=(j+1)%k
       return (table[i+256*j]*(1-s)+table[b+256*j]*s)*(1-t)+(table[i+256*d]*(1-s)+table[b+256*d]*s)*t
     }
-    const glaze=type==='glaze',ballast=type==='ballast',brick=type==='brick'||glaze,grow=type==='grow',road=type==='road'||grow||ballast,inlay=type==='inlay',parquet=type==='parquet'||inlay,wood=type==='wood'||parquet,block=type==='block',onyx=type==='onyx',stone=type==='marble'||block||onyx,shop=type==='shop',subway=type==='transit',tile=type==='tile'||stone||subway
+    const diner=type==='diner',ward=type==='ward',glaze=type==='glaze',ballast=type==='ballast',brick=type==='brick'||glaze,grow=type==='grow',road=type==='road'||grow||ballast,inlay=type==='inlay',parquet=type==='parquet'||inlay,wood=type==='wood'||parquet,block=type==='block',onyx=type==='onyx'||ward,stone=type==='marble'||block||onyx,shop=type==='shop',subway=type==='transit'||diner,tile=type==='tile'||stone||subway
     const red=hex>>16,green=hex>>8&255,blue=hex&255
     for(let i=0;i<count;i++){
       const u=i%n/n,v=(i/n|0)/n,p=i*4,f=rand()-.5
@@ -116,6 +116,8 @@ export function studio(m,a){
           tone=(.93+variation*.12+.12*mottling-.24*Math.exp(-vein*13))*(.57+.43*bevel)
           rough=.22+.22*mottling
         }
+        if(diner){rough=.18+.24*mottling;tone*=.72+.43*variation;grey*=.14}
+        if(ward){rough=.19+.16*mottling;tone=.71+.37*mottling+f*.08+.11*bevel;h*=.31}
         if(block){tone=.79+.31*mottling+variation*.053+f*.16;rough=.42+.15*mottling}
         if(wood){tone+=.074*Math.sin(520*v+noise(u,v,8)*14)+.05*f;rough=.4}
       }
@@ -178,6 +180,10 @@ export function studio(m,a){
           streak=.86*exp(-dot(panel*vec2(1.82,.95),panel*vec2(1.82,.95)))+.29*exp(-pow(2.5*abs(abs(refl.x)-1.63),2.));`:''}
           ${shop?`vec2 track=vec2(abs(refl.x)-4.33,mod(refl.y+1.44,2.87)-1.435);
           streak=.53*exp(-dot(track*vec2(3.,1.32),track*vec2(3.,1.32)))+.42*exp(-abs(abs(refl.x)-1.3)*8.);`:''}
+          ${diner||ward?`vec2 strip=vec2(abs(refl.x)-2.04,mod(refl.y+1.5,3.15)-1.575);
+          streak=1.54*exp(-dot(strip*vec2(4.9,1.02),strip*vec2(4.9,1.02)));
+          outgoingLight+=slick*slick*vec3(.76,.164,.058)*exp(-abs(refl.x+3.7)*3.5);
+          outgoingLight+=slick*vec3(.174,.295,.421)*exp(-abs(refl.x+2.88)*1.62);`:''}
           float rim=pow(1.-abs(ray.z),3.);
           outgoingLight+=slick*slick*(.37+rim)*(${grow?'vec3(.05,.014,.058)':road?'vec3(.017,.041,.084)+vec3(2.7,1.21,.31)*streak':'vec3(.06,.05,.041)+vec3(1.1,.95,.65)*streak'});
           ${ballast?`vec2 lamp=vec2(refl.x-3.21,mod(refl.y-.5,4.)-2.);

@@ -67,9 +67,9 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   const walking = () => (!state.inside || state.pinCombat) && !state.fly && !state.drive && !state.overview;
   function hud() {
     const on = now >= 0; document.body.classList.toggle('armed', on); $('gunHud').hidden = $('aim').hidden = !on; if (!on) { mark = null; state.steady = 1; $('aim').classList.remove('on', 'foe'); }
-    $('gunBtn').setAttribute('aria-pressed', on); if (on) $('gunHud').textContent = `${GUNS[now].name}  ${loading > 0 ? 'reloading' : ammo[now] + ' / ' + (rule ? rule.spare(now) : GUNS[now].mag)}`;
+    $('gunBtn').setAttribute('aria-pressed', on); if (on) $('gunHud').textContent = `${GUNS[now].name}  ${loading > 0 ? state.pinRescue?.carrying ? 'Put Fitzy down to reload' : 'reloading' : ammo[now] + ' / ' + (rule ? rule.spare(now) : GUNS[now].mag)}`;
   }
-  function pick(i) { if (i >= 0 && !walking()) return; if (rule && i >= 0) { while (i < GUNS.length && !rule.has(i)) i++; if (i >= GUNS.length && now < 0) { rule.none?.(); return; } } now = i >= GUNS.length ? -1 : i; held = false; loading = now >= 0 && !ammo[now] ? GUNS[now].reload : 0; wait = .25; swing = 1; models.forEach((m, k) => { m.visible = k === now; }); since = 9; if (now >= 0) { wake(); need(); } hud(); }
+  function pick(i) { if (state.pinRescue && i !== state.pinRescue.gun && i !== -1) return; if (i >= 0 && !walking()) return; if (rule && i >= 0) { while (i < GUNS.length && !rule.has(i)) i++; if (i >= GUNS.length && now < 0) { rule.none?.(); return; } } now = i >= GUNS.length ? -1 : i; held = false; loading = now >= 0 && !ammo[now] ? GUNS[now].reload : 0; wait = .25; swing = 1; models.forEach((m, k) => { m.visible = k === now; }); since = 9; if (now >= 0) { wake(); need(); } hud(); }
   // Where a shot ends, and at what.
   function trace(o, d, range, skip = .6, live = false) {
     const fight = state.pinCombat;
@@ -180,7 +180,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
       if (now >= 0 && !walking()) pick(-1);
       root.visible = now >= 0; if (now < 0) return;
       const g = GUNS[now]; wait -= dt; scare -= dt; assist(dt);
-      if (loading > 0) { loading -= dt; if (loading <= 0) { ammo[now] = rule ? rule.draw(now, g.mag) : g.mag; if (!ammo[now]) { rule.empty?.(now); pick(-1); return; } play(.07, 3800, 1200, .16); hud(); } }
+      if (loading > 0) { if (!state.pinRescue?.carrying) loading -= dt; if (loading <= 0) { ammo[now] = rule ? rule.draw(now, g.mag) : g.mag; if (!ammo[now]) { rule.empty?.(now); pick(-1); return; } play(.07, 3800, 1200, .16); hud(); } }
       else if (held && wait <= 0 && (g.auto || again) && (!third() || hero.ready || state.pinCombat?.horse?.rider)) { again = false; shoot(); }
       glow -= dt; recoil = Math.max(0, recoil - dt * (now === 2 ? 3.2 : 9)); swing = Math.max(0, swing - dt * 4);
       flash.visible = glow > 0; flash.position.set(...g.tip);

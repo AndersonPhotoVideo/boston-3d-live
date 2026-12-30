@@ -465,7 +465,7 @@ export function museum(m,a,dark=false){
   }
 }
 
-export function bedroom(m,a){
+export function bedroom(m,a,dawn){
   const w=workshop(m,a,{daylight:false}),{rail,shaft,bud,put,surface,tube,lights}=w
   lights.push([2,2.4,-5,4.2,[.39,.78,1.2]],[-1.5,2.2,-6,4.1,[1.33,.92,.51]])
   surface('tile',0x88999c,0,0,-4,8,8,'floor',3.2)
@@ -508,6 +508,7 @@ export function bedroom(m,a){
   }
   put(tube('iv',[[0,0,0],[.05,-.86,.34],[-.4,-1.22,.5],[-.51,-.7,1.18]],.015),.97,1.58,-5.56,1,1,1,0x4f8877)
   const sheet=a.cluster(0,1.182,-4.326)
+  if(dawn){sheet.visible=false;dawn(w)}
   sheet.rotation.y=-.17
   rail(0,0,0,.85,.009,.602,0xe6e5ca,'glow',sheet)
   for(const s of sides)for(let j=0;j<6;j++){

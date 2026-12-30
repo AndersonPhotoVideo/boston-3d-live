@@ -8,7 +8,9 @@ import pin6 from './pin-bail.js';
 import pin7 from './pin-bingo.js';
 import pin8 from './pin-ratrace.js';
 import pin9 from './pin-merge.js';
+import classicPier from './claworder-classic.js';
 import pin10 from './pin-claworder.js';
+import classic11 from './staywithme-classic.js';
 import pin11 from './pin-staywithme.js';
 import pin12 from './pin-paintjob.js';
 import classicPaint from './paint-classic.js';
@@ -34,7 +36,7 @@ const MEDAL = ['', 'bronze', 'silver', 'gold'], hue = { fitzy: '#53c178', dot: '
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function create(G) {
-  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,pin10,pin11,G.city.one?pin12:classicPaint,G.city.one?pin13:classicWedding,pin14,G.city.one?pin15:classicManor,pin16,pin17,pin18], book = new Map(list.map(m => [m.id, m]));
+  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,G.city.one?pin10:classicPier,G.city.one?pin11:classic11,G.city.one?pin12:classicPaint,G.city.one?pin13:classicWedding,pin14,G.city.one?pin15:classicManor,pin16,pin17,pin18], book = new Map(list.map(m => [m.id, m]));
   const save = G.keep('story', { done: {}, best: {}, flags: {}, last: '', over: false, calls: {} });
   const plain = (o, deep = 0) => {
     if (o === null || typeof o === 'string' || typeof o === 'boolean' || Number.isFinite(o)) return o;

@@ -36,12 +36,21 @@ export const LOOKS = {
 };
 for (const [k, l] of Object.entries(LOOKS)) l.key = k;
 
-const CELLS = { ny: [.02,.04,.22,.24], worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42] };
+const CELLS = { thirteen: [.25,.024,.43,.22], ny: [.02,.04,.22,.24], worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42] };
 function atlas(T) {
   const c = document.createElement('canvas'), S = 1024; c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, S - 12, 12, 12); g.textAlign = 'center'; g.textBaseline = 'middle';
   const word = (id, text, font) => { const r = CELLS[id], w = (r[2] - r[0]) * S; g.font = font; const m = g.measureText(text).width; g.save(); g.translate((r[0] + r[2]) / 2 * S, (1 - (r[1] + r[3]) / 2) * S); g.scale(min(1, w * .96 / m), 1); g.fillText(text, 0, 0); g.restore(); };
   word('ny','NY','900 170px Georgia, serif'); word('worth', 'WORTHINGTON', '800 150px Georgia, serif'); word('police', 'POLICE', '900 150px Arial, sans-serif'); word('security', 'SECURITY', '900 140px Arial, sans-serif'); word('joe', "Mug o' Joe's", 'italic 800 110px Georgia, serif'); word('larry', 'EAT ME', '900 160px Arial, sans-serif');
   const mid = id => [(CELLS[id][0] + CELLS[id][2]) / 2 * S, (1 - (CELLS[id][1] + CELLS[id][3]) / 2) * S, (CELLS[id][2] - CELLS[id][0]) / 2 * S];
+  {
+    const [x,y,r]=mid('thirteen')
+    g.save();g.translate(x,y);g.lineWidth=7;g.strokeStyle='#fff'
+    g.beginPath();g.moveTo(-81,-36);g.bezierCurveTo(-75,-98,75,-98,81,-36);g.closePath()
+    g.moveTo(-80,43);g.lineTo(80,43);g.quadraticCurveTo(79,74,53,74);g.lineTo(-53,74);g.quadraticCurveTo(-79,74,-80,43)
+    for(let i=0;i<4;i++){g.moveTo(-48+i*27,-55);g.lineTo(-41+i*27,-61)}
+    for(const j of [-1,1])for(let i=-1;i<=1;i++){g.moveTo(54*j,i*20);g.bezierCurveTo(63*j,i*20-12,77*j,i*20+11,85*j,i*20)}
+    g.stroke();g.font='900 83px Georgia';g.fillText('13',0,-5);g.restore()
+  }
   { const [x, y, r] = mid('star'); g.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2 - PI / 2, q = i % 2 ? r * .62 : r * .95; g[i ? 'lineTo' : 'moveTo'](x + cos(a) * q, y + sin(a) * q); } g.fill(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x, y, r * .3, 0, 7); g.lineWidth = r * .1; g.stroke(); g.globalCompositeOperation = 'source-over'; }
   { const [x, y, r] = mid('shamrock'); for (let i = 0; i < 3; i++) { const a = i * PI * 2 / 3 - PI / 2; g.beginPath(); g.arc(x + cos(a - .32) * r * .48, y + sin(a - .32) * r * .48, r * .3, 0, 7); g.arc(x + cos(a + .32) * r * .48, y + sin(a + .32) * r * .48, r * .3, 0, 7); g.fill(); } g.fillRect(x - r * .06, y, r * .12, r * .9); }
   { const [x, y, r] = mid('crest'); g.beginPath(); g.moveTo(x - r * .8, y - r * .9); g.lineTo(x + r * .8, y - r * .9); g.quadraticCurveTo(x + r * .85, y + r * .5, x, y + r); g.quadraticCurveTo(x - r * .85, y + r * .5, x - r * .8, y - r * .9); g.fill(); }
@@ -271,6 +280,28 @@ export function dressing(T, D, mobile) {
         : [shell(M.fig, 0, { bones: body, clip: sides, out: .016, ink: p => abs(p[0]) > .21 && p[1] < M.wri + .10 ? navy : abs(p[0]) < .05 && p[2] < 0 && p[1] < M.sho ? white : red })];
       return [...coat, skirt(M, red, M.waist + .06, M.knee + .04, .10, { from: .85, to: PI * 2 - .85, out: .026, fold: .02 }), baldric(M, 1, .014, white, .022), baldric(M, -1, .014, white, .024), box(.05, .055, .012, 0xe0b84a, 2, { at: [0, M.waist + .10, skin(M, 0, M.waist + .10, .025, .027) - .044] }), collar(M, 0x1c2744, .010), shell(M.fig, 0, { bones: [...SHIN, ...FOOT], clip: [below(M.knee - .03)], out: .010, ink: 0x15151a }), dome(M, 0x15151a, { out: .010, y: .045 }), ...tricorne(M, 0x17171d, 0xe9e2cf), ...(own ? [] : [look(M, { eyes: { iris: 0x56789a, up: .50 }, brows: 0x8a7a66, brow: { y: .026 } }), shell(M.fig, 0, { bones: [HEAD], clip: [p => p[2] - .028, p => p[1] - M.eye + .075, below(M.eye + .062)], out: .005, ink: wig }), shell(M.fig, 0, { bones: [HEAD], clip: [p => p[1] - M.eye - .036 + max(0, abs(p[0] - M.f.x) - .040) * (p[2] < -.03 ? .5 : 1.6), below(M.eye + .058)], out: .005, ink: wig }), sculpt(T, [-1, 1].flatMap(s => [...[[.022, -.006, .0165], [-.008, -.002, .0175], [-.038, .004, .0165]].map(([y, z, r]) => curl(M.f.side(s, M.eye + y, h.z + z) + s * r * .35, M.eye + y, h.z + z, r))]), { cell: .008 }), sculpt(T, [{ b: HEAD, a: [0, M.eye - .02, h.z1 + .01], c: [0, M.eye - .13, h.z1 + .02], r: .024, e: .012, ink: 0xeeeae0 }], { cell: .011 })]), ...(own ? [] : [-1, 1].map(s => fit(put(new T.CylinderGeometry(.034, .034, .012, 14), { at: [s * M.at(8)[0], M.sho + .045, 0], size: [1.5, 1, 1.4], turn: [0, 0, s * -.25] }), 0xe0b84a, 2)))];
     },
+    stevedore(M) {
+      const top=shell(M.fig,0,{bones:[...TORSO,...UP,...FORE,...THIGH,...SHIN],clip:[below(M.sho+.048),above(.112)],out:.014,ink:p=>{
+        if(p[1]<.297)return 0x141b26
+        if(p[1]<M.waist)return 0x213447
+        if(p[1]<M.waist+.067||abs(p[1]-M.sho+.186)<.038)return 0xdce1ba
+        if(abs(p[0])<.016||p[1]>M.sho-.04)return 0x242b2d
+        return 0xd1791a
+      }})
+      return [look(M),top,dome(M,0x1a2734,{out:.013,y:.054}),collar(M,0x213242,.014)]
+    },
+    longshore(M) {
+      const y=M.elb+.124,c=M.cut(y,[8],.047)
+      return [look(M,{eyes:null}),shell(M.fig,0,{bones:[8],clip:[below(M.sho-.036)],ink:0x79412c,out:.005}),tintOf(card(.088,.092,CELLS.thirteen,8,{at:[c.x1+.009,y,c.z+.034],turn:[0,PI/2,0]}),0x241d24)]
+    },
+    unzipped(M) {
+      const parts=WEAR.mascot(M)
+      return [look(M),parts[0],...parts.slice(2,-2)]
+    },
+    deckhand(M) {
+      const parts=WEAR.mascot(M)
+      return [parts[0],parts[1],...parts.slice(4)]
+    },
     mascot(M) {
       const R = 0xd42a1c, Dk = 0xa81c12, y = M.eye, foam = [{ b: HEAD, a: [0, y - .06, -.01], c: [0, y + .20, .02], r: .21, e: .17, ink: R, k: .06 }, { b: HEAD, a: [0, y + .02, -.12], c: [0, y - .02, -.26], r: .13, e: .07, ink: R, k: .08 }, ...[-1, 1].flatMap(s => [{ b: HEAD, a: [s * .10, y + .28, -.09], c: [s * .13, y + .40, -.12], r: .032, e: .028, ink: R, k: .03 }, { b: HEAD, a: [s * .135, y + .44, -.13], r: .062, ink: 0xffffff, k: .004 }, { b: HEAD, a: [s * .14, y + .445, -.184], r: .026, ink: 0x101014, k: 0 }, { b: HEAD, a: [s * .06, y + .30, -.08], c: [s * .30, y + .66, .05], r: .013, e: .006, ink: Dk, k: .01 }, { b: HEAD, a: [s * .30, y + .66, .05], c: [s * .46, y + .50, .22], r: .006, e: .005, ink: Dk, k: .01 }])];
       const claw = s => { const g = M.grip[s ? 1 : 0], q = s ? 1 : -1, b = HAND[s ? 1 : 0]; return [{ b, a: [g[0], g[1] + .10, g[2]], c: [g[0], g[1] - .05, g[2]], r: .075, e: .115, s: [.62, 1, 1], ink: R, k: .04 }, { b, a: [g[0], g[1] - .06, g[2] + .06], c: [g[0], g[1] - .25, g[2] + .03], r: .078, e: .024, s: [.6, 1, 1], ink: R, k: .05 }, { b, a: [g[0], g[1] - .06, g[2] - .085], c: [g[0], g[1] - .19, g[2] - .075], r: .046, e: .018, s: [.6, 1, 1], ink: Dk, k: .03 }]; };
@@ -293,6 +324,24 @@ export function dressing(T, D, mobile) {
 
   const TONE = { m1: 0xaf7871, f1: 0xb88066, m2: 0x945f52, f2: 0xaa8479, m3: 0x65534e, f3: 0xaf6f71, m4: 0x845344, f4: 0xa0766c, m5: 0xb58a76, m6: 0xb08181 };
   const PROPS = {
+    larry(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1],red=0xd42a1c
+      return [ball(.241,red,b,{at:[x+.118,y+.051,z-.118]}),ball(.124,red,b,{at:[x+.118,y+.037,z-.309]}),...[-1,1].map(s=>[
+        ball(.057,0xfefdf2,b,{at:[x+.121+.106*s,y+.316,z-.157]}),
+        ball(.026,0x17171a,b,{at:[x+.121+.106*s,y+.326,z-.205]}),
+        cord([[x+.121+.064*s,y+.221,z-.108],[x+.121+.216*s,y+.503,z-.078],[x+.121+.368*s,y+.433,z+.128]],.011,red,b)
+      ])]
+    },
+    bait(M) {
+      return aimed(M,[tube(.084,.079,.106,0x4d7476,10,{at:[0,.036,0]}),tube(.088,.088,.019,0xc0b59a,10,{at:[0,.098,0]}),tube(.036,.036,.035,0xec2714,10,{at:[0,.122,0]})])
+    },
+    band(M) {
+      return aimed(M,[cord(Array.from({length:17},(_,i)=>[.039*sin(i*PI/8),.042+.039*cos(i*PI/8),-.037]),.006,0xf9b830,10)])
+    },
+    roast(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1]
+      return [[-.024,.039,0xd48635],[.011,.033,0x813429],[.035,.014,0xffc650],[.066,.043,0xe69e4b]].map(([h,r,c])=>ball(.111,c,b,{at:[x,y+h,z],size:[1,r/.111,.937]}))
+    },
     duck(M) {
       const [x,y,z]=M.grip[1],b=HAND[1]
       return [ball(.145,0xad4e1c,b,{at:[x,y-.304,z],size:[.88,1.47,1.08]}),...[-1,1].map(s=>[
