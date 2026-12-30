@@ -332,6 +332,13 @@ export function dressing(T, D, mobile) {
         cord([[x+.121+.064*s,y+.221,z-.108],[x+.121+.216*s,y+.503,z-.078],[x+.121+.368*s,y+.433,z+.128]],.011,red,b)
       ])]
     },
+    register(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1]
+      return [box(.224,.299,.054,0xd2b987,b,{at:[x,y-.079,z]}),box(.028,.321,.074,0x48221a,b,{at:[x-.112,y-.079,z]}),...[-1,1].map(s=>box(.242,.321,.009,0x683329,b,{at:[x,y-.079,z+s*.032]})),box(.104,.069,.008,0xb48644,b,{at:[x,y-.026,z+.042]})]
+    },
+    cymbals(M) {
+      return M.grip.map(([x,y,z],i)=>[tube(.268,.219,.026,0xd79431,HAND[i],{at:[x,y,z],turn:[1.29,0,i?.5:-.5]}),ball(.079,0xb47c21,HAND[i],{at:[x,y,z-.049]})])
+    },
     bait(M) {
       return aimed(M,[tube(.084,.079,.106,0x4d7476,10,{at:[0,.036,0]}),tube(.088,.088,.019,0xc0b59a,10,{at:[0,.098,0]}),tube(.036,.036,.035,0xec2714,10,{at:[0,.122,0]})])
     },

@@ -21,6 +21,7 @@ import classicManor from './blacktie-classic.js';
 import pin15 from './pin-blacktie.js';
 import pin16 from './pin-hoof.js';
 import pin17 from './pin-loosecannons.js';
+import classicShell from './overkill-classic.js';
 import pin18 from './pin-overkill.js';
 import { ONE } from './story-one.js';
 import { TWO } from './story-two.js';
@@ -36,7 +37,7 @@ const MEDAL = ['', 'bronze', 'silver', 'gold'], hue = { fitzy: '#53c178', dot: '
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function create(G) {
-  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,G.city.one?pin10:classicPier,G.city.one?pin11:classic11,G.city.one?pin12:classicPaint,G.city.one?pin13:classicWedding,pin14,G.city.one?pin15:classicManor,pin16,pin17,pin18], book = new Map(list.map(m => [m.id, m]));
+  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,G.city.one?pin10:classicPier,G.city.one?pin11:classic11,G.city.one?pin12:classicPaint,G.city.one?pin13:classicWedding,pin14,G.city.one?pin15:classicManor,pin16,pin17,G.city.one?pin18:classicShell], book = new Map(list.map(m => [m.id, m]));
   const save = G.keep('story', { done: {}, best: {}, flags: {}, last: '', over: false, calls: {} });
   const plain = (o, deep = 0) => {
     if (o === null || typeof o === 'string' || typeof o === 'boolean' || Number.isFinite(o)) return o;
