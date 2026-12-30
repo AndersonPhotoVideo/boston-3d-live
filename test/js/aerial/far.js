@@ -230,22 +230,23 @@ const TREE_V = VERT + `
 attribute vec2 at; attribute vec4 look; attribute float up;
 uniform float ownFrom2; uniform vec2 ownRange;
 ${AMONG}
-varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot;
+varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot, vShare;
 void main(){
   vec3 o = (modelMatrix * vec4(at.x / 6., up * 25.5, at.y / 6., 1.)).xyz; vec2 f = o.xz - cameraPosition.xz; float d = length(f), id = float(gl_InstanceID);
   vec2 q = at / 6.;                                                        // a neighbour's tree on this district's ground counts as its own
   bool own = id >= ownRange.x && id < ownRange.y || among(q);
   if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
   float size = look.x * 2.55; vSide = vec3(-f.y, 0., f.x) / max(d, .01);
-  if (own) size *= smoothstep(ownFrom2, ownFrom2 + 25., d);                 // past the near crowns' reach they grow in, so none appears at once
+  vShare = own ? clamp((d - ownFrom2) / (ownFrom2 * .25), 0., 1.) : 1.;
   vWorld = o + vSide * position.x * 8.5 * size + vec3(0., (position.y * 17. - .2) * size, 0.);
   vAt = vec2(position.x * .5 + .5, position.y); vSlot = look.y * 255.; vTint = vec3(look.z, look.w, look.z) * 255. / 180.;
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); setDepth(gl_Position, 1.);
 }`;
 const TREE_F = COMMON + `
 uniform sampler2D crowns;
-varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot;
+varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot, vShare;
 void main(){
+  if (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) >= vShare) discard;
   vec4 t = texture2D(crowns, vec2((vSlot + clamp(vAt.x, .01, .99)) / 4., vAt.y));
   if (t.a < .42) discard;
   vec2 p = vec2((vAt.x * 2. - 1.) * 1.3077, (vAt.y * 1.3077 - .62) * 2.4);

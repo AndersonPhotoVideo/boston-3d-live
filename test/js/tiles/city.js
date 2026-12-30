@@ -7,6 +7,7 @@ import { prepare } from '../dissolve.js';
 import { houses } from './houses.js';
 import { landmarks } from './landmarks.js';
 import { streets,unpack } from './street.js';
+import { treesTo } from '../streetscape.js';
 import { elevated } from './horizon.js';
 import { streetLife } from './life.js';
 import { crossings,lighting } from './levels.js';
@@ -116,7 +117,7 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     illuminate(x,z,false);
     road.plan(x,z,yaw,speed);
     const changed=road.update(camera,dt),built=blocks.update({x,z,yaw,speed},dt),landmark=sights.update(camera);
-    far.update(camera,camera.position.y,false,true,mobile?270:470);
+    far.update(camera,camera.position.y,false,true,treesTo(mobile,road.plants.reach,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)-1.7))*.8);
     far.uniforms.sea.value=0;
     far.uniforms.ownFrom.value=mobile?250:805;
     return changed||!!built||landmark;
