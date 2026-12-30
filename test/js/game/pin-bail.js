@@ -1,3 +1,4 @@
+import {jail} from './set-jail.js'
 import {mission,site} from './act-story.js'
 import {vehicle,charge} from './act-props.js'
 import {stealth} from './act-stealth.js'
@@ -12,10 +13,11 @@ function supper(a,b,z,y){
   a.shape(.18,.073,0,.111,.086,.29,0xe9b253,'ball',tray)
   return tray
 }
-function block(x,label){return x.set('jail','NASHUA STREET   /   '+label,16,26,{wall:0xbcb8a2,height:label==='BLOCK C'?7:4.1,floor:0x51585e,trim:0x394f54,glow:'+#dae8ed',build(a){
+function block(x,label){return x.set('jail','NASHUA STREET   /   '+label,16,26,{wall:0xbcb8a2,height:label==='BLOCK C'?7:4.1,floor:0x51585e,trim:0x394f54,glow:'+#dae8ed',noDoor:true,shell:(m,a)=>jail(m,a,label),build(a){
   for(const s of [-1,1])for(let i=0;i<5;i++){
     const z=-4-i*4.5
     if(label==='BLOCK C'){
+      if(x.G.city.one)continue
       for(const y of [.41,3.53]){
         a.shape(7.3*s,y,z-.98,1.09,.21,2.32,0x58645c)
         a.shape(7.3*s,y+.2,z-1.72,.73,.19,.42,0xded9c6)
@@ -37,7 +39,7 @@ function block(x,label){return x.set('jail','NASHUA STREET   /   '+label,16,26,{
         a.shape(s*(5.63+j*.19),3.63,z,.093,.093,4.55,0x68716d)
       }
       if(label==='KITCHEN')supper(a,s*4.77,z,1.27)
-      if(label==='LAUNDRY')a.shape(4.17*s,.65,z,.92,.24,.92,0x223242,'round').rotation.z=1.57
+      if(label==='LAUNDRY'&&!x.G.city.one)a.shape(4.17*s,.65,z,.92,.24,.92,0x223242,'round').rotation.z=1.57
     }
   }
   if(label==='IDENTIFICATION'){

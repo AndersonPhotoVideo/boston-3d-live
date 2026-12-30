@@ -1,3 +1,4 @@
+import {showroom} from './set-showroom.js'
 import {mission,site} from './act-story.js'
 import {vehicle} from './act-props.js'
 import {stealth} from './act-stealth.js'
@@ -17,7 +18,8 @@ function display(a,u,v,c){
   for(let i=0;i<4;i++)a.shape(0,.154,.044*i-.045,.154,.014,.017,0xf5f3eb,'box',g)
   return g
 }
-function store(x,level=1){return x.set('nike',['NEWBURY    /    01    RUN','02    /    COURT','03    /    ARCHIVE'][level-1],16,27,{wall:0xa2a3a0,floor:0x5f5f5f,trim:0x161616,build(a){
+function store(x,level=1){return x.set('nike',['NEWBURY    /    01    RUN','02    /    COURT','03    /    ARCHIVE'][level-1],16,27,{noDoor:true,shell:(m,a)=>showroom(x,a,level),wall:0xa2a3a0,floor:0x5f5f5f,trim:0x161616,build(a){
+  if(x.G.city.one)return
   const theme=[0xcb4221,0x26475c,0x73412f][level-1]
   a.shape(0,4.16,-13.5,2.5,.08,26,theme)
   for(const s of [-1,1]){

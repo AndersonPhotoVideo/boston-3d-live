@@ -1,3 +1,4 @@
+import {platformShell,arriving,coach} from './set-transit.js'
 import {sites,mission} from './act-story.js'
 Object.assign(sites,{kenmore:['fenway',155.4,-516.2,0],north:['zakim',185,123,0],aquarium:['civic',485,-35,0]})
 const stops={south:'South Station',park:'Park Street',copley:'Copley',kenmore:'Kenmore',north:'North Station',aquarium:'Aquarium'}
@@ -55,7 +56,7 @@ function platform(a,id){
 }
 
 export async function station(x,id='south'){
-  const a=await x.set(id,stops[id]+'    T',13,38,{wall:0xd4d4c9,trim:0x393c3a,floor:0x817e77,height:4.35,build(a){
+  const a=await x.set(id,stops[id]+'    T',13,38,{shell:x.m.id==='tparty'&&platformShell,wall:0xd4d4c9,trim:0x393c3a,floor:0x817e77,height:4.35,build(a){
     const {shape,solid,sign}=a
     a.kit.floors.push({ring:[[-2,0],[2,0],[2,-6],[-2,-6]],y:1.8,y1:0,a:[0,0],b:[0,-6]})
     for(let i=0;i<12;i++)shape(0,.9-.075*i,-.25-.5*i,4,1.8-.15*i,.51,0x807e78)
@@ -114,11 +115,25 @@ export async function station(x,id='south'){
     }
   }
   for(let i=0;i<3;i++)x.person('regular'+i,-4.2,-16-i*8,1.57,{solid:false})
+  if(x.G.city.one&&x.m.id==='tparty'){
+    for(const o of train.children)if(o.material?.map)o.userData.keep=true
+    for(const [door] of doors){
+      for(const s of [-1,1]){
+        a.shape(-.085,.56,s*.46,.055,1.04,.061,0x282b2e,'box',door)
+        a.shape(-.092,.51+s*.46,0,.062,.065,.96,0x373839,'box',door)
+      }
+      a.shape(-.094,-.55,0,.05,.49,1.068,color(id),'box',door)
+      a.shape(-.11,.74,0,.035,.05,.73,0x949993,'box',door)
+      a.pack(door)
+    }
+    a.pack(train)
+    arriving(x.m,a,train)
+  }
   const open=k=>doors.forEach(([door,z,s])=>door.position.z=z+s*(.54+k*.94))
   return {a,train,async arrive(){x.m.sfx('whoosh');await x.animate(2.4,k=>train.position.z=-28*(1-k)**2);x.m.sfx('door');await x.animate(.7,open)},async depart(){await x.animate(.7,k=>open(1-k));x.m.sfx('whoosh');await x.animate(2,k=>train.position.z=-26*k*k)}}
 }
 export async function rail(x,id='south',cars=1){
-  const a=await x.set(id,stops[id]+'   •   INBOUND',5,12*cars,{height:3,wall:0xa2a7a2,trim:0x434743,ceiling:0xc7c7c1,build(a){
+  const a=await x.set(id,stops[id]+'   •   INBOUND',5,12*cars,{shell:x.m.id==='tparty'&&coach,height:3,wall:0xa2a7a2,trim:0x434743,ceiling:0xc7c7c1,build(a){
     for(let i=0;i<cars;i++)for(const s of [-1,1]){
       const z=-6-i*12
       a.solid(s*2.02,z,.86,6,.52,color(id))

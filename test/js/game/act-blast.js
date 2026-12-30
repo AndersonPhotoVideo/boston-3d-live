@@ -37,14 +37,15 @@ export function effects(m, targets) {
       }
       else a.hurtBy?.(180*k,dx/d,dz/d,{by:'blast',push:10*k,floor:true})
     }
-    spawn(p,0xffedb2,2,.24,0,1,0,'fire')
-    for(let i=0;i<24;i++){
+    if(api.ignite)api.ignite(p,r)
+    else spawn(p,0xffedb2,2,.24,0,1,0,'fire')
+    for(let i=api.ignite?14:0;i<24;i++){
       const u=Math.sin(i*2.4),v=Math.cos(i*2.4)
       spawn(p,i<7?0xff6111:i<14?0x29252a:0x684435,i<14?.65:.13,i<7?.52:i<14?3:1.1,u*(i<14?2:6),2+Math.random()*5,v*(i<14?2:6),i<7?'fire':i<14?'smoke':'bit')
     }
     const q=p.clone()
     q.y=m.floor(p.x,p.z)+.023
-    spawn(q,0x18151a,2,24,0,0,0,'char')
+    if(!api.ignite)spawn(q,0x18151a,2,24,0,0,0,'char')
     for(const b of boxes) if(!b.gone && !b.queued && b.center.distanceTo(p)<r*.7 && (b.queued=true)) queue.push([b,.16+Math.random()*.28])
   }
   function breakable(mesh,kind='glass',after) {
@@ -77,5 +78,6 @@ export function effects(m, targets) {
       a.position.x+=s.vx*dt;a.position.y+=s.vy*dt;a.position.z+=s.vz*dt
     }
   })
-  return m.own({boxes,blast,breakable,free(){off();group.removeFromParent();cube.dispose();ball.dispose();for(const a of pool)a.material.dispose()}})
+  const api=m.own({boxes,blast,breakable,free(){off();group.removeFromParent();cube.dispose();ball.dispose();for(const a of pool)a.material.dispose()}})
+  return api
 }

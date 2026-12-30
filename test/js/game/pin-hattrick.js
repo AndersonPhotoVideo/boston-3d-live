@@ -1,3 +1,4 @@
+import {yard,yardCast} from './set-yard.js'
 import {mission} from './act-story.js'
 
 function regulars(x,fight=false){
@@ -285,31 +286,47 @@ async x=>{
     })
   },
   async x=>{
-    const {m,G,fx}=x
-    const a=await x.set('sullys','SULLY’S   •   RECEIVING',22,32,{open:true,wall:0x743d32,floor:0x35373e,height:5,build:({solid})=>{
+    const {m,G,fx}=x,body=await yardCast(x)||suv
+    const a=await x.set('sullys','SULLY’S   •   RECEIVING',22,32,{shell:yard,open:true,wall:0x743d32,floor:0x35373e,height:5,build:({solid})=>{
       for(const [x,z] of [[8.6,-6],[-8.9,-11],[8.6,-22],[-8.9,-26],[-2,-5],[3,-8],[-6,-13],[5,-17],[-3,-21]])solid(x,z,3,1,1.08,0x54585d).visible=false
     }})
-    for(const [b,z] of [[-2,-5],[3,-8],[-6,-13],[5,-17],[-3,-21]])for(let i=-1;i<2;i++){
+    if(!a.fire)for(const [b,z] of [[-2,-5],[3,-8],[-6,-13],[5,-17],[-3,-21]])for(let i=-1;i<2;i++){
       a.shape(b+i,.57,z,.9,1.14,.9,0x979799,'round')
       for(const y of [.2,.93])a.shape(b+i,y,z,.94,.09,.94,0x373737,'round')
     }
-    alley(x,a)
+    if(!a.fire)alley(x,a)
     a.batch()
-    const truck=suv(a,-3.8,-16),away=suv(a,5,-24)
+    const truck=body(a,-3.8,-16),away=body(a,5,-24)
+    if(a.fire)fx.ignite=(p,r)=>{
+      const v=a.group.worldToLocal(p.clone())
+      a.fire(r===3?1:0,v.x,v.y,v.z)
+    }
     for(const car of [truck,away]){
       const hull=fx.breakable(car,'car')
       hull.hit=()=>m.sfx('tick',{vol:.2})
     }
     a.shape(0,1.29,2.12,1.36,1.45,1.15,0x434345,'box',away)
     const tank=a.shape(-2,1,-14,1.3,2,1.3,0xf7f0db,'round')
+    if(a.fire){
+      a.shape(-2,1.98,-14,1.3,.54,1.3,0xdedbd2,'ball')
+      a.shape(-2,2.25,-14,.16,.29,.16,0x835e40,'round')
+      a.shape(-2,2.39,-14,.32,.058,.32,0xab3225,'round')
+    }
     a.sign('DO NOT SHOOT',-2,1.16,-13.32,1.5,.3,'#ab2113')
     for(let j=0;j<3;j++)a.shape(-2,.21+j*.78,-14,1.38,.08,1.38,0xb6babf,'round')
+    const fence=a.group.children.length
     for(let i=0;i<14;i++)a.shape(-6.1,1.25,-14-i*.32, .075,2.5,.075,0x292929)
     for(let i=0;i<8;i++)a.shape(-6.1,.25+i*.3,-16.08,.045,.035,4.16,0x848586)
+    if(a.fire)a.batch(fence)
     let launched=false
+    const rails=a.group.children.length
     for(const i of [-1,1]){
       a.shape(-2+i*.92,1.14,-14,.064,2.28,.064,0xe3ad32)
       for(let j=0;j<4;j++)a.shape(-2+i*.92,.25+j*.57,-14,.05,.05,1.74,0xe3ad32)
+    }
+    if(a.fire){
+      for(const y of [.24,1.02])a.shape(-2,y,-13.12,1.89,.09,.09,0xffb42a)
+      a.batch(rails)
     }
     for(let j=0;j<3;j++){
       const lid=a.shape(0,1.29,2.72,1.41-j*.17,1.38-j*.17,.06,j%2?0x93999d:0x383a3e,'box',away)
@@ -335,12 +352,14 @@ async x=>{
     await m.scene({spot:x.h.at(0,-17),yaw:x.h.turn},[m.S.move([1,1.2,0],[4,2.6,1],[5,1,9],{free:true,t:2.5,act:()=>m.sfx('engine-start'),pos:(k,out)=>{away.position.z=-24-4.8*k;const q=G.here(x.h.at(2+k, -18-4*k));out.set(q.x,x.h.place.y+1.6,q.z)}})],{face:x.h.turn})
   },
   async x=>{
-    const a=await x.set('sullys','SULLY’S   •   RECEIVING',22,32,{open:true,wall:0x743d32,floor:0x35373e,height:5}),{m}=x
-    alley(x,a)
+    const body=await yardCast(x)||suv
+    const a=await x.set('sullys','SULLY’S   •   RECEIVING',22,32,{shell:yard,open:true,wall:0x743d32,floor:0x35373e,height:5}),{m}=x
+    if(!a.fire)alley(x,a)
     a.batch()
-    const wreck=suv(a,-7.65,-16)
+    const wreck=body(a,-7.65,-16)
     wreck.rotation.z=2.83;wreck.position.y=2.14
-    for(let j=0;j<10;j++)a.shape(-7.5+Math.sin(j),.64+j*.38,-15+.4*Math.cos(j),1+j*.14,1.4,1.2,j<3?'+#e96821':0x343039,'ball')
+    if(a.fire)a.fire(1,-7.5,.42,-15,true)
+    else for(let j=0;j<10;j++)a.shape(-7.5+Math.sin(j),.64+j*.38,-15+.4*Math.cos(j),1+j*.14,1.4,1.2,j<3?'+#e96821':0x343039,'ball')
     const coat=a.cluster(.14,.035,-6)
     a.shape(0,0,0,.53,.07,.72,0x192539,'ball',coat)
     for(const s of [-1,1]){

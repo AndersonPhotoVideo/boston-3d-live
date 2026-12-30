@@ -16,11 +16,12 @@ export function scenery(m,origin) {
   }
   function sign(text,x,y,z,w,h,bg='#12263b',ink='#fff1c8',turn=0) {
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
-    canvas.width=768;canvas.height=Math.max(72,Math.round(768*h/w))
-    ctx.fillStyle=bg;ctx.fillRect(0,0,768,canvas.height)
+    const pixels=m.game.city.one?Math.min(m.game.mobile?384:768,Math.max(96,Math.ceil(w*180))):768
+    canvas.width=pixels;canvas.height=Math.max(pixels*3/32,Math.round(pixels*h/w))
+    ctx.fillStyle=bg;ctx.fillRect(0,0,pixels,canvas.height)
     ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle'
     ctx.font='900 '+Math.round(canvas.height*.62)+'px Arial'
-    ctx.fillText(text,384,canvas.height*.52,724)
+    ctx.fillText(text,pixels/2,canvas.height*.52,pixels*.943)
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
     const mat=new T.MeshBasicMaterial({map,side:T.DoubleSide}),g=new T.PlaneGeometry(w,h)
     const p=new T.Mesh(g,mat);p.position.set(x,y,z);p.rotation.y=turn;group.add(p)
@@ -31,8 +32,11 @@ export function scenery(m,origin) {
   function batch(first=0){
     const fixed=cluster(0,0,0)
     for(const mesh of group.children.slice(first)){
-      if(mesh.isMesh&&mesh.visible&&!mesh.material.map)fixed.add(mesh)
+      if(mesh.isMesh&&!mesh.isInstancedMesh&&mesh.visible&&!mesh.material.map)fixed.add(mesh)
     }
+    pack(fixed)
+  }
+  function pack(fixed){
     mergeStatic(T,fixed)
     const source=new Set(geo.values())
     for(const mesh of fixed.children){
@@ -40,7 +44,7 @@ export function scenery(m,origin) {
       if(!source.has(mesh.geometry))maps.push(mesh.geometry)
     }
   }
-  return m.own({shape,sign,group,cluster,batch,free(){group.removeFromParent();for(const o of [...geo.values(),...paints.values(),...maps])o.dispose()}})
+  return m.own({shape,sign,group,cluster,batch,pack,free(){group.removeFromParent();for(const o of [...geo.values(),...paints.values(),...maps])o.dispose()}})
 }
 
 export function room(m,spot,label,w=18,d=26,style={},start=[0,-2]) {
@@ -57,8 +61,10 @@ export function room(m,spot,label,w=18,d=26,style={},start=[0,-2]) {
   const ring=[[-W,0],[-W,-d],[W,-d],[W,0]]
   floors.push({ring,y:0})
   ring.forEach((a,i)=>wall(a,ring[(i+1)%4]))
-  shape(0,-.11,-d/2,w,.22,d,style.floor||0x716960)
   const trim=style.trim||0x45372f, plaster=style.wall||0xd2c5ac
+  const custom=G.city.one&&style.shell
+  if(!custom){
+  shape(0,-.11,-d/2,w,.22,d,style.floor||0x716960)
   for(const side of [-1,1]){
     const x=side*(W+.1), z=side===1?.1:-d-.1
     shape(x,H/2,-d/2,.2,H,d,plaster)
@@ -86,13 +92,17 @@ export function room(m,spot,label,w=18,d=26,style={},start=[0,-2]) {
     if(!style.open)for(const k of [-1,1])shape(k*w*.25,H-.32,-i,1.8,.09,.29,style.glow||'+#ffedc1')
     shape(0,.004,-i,w,.008,.023,trim)
   }
+  }
+  if(!custom||!style.noDoor){
   shape(0,1.32,-d+.08,3.3,2.64,.16,trim)
   for(const x of [-.76,.76]){shape(x,1.23,-d+.19,1.44,2.42,.07,style.door||0x42494a);shape(x,1.66,-d+.24,.94,.67,.03,0x779096);shape(x,1,-d+.28,1.18,.07,.08,0xd9b776)}
   sign(label,0,3.05,-d+.26,Math.min(w*.68,6),.62,style.bg)
+  }
   const nodes=[]
   for(let x=-W+1;x<W;x+=2)for(let z=-1;z>-d;z-=2)nodes.push([x,z])
   const h=createHouse(m,place,{nodes})
   const space={...art,solid,wall,kit,h,place,W,d,H}
+  if(custom)custom(m,space)
   style.build?.(space)
   I.mission(place,art.group,kit,start)
   G.state.pinRoom=h

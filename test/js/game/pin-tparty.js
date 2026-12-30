@@ -192,6 +192,7 @@ async x=>{
     const end=a.cluster(0,0,-68)
     a.shape(0,2,0,6,4,.35,0x727471,'box',end)
     for(let j=-4;j<=4;j++)a.shape(j*.68,1.48,.2,.38,1.62,.049,j%2?0xf5bf48:0x312d28,'box',end).rotation.z=-.36
+    if(x.G.city.one){a.batch();a.pack(end)}
     await x.use(0,-4,'Climb');await x.move.climb(x.h.at(0,-6))
     const chase=[]
     for(const s of [-1,1])for(let j=0;j<8;j++)chase.push(a.shape(s*2.52,2.69,-4*j,.18,.18,.91,'+#fee394'))

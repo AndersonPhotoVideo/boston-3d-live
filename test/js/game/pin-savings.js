@@ -1,3 +1,4 @@
+import {bankingHall,strongroom,vanInterior} from './set-savings.js'
 import {mission,site} from './act-story.js'
 
 import {cover} from './act-cover.js'
@@ -7,7 +8,7 @@ const crew=['mack','fitzy','mike','kevin']
 function masked(x,a,b){
   return crew.map((id,i)=>x.person(id,a+(i-1.5)*1.12,b+(i===1||i===2?.42:0),Math.PI+(i-1.5)*.18,{look:mask(id),solid:false}))
 }
-function bank(x){return x.set('bank','CHARLESTOWN FIVE CENTS SAVINGS BANK',20,25,{floor:0xb1aa95,wall:0xddd3bb,trim:0x564339,height:6.2,build(a){
+function bank(x){return x.set('bank','CHARLESTOWN FIVE CENTS SAVINGS BANK',20,25,{shell:bankingHall,floor:0xb1aa95,wall:0xddd3bb,trim:0x564339,height:6.2,build(a){
   for(const s of [-1,1]){
     for(const z of [-5,-12,-19]){
       a.solid(7.7*s,z,1.04,1.04,6,0xada48e)
@@ -17,17 +18,17 @@ function bank(x){return x.set('bank','CHARLESTOWN FIVE CENTS SAVINGS BANK',20,25
     a.solid(s*5,-17,7,.94,1.16,0x523624)
     a.shape(s*5,1.17,-17,7.24,.11,1.16,0xeee9da)
     for(let i=0;i<19;i++)a.shape(s*(1.66+i*.37),2.38,-17,.035,2.38,.04,0xc8a458)
-    a.sign('TELLER   '+(s+3)/2,5*s,3.68,-16.8,3,.52,'#1c3e38')
+    if(!x.G.city.one)a.sign('TELLER   '+(s+3)/2,5*s,3.68,-16.8,3,.52,'#1c3e38')
     a.solid(s*4,-9,2.43,.8,.95,0x67503e)
   }
   const {shape,sign}=a,stone=0xd6c8b2,brass=0xb18a48,rail=0x1c3936
-  for(let i=0;i<20;i++)for(let j=0;j<25;j++)if((i+j)%2===0)shape(i-9.5,.007,-j-.5,.993,.013,.993,0x8a8e82)
+  if(!x.G.city.one)for(let i=0;i<20;i++)for(let j=0;j<25;j++)if((i+j)%2===0)shape(i-9.5,.007,-j-.5,.993,.013,.993,0x8a8e82)
   for(const s of [-1,1]){
     for(const u of [1.9,2.11,6.27])shape(s*u,.019,-12.5,.085,.012,25,rail)
     for(const z of [-4,-11,-18,-23]){
       const u=s*9.71
       shape(u,3.33,z,.24,4.53,3.72,rail)
-      for(let i=0;i<4;i++)for(let j=0;j<5;j++)shape(u-s*.15,1.77+j*.813,z-1.33+i*.89,.05,.754,.83,j<2?'+#c3d6d4':'+#fff1d5')
+      for(let i=0;i<4;i++)for(let j=0;j<5;j++)shape(u-s*.15,1.77+j*.813,z-1.33+i*.89,.05,.754,.83,x.G.city.one?['+#78848d','+#a49c91','+#c6cfd2','+#d4dddf','+#e2e5e1'][j]:j<2?'+#c3d6d4':'+#fff1d5')
       shape(u-s*.18,1.21,z,.48,.15,4,stone)
       shape(u-s*.13,5.65,z,.33,.24,4.16,brass)
     }
@@ -65,8 +66,8 @@ function bank(x){return x.set('bank','CHARLESTOWN FIVE CENTS SAVINGS BANK',20,25
       for(let j=0;j<8;j++)shape(s*8.3+.24*Math.sin(j*2.4),1.04+j*.037,v+.21*Math.cos(j*2.4),.37,.88,.36,0x30573c,'ball').rotation.z=.6*Math.sin(j)
     }
   }
-  shape(0,4.55,-17.1,17.8,1.27,.68,rail)
-  sign('CHARLESTOWN    •    SAVINGS',0,4.49,-16.73,13.4,.93,'#173b36','#f5db95')
+  if(!x.G.city.one)shape(0,4.55,-17.1,17.8,1.27,.68,rail)
+  if(!x.G.city.one)sign('CHARLESTOWN    •    SAVINGS',0,4.49,-16.73,13.4,.93,'#173b36','#f5db95')
   shape(0,2.36,-.15,6.32,4.72,.24,0x163739)
   for(const s of [-1,1]){
     shape(s*1.45,2.14,-.31,2.75,4.18,.19,brass)
@@ -181,20 +182,25 @@ async x=>{
     })
   },
   async x=>{
-    const {m,G}=x,a=await x.set('bank','SAFE DEPOSIT   •   1854',13,24,{wall:0x878b87,trim:0x373832,height:5,build(a){
+    const {m,G}=x,a=await x.set('bank','SAFE DEPOSIT   •   1854',13,24,{shell:strongroom,wall:0x878b87,trim:0x373832,height:5,build(a){
       a.kit.floors.length=0
       const floor=(from,to,y,y1)=>a.kit.floors.push({ring:[[-6.5,from],[6.5,from],[6.5,to],[-6.5,to]],y,y1,a:[0,from],b:[0,to]})
       floor(0,-3,2.4,2.4);floor(-3,-8,2.4,0);floor(-8,-24,0,0)
       a.shape(0,1.19,-1.5,13,2.38,3,0x87867e)
       for(let i=0;i<15;i++)a.shape(0,1.2-i*.08,-3.17-i/3,13,2.4-i*.16,.34,0xadaba1)
       for(const s of [-1,1])for(let i=0;i<6;i++)for(let j=0;j<5;j++)a.shape(s*(2.9+i*.62),.32+j*.62,-20,.59,.59,.6,0x8a8171)
+      if(x.G.city.one)a.batch()
     }})
     G.host.inside.feet.y=2.4
-    await x.go(0,-8.5)
-    x.objective()
-    m.costume(mask('mack'),{show:0})
-    x.person('fitzy',1,-9,0,{look:mask('fitzy')})
-    x.friend(1,-9,{gun:false})
+    const descend=async()=>{
+      await x.go(0,-8.5)
+      x.objective()
+      m.costume(mask('mack'),{show:0})
+      x.person('fitzy',1,-9,0,{look:mask('fitzy')})
+      x.friend(1,-9,{gun:false})
+    }
+    if(!G.city.one)await descend()
+    const fixed=a.group.children.length
     const door=a.cluster(0,2.01,-16.4)
     const slab=(x,y,z,w,h,d,c)=>a.shape(x,y,z,w,h,d,c,'box',door)
     const wheel=(x,y,z,d,h,c)=>{a.shape(x,y,z,d,h,d,c,'round',door).rotation.x=Math.PI/2}
@@ -223,6 +229,17 @@ async x=>{
     wheel(0,0,1.02,.42,.19,0xc5bc98)
     wheel(-1.08,.63,.67,.49,.24,0x171919)
     wheel(-1.08,.63,.82,.32,.12,0xb9b49d)
+    if(G.city.one){
+      a.batch(fixed)
+      for(let i=0;i<36;i++){
+        const q=i*Math.PI/18
+        slab(-1.08+Math.sin(q)*.195,.63+Math.cos(q)*.195,.893,.012,i%3?.029:.064,.019,0xffdda2)
+          .rotation.z=-q
+      }
+      for(const s of [-1,1])for(let i=0;i<7;i++)wheel(1.79*s,1.56-i*.52,.76,.106,.11,0xe6cc8b)
+      a.pack(door)
+      await descend()
+    }
     x.chat(0,2)
     for(let i=0;i<6;i++){
       const b=(i%2?1:-1)*1.54,y=.75+Math.floor(i/2)*1.26
@@ -360,8 +377,8 @@ async x=>{
   async x=>{
     x.m.costume(null)
     const road=x.m.road(site(x.m,'bank'))
-    const a=await x.set({...road.spot,yaw:road.yaw})
-    const {m}=x
+    const {m,G}=x,spot={...road.spot,yaw:road.yaw}
+    let a=G.city.one?await x.set(spot,'GETAWAY',3.24,5.9,{height:2.4,noDoor:true,shell:()=>{}}):await x.set(spot)
     const cabin=a.cluster(0,0,-3)
     const box=(u,y,v,w,h,d,c)=>a.shape(u,y,v,w,h,d,c,'box',cabin)
     box(0,.03,0,3.24,.1,5.8,0x39383d)
@@ -380,6 +397,7 @@ async x=>{
       box(q*1.54,.99,0,.09,.08,5.7,0xb99c68)
       box(q*.75,2.21,0,.16,.04,4.5,'+#ffe9b1')
     }
+    if(G.city.one){a.pack(cabin);vanInterior(m,cabin)}
     const dot=x.person('dot',.83,-4.37,-2.91,{play:'sit'})
     const kev=x.person('kevin',-.85,-4.37,2.94,{play:'steer'})
     const mack=x.person('mack',-.78,-2.25,1.04)
@@ -392,6 +410,7 @@ async x=>{
     ride()
     for(const b of [mack,dot,kev,mike])b.hidden=true
     for(const obj of a.group.children)obj.visible=false
+    if(G.city.one){x.reset();a=await x.set(spot)}
     const f=x.person('fitzy',0,-1,Math.PI,{look:mask('fitzy'),solid:false})
     a.shape(0,.43,-1.1,2.3,.16,.58,0x715232)
     for(const s of [-1,1])a.shape(.87*s,.22,-1.1,.12,.44,.51,0x202631)

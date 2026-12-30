@@ -1,14 +1,15 @@
+import {warehouse,rooftop} from './set-stores.js'
 import {mission,site} from './act-story.js'
 import {money} from './act-props.js'
 import {stealth} from './act-stealth.js'
-function grow(x,n){return x.set('stores','HOOSAC    /    LEVEL '+n,17,25,{wall:0x72382d,floor:0x4a4642,glow:'+#e777ff',build(a){
+function grow(x,n){return x.set('stores','HOOSAC    /    LEVEL '+n,17,25,{wall:0x72382d,floor:0x4a4642,glow:'+#e777ff',noDoor:true,shell:(m,a)=>warehouse(m,a,n),build(a){
   for(const side of [-1,1]){
     for(let j=0;j<4;j++){
       const z=-4.4-j*5.6
-      a.shape(8.37*side,2.61,z,.14,2.87,3.61,'+#977b94')
+      if(!x.G.city.one)a.shape(8.37*side,2.61,z,.14,2.87,3.61,'+#977b94')
       for(let p=-2;p<=2;p++)a.shape(8.21*side,2.61,z+p*.79,.17,3,.065,0x271c29)
       for(const y of [1.28,2.23,3.14,4])a.shape(8.17*side,y,z,.19,.072,3.56,0x271c29)
-      a.shape(7.97*side,2.51,z,.24,1.49,1.49,0x26272b)
+      if(!x.G.city.one)a.shape(7.97*side,2.51,z,.24,1.49,1.49,0x26272b)
       const rotor=a.cluster(7.79*side,2.5,z)
       for(let k=0;k<3;k++)a.shape(0,0,0,.09,.174,1.38,0x978e8e,'box',rotor).rotation.x=k*1.047
       x.m.own({free:x.m.each(dt=>rotor.rotation.x+=dt*4)})
@@ -21,8 +22,9 @@ function grow(x,n){return x.set('stores','HOOSAC    /    LEVEL '+n,17,25,{wall:0
     for(let j=0;j<10;j++)a.shape(side*7.43,.79+Math.cos(j*.63)*.57,-12+Math.sin(j*.63)*.57,.12,.21,.42,0xca7122).rotation.x=-j*.63
   }
   for(const s of [-1,1])for(const z of [-8,-14,-20]){
-    a.solid(s*4,z,2.35,3.6,.75,0x293c31)
-    for(let i=0;i<8;i++){
+    const bed=a.solid(s*4,z,2.35,3.6,.75,0x293c31)
+    if(x.G.city.one)bed.visible=false
+    if(!x.G.city.one)for(let i=0;i<8;i++){
       const u=s*4+(i%2-.5),v=z+Math.floor(i/2)*.85-1.2
       a.shape(u,1.27,v,.055,1.1,.055,0x688639)
       for(let j=0;j<7;j++){
@@ -31,7 +33,7 @@ function grow(x,n){return x.set('stores','HOOSAC    /    LEVEL '+n,17,25,{wall:0
         leaf.rotation.order='YXZ';leaf.rotation.y=-t;leaf.rotation.z=.51
       }
     }
-    a.shape(s*4,2.56,z,2,.13,3.3,'+#bc68ef')
+    if(!x.G.city.one)a.shape(s*4,2.56,z,2,.13,3.3,'+#bc68ef')
   }
   a.batch()
   for(const s of [-1,1])for(const z of [-8,-14,-20]){
@@ -136,7 +138,7 @@ async x=>{
       for(const p of foes){p.play('sit');p.face(f.spot)}x.bonus('Salt and vinegar',5000);await x.m.wait(2)}
   },
   async x=>{
-    const a=await x.set('stores','HOOSAC STORES',14,26,{open:true,wall:0x48312d,height:2})
+    const a=await x.set('stores','HOOSAC STORES',14,26,{open:true,noDoor:true,shell:rooftop,wall:0x48312d,height:2})
     x.objective();x.friend()
     const bag=money(a,1,-6),sign=a.sign('PINSTRIPES',0,1.65,-22,8,3,'#223354')
     await x.use(1,-6,'Take the case');bag.visible=false;x.move.carry()
