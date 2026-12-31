@@ -15,6 +15,7 @@ export const STOCK = [
   { id: 'storrow-gt', price: 180000, line: 'Nine feet of clearance needed. Storrow has ten. Enjoy.', bars: [9, 9, 9, 3], plain: true },
   { id: 'trustfund', price: 250000, line: 'Dad said no. Dad was outvoted by the trust.', bars: [10, 10, 10, 4], paints: [0xd7dadd, 0x0d8f7a, 0xb0101c, 0xf3d21b, 0x15171b, 0x2f4fd0] },
   { id: 'masstronaut', price: 500000, line: 'Zero to Uranus in two seconds. Bring a towel.', bars: [10, 10, 10, 10], paints: [0x15171b, 0x5b2fd0, 0xff5a14, 0x0fa3a8, 0xc9a24a] },
+  { id: 'banana-split', price: 750000, line: 'Ripe for eleven minutes. Then it is just a very fast bruise.', bars: [10, 10, 10, 4], paints: [0x15171b, 0xe9ecef, 0xb0101c, 0x1656d8, 0x2f9e5a] },
   { id: 'swandive', price: 0, line: 'It chose you. It hisses at everybody else.', bars: [5, 7, 8, 8], paints: [0x16181b, 0xf3a6c4, 0xe0b23c], secret: 'Something in the Public Garden lagoon likes a good honk. Or fill the lot with six cars and wait.' },
 ];
 

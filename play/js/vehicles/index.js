@@ -16,6 +16,7 @@ import { slippery } from './slippery.js';
 import { wickedfast } from './wickedfast.js';
 import { swandive } from './swandive.js';
 import { masstronaut } from './masstronaut.js';
+import { bananaSplit } from './banana-split.js';
 
 export const vehicles = [
   southieSmidge,
@@ -26,6 +27,7 @@ export const vehicles = [
   fenwayPutt,
   trustfund,
   masstronaut,
+  bananaSplit,
   brawler,
   interceptor,
   compensator,
