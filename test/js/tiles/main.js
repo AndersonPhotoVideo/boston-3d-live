@@ -30,7 +30,7 @@ async function start() {
   post.resize();
   addEventListener('resize',post.resize);
   const [manifest,routes,car]=await Promise.all([json('data/tiles/index.json'),json('data/tiles/routes.json'),createCar(T,BGU,{aCG:.61*2.453,bCG:.39*2.453,trackF:1.588,trackR:1.505,Rf:.3468,Rr:.3642,lite:mobile})]);
-  const road=await streets(scene,light,mobile,manifest),height=terrain('common');
+  const road=await streets(scene,light,mobile,manifest,renderer),height=terrain('common');
   light.wire(car.group);
   scene.add(car.group);
   const name=params.get('route');

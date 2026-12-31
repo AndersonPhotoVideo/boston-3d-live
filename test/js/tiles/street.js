@@ -4,6 +4,7 @@ import { SURF, applySurface, wetPaint, groundSteps, useGround } from '../surface
 import { finish } from '../steps.js';
 import { shared } from '../looks.js';
 import { createStreetscape } from '../streetscape.js';
+import { treeCards } from '../tree-cards.js';
 import { crest } from '../crest.js';
 import { soften, reach } from '../dissolve.js';
 import { layers, decode, geometry } from './pages.js';
@@ -145,7 +146,7 @@ function streetBlocks(scene) {
   return {attach,detach,flush};
 }
 
-export async function streets(scene,light,mobile,manifest) {
+export async function streets(scene,light,mobile,manifest,renderer) {
   const data=new Uint8Array(await unpack('shade')),{w,h}=manifest.shade;
   if(data.length!==w*h) throw Error('Invalid street shading');
   const ground=finish(groundSteps(T,{bounds:manifest.shade,size:128,sun:light.still})),ao=ground.contact;
@@ -156,8 +157,8 @@ export async function streets(scene,light,mobile,manifest) {
   const hill=terrain('common'),water=new Map();
   useGround(ground);
   const normal=styles(light,mobile,false), port=styles(light,mobile,true);
-  const plants=createStreetscape(T,BGU,{pieces:[],group:new T.Group()},{},{mobile,district:'tiles',sunDir:light.dir});
-  for(const m of plants.group.children) if(m.isInstancedMesh) {
+  const plants=createStreetscape(T,BGU,{pieces:[],group:new T.Group()},{},{mobile,district:'tiles',sunDir:light.dir,cards:treeCards(T,renderer,mobile)});
+  for(const m of plants.group.children) if(m.isInstancedMesh&&!m.name.startsWith('Tree')&&!m.onBeforeShadow.length) {
     m.instanceMatrix=new T.InstancedBufferAttribute(new Float32Array(4096*16),16).setUsage(T.DynamicDrawUsage);
     if(m.instanceColor) m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(4096*3),3).setUsage(T.DynamicDrawUsage);
   }

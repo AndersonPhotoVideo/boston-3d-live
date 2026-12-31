@@ -69,7 +69,7 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
   const key='common',group=new T.Group(),height=terrain(key);
   group.userData.district=true;
   const [road,blocks,records,shore]=await Promise.all([
-    fetch('data/tiles/index.json').then(r=>r.json()).then(m=>streets(group,light,mobile,m)),
+    fetch('data/tiles/index.json').then(r=>r.json()).then(m=>streets(group,light,mobile,m,renderer)),
     houses(group,light,mobile,post,renderer),
     unpack('world').then(b=>JSON.parse(new TextDecoder().decode(b))),
     unpack('shore').then(b=>JSON.parse(new TextDecoder().decode(b))),
