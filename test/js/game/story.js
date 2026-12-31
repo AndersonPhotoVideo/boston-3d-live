@@ -28,7 +28,7 @@ import { TWO } from './story-two.js';
 import { THREE } from './story-three.js';
 import { FOUR } from './story-four.js';
 import { HEISTS } from './story-heists.js';
-import { JOB } from '../tour.js';
+import { JOB, RIDE } from '../tour.js';
 import { GREEN } from './story-green.js';
 import { NORTHEND } from './story-northend.js';
 import { NAGS, FAILS, FINDS, credits, hook } from './story-words.js';
@@ -203,7 +203,7 @@ export function create(G) {
   }
   G.on('save',nextMorning)
   G.on('play',nextMorning)
-  G.on('play', e => { if (started) return; started = true; stale = true; if (JOB && book.has(JOB) && save.live?.id !== JOB) G.after(.05, straight); else if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (!save.done.prologue && !G.params.has('nostory') && !G.host.tour?.at) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
+  G.on('play', e => { if (started) return; started = true; stale = true; if (JOB && book.has(JOB) && save.live?.id !== JOB) G.after(.05, straight); else if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (RIDE) { nag = 45; board(); G.mods.garage?.whip?.(RIDE); } else if (!save.done.prologue && !G.params.has('nostory') && !G.host.tour?.at) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
   const lost = why => () => { if (current && !kit.cut.on) kit.fail(why); };
   G.on('busted', lost('Busted. Sergeant Duggan says hi. And that you smell like crullers.')); G.on('wasted', lost('Wicked hurt. The ambulance ride cost more than the car.'));
   G.on('wreck', e => { if (current && !kit.cut.on && (!e || e.mine !== false && !e.car)) kit.fail(pick(['You broke it. The car, and also the plan.', 'That car is now modern art.'])); });
