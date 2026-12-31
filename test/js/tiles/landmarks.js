@@ -30,7 +30,7 @@ function trim(e,all) {
       delete e.made[i];
     }
   });
-  if(all) e.lod=-1;
+  if(all) {e.lod=-1;e.holder.removeFromParent();}
 }
 
 export async function landmarks(city,light,mobile,post,renderer) {
@@ -50,7 +50,7 @@ export async function landmarks(city,light,mobile,post,renderer) {
   }
   for(const {key,group,world} of city.districts) {
     const settle=settleOn(key);
-    const heroes=createHeroes(T,world,key,{mobile,materials:city.aerial,wire(g){settle(g);light.wire(g);}});
+    const heroes=createHeroes(T,world,key,{mobile,streamed:true,materials:city.aerial,wire(g){settle(g);light.wire(g);}});
     group.add(heroes.group);
     group.updateMatrixWorld(true);
     const entries=[];
@@ -112,13 +112,13 @@ export async function landmarks(city,light,mobile,post,renderer) {
       const {heroes,entries}=sets[cursor++%sets.length];
       heroes.list.length=0;
       for(const {e,x:a,z:b} of entries) {
-        const d=Math.hypot(a-x,b-z)-e.half;
-        if(d<radius+(e.lod<0?0:mobile?45:90)) {
+        const range=radius+e.half+(e.lod<0?0:mobile?45:90);
+        if((a-x)**2+(b-z)**2<range*range) {
           trim(e,false);
           heroes.list.push(e);
         } else if(e.lod>=0) trim(e,true);
       }
-      if(heroes.update(camera,post.lines,false,!loading)) {
+      if(heroes.list.length&&heroes.update(camera,post.lines,false,!loading)) {
         changed=true;
         for(const e of heroes.list) {
           const g=e.made[e.lod];

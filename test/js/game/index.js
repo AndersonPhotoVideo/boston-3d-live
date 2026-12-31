@@ -5,11 +5,15 @@ import { BLANK, SAVE as SLOT, TEST } from '../tour.js';
 
 export async function createGame(host) {
   const { T, scene, camera, renderer, state, mobile, light } = host, params = new URLSearchParams(location.search);
-  const heard = new Map(), clocks = new Set(), pinned = new Set(), mods = {}, store = read();
+  const heard = new Map(), clocks = new Set(), pinned = new Set(), mods = {}, store = BLANK ? {} : read();
   let home = host.city().key, dirty = false, wrote = 0, paused = false;
 
   function read() { try { return JSON.parse(localStorage.getItem(SLOT)) || {}; } catch { return {}; } }
-  function write() { dirty = false; wrote = performance.now(); try { localStorage.setItem(SLOT, JSON.stringify(store)); } catch {} }
+  function write() {
+    dirty = false; wrote = performance.now();
+    if (BLANK) return;
+    try { localStorage.setItem(SLOT, JSON.stringify(store)); } catch {}
+  }
   function keep(name, first = {}) { store[name] = Object.assign({}, first, store[name]); return store[name]; }
 
   const on = (name, fn) => { (heard.get(name) || heard.set(name, new Set()).get(name)).add(fn); return () => heard.get(name).delete(fn); };
@@ -72,6 +76,7 @@ export async function createGame(host) {
   function fault(name, e) { const n = (faults.get(name) || 0) + 1; faults.set(name, n); if (n < 4) console.error('game ' + name, e); if (n > 240) { console.error('game: ' + name + ' switched off'); mods[name].update = null; } }
 
   addEventListener('pagehide', write);
+  if (BLANK) addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
   const only = params.get('mods')?.split(','), lost = [], pause = ms => new Promise(ok => setTimeout(ok, ms));
   const load = async name => {

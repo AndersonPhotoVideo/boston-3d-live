@@ -66,10 +66,12 @@ export function network({pieces,cells,water},group,level,shore=[]) {
   const joins=junctions(pieces);
   const queries=finish(streetQueries(pieces,joins,buildings,{level}));
   const {edgeHash,addObstacle}=queries;
+  let edgeVersion=0;
   function load(i,j) {
     const k=i*65536+j,rows=extras.get(k);
     if(!rows) return;
     extras.delete(k);
+    edgeVersion++;
     for(const row of rows) addObstacle(ring(row)).minH=row[1];
   }
   let last,loading=false;
@@ -85,7 +87,7 @@ export function network({pieces,cells,water},group,level,shore=[]) {
   };
   const bounds={x0:Math.min(...boxes.map(b=>b[1])),z0:Math.min(...boxes.map(b=>b[2])),x1:Math.max(...boxes.map(b=>b[3])),z1:Math.max(...boxes.map(b=>b[4]))};
   function loadAll(){ for(const k of extras.keys()){const i=Math.round(k/65536);load(i,k-i*65536);} }
-  return {...queries,addObstacle(r){loading=true;try{return addObstacle(r);}finally{loading=false;}},loadAll,pieces,junctions:joins,buildings,group,bounds,district,
+  return {...queries,get edgeVersion(){return edgeVersion;},addObstacle(r){loading=true;edgeVersion++;try{return addObstacle(r);}finally{loading=false;}},loadAll,pieces,junctions:joins,buildings,group,bounds,district,
     submerged(x,z) {
       const k=district(x,z);
       return !!k&&wet[k](...convert('common',k,x,z));

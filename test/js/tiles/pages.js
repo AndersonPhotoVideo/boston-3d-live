@@ -66,20 +66,20 @@ export function decode(buffer, add, place) {
 export function geometry(T,layer,a,I) {
   const w=width(layer), n=a.length/w;
   const g=new T.BufferGeometry();
-  function attribute(name,size,fill) {
-    const data=new Float32Array(n*size);
+  function attribute(name,size,fill,Type=Float32Array) {
+    const data=new Type(n*size);
     for (let i=0;i<n;i++) fill(data,i*size,i*w);
-    g.setAttribute(name,new T.BufferAttribute(data,size));
+    g.setAttribute(name,new T.BufferAttribute(data,size,Type!==Float32Array));
   }
   attribute('position',3,(b,j,i)=>{b[j]=a[i]/1000;b[j+1]=a[i+2]/10000;b[j+2]=a[i+1]/1000;});
   if (layer!==5&&layer!==7) {
     attribute('uv',2,(b,j,i)=>{b[j]=a[i+3]/1000;b[j+1]=a[i+4]/1000;});
     attribute('normal',3,(b,j,i)=>{
-      if(layer===8) {b[j]=a[i+5]/127;b[j+1]=a[i+6]/127;b[j+2]=a[i+7]/127;}
-      else b[j+1]=1;
-    });
+      if(layer===8) {b[j]=a[i+5];b[j+1]=a[i+6];b[j+2]=a[i+7];}
+      else b[j+1]=127;
+    },Int8Array);
   }
-  if (layer===7||layer===8) attribute('color',3,(b,j,i)=>{for(let k=0;k<3;k++) b[j+k]=a[i+w-3+k]/255;});
+  if (layer===7||layer===8) attribute('color',3,(b,j,i)=>{for(let k=0;k<3;k++) b[j+k]=a[i+w-3+k];},Uint8Array);
   g.setIndex(new T.BufferAttribute(I,1));
   g.computeBoundingSphere();
   return g;
