@@ -7,7 +7,7 @@ function trolley(a,r,z){
   for(let i=0;i<8;i++)a.shape(0,1.87,-5+i*1.41,2.64,1.28,.11,0xc7c8bc,'box',t)
   return t
 }
-const script={"id":"doorsclosing","title":"Doors Are Closing","by":"dot","pay":45000,"after":["shotgunwedding"],"pitch":"Kevin, the trophy, and thirty Pinstripes on one trolley. You take the next one.","dialogue":[[["mack","Follow that train!","jumping in"],
+const script={"id":"doorsclosing","title":"Doors Are Closing","by":"dot","pay":70000,"after":["shotgunwedding"],"pitch":"Kevin, the trophy, and thirty Pinstripes on one trolley. You take the next one.","dialogue":[[["mack","Follow that train!","jumping in"],
 ["driver","I'm on break.","stirring"],
 ["mack","The train's movin'.","pointing out of the window"],
 ["driver","Not my problem till quarter past.","looks; it is"],

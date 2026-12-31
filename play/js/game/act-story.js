@@ -70,7 +70,7 @@ const calendar={
 function season(m,index){
   const entry=calendar[m.id],canvas=m.game.renderer.domElement
   if(!entry||!canvas)return
-  const [month,warm]=entry,prior=canvas.style.filter
+  const [month,warm]=m.game.city.one&&m.id==='shotgunwedding'?['JUNE',.13]:entry,prior=canvas.style.filter
   canvas.style.filter=warm>0?'sepia('+warm*.115+') saturate('+(1+warm*.076)+')':'saturate('+(1+warm*.24)+')'
   m.own({free(){canvas.style.filter=prior}})
   if(!index&&!m.again)m.toast('BOSTON   /   '+month,{ms:2450,soft:true})
@@ -187,12 +187,12 @@ export function mission(info,where,tod,steps) {
             const [who,text,direction]=lines[j],a=actors[who]||lead,side=(a.x>lead.x?1:-1),hgt=1.57+(j%3-1)*.055
             const act=()=>{if(!a.down&&!a.body)a.play(/roar|yell|shout|furious/.test(direction)?'argue':/proud|delighted|thrill/.test(direction)?'cheer':/point|warn/.test(direction)?'point':/confus|wonder|offended/.test(direction)?'shrug':'talk');o.actions?.[j]?.(a)}
             const talk={act,hold:!!serious,t:Math.min(9,1.25+text.length*.05)+(serious?1.45:0),say:line(lines[j])}
-            if(o.before?.[j])shots.push(o.before[j])
+            if(o.before?.[j])shots.push(...[o.before[j]].flat())
             const shot=o.shots?.[j]||x.close(a,{angle:side*(last===a?.16:.38),range:serious?1.13:1.38+(j%3)*.19,rise:hgt-1.5})
             shots.push({...shot,...talk})
             last=a
           }
-          if(o.tail)shots.push(o.tail)
+          if(o.tail)shots.push(...[o.tail].flat())
           if(serious&&!o.tail)shots.push(x.close(last,{range:1.45,t:3.2,act:()=>last.play('idle')}))
           await m.scene(origin,shots,{face:h.turn,skip:o.skip})
         }

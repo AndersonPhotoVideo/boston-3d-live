@@ -132,7 +132,7 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
     up=down=0;
     const f=move.y+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');
     const r=move.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
-    const run=s.pinLoot?2.13:s.heft?4.7:3.85,speed=(s.slow||(pressed('ShiftLeft','ShiftRight')?run:1.82+(run-1.82)*move.rim))/Math.max(1,Math.hypot(f,r));
+    const run=s.pinLoot?2.13:s.heft?4.7:3.85,speed=(s.pinRescue?.pace||s.slow||(pressed('ShiftLeft','ShiftRight')?run:1.82+(run-1.82)*move.rim))/Math.max(1,Math.hypot(f,r));
     const a=Math.sin(s.yaw),b=Math.cos(s.yaw),k=1-Math.exp(-dt*13);
     const wx=(a*f+b*r)*speed,wz=(a*r-b*f)*speed,go=Math.hypot(wx,wz)>.1;
     s.wish={x:wx,z:wz};

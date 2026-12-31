@@ -118,7 +118,7 @@ export function create(G) {
     if (leaving) { const c = G.session.car; leaving += dt; if (Math.abs(G.me.speed) < 1.5 || leaving > 2.5) { leaving = 0; G.host.setDrive(false); return; } const k = Math.exp(-dt * 4); c.vx *= k; c.vy *= k; }
     if (touch && !cfg.honked && !covered() && !(goal?.left > 0) && (taught += dt) > 3) { cfg.honked = true; G.dirty(); toast('Tap your car to honk', { icon: 'horn', ms: 3600 }); }
   }
-  function honk(on) { if (on && !horn.on) { horn.on = G.mods.sound?.loop?.('horn', { vol: .8 }) || true; G.emit('horn', { on: true }); } else if (!on && horn.on) { horn.on.stop?.(); horn.on = null; G.emit('horn', { on: false }); } }
+  function honk(on) { if (G.state.pinRain) on = false; if (on && !horn.on) { horn.on = G.mods.sound?.loop?.('horn', { vol: .8 }) || true; G.emit('horn', { on: true }); } else if (!on && horn.on) { horn.on.stop?.(); horn.on = null; G.emit('horn', { on: false }); } }
   let boost = null;
   $('g-out').onclick = () => ui.getOut();
   touchy('g-nitro', () => boost?.run?.(true), () => boost?.run?.(false));

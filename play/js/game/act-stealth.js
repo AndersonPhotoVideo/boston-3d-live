@@ -1,7 +1,7 @@
 import {cover} from './act-cover.js'
 import {drag} from './act-buddy.js'
 
-export function stealth(x,routes,{range=10,half=.61,freeze=false,bonus=0}={}) {
+export function stealth(x,routes,{range=10,half=.61,freeze=false,bonus=0,stash=null}={}) {
   const {m,G,h}=x,guards=routes.map((path,i)=>{
     const g=h.guard({fig:i%2?'m4':'m1',wear:'stripes',top:0x232c41,low:0x191d28,hp:62},path)
     x.targets.push(g.a)
@@ -27,7 +27,7 @@ export function stealth(x,routes,{range=10,half=.61,freeze=false,bonus=0}={}) {
       nearest=null
     }}),
     m.button('lift',{label:'Drag body',when:()=>!body&&guards.some(g=>g.a.down&&!g.a.hidden&&m.far(g.a)<2),run:()=>{body=guards.find(g=>g.a.down&&!g.a.hidden&&m.far(g.a)<2)?.a}}),
-    m.button('hide',{label:'Hide body',when:()=>!!body,run(){body.hidden=true;body=null}})
+    m.button('hide',{label:stash?'Hide in sarcophagus':'Hide body',when:()=>!!body&&(!stash||m.far(stash)<2.5),run(){body.hidden=true;body=null}})
   ]
   const off=m.each(dt=>{
     if(m.cut.on)return
@@ -69,7 +69,7 @@ export function stealth(x,routes,{range=10,half=.61,freeze=false,bonus=0}={}) {
     for(const b of buttons)b.off()
     m.meter('notice',null)
   }
-  return {get loud(){return loud},stop,async finish(){
+  return {get loud(){return loud},alert(){alarm=1.4},stop,async finish(){
     stop()
     if(loud){m.free(field);await x.fight([],1,{solo:m.id==="paintjob"})}
     else if(bonus)x.bonus('Unseen',bonus)

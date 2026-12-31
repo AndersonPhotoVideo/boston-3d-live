@@ -229,7 +229,7 @@ export function claim(data, home) {
   squareFronts(data, home);
 }
 
-export function createHeroes(T, world, home, { mobile = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
+export function createHeroes(T, world, home, { mobile = false, streamed = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
   const group = new T.Group();
   group.name = 'Aerial heroes';
   // Without a world this is a neighbour drawn from afar: the first district that covers a building shows it.
@@ -242,7 +242,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
     if (h.home !== home) { const [a, b] = convert(h.home, home, 0, 0); holder.position.set(a, 0, b); holder.rotation.y = MAPS[h.home].angle - MAPS[home].angle; }
     const lay = world && h.drape && h.home !== home ? (holder.updateMatrix(), holder.matrix.clone()) : null;
     if (lay) { holder.position.set(0, 0, 0); holder.rotation.y = 0; }
-    group.add(holder);
+    if (!streamed) group.add(holder);
     const solid = r => h.ghost ? late.push(r) : world.addObstacle(r);
     if (world && !h.open) for (const r of rings) solid(tidy(r));
     if (world && h.walls) for (const l of h.walls) solid(h.home === home ? l : l.map(q => convert(h.home, home, ...q)));
@@ -273,6 +273,7 @@ export function createHeroes(T, world, home, { mobile = false, wire = () => {}, 
         for (const p of probes.children) p.geometry.dispose();
       } else wire(e.made[lod]);
       condense(e.made[lod]);
+      if (streamed && !e.holder.parent) group.add(e.holder);
       e.holder.add(e.made[lod]);
     }
     e.settle?.();

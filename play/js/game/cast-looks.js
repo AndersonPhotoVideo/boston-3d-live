@@ -36,12 +36,21 @@ export const LOOKS = {
 };
 for (const [k, l] of Object.entries(LOOKS)) l.key = k;
 
-const CELLS = { ny: [.02,.04,.22,.24], worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42] };
+const CELLS = { thirteen: [.25,.024,.43,.22], ny: [.02,.04,.22,.24], worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42] };
 function atlas(T) {
   const c = document.createElement('canvas'), S = 1024; c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, S - 12, 12, 12); g.textAlign = 'center'; g.textBaseline = 'middle';
   const word = (id, text, font) => { const r = CELLS[id], w = (r[2] - r[0]) * S; g.font = font; const m = g.measureText(text).width; g.save(); g.translate((r[0] + r[2]) / 2 * S, (1 - (r[1] + r[3]) / 2) * S); g.scale(min(1, w * .96 / m), 1); g.fillText(text, 0, 0); g.restore(); };
   word('ny','NY','900 170px Georgia, serif'); word('worth', 'WORTHINGTON', '800 150px Georgia, serif'); word('police', 'POLICE', '900 150px Arial, sans-serif'); word('security', 'SECURITY', '900 140px Arial, sans-serif'); word('joe', "Mug o' Joe's", 'italic 800 110px Georgia, serif'); word('larry', 'EAT ME', '900 160px Arial, sans-serif');
   const mid = id => [(CELLS[id][0] + CELLS[id][2]) / 2 * S, (1 - (CELLS[id][1] + CELLS[id][3]) / 2) * S, (CELLS[id][2] - CELLS[id][0]) / 2 * S];
+  {
+    const [x,y,r]=mid('thirteen')
+    g.save();g.translate(x,y);g.lineWidth=7;g.strokeStyle='#fff'
+    g.beginPath();g.moveTo(-81,-36);g.bezierCurveTo(-75,-98,75,-98,81,-36);g.closePath()
+    g.moveTo(-80,43);g.lineTo(80,43);g.quadraticCurveTo(79,74,53,74);g.lineTo(-53,74);g.quadraticCurveTo(-79,74,-80,43)
+    for(let i=0;i<4;i++){g.moveTo(-48+i*27,-55);g.lineTo(-41+i*27,-61)}
+    for(const j of [-1,1])for(let i=-1;i<=1;i++){g.moveTo(54*j,i*20);g.bezierCurveTo(63*j,i*20-12,77*j,i*20+11,85*j,i*20)}
+    g.stroke();g.font='900 83px Georgia';g.fillText('13',0,-5);g.restore()
+  }
   { const [x, y, r] = mid('star'); g.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2 - PI / 2, q = i % 2 ? r * .62 : r * .95; g[i ? 'lineTo' : 'moveTo'](x + cos(a) * q, y + sin(a) * q); } g.fill(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x, y, r * .3, 0, 7); g.lineWidth = r * .1; g.stroke(); g.globalCompositeOperation = 'source-over'; }
   { const [x, y, r] = mid('shamrock'); for (let i = 0; i < 3; i++) { const a = i * PI * 2 / 3 - PI / 2; g.beginPath(); g.arc(x + cos(a - .32) * r * .48, y + sin(a - .32) * r * .48, r * .3, 0, 7); g.arc(x + cos(a + .32) * r * .48, y + sin(a + .32) * r * .48, r * .3, 0, 7); g.fill(); } g.fillRect(x - r * .06, y, r * .12, r * .9); }
   { const [x, y, r] = mid('crest'); g.beginPath(); g.moveTo(x - r * .8, y - r * .9); g.lineTo(x + r * .8, y - r * .9); g.quadraticCurveTo(x + r * .85, y + r * .5, x, y + r); g.quadraticCurveTo(x - r * .85, y + r * .5, x - r * .8, y - r * .9); g.fill(); }
@@ -161,6 +170,10 @@ export function dressing(T, D, mobile) {
   const tricorne = (M, ink, trim) => { const h = M.head, N = 48, y = M.eye + .052, W = M.ring(y - .022, y + .03), at = (a, v) => { const t = ((cos(a * 3) + 1) / 2) ** 1.8, e = v * (.012 + .092 * t), u = v * (.086 - .062 * t) + .016 * sin(v * PI) * (1 - t); const w = W(a) + .010 + e; return [h.x + sin(a) * w, y + u, h.z - cos(a) * w]; }, rows = [0, .25, .5, .75, 1].map(v => [...Array(N + 1)].map((_, i) => at(i / N * PI * 2, v))); return [sheet(M, rows, ink, [HEAD], true), sheet(M, rows, ink, [HEAD], false), cord([...Array(N)].map((_, i) => at(i / N * PI * 2, 1)), .0042, trim, HEAD, {}, 96)]; };
   const WEAR = {
     plain(M) { return look(M); },
+    gala(M) {
+      const y=M.sho-.023,z=front(M,0,y)-.061
+      return [look(M),shawl(M,0x181922,0xfffaf3),...[-1,1].map(s=>ball(.037,0x11121d,2,{at:[s*.033,y,z],size:[1.18,.69,.56]})),ball(.019,0x282023,2,{at:[0,y,z-.015]}),box(.044,.074,.007,0xf8ead1,2,{at:[.112,y-.112,front(M,.112,y-.112)-.048],turn:[0,-.23,-.17]})]
+    },
     fitzy(M) {
       const f = M.f, green = 0x118a4d, dark = 0x0a5a31, white = 0xf4f1e6, hair = 0xc24a17;
       const line = (z, u = 0) => u + (z < -.100 ? 1.678 : z < -.085 ? 1.690 : z < .03 ? 1.664 - (z + .085) * .304 : 1.629 - (z - .03) * .45);
@@ -170,6 +183,24 @@ export function dressing(T, D, mobile) {
         shell(M.fig, 0, { bones: [HEAD], clip: [p => line(p[2]) - p[1], p => p[2] - .035 + max(0, min(.085, (abs(p[0] - f.x) - .050) * 9)), p => p[1] - 1.565 - max(0, .035 - p[2]) * .30], out: .004, ink: hair, bite: f }), ...beard(M, hair), f.eyes({ iris: 0x3f7d5a, up: .74, low: .60, r: .0185, out: .5 }), f.brows(0xa83c10, { w: .023, r: .0070, y: .027, tilt: -.05 }),
         chain(M, 0xe8b23a, .125, .30, .0085)];
     },
+    dinnerService(M) {
+      const white=0xfff4dd
+      return [M.F.name==='m5'?this.fitzy(M).slice(1,-1):look(M),shell(M.fig,0,{bones:[...TORSO,...UP,...FORE],clip:[above(M.hip-.037),below(M.sho+.035)],out:.014,ink:white}),shawl(M,white,0x211b24),collar(M,white),this.gala(M).slice(2)]
+    },
+    host(M) {return [look(M),collar(M,0xffedd9),chain(M,0xe4ab3d,.177,.42,.011)]},
+    officiant(M) {
+      const y=M.sho+.014,z=front(M,0,y)-.055
+      return [this.fitzy(M).slice(1,-1),shell(M.fig,0,{bones:[...TORSO,...UP,...FORE],clip:[above(M.waist),below(M.sho+.03)],out:.009,ink:0x1c1b23}),zipped(M,0x171921,0xfffbe9),skirt(M,0xb7d7e4,M.waist+.015,M.knee+.03,.046,{fold:.014,out:.024}),...[-1,1].map(s=>ball(.038,0x171419,2,{at:[s*.034,y,z],size:[1.13,.77,.47]})),ball(.021,0x282023,2,{at:[0,y,z-.01]})]
+    },
+    wedding(M) {
+      const y=M.sho-.03
+      return [look(M),shawl(M,0xffefd7,0xead6ac),shell(M.fig,0,{bones:TORSO,clip:[above(M.waist),below(y)],out:.012,ink:0xfff5e7}),chain(M,0xffe3a6,.097,.18,.006),skirt(M,0xf5eddc,M.waist+.07,M.ank+.04,.21,{fold:.069,out:.05}),belt(M,M.waist+.02,0xd9c9a0,.045,.024)]
+    },
+    borrowedCoat(M) {
+      const ink=0x2a222e,y=M.sho-.093
+      return [look(M),skirt(M,0xf5eddc,M.waist+.07,M.knee+.02,.115,{fold:.05,out:.035}),shell(M.fig,0,{bones:[...TORSO,...UP,...FORE],clip:[above(M.hip-.04),below(M.sho+.026)],out:.024,ink}),shawl(M,ink,0x483544),skirt(M,ink,M.waist+.04,M.hip-.145,.044,{fold:.009,out:.064}),ball(.016,0xe6bf78,2,{at:[0,y,front(M,0,y)-.048]})]
+    },
+    tornBride(M) {return [look(M),shawl(M,0xffefd7,0xead6ac),chain(M,0xffe3a6,.097,.18,.006),skirt(M,0xf5eddc,M.waist+.07,M.knee+.02,.115,{fold:.05,out:.035}),belt(M,M.waist+.02,0xd9c9a0,.045,.024)]},
     bride(M) {return [look(M),skirt(M,0xf5eddc,M.waist+.07,M.ank+.05,.14,{fold:.06,out:.05}),belt(M,M.waist+.02,0xd9c9a0,.045,.024)]},
     visor(M) {
       return [look(M),hat(M,[[1,-.018],[1,.018]],0xee4a16,M.eye+.056,{out:.012}),brim(M,0xff5823,{reach:.088,y:.04})]
@@ -249,6 +280,28 @@ export function dressing(T, D, mobile) {
         : [shell(M.fig, 0, { bones: body, clip: sides, out: .016, ink: p => abs(p[0]) > .21 && p[1] < M.wri + .10 ? navy : abs(p[0]) < .05 && p[2] < 0 && p[1] < M.sho ? white : red })];
       return [...coat, skirt(M, red, M.waist + .06, M.knee + .04, .10, { from: .85, to: PI * 2 - .85, out: .026, fold: .02 }), baldric(M, 1, .014, white, .022), baldric(M, -1, .014, white, .024), box(.05, .055, .012, 0xe0b84a, 2, { at: [0, M.waist + .10, skin(M, 0, M.waist + .10, .025, .027) - .044] }), collar(M, 0x1c2744, .010), shell(M.fig, 0, { bones: [...SHIN, ...FOOT], clip: [below(M.knee - .03)], out: .010, ink: 0x15151a }), dome(M, 0x15151a, { out: .010, y: .045 }), ...tricorne(M, 0x17171d, 0xe9e2cf), ...(own ? [] : [look(M, { eyes: { iris: 0x56789a, up: .50 }, brows: 0x8a7a66, brow: { y: .026 } }), shell(M.fig, 0, { bones: [HEAD], clip: [p => p[2] - .028, p => p[1] - M.eye + .075, below(M.eye + .062)], out: .005, ink: wig }), shell(M.fig, 0, { bones: [HEAD], clip: [p => p[1] - M.eye - .036 + max(0, abs(p[0] - M.f.x) - .040) * (p[2] < -.03 ? .5 : 1.6), below(M.eye + .058)], out: .005, ink: wig }), sculpt(T, [-1, 1].flatMap(s => [...[[.022, -.006, .0165], [-.008, -.002, .0175], [-.038, .004, .0165]].map(([y, z, r]) => curl(M.f.side(s, M.eye + y, h.z + z) + s * r * .35, M.eye + y, h.z + z, r))]), { cell: .008 }), sculpt(T, [{ b: HEAD, a: [0, M.eye - .02, h.z1 + .01], c: [0, M.eye - .13, h.z1 + .02], r: .024, e: .012, ink: 0xeeeae0 }], { cell: .011 })]), ...(own ? [] : [-1, 1].map(s => fit(put(new T.CylinderGeometry(.034, .034, .012, 14), { at: [s * M.at(8)[0], M.sho + .045, 0], size: [1.5, 1, 1.4], turn: [0, 0, s * -.25] }), 0xe0b84a, 2)))];
     },
+    stevedore(M) {
+      const top=shell(M.fig,0,{bones:[...TORSO,...UP,...FORE,...THIGH,...SHIN],clip:[below(M.sho+.048),above(.112)],out:.014,ink:p=>{
+        if(p[1]<.297)return 0x141b26
+        if(p[1]<M.waist)return 0x213447
+        if(p[1]<M.waist+.067||abs(p[1]-M.sho+.186)<.038)return 0xdce1ba
+        if(abs(p[0])<.016||p[1]>M.sho-.04)return 0x242b2d
+        return 0xd1791a
+      }})
+      return [look(M),top,dome(M,0x1a2734,{out:.013,y:.054}),collar(M,0x213242,.014)]
+    },
+    longshore(M) {
+      const y=M.elb+.124,c=M.cut(y,[8],.047)
+      return [look(M,{eyes:null}),shell(M.fig,0,{bones:[8],clip:[below(M.sho-.036)],ink:0x79412c,out:.005}),tintOf(card(.088,.092,CELLS.thirteen,8,{at:[c.x1+.009,y,c.z+.034],turn:[0,PI/2,0]}),0x241d24)]
+    },
+    unzipped(M) {
+      const parts=WEAR.mascot(M)
+      return [look(M),parts[0],...parts.slice(2,-2)]
+    },
+    deckhand(M) {
+      const parts=WEAR.mascot(M)
+      return [parts[0],parts[1],...parts.slice(4)]
+    },
     mascot(M) {
       const R = 0xd42a1c, Dk = 0xa81c12, y = M.eye, foam = [{ b: HEAD, a: [0, y - .06, -.01], c: [0, y + .20, .02], r: .21, e: .17, ink: R, k: .06 }, { b: HEAD, a: [0, y + .02, -.12], c: [0, y - .02, -.26], r: .13, e: .07, ink: R, k: .08 }, ...[-1, 1].flatMap(s => [{ b: HEAD, a: [s * .10, y + .28, -.09], c: [s * .13, y + .40, -.12], r: .032, e: .028, ink: R, k: .03 }, { b: HEAD, a: [s * .135, y + .44, -.13], r: .062, ink: 0xffffff, k: .004 }, { b: HEAD, a: [s * .14, y + .445, -.184], r: .026, ink: 0x101014, k: 0 }, { b: HEAD, a: [s * .06, y + .30, -.08], c: [s * .30, y + .66, .05], r: .013, e: .006, ink: Dk, k: .01 }, { b: HEAD, a: [s * .30, y + .66, .05], c: [s * .46, y + .50, .22], r: .006, e: .005, ink: Dk, k: .01 }])];
       const claw = s => { const g = M.grip[s ? 1 : 0], q = s ? 1 : -1, b = HAND[s ? 1 : 0]; return [{ b, a: [g[0], g[1] + .10, g[2]], c: [g[0], g[1] - .05, g[2]], r: .075, e: .115, s: [.62, 1, 1], ink: R, k: .04 }, { b, a: [g[0], g[1] - .06, g[2] + .06], c: [g[0], g[1] - .25, g[2] + .03], r: .078, e: .024, s: [.6, 1, 1], ink: R, k: .05 }, { b, a: [g[0], g[1] - .06, g[2] - .085], c: [g[0], g[1] - .19, g[2] - .075], r: .046, e: .018, s: [.6, 1, 1], ink: Dk, k: .03 }]; };
@@ -271,6 +324,38 @@ export function dressing(T, D, mobile) {
 
   const TONE = { m1: 0xaf7871, f1: 0xb88066, m2: 0x945f52, f2: 0xaa8479, m3: 0x65534e, f3: 0xaf6f71, m4: 0x845344, f4: 0xa0766c, m5: 0xb58a76, m6: 0xb08181 };
   const PROPS = {
+    larry(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1],red=0xd42a1c
+      return [ball(.241,red,b,{at:[x+.118,y+.051,z-.118]}),ball(.124,red,b,{at:[x+.118,y+.037,z-.309]}),...[-1,1].map(s=>[
+        ball(.057,0xfefdf2,b,{at:[x+.121+.106*s,y+.316,z-.157]}),
+        ball(.026,0x17171a,b,{at:[x+.121+.106*s,y+.326,z-.205]}),
+        cord([[x+.121+.064*s,y+.221,z-.108],[x+.121+.216*s,y+.503,z-.078],[x+.121+.368*s,y+.433,z+.128]],.011,red,b)
+      ])]
+    },
+    register(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1]
+      return [box(.224,.299,.054,0xd2b987,b,{at:[x,y-.079,z]}),box(.028,.321,.074,0x48221a,b,{at:[x-.112,y-.079,z]}),...[-1,1].map(s=>box(.242,.321,.009,0x683329,b,{at:[x,y-.079,z+s*.032]})),box(.104,.069,.008,0xb48644,b,{at:[x,y-.026,z+.042]})]
+    },
+    cymbals(M) {
+      return M.grip.map(([x,y,z],i)=>[tube(.268,.219,.026,0xd79431,HAND[i],{at:[x,y,z],turn:[1.29,0,i?.5:-.5]}),ball(.079,0xb47c21,HAND[i],{at:[x,y,z-.049]})])
+    },
+    bait(M) {
+      return aimed(M,[tube(.084,.079,.106,0x4d7476,10,{at:[0,.036,0]}),tube(.088,.088,.019,0xc0b59a,10,{at:[0,.098,0]}),tube(.036,.036,.035,0xec2714,10,{at:[0,.122,0]})])
+    },
+    band(M) {
+      return aimed(M,[cord(Array.from({length:17},(_,i)=>[.039*sin(i*PI/8),.042+.039*cos(i*PI/8),-.037]),.006,0xf9b830,10)])
+    },
+    roast(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1]
+      return [[-.024,.039,0xd48635],[.011,.033,0x813429],[.035,.014,0xffc650],[.066,.043,0xe69e4b]].map(([h,r,c])=>ball(.111,c,b,{at:[x,y+h,z],size:[1,r/.111,.937]}))
+    },
+    duck(M) {
+      const [x,y,z]=M.grip[1],b=HAND[1]
+      return [ball(.145,0xad4e1c,b,{at:[x,y-.304,z],size:[.88,1.47,1.08]}),...[-1,1].map(s=>[
+        ball(.076,0xcb6825,b,{at:[x,y-.168,z+s*.08],size:[.84,1.61,.8]}),
+        cord([[x,y,z],[x,y-.082,z+s*.069],[x,y-.154,z+s*.08]],.024,0xf4daa4,b),
+        ball(.058,0x853716,b,{at:[x,y-.352,z+s*.122],size:[1.1,1.54,.66]})])]
+    },
     fists(M) {
       const ink = TONE[M.F.name] || 0xaf7871, z = M.F.name[0] === 'f' ? .84 : 1;
       return [0, 1].map(s => { const b = HAND[s], w = M.at(b), d = M.palm[s], q = s ? 1 : -1, at = (u, x, y) => [w[0] + d[0] * (u + M.tuck) + x * q, w[1] + d[1] * (u + M.tuck), w[2] + d[2] * (u + M.tuck) + y];
@@ -287,6 +372,7 @@ export function dressing(T, D, mobile) {
     clipboard(M) { return aimed(M, [box(.22, .30, .008, 0x8b5a33, 10, { at: [-.06, .07, 0], turn: [-.5, 0, 0] }), box(.20, .27, .004, 0xf8f6ee, 10, { at: [-.06, .068, .009], turn: [-.5, 0, 0] })]); },
     bat(M) { return aimed(M, [tube(.033, .013, .74, 0xb98148, 10, { at: [0, .33, 0] }), ball(.033, 0xb98148, 10, { at: [0, .70, 0] }, 12), tube(.017, .017, .02, 0x7a5229, 10, { at: [0, -.05, 0] })]); },
     megaphone(M) { return aimed(M, [spun([[.022, .10], [.028, 0], [.045, -.09], [.095, -.21]], 0xf4f2ea, 10, { at: [0, .07, -.02], turn: [-PI / 2, 0, 0] }), spun([[.09, -.21], [.04, -.09], [0, -.05]], 0x9a2020, 10, { at: [0, .07, -.02], turn: [-PI / 2, 0, 0] }), box(.024, .08, .03, 0x15161a, 10, { at: [0, .01, .01] })]); },
+    weddingGun(M) { return aimed(M,[...[-1,1].map(s=>tube(.018,.018,.57,0x343135,10,{at:[s*.017,.047,.073],turn:[1.57,0,0]})),box(.069,.078,.21,0x5b3822,10,{at:[0,.034,.387]}),box(.079,.125,.33,0x824734,10,{at:[0,-.014,.65],turn:[.19,0,0]})]); },
     musket(M) { return aimed(M, [tube(.014, .016, 1.1, 0x55585e, 10, { at: [0, .05, -.55], turn: [PI / 2, 0, 0] }), box(.036, .05, .95, 0x6b3f22, 10, { at: [0, .022, -.36] }), box(.04, .10, .32, 0x6b3f22, 10, { at: [0, -.01, .2], turn: [-.16, 0, 0] })]); },
   };
   function aimed(M, list) { const g = M.grip[1], m = new T.Matrix4().makeRotationX(-PI / 2).setPosition(...g); return list.map(q => q.applyMatrix4(m)); }

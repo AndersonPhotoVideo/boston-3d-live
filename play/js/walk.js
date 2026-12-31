@@ -20,7 +20,7 @@ import {lightCity,composite,surface} from './light.js';
 import {createGovernor} from './governor.js';
 import {createTimeOfDay} from './tod.js';
 import {createGuns} from './guns.js';
-import {openTour} from './tour.js';
+import {BLANK,openTour} from './tour.js';
 import {createWalker} from './walker.js';
 import {createHero} from './hero.js';
 import {createNear} from './near.js';
@@ -101,6 +101,7 @@ const places={
 // A link with no place in it starts at the wheel: Boylston Street beside the library, one way past Trinity toward the Common.
 const memo=(()=>{try{return sessionStorage;}catch{return null;}})();
 const back=(()=>{
+  if(BLANK)return null;
   try{
     const lost=memo?.getItem('open'), spot=JSON.parse(memo?.getItem('spot')||'null');
     memo?.setItem('open','1');

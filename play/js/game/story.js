@@ -8,21 +8,27 @@ import pin6 from './pin-bail.js';
 import pin7 from './pin-bingo.js';
 import pin8 from './pin-ratrace.js';
 import pin9 from './pin-merge.js';
+import classicPier from './claworder-classic.js';
 import pin10 from './pin-claworder.js';
+import classic11 from './staywithme-classic.js';
 import pin11 from './pin-staywithme.js';
 import pin12 from './pin-paintjob.js';
+import classicPaint from './paint-classic.js';
+import classicWedding from './wedding-classic.js';
 import pin13 from './pin-shotgunwedding.js';
 import pin14 from './pin-doorsclosing.js';
+import classicManor from './blacktie-classic.js';
 import pin15 from './pin-blacktie.js';
 import pin16 from './pin-hoof.js';
 import pin17 from './pin-loosecannons.js';
+import classicShell from './overkill-classic.js';
 import pin18 from './pin-overkill.js';
 import { ONE } from './story-one.js';
 import { TWO } from './story-two.js';
 import { THREE } from './story-three.js';
 import { FOUR } from './story-four.js';
 import { HEISTS } from './story-heists.js';
-import { JOB } from '../tour.js';
+import { JOB, RIDE } from '../tour.js';
 import { GREEN } from './story-green.js';
 import { NORTHEND } from './story-northend.js';
 import { NAGS, FAILS, FINDS, credits, hook } from './story-words.js';
@@ -31,7 +37,7 @@ const MEDAL = ['', 'bronze', 'silver', 'gold'], hue = { fitzy: '#53c178', dot: '
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function create(G) {
-  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,pin10,pin11,pin12,pin13,pin14,pin15,pin16,pin17,pin18], book = new Map(list.map(m => [m.id, m]));
+  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,G.city.one?pin10:classicPier,G.city.one?pin11:classic11,G.city.one?pin12:classicPaint,G.city.one?pin13:classicWedding,pin14,G.city.one?pin15:classicManor,pin16,pin17,G.city.one?pin18:classicShell], book = new Map(list.map(m => [m.id, m]));
   const save = G.keep('story', { done: {}, best: {}, flags: {}, last: '', over: false, calls: {} });
   const plain = (o, deep = 0) => {
     if (o === null || typeof o === 'string' || typeof o === 'boolean' || Number.isFinite(o)) return o;
@@ -197,7 +203,7 @@ export function create(G) {
   }
   G.on('save',nextMorning)
   G.on('play',nextMorning)
-  G.on('play', e => { if (started) return; started = true; stale = true; if (JOB && book.has(JOB) && save.live?.id !== JOB) G.after(.05, straight); else if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (!save.done.prologue && !G.params.has('nostory') && !G.host.tour?.at) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
+  G.on('play', e => { if (started) return; started = true; stale = true; if (JOB && book.has(JOB) && save.live?.id !== JOB) G.after(.05, straight); else if (e?.again && save.live && !G.params.has('only')) G.after(.05, resume); else if (RIDE) { nag = 45; board(); G.mods.garage?.whip?.(RIDE); } else if (!save.done.prologue && !G.params.has('nostory') && !G.host.tour?.at) G.after(.05, () => start('prologue')); else { nag = 45; board(); } });
   const lost = why => () => { if (current && !kit.cut.on) kit.fail(why); };
   G.on('busted', lost('Busted. Sergeant Duggan says hi. And that you smell like crullers.')); G.on('wasted', lost('Wicked hurt. The ambulance ride cost more than the car.'));
   G.on('wreck', e => { if (current && !kit.cut.on && (!e || e.mine !== false && !e.car)) kit.fail(pick(['You broke it. The car, and also the plan.', 'That car is now modern art.'])); });

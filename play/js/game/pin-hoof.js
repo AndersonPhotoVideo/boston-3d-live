@@ -1,7 +1,7 @@
 import {mission,site} from './act-story.js'
 import {saddle,cavalry} from './act-horse.js'
 import {money} from './act-props.js'
-const script={"id":"hoof","title":"Hoof and Order","by":"duggan","pay":50000,"after":["blacktie"],"pitch":"Brock's men are cutting the book into pages and selling them in the Garden before the big sale. Duggan can't touch them. She's a cop, and half her station is in it.","dialogue":[[["duggan","Eleven times I locked that man up. It was rainin' every time.","looking at the clinic's candles, brought here, by the bridge"],
+const script={"id":"hoof","title":"Hoof and Order","by":"duggan","pay":70000,"after":["blacktie"],"pitch":"Brock's men are cutting the book into pages and selling them in the Garden before the big sale. Duggan can't touch them. She's a cop, and half her station is in it.","dialogue":[[["duggan","Eleven times I locked that man up. It was rainin' every time.","looking at the clinic's candles, brought here, by the bridge"],
 ["mack","You were gettin' him indoors.","understanding"],
 ["duggan","He said the coffee was better at Station Four. I drove him to Station Four.","gruff"],
 ["duggan","So I'm not helpin' you. I'm ridin' the same direction, and I brought a shotgun.","mounting"],

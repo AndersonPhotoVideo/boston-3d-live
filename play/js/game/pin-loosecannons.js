@@ -11,7 +11,7 @@ function cannon(a,r,z){
   }
   return gun
 }
-const script={"id":"loosecannons","title":"Loose Cannons","by":"dot","pay":60000,"after":["hoof"],"pitch":"the concert has cannons. If one of them is yours, nobody hears you coming.","dialogue":[[["dot","That one.","pointing at a cannon on the lawn"],
+const script={"id":"loosecannons","title":"Loose Cannons","by":"dot","pay":120000,"after":["hoof"],"pitch":"the concert has cannons. If one of them is yours, nobody hears you coming.","dialogue":[[["dot","That one.","pointing at a cannon on the lawn"],
 ["fitzy","It's a national park.","whispering"],
 ["dot","It's a park. I'm the nation. Grab an end.","pulling on gloves"]],
 [["sully","Who's on the brake?","straining"],

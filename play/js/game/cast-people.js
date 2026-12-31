@@ -192,6 +192,7 @@ export function createPeople(G, { env }) {
       let l = a.d2 < n0 ? 0 : a.d2 < n1 ? 1 : 2; while (l < 3 && used[l] >= rows[l]) l++; if (l > 2) continue;
       const row = first[l] + used[l]++, o = row * ROW, F = a.F; a.row = row;
       if (a.body) write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); else drawPose(a, data, o + HEAD_TEXELS * 4);
+      if (a.placement) a.placement(data, o + HEAD_TEXELS * 4);
       const neo = !!a.rig && !!rigs[a.rig] && a.fade > .3 && rigs[a.rig].add(a, data, o + HEAD_TEXELS * 4, dt);
       data[o] = a.x; data[o + 1] = a.y; data[o + 2] = a.z; data[o + 3] = a.size; data[o + 4] = neo || own && a.own !== undefined && own.add(a.own, row) ? D.blank : a.fig; data[o + 5] = a.top; data[o + 6] = a.low; data[o + 7] = a.hair;
       data[o + 8] = a.fade; data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0; data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall;

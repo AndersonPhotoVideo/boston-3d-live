@@ -93,6 +93,11 @@ export function create(G) {
     } catch (e) { console.error('garage call', e); return false; } finally { calling = null; }
   }
 
+  async function whip(id) {
+    const M = G.mods.motors; if (!byId.has(id) || !M?.swap) return false; if (!has(id)) own(id); wear(id); await G.mods.ui?.fade?.(true, .25);
+    try { const p = kerb(6); await M.swap(id, { at: G.there(p.x, p.z), yaw: p.yaw }); mine.current = id; if (!G.state.drive) await G.host.enterDrive(); fit(); G.dirty(); return true; } finally { G.mods.ui?.fade?.(false, .4); }
+  }
+
   async function open(id) {
     if (shop?.on) return; const kitFile = await import('./garage-shop.js'); shop ||= kitFile.createShop(G, api); return shop.open(id || (has(DREAM) ? mine.current : DREAM));
   }
@@ -116,7 +121,7 @@ export function create(G) {
   for (const id of Object.keys(mine.cars)) if (byId.has(id)) wear(id); else delete mine.cars[id];
 
   const api = {
-    lot, stock: byId, parts: PARTS, horns: HORNS, partPrice, paintPrice, kerb, open, buy, call, paint, upgrade, horn, toot, siren, reveal, fit, wear,
+    lot, stock: byId, parts: PARTS, horns: HORNS, partPrice, paintPrice, kerb, open, buy, call, whip, paint, upgrade, horn, toot, siren, reveal, fit, wear,
     owned: () => Object.keys(mine.cars), has, kit, gift(id, o) { if (!byId.has(id) || has(id)) return false; own(id, o); return true; }, close: () => shop?.close(),
     get dream() { return dream(); }, get current() { return mine.current; }, get driving() { return drivenId(); }, get on() { return !!shop?.on; }, get shop() { return shop; },
     update() { const v = G.session?.vehicle; if (v && v !== rig) { rig = v; fit(); } if (wail && cop() !== bar) siren(false); shop?.update?.(); },

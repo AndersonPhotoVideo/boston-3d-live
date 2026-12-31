@@ -72,24 +72,38 @@ function walks({info:{ways,nodes,stats},data},world,signals) {
   }
   for(const node of nodes) node.e=node.e.map(i=>ways[i].id);
   const SEG=[],ids=[],seen=new Set();
-  let lastX,lastZ;
-  function near(x,z) {
-    const i=Math.floor(x/5),j=Math.floor(z/5);
-    if(i===lastX&&j===lastZ) return ids;
-    lastX=i;lastZ=j;
-    SEG.length=ids.length=0;
+  const nearby=new Array(64*64);
+  function gather(i,j,list) {
+    list.length=0;
     seen.clear();
     for(let a=Math.floor((5*i-.6)/20);a<=Math.floor((5*i+5.6)/20);a++)
       for(let b=Math.floor((5*j-.6)/20);b<=Math.floor((5*j+5.6)/20);b++) {
         const cell=world.edgeHash.get(a*65536+b);
         if(!cell) continue;
-        for(const [o,e] of cell) {
-          if(o.minH>1.9||o.ghost||o.broken||seen.has(e)) continue;
+        for(const pair of cell) {
+          const e=pair[1];
+          if(seen.has(e)) continue;
           const {p0,p1}=e;
           if(Math.max(p0[0],p1[0])<5*i-.6||Math.min(p0[0],p1[0])>5*i+5.6||Math.max(p0[1],p1[1])<5*j-.6||Math.min(p0[1],p1[1])>5*j+5.6) continue;
-          seen.add(e);ids.push(SEG.length/4);SEG.push(...p0,...p1);
+          seen.add(e);list.push(pair);
         }
       }
+  }
+  function near(x,z) {
+    const i=Math.floor(x/5),j=Math.floor(z/5),slot=(i&63)*64+(j&63);
+    const cell=nearby[slot] ??= {list:[]};
+    if(cell.i!==i||cell.j!==j||cell.version!==world.edgeVersion) {
+      const version=world.edgeVersion;
+      gather(i,j,cell.list);
+      cell.i=i;cell.j=j;cell.version=version;
+    }
+    SEG.length=ids.length=0;
+    for(const pair of cell.list) {
+      const o=pair[0];
+      if(o.minH>1.9||o.ghost||o.broken) continue;
+      const {p0,p1}=pair[1];
+      ids.push(ids.length);SEG.push(p0[0],p0[1],p1[0],p1[1]);
+    }
     return ids;
   }
   const graph={edges,nodes,live:edges,stats,near,SEG};

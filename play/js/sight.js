@@ -104,7 +104,7 @@ function seen(o) {
   for (let k = 0, i = 0; k < n; k++, i += 6) {
     const vis = !outside(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]) && !hidden(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]);
     if (!vis) { open = false; continue; }
-    if (open || count && at[k] - runs[count - 1] <= 2100) runs[count - 1] = at[k + 1]; else { runs[count++] = at[k]; runs[count++] = at[k + 1]; open = true; }
+    if (open || count && (s.g.userData.singleRange || at[k] - runs[count - 1] <= 2100)) runs[count - 1] = at[k + 1]; else { runs[count++] = at[k]; runs[count++] = at[k + 1]; open = true; }
   }
   if (!count) return false;
   while (count > MOST * 2) {

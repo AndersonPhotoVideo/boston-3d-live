@@ -1,11 +1,12 @@
 export const TEST = /\/test\//.test(location.pathname);
 export const BLANK = TEST && new URLSearchParams(location.search).has('blank');
 export const JOB = TEST && new URLSearchParams(location.search).get('job');
+export const RIDE = TEST && new URLSearchParams(location.search).get('ride');
 export const SAVE = BLANK ? 'masshole-blank-1' : TEST ? 'masshole-test-1' : 'masshole-save-1';
 const params = new URLSearchParams(location.search), want = params.get('see');
 
 export async function openTour() {
-  if (!TEST && !want || BLANK && !want || JOB) return null;
+  if (!TEST && !want || BLANK && !want || JOB || RIDE) return null;
   try {
     const list = await (await fetch(new URL('../data/tour.json', import.meta.url), { cache: 'no-cache' })).json();
     const i = want ? list.findIndex(s => s.id === want) : location.hash ? -1 : 0;

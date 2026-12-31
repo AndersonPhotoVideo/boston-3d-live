@@ -1,3 +1,4 @@
+import {bore} from './set-bore.js'
 import {mission,site} from './act-story.js'
 import {stealth} from './act-stealth.js'
 function umbrella(a,b,z){
@@ -7,12 +8,13 @@ function umbrella(a,b,z){
   a.shape(.05,1.37,0,.14,.04,.04,0x945f36,'box',u)
   return u
 }
-function tunnel(x,stairs=false){return x.set('park','PARK ST.    •    NO SERVICE',8,31,{wall:0x3e3835,floor:0x242324,trim:0x28282b,glow:'+#514036',build(a){
+function tunnel(x,stairs=false,couch=false){return x.set('park','PARK ST.    •    NO SERVICE',8,31,{wall:0x3e3835,floor:0x242324,trim:0x28282b,glow:'+#514036',noDoor:true,shell:(m,a)=>bore(m,a,stairs,couch),build(a){
   if(stairs){
     a.kit.floors.push({ring:[[-3,-11.65],[3,-11.65],[3,-21.45],[-3,-21.45]],y:0,y1:1.68,a:[0,-11.65],b:[0,-21.45]})
     a.kit.floors.push({ring:[[-3,-21.45],[3,-21.45],[3,-29],[-3,-29]],y:1.68})
     return
   }
+  if(x.G.city.one)return
   for(let j=0;j<42;j++)a.shape(0,.02,-.6-j*.72,2.44,.065,.22,0x342b28)
   for(const s of [-1,1]){
     for(let j=0;j<9;j++)a.shape(s*(3.52-j*.147),2.14+Math.sin(j*.16)*1.43,-15,.126,.109,30,j===2?0x663f32:0x141416)
@@ -84,7 +86,7 @@ async x=>{
     await x.cut({mike:[-1.3,-2,2.1],mack:[0,-1,-.95],fitzy:[1,-2,-1.45]},{before:{0:x.close(mike,{range:1.13,t:1.8}),5:x.close(fit,{t:1.34,act:()=>fit.play('phone')})},shots:{5:x.close(fit,{range:1.49})},tail:x.close(mike,{t:1.72,act:()=>mike.play('idle')}),actions:{0:a=>a.play('point'),4:a=>a.play('push'),5:()=>x.actors.fitzy.play('phone')}})
   },
   async x=>{
-    const a=await tunnel(x)
+    const a=await tunnel(x,false,true)
     x.objective();x.friend()
     const mike=x.person('mike',0,-5,0)
     a.solid(-3,-8,1.5,3,.7,0x564633)
@@ -111,7 +113,14 @@ async x=>{
     const mike=x.person('mike',1,-3,0)
     for(const z of [-8,-17,-24]){
       const pool=a.shape(0,.11,z,4.1,.008,4.88,'+#67472b','round')
-      const lamp=x.fx.breakable(a.shape(1.64,2.31,z,.42,.37,.43,'+#fff1af'),'lamp',()=>pool.visible=false)
+      if(x.G.city.one){
+        pool.material=pool.material.clone()
+        x.m.own({free:()=>pool.material.dispose()})
+        pool.material.transparent=true;pool.material.opacity=.18;pool.material.depthWrite=false
+        a.shape(1.64,3.31,z,.04,1.69,.04,0x292320)
+        a.shape(1.64,2.522,z,.51,.076,.51,0x40352a,'round')
+      }
+      const lamp=x.fx.breakable(a.shape(1.64,2.31,z,.42,.37,.43,'+#fff1af',x.G.city.one?'round':'box'),'lamp',()=>pool.visible=false)
       x.m.button('wick'+z,{label:'Kill lamp',when:()=>!lamp.gone&&x.m.far(x.h.at(1.64,z))<2,run:()=>lamp.hit()})
     }
     const s=stealth(x,[[[-2,-10],[1,-21]],[[2,-20],[-1,-26]]],{bonus:9000,range:6.2})

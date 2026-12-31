@@ -9,6 +9,7 @@ import { soften, reach } from '../dissolve.js';
 import { layers, decode, geometry } from './pages.js';
 import { convert } from '../aerial/maps.js';
 import { still,fixed } from '../still.js';
+import { bite } from '../sight.js';
 import { terrain } from '../terrain.js';
 
 export async function unpack(file) {
@@ -102,14 +103,14 @@ function streetBlocks(scene) {
         const g=new T.BufferGeometry(),n=list.reduce((v,a)=>v+a.attributes.position.count,0);
         for(const [name,a] of Object.entries(list[0].attributes)) {
           if(name==='aReach') continue;
-          const data=new Float32Array(n*a.itemSize);
+          const data=new a.array.constructor(n*a.itemSize);
           let at=0;
           for(const src of list) {
             const array=src.attributes[name].array;
             data.set(array,at);
             at+=array.length;
           }
-          g.setAttribute(name,new T.BufferAttribute(data,a.itemSize));
+          g.setAttribute(name,new T.BufferAttribute(data,a.itemSize,a.normalized));
         }
         const indices=new (n>65535?Uint32Array:Uint16Array)(list.reduce((v,a)=>v+a.index.count,0));
         let base=0,j=0;
@@ -120,6 +121,11 @@ function streetBlocks(scene) {
         }
         g.setIndex(new T.BufferAttribute(indices,1));
         g.computeBoundingSphere();
+        if(indices.length>=6000&&passes[0].name!=='street opening') {
+          bite(g);
+          g.userData.flat=true;
+          g.userData.singleRange=true;
+        }
         reach(g,-1,1,1,0);
         cell.geometries.push(g);
         for(const pass of passes) {
