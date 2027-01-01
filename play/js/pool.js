@@ -89,13 +89,13 @@ void main(){
   vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
   float facing=clamp(dot(n,v),0.,1.);
 
-  vec3 body=mix(vec3(.05,.315,.47),vec3(.028,.225,.41),open);
-  body=mix(body,vec3(.125,.45,.51),shallow*.85);
+  vec3 body=mix(vec3(.011,.088,.145),vec3(.008,.062,.148),open);
+  body=mix(body,vec3(.026,.17,.215),shallow*.8);
   vec2 bed=x-v.xz/max(.35,v.y)*mix(1.5,.35,shallow)+slope*9.;
   float light=min(web(bed*.19+time*vec2(.013,.009)),web(bed.yx*.163-time*vec2(.011,.014)));
   light*=1.-smoothstep(.12,.75,pixel);
   body*=1.+slope.x*1.6+slope.y*1.2;
-  body+=body*light*mix(.28,.8,shallow)*(.4+.6*sunset.y);
+  body+=body*light*mix(.16,.5,shallow)*(.4+.6*sunset.y);
   body*=waterLit;
 
   vec3 r=reflect(-v,n);
@@ -131,14 +131,15 @@ void main(){
     sky=mix(sky,seen.rgb+sky*(1.-clamp(seen.a,0.,1.))*(1.-mirrorSky),share);
     clear=mix(clear,1.-clamp(seen.a,0.,1.),share);
   }
-  float f=.035+.8*pow(1.-facing,2.7);
+  sky=max(vec3(0.),mix(vec3(dot(sky,vec3(.2126,.7152,.0722))),sky,1.16))*vec3(.84,.97,1.06);
+  float f=.065+.82*pow(1.-facing,2.55);
   vec3 c=mix(body,sky,f);
 
   float glint=max(0.,dot(normalize(r),sunset)),tight=mix(900.,160.,smoothstep(.02,.6,pixel));
   c+=vec3(1.,.9,.74)*glintTint*clear*min(1.3,2.1*pow(glint,tight)*tight/900.+.09*pow(glint,60.));
 
   float rim=(1.-smoothstep(.52,.68,touch+slope.x*.9+slope.y*.7))*(1.-smoothstep(.1,.5,pixel));
-  c=mix(c,vec3(.72,.95,.98)*waterLit,rim*mix(.2,.42,smoothstep(.05,.45,sunset.y)));
+  c=mix(c,vec3(.42,.66,.74)*waterLit,rim*mix(.14,.3,smoothstep(.05,.45,sunset.y)));
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
