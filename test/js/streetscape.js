@@ -14,6 +14,8 @@ import { soften, reach, watch, REACH_V, eyeUniform } from './dissolve.js';
 import { narrowSteps } from './narrow.js';
 import { swap } from './street-share.js';
 import { cardShape, cardMaterial } from './tree-cards.js';
+import { streetTrees } from './aerial/streets.js';
+import { terrain } from './terrain.js';
 
 const GONE = { fenway: [[600.4, -15.6]], civic: [[452, -190.5]], eastcambridge: [[-390.2, 324.3]], northend: [[111.8, 209.7]] };
 
@@ -62,9 +64,9 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     lampGlass: new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffc982, emissiveIntensity: opts.lampGlow ?? 0.6, roughness: 0.2 }),
   }, opts.materials || {});
   // backlit leaves glow when the camera looks toward the sun through the canopy
-  const sunDir = opts.sunDir || new THREE.Vector3(0.5, 0.3, 0.8).normalize();
+  const sunDir = opts.sunDir || new THREE.Vector3(0.5, 0.3, 0.8).normalize(), glowDir = sunDir.clone();
   M.leaves.onBeforeCompile = sh => {
-    sh.uniforms.uSunDir = { value: sunDir };
+    sh.uniforms.uSunDir = { value: glowDir };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLW;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -218,6 +220,8 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const keep = opts.keepClear || [], elevation = opts.elevation || (() => 0);
   const clear = (x, z, pad) => !keep.some(k => Math.hypot(k.x - x, k.z - z) < pad + k.r);
   const trees = [], lamps = [];
+  const hill = opts.district === 'tiles' && terrain('common');
+  const rows = hill && streetTrees.map(t => ({ x: t.x, z: t.z, y: SY + hill(t.x, t.z) + t.up, generated: true, own: false, v: t.v, rot: t.rot, s: t.size, tint: t.tint }));
   function plant(x, z, rd, generated = false, own = null) {
     const q = own || r;
     if (!clear(x, z, 0.38) || world.submerged?.(x, z)) return;
@@ -348,7 +352,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   }));
   treeMesh.forEach(tm => { tm.nearLeaf.setColorAt(0, WHITE); });
   if (opts.cards) {
-    const card = cardMaterial(THREE, sunDir);
+    const card = cardMaterial(THREE, glowDir);
     treeMesh.forEach((tm, v) => { tm.card = mk(cardShape(THREE, v), card, perVar[v], false, true); tm.card.name = 'Tree cards'; tm.nearWood.name = 'Tree wood'; tm.nearLeaf.name = 'Tree leaves'; });
   }
   const sets = treeMesh.flatMap(tm => [[tm.nearWood, tm.nearLeaf], [tm.farWood, tm.farLeaf, ...(tm.card ? [tm.card] : [])]]);
@@ -411,12 +415,14 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   // above: metres of the eye over the ground. Distances are measured to the eye, so rising thins things out the way driving away does.
   function update(x, z, force = false, overview = false, camera, above = 0) {
     if (again) { again = false; force = true; }
+    if (rows && trees[trees.length - 1] !== rows[rows.length - 1]) { trees.push(...rows); force = true; }
     settle();
     if (reachNow !== reachTo) { spread(Math.abs(reachTo - reachNow) < .03 ? reachTo : reachNow + Math.sign(reachTo - reachNow)*.025); force = true; }
     const end = Math.round(treesTo(mobile, reachNow, above, overview)/4)*4;
     if (end !== treeEnd) { treeEnd = end; force = true; }
     bands();
     watch(x, above, z);
+    glowDir.copy(sunDir).multiplyScalar(1 - .45 * Math.max(0, night * 2 - 1));
     lawns?.(x,z,overview,reachTo>1.2);
     if (!view.refresh(x, z, force, overview, camera)) return false;
     const sun = view.face(sunDir, group), flat = Math.hypot(sun.x, sun.z) || 1;

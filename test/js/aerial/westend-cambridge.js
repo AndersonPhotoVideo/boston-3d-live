@@ -1,5 +1,6 @@
 import { SURF, PROFILE, place, edges, strip, plant, units, signOn, along, turn, facing, span, tidy, inset, archWindow, gableWindow } from './westend-parts.js';
 import { disc, arch, beam, ledge } from './kit.js';
+import { frame, slab, lattice, panels, curtain, awning, quad, tone } from './cambridge-parts.js';
 
 const roof = (k, ring, y, wall, floor = '#c6c7c3', height = 1.1) => k.roof(ring, y, { floor, wall, height, thick: .35 });
 const base = { home: 'beacon', wide: true, ghost: true, error: [.15, .8, 3] };
@@ -78,24 +79,87 @@ const otis = {
 const block = (name, rings, height, build, more = {}) => ({ ...base, error: [.2, 1, 3], name, outline: rings, height, build(k) { build(k, tidy(rings[0])); }, ...more });
 const shopSpec = (wall = '#4a4d4e') => ({ wall, glass: '#5b6c73', refl: .35, bay: 4.6, floor: 5, win: [.88, .74], recess: .35, bars: [2, 0] });
 
-const wyndham = block('Wyndham Boston Beacon Hill', [[[108.6, -348.1], [107.5, -407.3], [129.1, -407.6], [130.6, -348.5]]], 47, (k, r) => {
-  const w = { wall: '#d8d5cb', finish: SURF.NONE, glass: '#3b464d', refl: .34, floor: 2.72, bay: 3.7, win: [.44, .52], recess: .38, bars: [1, 0] };
-  k.prism(inset(r, .8), 0, 5.4, { ...shopSpec('#8d8a82'), floor: 5.4 }, false); k.cap(r, 5.4, '#d8d5cb', 0, true);
-  k.prism(r, 5.4, 41, (i, a, b) => span(a, b) < 25 ? { ...w, bay: 7, win: [.2, .5] } : w, false); roof(k, r, 41, '#d8d5cb', '#66686b');
-  for (const e of edges(r)) if (e.l > 30) k.fins(e.a, e.b, 5.4, 41.6, { every: 3.7, w: .55, out: .32, colour: '#e2dfd5', finish: SURF.NONE });
-  plant(k, 121, -381, 9, 14, 41, 46, .02, { wall: '#c9c6bc', fans: 2 }); units(k, r, 41, 6, 0);
-  for (const e of edges(r)) if (e.l < 25 && e.n[1] > .8) signOn(k, e.a, e.b, e.l / 2, 38.6, 9, 1.6, 'WYNDHAM', '#33506e', { spread: '6px' });
+const WYN = [[108.6, -348.1], [107.5, -407.3], [129.1, -407.6], [130.6, -348.5]];
+const wyndham = block('Wyndham Boston Beacon Hill', [WYN], 47, (k, r) => {
+  const stone = '#d3c8b4', top = 38.3, far = k.lod > 1;
+  const room = { wall: '#8b745e', finish: SURF.NONE, glass: '#41627a', refl: .42, bay: 3.7, floor: 2.74, win: [.6, .84], recess: .06, bars: [1, 0] };
+  const shop = { wall: '#6f675b', glass: '#5b6c73', refl: .35, bay: 3.7, floor: 4.6, win: [.9, .86], recess: .2, bars: [2, 1] };
+  for (const e of edges(r)) {
+    const f = frame(e.a, e.b);
+    if (e.l < 25) { panels(k, f, { y0: 0, y1: top, cols: 7, rows: 14, colour: stone, seed: 3 + e.i, streak: .09 }); continue; }
+    const bays = Math.round(e.l / 3.7), street = e.n[0] < 0;
+    k.wall(f.p(0, far ? 0 : -.42), f.p(f.L, far ? 0 : -.42), 5.4, top, far ? { ...room, wall: stone, win: [.44, .5] } : room, 0, e.i);
+    k.wall(f.p(0, -.5), f.p(f.L, -.5), 0, 5.4, street ? shop : stone, 0, e.i);
+    if (far) continue;
+    lattice(k, f, { y0: 5.4, y1: top, bays, floors: 12, pier: [.62, .16], band: [.72, .07], back: .46, colour: stone, spandrel: '#cbbfa9' });
+    slab(k, f, 0, f.L, 4.5, 5.4, -.5, .34, stone);
+    for (let i = 0; i <= bays; i++) { const t = Math.min(f.L - .36, Math.max(.36, f.L * i / bays)); slab(k, f, t - .36, t + .36, .5, 4.5, -.5, .26, stone, { lo: .78 }); slab(k, f, t - .42, t + .42, 0, .5, -.5, .33, '#8d857a', { lo: .7 }); }
+    if (!street) continue;
+    for (let i = 0; i < bays; i++) if (i < 6 || i > 8) awning(k, f, f.L * i / bays + .42, f.L * (i + 1) / bays - .42, 4.2, { out: 1, drop: .62, colour: '#7d93a3', base: -.1 });
+    k.fins(f.p(0, .18), f.p(f.L, .18), 5.4, 6.15, { every: k.mobile ? .62 : .42, w: .13, out: .13, colour: '#e8e4d9' }); slab(k, f, 0, f.L, 6.15, 6.3, .12, .38, '#efebe0');
+    const t0 = f.L * 6 / bays, t1 = f.L * 9 / bays;
+    slab(k, f, t0 - .3, t1 + .3, 3.75, 4.45, .2, 2.5, '#ded6c6'); slab(k, f, t0 - .4, t1 + .4, 4.45, 4.6, .2, 2.6, '#8d857a');
+    for (const t of [t0 + .5, t1 - .5]) { slab(k, f, t - .38, t + .38, 0, 3.75, 1.5, 2.26, '#6f4f3e', { finish: SURF.GRANITE, lo: .8 }); slab(k, f, t - .46, t + .46, 0, .35, 1.42, 2.34, '#5a4134'); }
+  }
+  k.prism(inset(r, far ? 0 : .3), top, 41, { wall: '#c9bda7', glass: '#3f7199', refl: .55, bay: 3.1, floor: 2.7, win: [.95, .9], recess: .08, bars: [1, 0] }, false);
+  const lid = inset(r, far ? 0 : -.85); k.prism(lid, 41, 41.9, '#e6dfcf', false); k.cap(lid, 41, '#a79f90', 0, true); k.roof(lid, 41.9, { floor: '#77777a', wall: '#e6dfcf', height: .35, thick: .5 });
+  plant(k, 120, -381, 9, 16, 41.9, 46, .02, { wall: '#cfc6b4', fans: 3 }); units(k, r, 41.9, 7, 0);
+  if (!far) { k.box(120.5, -365, 5, 6, 41.9, 45.4, '#cbbfa9'); for (const [x, z] of [[113, -354], [125, -356], [114, -399]]) k.cyl(x, z, .28, .28, 41.9, 43.1, '#8f9598', { seg: 8 }); k.cyl(126, -401, .07, .04, 41.9, 49.5, '#9aa0a2', { seg: 5 }); }
 });
-const wyndhamShops = block('Cambridge Street at Blossom', [[[108.6, -348.1], [108.8, -337.7], [131.7, -337.7], [132.3, -348.5]]], 9, (k, r) => { k.prism(r, 0, 7.4, { ...shopSpec('#a39f94'), floor: 3.7 }, { floor: '#8c8c88', wall: '#a39f94', height: .9 }); k.sweep(r, 4.4, PROFILE.band, '#d8d5cb'); });
 
-const PLAZA = [[181.5, -340.6], [145.5, -339.9], [145.5, -339.2], [137.5, -339.2], [137.3, -360], [143.7, -360.2], [143.5, -370], [182.9, -370.8], [183, -366.5], [191.5, -366.7], [191.6, -365.5], [202, -365.6], [202.5, -343.3], [192.2, -343.1], [192.2, -342.1], [181.6, -341.7]];
+const arcTo = (x, z, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; });
+export const PAVILION = [[108.6, -348.1], [108.75, -341.1], ...arcTo(112.15, -341.1, 3.4, Math.PI, Math.PI / 2, 5).slice(1), [131.7, -337.7], [132.3, -348.5]];
+const wyndhamShops = block('Cambridge Street at Blossom', [[[108.6, -348.1], [108.8, -337.7], [131.7, -337.7], [132.3, -348.5]]], 10, k => {
+  const r = tidy(PAVILION), stone = '#d9cfbc', far = k.lod > 1;
+  k.prism(inset(r, .3), 4.9, 7.3, { wall: '#3b3f42', glass: '#2f4452', refl: .5, bay: 1.55, floor: 2.4, win: [.93, .92], recess: .06, bars: [0, 0], metal: .5 }, false);
+  for (const e of edges(r)) {
+    const f = frame(e.a, e.b), front = e.n[1] > .25 && e.l > .2 || e.n[0] < -.5;
+    if (!front || far) { panels(k, f, { y0: 0, y1: 4.9, cols: Math.max(1, Math.round(e.l / 2.2)), rows: 3, colour: stone, seed: e.i }); slab(k, f, 0, f.L, 4.9, 7.7, -.3, 0, stone, { left: false, right: false }); continue; }
+    const n = Math.max(1, Math.round(e.l / 3.35));
+    const x = e.l < 2 ? .02 : 0;
+    slab(k, f, -x, f.L + x, 3.7, 4.05, -.35, .05, stone, { left: false, right: false }); slab(k, f, -x, f.L + x, 4.05, 4.9, -.35, .12, stone, { left: false, right: false }); slab(k, f, -x, f.L + x, 7.3, 7.9, -.35, .12, stone, { left: false, right: false });
+    for (let i = 0; i <= n; i++) { const t = f.L * i / n, w = e.l > 4 && i && i < n ? .3 : .2; slab(k, f, Math.max(-x, t - w), Math.min(f.L + x, t + w), 0, 3.7, -.35, .07, stone, { lo: .74, top: false }); slab(k, f, Math.max(0, t - w * .5), Math.min(f.L, t + w * .5), 4.9, 7.3, -.3, .02, stone, { top: false, bottom: false }); }
+  }
+  const X = [106.3, 113.6, 120.6, 127.4, 134.2], Y = [9.75, 8.15, 9, 8.1, 8.75], z0 = -348.3, z1 = -335.5, skin = '#d4d8d6', under = '#c9a998';
+  for (let i = 0; i < 4; i++) {
+    const a = X[i], b = X[i + 1], p = Y[i], q = Y[i + 1], up = [p - q, b - a, 0];
+    quad(k, [[a, p, z0], [b, q, z0], [b, q, z1], [a, p, z1]], [tone(k, skin, .96)], up, 0, true);
+    quad(k, [[a, p - .34, z0], [b, q - .34, z0], [b, q - .34, z1], [a, p - .34, z1]], [tone(k, under, .5), tone(k, under, .5), tone(k, under, .95), tone(k, under, .95)], up.map(v => -v));
+    quad(k, [[a, p - .42, z1], [b, q - .42, z1], [b, q, z1], [a, p, z1]], [tone(k, skin, .88), tone(k, skin, .88), tone(k, skin), tone(k, skin)], [0, 0, 1], 0, true);
+  }
+  for (const [x, y, s] of [[X[0], Y[0], -1], [X[4], Y[4], 1]]) quad(k, [[x, y - .42, z0], [x, y - .42, z1], [x, y, z1], [x, y, z0]], [tone(k, skin, .9)], [s, 0, 0], 0, true);
+  k.cap(r, 7.9, '#8c8c88');
+  for (const e of edges(r)) if (e.l > .2) { const f = frame(e.a, e.b), y = x => { const i = Math.min(3, Math.max(0, X.findIndex((v, j) => x < X[j + 1]))); return Y[i] + (Y[i + 1] - Y[i]) * (x - X[i]) / (X[i + 1] - X[i]) - .34; }, n = Math.max(1, Math.round(e.l / 3.3)); for (let i = 0; i < n; i++) { const a = f.p(f.L * i / n), b = f.p(f.L * (i + 1) / n); quad(k, [[a[0], 7.85, a[1]], [b[0], 7.85, b[1]], [b[0], y(b[0]), b[1]], [a[0], y(a[0]), a[1]]], [tone(k, '#55636c', .8)], [f.n[0], 0, f.n[1]]); } }
+});
+
+export const PLAZA = [[181.5, -340.6], [145.5, -339.9], [145.5, -339.2], [137.5, -339.2], [137.3, -360], [143.7, -360.2], [143.5, -370], [182.9, -370.8], [183, -366.5], [191.5, -366.7], [191.6, -365.5], [202, -365.6], [202.5, -343.3], [192.2, -343.1], [192.2, -342.1], [181.6, -341.7]];
 const plaza = block('Charles River Plaza, 175 Cambridge Street', [PLAZA], 26, (k, r) => {
-  const w = { wall: '#96604c', finish: SURF.BRICK, glass: '#3d4b53', refl: .38, bay: 4.5, floor: 4.05, win: [.78, .5], recess: .3, bars: [2, 0] };
-  k.prism(r, 0, 5, shopSpec(), false); k.prism(r, 5, 21.2, w, false); roof(k, r, 21.2, '#96604c', '#85868a');
-  k.sweep(r, 5, PROFILE.cornice, '#cfc6b4'); k.sweep(r, 21.2, PROFILE.cornice, '#cfc6b4');
-  k.prism([[179, -368], [190, -366], [190, -344], [179, -343]], 21.2, 25, '#a5a7a5', '#a5a7a5'); units(k, r, 21.2, 8, 0);
-  if (k.lod > 1) return;
-  for (const e of edges(r)) if (e.n[1] > .8 && e.l > 9) for (let t = 2.6; t < e.l - 1; t += 4.5) { const c = along(e.a, e.b, t, .75); k.box(c[0], c[1], 3.9, 1.4, 3.5, 3.72, ['#3e5b52', '#5a2d2a', '#33445a'][Math.round(t) % 3], { rot: turn(e.a, e.b), bottom: true }); }
+  const stone = '#d5c9b3', granite = '#7c675a', far = k.lod > 1, H = 21.2;
+  const pane = { wall: '#9aa6a8', glass: '#4f7f9b', refl: .5, bay: 2.25, floor: 4.05, win: [.95, .94], recess: .05, bars: [0, 1], metal: .3 };
+  const low = { wall: '#7d7163', glass: '#54666e', refl: .4, bay: 4.5, floor: 5, win: [.82, .7], recess: .35, bars: [2, 0] };
+  if (far) { k.prism(r, 0, 5, low, false); k.prism(r, 5, H, { ...pane, wall: stone, bay: 4.5, win: [.66, .62] }, false); }
+  else for (const e of edges(r)) {
+    const f = frame(e.a, e.b), south = e.n[1] > .8;
+    if (e.l < 2.4) { slab(k, f, 0, f.L, 0, H, -.5, 0, stone, { left: false, right: false, bottom: false, lo: .8 }); continue; }
+    const glassy = south && e.a[0] > 191, bays = Math.max(1, Math.round(e.l / 4.5));
+    if (glassy) {
+      curtain(k, f, 0, f.L, 4.7, H, .12, { cols: 6, floors: 4 });
+      for (const t of [.9, 5.15, f.L - .9]) { k.cyl(...f.p(t, -.7), .34, .34, 0, 4.7, '#c9c1b2', { seg: 14, cap: false }); k.cyl(...f.p(t, -.7), .42, .42, 0, .25, '#8a8378', { seg: 14 }); }
+      k.wall(f.p(0, -3.2), f.p(f.L, -3.2), 0, 4.7, { wall: '#5c5f60', glass: '#6c7f86', refl: .35, bay: 1.7, floor: 2.3, win: [.9, .5], recess: .1, bars: [0, 6], metal: .5 });
+      quad(k, [f.at(0, -3.2, 4.7), f.at(f.L, -3.2, 4.7), f.at(f.L, .1, 4.7), f.at(0, .1, 4.7)], [tone(k, '#b9b2a4', .35), tone(k, '#b9b2a4', .35), tone(k, '#b9b2a4', .7), tone(k, '#b9b2a4', .7)], [0, -1, 0]);
+      continue;
+    }
+    k.wall(f.p(0, -.42), f.p(f.L, -.42), 5, H, pane, 0, e.i);
+    lattice(k, f, { y0: 5, y1: H, bays, floors: 4, pier: [1.25, .13], band: [1.35, .06], back: .46, colour: stone, soot: .8 });
+    for (let j = 1; j < 4; j++) slab(k, f, 0, f.L, 5 + j * 4.05 + .53, 5 + j * 4.05 + .6, .05, .2, '#b8ab94', { left: false, right: false });
+    if (!south) { k.wall(f.p(0, -.3), f.p(f.L, -.3), 0, 5, low, 0, e.i); slab(k, f, 0, f.L, 4.4, 5, -.4, .1, stone); for (let i = 0; i <= bays; i++) { const t = f.L * i / bays; slab(k, f, Math.max(0, t - .5), Math.min(f.L, t + .5), 0, 4.4, -.4, .08, stone, { lo: .75, top: false }); } continue; }
+    slab(k, f, 0, f.L, 4.15, 5.05, -.5, .14, stone, { left: false, right: false }); slab(k, f, 0, f.L, 5.05, 5.18, -.5, .26, '#e0d6c2', { left: false, right: false });
+    for (let i = 0; i <= bays; i++) { const t = f.L * i / bays, a = Math.max(0, t - .5), b = Math.min(f.L, t + .5); if (e.l < 9 && i === 1 && bays === 2) continue; slab(k, f, a, b, 1, 4.15, -.5, .1, stone, { lo: .84, top: false, bottom: false }); slab(k, f, Math.max(0, a - .04), Math.min(f.L, b + .04), 0, 1, -.5, .15, granite, { finish: SURF.GRANITE, lo: .7 }); }
+    if (e.l > 30) for (const t of [4.5, 15.5, 26.5]) curtain(k, f, t, t + 6.6, 5.3, H - .2, 1.05, { cols: 4, floors: 4 });
+  }
+  const lid = inset(r, far ? 0 : -1.15); k.prism(lid, H, H + .42, '#e9e5da', false); k.cap(lid, H, '#8f887c', 0, true); k.roof(lid, H + .42, { floor: '#85868a', wall: '#e9e5da', height: .25, thick: .4 });
+  k.prism([[179, -366], [190, -364], [190, -346], [179, -345.5]], H + .4, 25.4, { wall: '#b3b5b2', glass: '#6b7072', refl: .1, bay: 1.2, floor: 4, win: [.6, .7], recess: .12, bars: [0, 4] }, '#a5a7a5'); units(k, r, H + .4, 9, 0);
+  plant(k, 156, -357, 14, 7, H + .4, 24.2, 0, { wall: '#bdbfbb', fans: 4 });
 });
 
 const SIM = [[211.9, -402.7], [205.6, -410.3], [202.2, -410.2], [202.2, -409.1], [160, -405.4], [137.1, -407.7], [136.8, -409.5], [130.9, -409.5], [129.3, -412.2], [127.7, -412.1], [127.7, -437.9], [128.6, -437.9], [128.6, -448.8], [153.7, -449.2], [153.6, -449.8], [235.9, -451.4], [239.4, -448.1], [242.6, -443.2], [244.4, -439.2], [245.5, -434.7], [245.6, -433], [263.4, -433.4], [264.8, -406.4], [234.6, -405.7], [234.7, -403.1]];
@@ -112,17 +176,49 @@ const simches = block('Simches Research Center', [SIM], 52, (k, r) => {
 }, {});
 
 const one65 = block('165 Cambridge Street', [[[234.7, -403.1], [236, -341], [229.1, -340.9], [213.2, -343.2], [211.9, -402.7]]], 47, (k, r) => {
-  const w = { wall: '#b9ad99', finish: SURF.NONE, glass: '#3a474f', refl: .4, bay: 7.4, floor: 4, win: [.94, .46], recess: .35, bars: [4, 0] };
-  k.prism(r, 0, 5, shopSpec('#77726a'), false); k.prism(r, 5, 40, w, false); roof(k, r, 40, '#b9ad99', '#77797a');
-  for (const e of edges(r)) k.fins(e.a, e.b, 5, 40.4, { every: 7.4, w: .7, out: .35, colour: '#c4b9a5', finish: SURF.NONE });
-  k.sweep(r, 5, PROFILE.band, '#d0c6b3'); plant(k, 223.5, -382, 16, 26, 40, 45, .02, { wall: '#a59d8d', fans: 4 });
+  const white = '#e2dfd6', far = k.lod > 1, pane = { wall: '#aeb4b4', glass: '#3f6a86', refl: .5, bay: 1.24, floor: 3.5, win: [.9, .92], recess: .06, bars: [0, 0], metal: .2 };
+  const low = { wall: '#77726a', glass: '#55676f', refl: .4, bay: 4.1, floor: 4.6, win: [.88, .8], recess: .3, bars: [2, 1] };
+  if (far) { k.prism(r, 0, 5, low, false); k.prism(r, 5, 40, { ...pane, wall: white, bay: 2.48, win: [.68, .56] }, false); }
+  else {
+    for (const e of edges(r)) {
+      const f = frame(e.a, e.b), bays = Math.max(1, Math.round(e.l / 7.4)), south = e.n[1] > .8;
+      k.wall(f.p(0, -.45), f.p(f.L, -.45), 5, 40, pane, 0, e.i);
+      lattice(k, f, { y0: 5, y1: 40, bays: bays * 3, floors: 10, pier: [.56, .1], band: [1.45, .04], back: .5, colour: white, spandrel: '#d9d5ca', soot: .84, cap: true });
+      for (let i = 0; i <= bays; i++) { const t = f.L * i / bays; slab(k, f, Math.max(0, t - .24), Math.min(f.L, t + .24), 4.6, 40.9, .08, .62, '#eceae2', { lo: .88 }); }
+      if (!south) { k.wall(f.p(0, -1), f.p(f.L, -1), 0, 5, low, 0, e.i); for (let i = 0; i <= bays; i++) { const t = Math.min(f.L - .5, Math.max(.5, f.L * i / bays)); slab(k, f, t - .42, t + .42, 0, 5, -1, -.05, white, { lo: .74, top: false }); } }
+    }
+    k.cap(r, 5, '#a9a59a', 0, true);
+    const lip = [[209.9, -342.2], [229, -338.1], [243.5, -338.2], [243.5, -345], [236, -345], [236, -341], [229.1, -340.9], [213.2, -343.2], [213, -346], [210, -346]];
+    k.prism(lip, 4.55, 5.05, '#f0eee6', false); k.cap(lip, 5.05, '#c9c8c2'); k.cap(lip, 4.55, '#b7b1a4', 0, true);
+    for (const [x, z] of [[214.2, -341.6], [219, -340.6], [224, -339.5], [229.6, -338.9], [236.4, -338.9], [242.6, -339]]) { k.cyl(x, z, .3, .3, 0, 4.55, '#e9e6dd', { seg: 14, cap: false }); k.cyl(x, z, .4, .4, 0, .16, '#8c887f', { seg: 14 }); }
+    k.prism([[241.7, -344.8], [243.2, -344.8], [243.2, -343.4], [241.7, -343.4]], 0, 4.55, '#d8d3c6', false);
+  }
+  roof(k, r, 40, white, '#77797a'); plant(k, 223.5, -382, 15, 24, 40, 45, .02, { wall: '#c9c6bb', fans: 4 }); units(k, r, 40, 6, 0, 2);
 });
 
 const LIB = [[265.5, -369.6], [265.9, -356.4], [254.2, -349.4], [250.4, -351.3], [244.7, -347.7], [235.8, -347.6], [235.2, -375.6], [249.5, -376], [249.5, -373.7], [253.6, -376.2]];
 const library = block('West End Branch Library', [LIB], 10, (k, r) => {
-  k.prism(r, 0, 6.4, { wall: '#8d5a47', finish: SURF.BRICK, glass: '#5b6d73', refl: .35, bay: 4.4, floor: 6.4, win: [.62, .66], recess: .35, bars: [3, 1] }, { floor: '#d6d6d1', wall: '#c9bfae', height: .9 });
-  k.sweep(r, 6.4, PROFILE.band, '#d8cfbd');
-  for (const e of edges(r)) if (e.n[1] > .6 && e.l > 8) signOn(k, e.a, e.b, e.l / 2, 5.8, Math.min(7.4, e.l * .85), .5, 'WEST END BRANCH LIBRARY', '#efe8d8', { font: 'Georgia, serif' });
+  const white = '#dedbd1', far = k.lod > 1, clear = { wall: '#5d6466', glass: '#7c99a4', refl: .4, bay: 1.6, floor: 1.5, win: [.94, .9], recess: .05, bars: [0, 0], metal: .4 };
+  for (const e of edges(r)) {
+    const f = frame(e.a, e.b), n = Math.max(1, Math.round(e.l / 3.2)), south = e.n[1] > .3;
+    k.wall(f.p(0, far ? 0 : -.3), f.p(f.L, far ? 0 : -.3), 4.3, 5.8, clear, 0, e.i);
+    if (far) { k.wall(e.a, e.b, 0, 4.3, white); k.wall(e.a, e.b, 5.8, 6.4, white); continue; }
+    if (south && e.l > 6) {
+      k.wall(f.p(0, -.3), f.p(f.L, -.3), 0, 4.3, { ...clear, floor: 2.1, bay: 1.6, glass: '#6d858e' }); slab(k, f, 0, f.L, 3.9, 4.35, -.32, .03, white, { left: false, right: false }); slab(k, f, 0, f.L, 0, .7, -.32, .05, '#a29c90', { left: false, right: false, finish: SURF.GRANITE });
+      for (let i = 0; i <= n; i++) { const t = f.L * i / n; slab(k, f, Math.max(0, t - .16), Math.min(f.L, t + .16), 0, 6, -.3, .2, white, { lo: .78 }); }
+    } else if (south) {
+      const a = f.L / 2 - 1.1, b = f.L / 2 + 1.1, ink = '#2c3235';
+      panels(k, f, { t1: a, y0: 0, y1: 4.3, cols: 1, rows: 2, colour: white, seed: 3 }); panels(k, f, { t0: b, y0: 0, y1: 4.3, cols: 1, rows: 2, colour: white, seed: 4 }); panels(k, f, { t0: a, t1: b, y0: 2.95, y1: 4.3, cols: 1, rows: 1, colour: white, seed: 5 });
+      k.wall(f.p(a, -.3), f.p(b, -.3), 0, 2.95, { ...clear, glass: '#8fa3a6', bay: 1.1, floor: 2.95, win: [.9, .94] });
+      for (const t of [a + .04, (a + b) / 2, b - .04]) slab(k, f, t - .05, t + .05, 0, 2.95, -.3, -.16, ink); for (const y of [.1, 2.3, 2.9]) slab(k, f, a, b, y - .05, y + .05, -.3, -.16, ink);
+      for (const t of [-.16, .1]) slab(k, f, (a + b) / 2 + t, (a + b) / 2 + t + .06, .85, 1.35, -.16, -.08, '#b9bec0', { rear: true });
+      slab(k, f, a - .5, b + .5, 2.98, 3.14, 0, 1.5, white);
+    } else { panels(k, f, { y0: 0, y1: 4.3, cols: Math.max(1, Math.round(e.l / 2.6)), rows: 2, colour: white, seed: e.i }); for (let i = 1; i < n; i++) { const t = f.L * i / n; slab(k, f, t - .07, t + .07, 4.3, 5.9, -.3, .03, white); } }
+    slab(k, f, 0, f.L, 5.8, 6.1, -.3, .05, white, { left: false, right: false });
+  }
+  const lid = inset(r, far ? 0 : -.75); k.prism(lid, 6.1, 6.6, '#f1eee5', false); k.cap(lid, 6.1, '#a8a296', 0, true); k.roof(lid, 6.6, { floor: '#c9cac6', wall: '#f1eee5', height: .2, thick: .3 });
+  units(k, r, 6.6, 3, 0);
+  for (const e of edges(r)) if (e.n[1] > .6 && e.l > 8) signOn(k, e.a, e.b, e.l / 2, 6.35, Math.min(6.6, e.l * .7), .36, 'WEST END BRANCH LIBRARY', '#3a4247', { out: .78 });
 });
 const st20 = block('20 Staniford Street', [[[269.4, -386.7], [267.2, -437], [295.6, -438.2], [297.8, -387.9]]], 21, (k, r) => {
   k.prism(r, 0, 16, { wall: '#8e5644', finish: SURF.BRICK, glass: '#404e55', refl: .32, bay: 3.8, floor: 4, win: [.6, .5], recess: .28, bars: [1, 0] }, { floor: '#d2d2cc', wall: '#8e5644', height: 1.1 });

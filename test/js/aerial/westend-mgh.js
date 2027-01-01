@@ -1,5 +1,6 @@
 import { SURF, PROFILE, place, edges, strip, plant, units, signOn, along, turn, facing, span, tidy, inset, circle } from './westend-parts.js';
-import { disc, beam, arch } from './kit.js';
+import { disc, beam, arch, rng } from './kit.js';
+import { frame, slab, quad, tone, pleat, panels, awning } from './cambridge-parts.js';
 
 const hero = (name, home, rings, height, build, more = {}) => {
   const outline = rings.map(r => place(home, r));
@@ -74,23 +75,49 @@ const yawkey = hero('Yawkey Center', 'beacon', [[[-125, -349.7], [-121.9, -357.3
   }
 });
 
-const garage = (name, ring, top, wall = '#aaa294') => hero(name, 'beacon', [ring], top + 3, (k, [r]) => {
+const garage = (name, ring, top, wall = '#aaa294', more = null) => hero(name, 'beacon', [ring], top + 3, (k, [r]) => {
   const n = Math.round(top / 3.1), h = top / n;
-  k.prism(r, 0, top, { wall, finish: SURF.NONE, glass: '#1d1f20', refl: .02, bay: 9, floor: h, win: [.96, .5], recess: 1.1, bars: [0, 0] }, false);
+  if (k.lod > 1) k.prism(r, 0, top, { wall, finish: SURF.NONE, glass: '#1d1f20', refl: .02, bay: 9, floor: h, win: [.96, .5], recess: 1.1, bars: [0, 0] }, false);
+  else {
+    k.prism(inset(r, 5.2), 0, top, '#35332f', false);
+    for (const e of edges(r)) {
+      if (e.l < 3.5) { k.wall(e.a, e.b, 0, top, wall); continue; }
+      const f = frame(e.a, e.b), m = Math.max(1, Math.round(e.l / 8.6)), W = f.L / m, R = rng(e.i * 7 + Math.round(top)), up = [0, 1, 0], down = [0, -1, 0], near = e.n[1] > .8 || e.n[0] > .8 && e.l > 60;
+      for (let j = 0; j <= n; j++) {
+        const y = j * h, lo = j ? y - .42 : 0, hi = Math.min(top, y + .82);
+        for (let i = 0; i < m; i++) { const d = .66 + R() * .16; slab(k, f, i * W, (i + 1) * W, lo, hi, -.3, 0, wall, { finish: SURF.CONCRETE, left: false, right: false, lo: d, hi: .9 + R() * .12, under: .3 }); }
+        if (j < n) quad(k, [f.at(0, -.3, y + .02), f.at(f.L, -.3, y + .02), f.at(f.L, -5.3, y + .02), f.at(0, -5.3, y + .02)], [tone(k, wall, .7), tone(k, wall, .7), tone(k, wall, .28), tone(k, wall, .28)], up);
+        if (j) quad(k, [f.at(0, -.3, y - .4), f.at(f.L, -.3, y - .4), f.at(f.L, -5.3, y - .4), f.at(0, -5.3, y - .4)], [tone(k, wall, .38), tone(k, wall, .38), tone(k, wall, .16), tone(k, wall, .16)], down);
+        if (near && j < n) for (let i = 0; i < m; i++) for (let c = 0; c < 3; c++) if (R() < .68) {
+          const t = (i + .2 + c * .3) * W, col = ['#d9dbda', '#3b4148', '#8f969b', '#7a2f2a', '#2f4058', '#b9bbb7'][Math.floor(R() * 6)];
+          slab(k, f, t - .9, t + .9, y + .3, y + 1.02, -4.9, -.75, col, { bottom: false, lo: .7 }); slab(k, f, t - .74, t + .74, y + 1.02, y + 1.52, -3.9, -1.9, '#272d32', { bottom: false });
+        }
+      }
+      for (let i = 0; i <= m; i++) { const t = Math.min(f.L - .35, Math.max(.35, i * W)); slab(k, f, t - .35, t + .35, 0, top, -1, -.12, wall, { finish: SURF.CONCRETE, top: false, bottom: false, lo: .62, hi: .86 }); }
+    }
+  }
   k.roof(r, top, { floor: '#a8a49b', wall, height: 1.1, thick: .3, finish: SURF.NONE });
   if (k.lod > 1) return;
+  more?.(k);
   const e = edges(r).reduce((a, b) => b.l > a.l ? b : a), rot = turn(e.a, e.b), deep = Math.abs(edges(r).reduce((a, q) => Math.max(a, Math.abs((q.a[0] - e.a[0]) * e.n[0] + (q.a[1] - e.a[1]) * e.n[1])), 0));
+  const deck = inset(r, 1.1), held = p => { let c = false; for (let i = 0, j = deck.length - 1; i < deck.length; j = i++) { const [x, z] = deck[i], [u, v] = deck[j]; if ((z > p[1]) !== (v > p[1]) && p[0] < (u - x) * (p[1] - z) / (v - z) + x) c = !c; } return c; };
+  const room = (t, d, half, wide) => [-wide, wide].every(w => [-half, half].every(h => held(along(e.a, e.b, t + w, d + h))));
   for (const row of [.2, .5, .8]) for (let t = 5; t < e.l - 5; t += 2.8) {
     const c = along(e.a, e.b, t, -deep * row);
-    if (!k.lod) k.box(c[0], c[1], .1, 9.6, top + .02, top + .04, '#d9d6ca', { rot });
-    if ((Math.round(t * 7 + row * 31) % 5) > 1) for (const s of [-2.5, 2.5]) {
+    if (!k.lod && room(t, -deep * row, 4.8, .1)) k.box(c[0], c[1], .1, 9.6, top + .02, top + .04, '#d9d6ca', { rot });
+    if ((Math.round(t * 7 + row * 31) % 5) > 1) for (const s of [-2.5, 2.5]) if (room(t + 1.4, -deep * row + s, 2.15, .9)) {
       const p = along(e.a, e.b, t + 1.4, -deep * row + s), col = ['#d9dbda', '#3b4148', '#8f969b', '#7a2f2a', '#2f4058', '#b9bbb7'][Math.round(t * 3 + s + row * 11 + 40) % 6];
       k.box(p[0], p[1], 1.8, 4.3, top + .25, top + .95, col, { rot });
       if (!k.lod) k.box(p[0], p[1], 1.5, 2.2, top + .95, top + 1.45, '#2a3036', { rot });
     }
   }
 });
-const fruit = garage('Fruit Street Garage', [[-69.5, -355.4], [-99, -358.2], [-99.6, -404], [-86, -450], [-86, -452.4], [-60.4, -450.1]], 17);
+const FRUIT = [[-69.5, -355.4], [-99, -358.2], [-99.6, -404], [-86, -450], [-86, -452.4], [-60.4, -450.1]];
+const fruit = garage('Fruit Street Garage', FRUIT, 17, '#a39786', k => {
+  const e = edges(FRUIT).find(q => q.n[0] > .8 && q.l > 50), f = frame(e.a, e.b);
+  awning(k, f, 22, f.L - 14, 4, { out: 2.1, drop: .5, colour: '#1f62b4', valance: .3 });
+  signOn(k, e.a, e.b, f.L - 12, 15.2, 16, 1.7, 'Massachusetts General Hospital', '#5c5f60', { out: .1, font: 'Georgia, serif', weight: 500 });
+});
 const grove = garage('North Grove Street Garage', [[-28.8, -350.5], [-30.7, -423.2], [4.2, -424.4], [7, -351.1]], 16.5, '#9d958a');
 
 const WANG = [[-31.7, -521.2], [-31.6, -523.9], [-18.8, -521.9], [-18.5, -523.9], [2.7, -520.2], [4.3, -448.4], [.7, -448.3], [.9, -443.2], [-19.2, -442.7], [-19.2, -444.9], [-33.5, -444.8], [-33.5, -447.4], [-36.4, -447.5], [-37.2, -477.5], [-37.6, -506.4], [-34.2, -506.5]];
@@ -108,26 +135,51 @@ const wang = hero('Wang Ambulatory Care Center', 'beacon', [WANG], 46, (k, [r], 
   units(k, inset(r, 2.4), 42.6, 9, 0, 4);
 });
 
-const CHAMBERS = [[27, -426.2], [78, -428], [79.6, -354], [34, -350], [31.6, -367.2], [25, -367.4]];
-const chambers = hero('Herb Chambers Tower', 'beacon', [[[32.1, -426.6], [30.1, -404.2], [25.1, -404.4], [26.1, -367.3], [31.6, -367.2], [34.1, -349.7], [79.8, -354.3], [78.1, -427.9]]], 72, (k, _, at) => {
-  const r = at(CHAMBERS), clay = { wall: '#7f4839', glass: '#4b6472', refl: .4, bay: 2.9, floor: 4.5, win: [.34, .72], recess: .25 }, pleat = { wall: '#d6d9da', glass: '#51758a', refl: .5, bay: 2.9, floor: 4.3, win: [.42, .52], recess: .25, metal: .3 };
-  const T = at([[29, -424], [76, -425.6], [77.4, -372], [31.5, -370]]);
-  k.prism(inset(r, 1.4), 0, 5, { ...street, floor: 5, bay: 3.4 }, false); k.cap(r, 5, '#7b4637', 0, true);
-  k.prism(r, 5, 24, clay, { floor: '#a2a29c', wall: '#7f4839', height: 1.1 });
-  k.prism(T, 24, 62, pleat, false);
-  k.prism(T, 62, 69, { ...pleat, win: [.36, .9], floor: 7, glass: '#8a9093', refl: .1 }, false);
-  roof(k, T, 66, '#d6d9da', '#c9cac6');
-  if (k.lod < 2) {
-    for (const e of edges(T)) {
-      const n = Math.round(e.l / 2.9);
-      for (let i = 0; i < n; i++) {
-        const a = along(e.a, e.b, e.l * i / n), b = along(e.a, e.b, e.l * (i + .16) / n, .75), c = along(e.a, e.b, e.l * (i + .3) / n);
-        for (const [p, q, col] of [[a, b, '#e3e5e4'], [b, c, '#aab0b3']]) k.wall(p, q, 23.6, 69.4, col);
-      }
+const CHAMBERS = [[27, -426.2], [78, -428], [80.6, -340.6], [12, -340], [12, -367.3], [25, -367.4]];
+const CLAY = ['#8a4733', '#7c3f2d', '#96513b', '#844029'];
+function folds(k, f, t0, t1, y0, y1, rows, seed, solid = () => false) {
+  const R = rng(seed), H = (y1 - y0) / rows, n = Math.max(1, Math.round((t1 - t0) / 1.45)), W = (t1 - t0) / n;
+  k.wall(f.p(t0, -.4), f.p(t1, -.4), y0, y1, { wall: '#332b28', glass: '#3f6d8c', refl: .5, bay: W * 2, floor: H, win: [.97, .9], recess: .04, bars: [1, 1] }, 0, seed);
+  for (let j = 0; j < rows; j++) {
+    const a = y0 + j * H + .1, b = y0 + (j + 1) * H - .08;
+    for (let i = 0; i < n;) {
+      const q = R(), t = t0 + i * W;
+      if (q < .17 && i < n - 1 && !solid(t, j)) { for (const [s, c] of [[t, 1], [t + 2 * W, -1]]) quad(k, [f.at(s, -.4, a), f.at(s, 0, a), f.at(s, 0, b), f.at(s, -.4, b)], [tone(k, CLAY[0], .4), tone(k, CLAY[0], .8), tone(k, CLAY[0], .8), tone(k, CLAY[0], .4)], [f.u[0] * c, 0, f.u[1] * c]); slab(k, f, t, t + 2 * W, a - .02, a + .9, -.4, -.12, '#5c3226', { left: false, right: false }); i += 2; continue; }
+      if (q < .26 && !solid(t, j)) { slab(k, f, t, t + W, a, b, -.4, -.28, '#3a2d29', { left: false, right: false, top: false, bottom: false, lo: .6 }); i++; continue; }
+      pleat(k, f, t, t + W, a, b, .5, R() < .55 ? .86 : .14, CLAY[Math.floor(R() * 4)], { lo: .8, second: CLAY[1] }); i++;
     }
-    for (const e of edges(r)) k.fins(e.a, e.b, 4.6, 25, { every: 2.9, w: .5, out: .4, colour: '#8d5343' });
+    slab(k, f, t0, t1, y0 + j * H - .08, y0 + j * H + .1, -.4, .06, '#4a2a20', { left: false, right: false });
   }
-  const [c] = at([[53, -398]]); plant(k, c[0], c[1], 26, 18, 66, 71, 0, { wall: '#bcc0c0', fans: 6 });
+}
+const chambers = hero('Herb Chambers Tower', 'beacon', [[[32.1, -426.6], [30.1, -404.2], [25.1, -404.4], [26.1, -367.3], [12, -367.3], [12, -340], [80.6, -340.6], [78.1, -427.9]]], 72, (k, _, at) => {
+  const r = at(CHAMBERS), clay = { wall: '#7f4839', glass: '#4b6472', refl: .4, bay: 2.9, floor: 4.5, win: [.34, .72], recess: .25 }, far = k.lod > 1;
+  const T = at([[29, -424], [76, -425.6], [77.4, -353], [31.5, -352]]), skin = { wall: '#40474b', glass: '#4a7592', refl: .5, bay: 3.35, floor: 4.3, win: [.96, .62], recess: .08, metal: .3 };
+  if (far) { k.prism(r, 0, 24, clay, { floor: '#a2a29c', wall: '#7f4839', height: 1.1 }); k.prism(T, 24, 69, { ...skin, wall: '#d6d9da', win: [.42, .6] }, false); }
+  else {
+    for (const e of edges(r)) {
+      const f = frame(e.a, e.b), south = e.n[1] > .8 && e.l > 40, east = e.n[0] > .8;
+      if (!south && !east) { k.wall(e.a, e.b, 0, 24, clay, 0, e.i); k.fins(e.a, e.b, 3, 24.6, { every: 2.9, w: .5, out: .4, colour: '#8d5343' }); continue; }
+      const t0 = south ? 0 : 14, t1 = south ? f.L - 14.6 : f.L, w0 = south ? f.L - 14.6 : 0, w1 = south ? f.L : 14;
+      folds(k, f, t0, t1, 5.2, 24, 3, 17 + e.i, (t, j) => south && j === 2 && t > 38.5);
+      slab(k, f, t0, t1, 24, 24.9, -.4, .12, '#6f3a2b', { left: false, right: false });
+      quad(k, [f.at(t0, -2.2, 5.1), f.at(t1, -2.2, 5.1), f.at(t1, .05, 5.1), f.at(t0, .05, 5.1)], [tone(k, '#a59a8d', .4), tone(k, '#a59a8d', .4), tone(k, '#a59a8d', .75), tone(k, '#a59a8d', .75)], [0, -1, 0]);
+      if (!south) k.wall(f.p(t0, -1.6), f.p(t1, -1.6), 0, 5.2, { wall: '#3d3a38', glass: '#5b7078', refl: .4, bay: 2.9, floor: 5.2, win: [.95, .84], recess: .1, bars: [1, 1], metal: .4 }, 0, 4);
+      for (let t = t0 + 4.2; t < t1 - 2; t += 8.7) slab(k, f, t - .36, t + .36, 0, 5.2, -1.5, -.55, '#6b3b2c', { lo: .7, top: false });
+      panels(k, f, { t0: w0, t1: w1, y0: 0, y1: 11.4, cols: 7, rows: 3, colour: '#dfe0dc', seed: 9 + e.i, streak: .07 });
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) if ((i * 5 + j * 3) % 7 < 2) { const t = w0 + (w1 - w0) * (i + .5) / 7; slab(k, f, t - .16, t + .16, j * 3.8 + .5, j * 3.8 + 3.3, -.1, .09, '#2b3236', { top: false, bottom: false }); }
+      const W = (w1 - w0) / 9;
+      k.wall(f.p(w0, -.5), f.p(w1, -.5), 11.4, 32, { wall: '#3a2f2c', glass: '#4b7c99', refl: .55, bay: W * 3, floor: 6.8, win: [.95, .93], recess: .05, bars: [0, 0] }, 0, 8);
+      slab(k, f, w0, w1, 11.4, 12.2, -.5, .35, '#5d3327'); slab(k, f, w0, w1, 31.2, 32.4, -.5, .35, '#5d3327');
+      for (let i = 0; i <= 9; i++) { const t = Math.min(w1 - .14, Math.max(w0 + .14, w0 + i * W)); slab(k, f, t - .14, t + .14, 12.2, 31.2, -.5, .3, '#6a3b2d', { top: false, bottom: false, lo: .85 }); }
+    }
+    k.cap(r, 24, '#a2a29c');
+    const [a, b, c, d] = at([[66, -340.5], [80.6, -340.6], [80.2, -354.6], [66, -354.6]]);
+    k.wall(c, d, 24, 32.4, '#6a3b2d'); k.wall(d, a, 11.4, 32.4, '#6a3b2d'); k.cap([a, b, c, d], 32.4, '#55504c');
+    k.prism(inset(T, .1), 24, 69, skin, false);
+    for (const e of edges(T)) { const f = frame(e.a, e.b), n = Math.round(e.l / 3.35), R = rng(40 + e.i), W = f.L / n; for (let i = 0; i < n; i++) { const t = i * W, w = W * (.52 + R() * .16); pleat(k, f, t, t + w, 23.9, 69.6, .7, R() < .5 ? .78 : .3, '#e4e6e4', { second: '#c3c8c9', lo: .94 }); } slab(k, f, 0, f.L, 68.6, 69.4, -.2, .1, '#b9bfc0', { left: false, right: false }); }
+  }
+  roof(k, inset(T, .2), 68.5, '#d6d9da', '#c9cac6');
+  const [c] = at([[53, -398]]); plant(k, c[0], c[1], 26, 18, 68.5, 73.5, 0, { wall: '#bcc0c0', fans: 6 });
 });
 
 const POB = [[7, -351.1], [7.6, -335.2], [-28.7, -334.3], [-29, -342.8], [-33.8, -342.8], [-33.9, -339.4], [-36.7, -339.3], [-37.3, -338.2], [-38.4, -337.6], [-40.2, -337.9], [-41.4, -339.2], [-43.9, -339.2], [-44.5, -357.7], [-41.4, -360.1], [-37.4, -360.3], [-34.5, -357.8], [-33.9, -350.3]];

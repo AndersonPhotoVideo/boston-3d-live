@@ -1,5 +1,6 @@
 ﻿import * as T from 'three';
 import { KEYS,convert } from '../aerial/maps.js';
+import { streetSolids } from '../aerial/streets.js';
 import { terrain } from '../terrain.js';
 import { loadSeams } from '../seam.js';
 import { still } from '../still.js';
@@ -133,6 +134,7 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     loadSeams()
   ]);
   const world=network(records,group,(x,z)=>road.level(x,z)-height(x,z),shore);
+  for(const r of streetSolids) world.addObstacle(r);
   const [sights,sky]=await Promise.all([landmarks(blocks,light,mobile,post,renderer),elevated(group,light,mobile,true)]);
   crossings(world,sky,player,bridges,height);
   const {floods,illuminate}=lighting(world,shore,floodlit);
