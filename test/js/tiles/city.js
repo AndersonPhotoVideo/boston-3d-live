@@ -15,6 +15,7 @@ import { waterfront } from './shore.js';
 import { lawnCuts,lawnSampler,plantLawns } from '../lawns.js';
 import { network } from './world.js';
 import { createEdges } from './edges.js';
+import { animals } from '../life/animals.js';
 
 function gardenBeds(districts) {
   const cells=new Map(),active=new Map(),at=(x,z)=>Math.floor(x/8)*65536+Math.floor(z/8);
@@ -134,10 +135,18 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
   crossings(world,sky,player,bridges,height);
   const {floods,illuminate}=lighting(world,shore,floodlit);
   const {props,life}=await streetLife(world,height,mobile,light);
+  const wild=await animals(T,{world,height,mobile,trees:()=>road.plants.trees}).catch(console.warn);
   world.heroes={list:Array.from(sights.choices.values(),v=>v.e)};
   const edges=createEdges(group,world,road,mobile,light,props.furniture);
   const grass=lawns(world,road,blocks,mobile,light,edges);
   const mirror=waterfront(world,shore,road,blocks,sights,renderer,camera,light,mobile,far);
+  if(wild&&life) {
+    const step=life.update;
+    group.add(wild.group);
+    light.wire(wild.group);
+    wild.follow(life);
+    life.update=(dt,sight)=>{step(dt,sight);wild.update(dt,sight);};
+  }
   for(const child of group.children) if(!child.userData.moves) still(child);
   const mask=blocks.keys.reduce((m,k)=>m|1<<KEYS.indexOf(k),0);
   const orders=new Map();
@@ -178,5 +187,5 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     edges.update(camera,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)));
     return changed||!!built||landmark;
   }
-  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
+  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,wild,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
 }

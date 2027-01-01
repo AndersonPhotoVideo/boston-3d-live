@@ -25,3 +25,16 @@ Every file here was made on this PC with earshot 1.0.0. Nothing was downloaded a
 | gong, kneel | trolley gong, bus letting out air | earshot `bell/desk` with `note/hand_bell`; `spray_can/spray`, `swell/air`, `bottle/open`, noise |
 | gull-1 to 3, bell, chirp | gulls, church bell, crosswalk signal | synthesized in code for this game, checked with earshot |
 | step-hard, step-stone, step-wood, step-grass | footsteps | earshot `step/concrete`, `step/tile`, `step/heels`, `step/floorboard`, `step/lawn` |
+
+# Park animals in `assets/animals/`
+
+The squirrels, swans, mallards and ducklings were modelled for this game. Shapes, colours and feather and fur patterns come from iNaturalist photos.
+
+| Animal | Photo | Licence |
+| --- | --- | --- |
+| Mallard, female | iNaturalist observation 77299726 | CC0 |
+| Mallard, male | iNaturalist observation 108745836 | CC0 |
+| Mallard wing | iNaturalist observation 247429400 | CC0 |
+| Mute swan | iNaturalist observation 254578182 | CC0 |
+| Gray squirrel | iNaturalist observations 322604596 and 32233844 | CC0 |
+| Duckling | iNaturalist observation 167610980, © Carol Ann Vermeer, changed | CC BY 4.0 |
