@@ -173,12 +173,13 @@ vec3 face(){
     }
     c = mix(c, glass, pane);
     if (uNight > 0.) c += litWindows(q, px) * uNight * pane * (1. + .35 * much);
-    if (much > 0. && vMake.y > 55.) {
+    float high = smoothstep(farOwn * 1.7, farOwn * 2.6, distance(vWorld.xz, farFrom.xz));
+    if (high > 0. && vMake.y > 55.) {
       float from = vMake.y - vAt.y, middle = abs(vAt.y - vMake.y * mix(.42, .6, hash1(vec2(vMisc.x, 6.1)))), soft = max(fine, .3);
       float crown = smoothstep(1. - soft, 1. + soft, from) * (1. - smoothstep(6. - soft, 6. + soft, from)), plant = 1. - smoothstep(2. - soft, 2. + soft, middle);
       float pick = hash1(vec2(vMisc.x, 9.7));
-      c = mix(c, own * e * .34, much * max(crown * .75, plant * .55));
-      c += mix(vec3(1., .72, .42), vec3(.55, .75, 1.), step(.82, pick)) * (uNight * much * crown * step(.55, pick) * .22);
+      c = mix(c, own * e * .34, high * max(crown * .75, plant * .55));
+      c += mix(vec3(1., .72, .42), vec3(.55, .75, 1.), step(.82, pick)) * (uNight * high * crown * step(.55, pick) * .22);
     }
   }
   return c;
