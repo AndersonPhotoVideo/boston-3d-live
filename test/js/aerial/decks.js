@@ -44,6 +44,18 @@ export const LONG = {
   // The Red Line runs on between them to Charles/MGH station.
   track: [[-590, -651.8], [-565, -649.6], [-540, -647.6], [-490, -643.2], [-440, -639.4]],
 };
+export function edge(side, k, i, inset = 0) {
+  const R = LONG.ramps[side], turn = j => axis(R[j], R[j + 1]).v, a = turn(Math.max(0, i - 1)), b = turn(Math.min(R.length - 2, i)), l = Math.hypot(a[0] + b[0], a[1] + b[1]), n = [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
+  const w = k * (R[i][2] - inset) / (n[0] * a[0] + n[1] * a[1]);
+  return [R[i][0] + n[0] * w, R[i][1] + n[1] * w, R[i][3]];
+}
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+export const PARAPET = .36, FOOT = .2;
+export const PARAPETS = LONG.ramps.flatMap((R, side) => [-1, 1].flatMap(k => R.slice(1).flatMap((q, j) => {
+  if (q[3] < .05 && R[j][3] < .5) return [];
+  const cut = side && j === R.length - 2 && k * axis(R[j], q).v[1] < 0 ? FOOT : 1, [out, mid, back] = [0, PARAPET / 2, PARAPET].map(inset => { const a = edge(side, k, j, inset); return [a, mix(a, edge(side, k, j + 1, inset), cut)]; });
+  return [{ side, k, out, mid, back, open: j < 2, last: j === R.length - 2, cut: cut < 1 }];
+})));
 // Harvard Bridge (Massachusetts Avenue). s from Boston to Cambridge, t positive downstream (east).
 const H = axis([-2025, 383], [-2222, -154]);
 const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, EDGE = 10.7;
@@ -67,6 +79,20 @@ const FENCES = [
   ...strip(-1, 10.45, .1, HARV.rail), ...strip(1, 10.45, .1, [HARV.rail[0], HARV.mouth[1]], [HARV.mouth[2], HARV.gate[0]], [HARV.gate[1], HARV.rail[1]]),
 ];
 
+export const WALLS = (() => {
+  const list = [], add = (a, b, lo0, lo1, hi0, hi1, half = 0) => list.push({ a: a.slice(0, 2), b: b.slice(0, 2), lo0, lo1, hi0, hi1, half });
+  for (const { mid: [a, b], open, last } of PARAPETS) { add(a, b, open ? a[2] - 1 : -.3, open ? b[2] - 1 : -.3, a[2] + 1, b[2] + 1, PARAPET / 2); if (last) add(b, b, -.3, -.3, b[2] + 1.4, b[2] + 1.4, .4); }
+  for (const side of [0, 1]) { const a = edge(side, -1, 2), b = edge(side, 1, 2); add(a, b, -.3, -.3, a[2], b[2]); }
+  const block = (s, w, d, top) => { const r = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => L.at(s + i * w / 2, j * d / 2)); r.forEach((p, i) => add(p, r[(i + 1) % 4], -1, -1, top, top)); };
+  block(LONG.from, 3, 31.6, LONG.h(LONG.from) - 1); block(LONG.shore[0] - 2.5, 5, 31.4, LONG.h(LONG.shore[0]) - 1);
+  const n = Math.round((LONG.end - 8 - LONG.from) / 9), S = Array.from({ length: n + 1 }, (_, i) => LONG.from + (LONG.end - 8 - LONG.from) * i / n);
+  for (let i = 1; i <= n; i++) for (const [t, top] of [[15.85, 1.26], [LONG.rail, 1.65]]) for (const g of [-1, 1]) {
+    const p = S[i - 1], q = S[i], low = p > LONG.shore[1]; add(L.at(p, g * t), L.at(q, g * t), low ? -.3 : LONG.h(p) - 1, low ? -.3 : LONG.h(q) - 1, LONG.h(p) + top, LONG.h(q) + top, .07);
+  }
+  for (let i = 1; i < LONG.track.length; i++) { const d = axis(LONG.track[i - 1], LONG.track[i]); for (let x = 8; x < d.L; x += i < 4 ? 14 : 28) for (const k of [-1, 1]) add(d.at(x - .25, k * 2.2), d.at(x + .25, k * 2.2), 0, 0, 5.3, 5.3, .25); }
+  return list;
+})();
+
 // The deck at a shared point, or null: its height above the street.
 export function deck(e, s) {
   if (s > -700 - 25 && s < -600 && e < -470 && e > -1185) {
@@ -74,7 +100,7 @@ export function deck(e, s) {
     if (a >= LONG.from - .01 && a <= LONG.end && Math.abs(t) <= LONG.half) return LONG.h(a) + (Math.abs(t) > 13.2 ? .14 : 0);
     if (a < LONG.from) for (const R of LONG.ramps) for (let i = 1; i < R.length; i++) {
       const p = R[i - 1], q = R[i], dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy, k = ((e - p[0]) * dx + (s - p[1]) * dy) / l;
-      if (k < (i === 1 ? -.09 : -.02) || k > 1.02) continue;
+      if (k < (i === 1 ? -.09 : -.06) || k > (i === R.length - 1 ? 1.02 : 1.06)) continue;
       if (Math.abs((e - p[0]) * dy - (s - p[1]) * dx) / Math.sqrt(l) <= p[2] + (q[2] - p[2]) * k) return Math.max(0, p[3] + (q[3] - p[3]) * k);
     }
     if (a < LONG.from) {

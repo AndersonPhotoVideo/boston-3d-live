@@ -9,7 +9,7 @@ export const SURF = {
   NONE: 0, BRICK: 1, BROWNSTONE: 2, ASHLAR: 3, SLATE: 4, PAVING: 5, ASPHALT: 6, GRANITE: 7, BARK: 8, GRASS: 9, GRAVEL: 10,
   WINDOW: 11, SHOP: 12, FLEMISH: 13, CLAPBOARD: 14, RUSTIC: 15, CONCRETE: 16, SHUTTER: 17, OFFICE: 18,
   PAINT: 19, BRASS: 20, IRON: 21, COPPER: 22, SHRUB: 23, MEMBRANE: 24, STORE: 25, LACQUER: 27, LIMESTONE: 31, WORN: 28, CANVAS: 29,
-  LEADED: 26, QUARRY: 30,
+  LEADED: 26, QUARRY: 30, COURSED: 32,
 };
 
 // Look tuning, read once from the URL so one build can render A/B with no code change.
@@ -1011,16 +1011,17 @@ const PANE = /* glsl */`
 `;
 
 const QUARRY = /* glsl */`
-    if (k == 30) {
-      vec2 q = p + 0.03 * (vein - 0.5) + 0.018 * (mineral.rg - 0.5);
-      float y = q.y / 0.54, j = floor(y), e0 = sJog(j, 3.7), e1 = sJog(j + 1.0, 3.7);
-      if (y < e0) { j -= 1.0; e1 = e0; e0 = sJog(j, 3.7); } else if (y >= e1) { j += 1.0; e0 = e1; e1 = sJog(j + 1.0, 3.7); }
-      float wide = 0.72 + 0.62 * sHash(vec2(j * 1.7, 2.3)), slide = 17.0 * sHash(vec2(j, 9.1));
+    if (k == 30 || k == 32) {
+      float even = k == 32 ? 1.0 : 0.0;
+      vec2 q = p + (0.03 * (vein - 0.5) + 0.018 * (mineral.rg - 0.5)) * (1.0 - 0.75 * even);
+      float y = q.y / 0.54, j = floor(y), e0 = mix(sJog(j, 3.7), j, 0.7 * even), e1 = mix(sJog(j + 1.0, 3.7), j + 1.0, 0.7 * even);
+      if (y < e0) { j -= 1.0; e1 = e0; e0 = mix(sJog(j, 3.7), j, 0.7 * even); } else if (y >= e1) { j += 1.0; e0 = e1; e1 = mix(sJog(j + 1.0, 3.7), j + 1.0, 0.7 * even); }
+      float wide = 0.72 + 0.62 * sHash(vec2(j * 1.7, 2.3)) + 0.4 * even, slide = 17.0 * sHash(vec2(j, 9.1));
       float x = q.x / wide + slide, i = floor(x), row = j * 3.1 + 11.7, f0 = sJog(i, row), f1 = sJog(i + 1.0, row);
       if (x < f0) { i -= 1.0; f1 = f0; f0 = sJog(i, row); } else if (x >= f1) { i += 1.0; f0 = f1; f1 = sJog(i + 1.0, row); }
       vec2 lo = vec2((f0 - slide) * wide, e0 * 0.54), hi = vec2((f1 - slide) * wide, e1 * 0.54), cell = vec2(i, j);
       float cut = sHash(cell + vec2(0.31, 5.2));
-      if (cut > 0.52) {
+      if (cut > 0.52 + 0.4 * even) {
         float m = mix(lo.y, hi.y, cut > 0.76 ? 0.38 : 0.6);
         if (q.y > m) { lo.y = m; cell += 0.37; } else hi.y = m;
         float half2 = sHash(cell + 7.7);
@@ -1032,13 +1033,14 @@ const QUARRY = /* glsl */`
       float id = sHash(cell + 0.73), id2 = fract(id * 57.3 + 0.21), id3 = fract(id * 131.9 + 0.47);
       vec2 a = max(q - lo, 0.0), b = max(hi - q, 0.0), w2 = fw + 0.0015;
       float gap = min(min(a.x, b.x), min(a.y, b.y)), wv = max(w2.x, w2.y), see = 1.0 - smoothstep(0.16, 0.62, max(fw.x / 0.7, fw.y / 0.36));
-      float joint = clamp((0.013 + 0.5 * wv - gap) / wv, 0.0, min(1.0, 0.026 / wv));
-      float bev = 0.045 + 0.06 * id2, rough = texture2D(uMineral, q * 0.31 + id * 7.0).r - 0.5;
+      float joint = clamp((mix(0.013, 0.007, even) + 0.5 * wv - gap) / wv, 0.0, min(1.0, mix(0.026, 0.014, even) / wv));
+      float bev = (0.045 + 0.06 * id2) * (1.0 - 0.45 * even), rough = texture2D(uMineral, q * 0.31 + id * 7.0).r - 0.5;
       vec2 rim = (1.0 - smoothstep(0.0, bev, a)) - (1.0 - smoothstep(0.0, bev, b));
       vec2 crag = texture2D(uMineral, q * 0.42 + vec2(id, id2) * 5.0).ba - 0.5, crag2 = texture2D(uMineral, q * vec2(0.83, 1.31) + vec2(id2, id) * 3.0).ba - 0.5;
       vec3 tint = id < 0.4 ? vec3(1.03, 1.0, 0.92) : id < 0.76 ? vec3(0.97, 1.0, 1.04) : vec3(1.04, 0.96, 0.9);
-      vec3 stone = c * tint * (0.82 + 0.38 * id3) * (1.0 + 0.95 * rough + 0.55 * grain + 0.5 * (crag2.x + crag2.y));
-      stone *= 1.0 + 0.16 * (1.0 - smoothstep(0.0, 0.05, b.y)) - 0.42 * (1.0 - smoothstep(0.0, 0.1, a.y + 0.05 * rough));
+      tint = mix(tint, vec3(0.99, 1.0, 1.01), 0.8 * even);
+      vec3 stone = c * tint * mix(0.82 + 0.38 * id3, 0.91 + 0.18 * id3, even) * (1.0 + 0.95 * rough + 0.55 * grain + 0.5 * (crag2.x + crag2.y));
+      stone *= 1.0 + 0.16 * (1.0 - smoothstep(0.0, 0.05, b.y)) - mix(0.42, 0.26, even) * (1.0 - smoothstep(0.0, 0.1, a.y + 0.05 * rough));
       stone = mix(stone, c * vec3(0.5, 0.47, 0.44), 0.8 * joint);
       c = mix(c * 0.9, stone, see);
       vec2 broad = texture2D(uMineral, worldGrain * 0.023 + 0.17).rg;

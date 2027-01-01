@@ -8,6 +8,7 @@ const boxes=KEYS.filter(k=>k!=='dorchester').map(k=>{
   const {box:[a,b,c,d],e,s}=MAPS[k];
   return [k,a+e,b+s,c+e,d+s];
 });
+const SEAWALL=.52,WALK=/footway|path|cycleway|steps|pedestrian/;
 export function district(x,z) {
   let first;
   for(const [k,a,b,c,d] of boxes) if(x>a&&x<c&&z>b&&z<d) {
@@ -52,6 +53,23 @@ function ring(row) {
   for(let i=2;i<row.length;i+=2) r.push([row[i]/1000,row[i+1]/1000]);
   return r;
 }
+function seawalls(shore,road) {
+  const list=[];
+  for(const {key,contacts=[]} of shore) for(const [x,z,a,b,w] of contacts) {
+    if(w!==SEAWALL||district((x+a)/2,(z+b)/2)!==key) continue;
+    const n=Math.max(1,Math.ceil(Math.hypot(a-x,b-z))),spot=t=>[x+(a-x)*t/n,z+(b-z)*t/n];
+    let from=null;
+    for(let i=0;i<=n;i++) {
+      const r=i<n&&road(...spot(i+.5)),open=i===n||r&&r.dist<(r.width||6)/2+1&&!WALK.test(r.type||'');
+      if(!open) from??=i;
+      else if(from!==null) {
+        list.push({a:spot(from),b:spot(i),lo0:-.3,lo1:-.3,hi0:1,hi1:1,half:SEAWALL/2,kerb:true});
+        from=null;
+      }
+    }
+  }
+  return list;
+}
 export function network({pieces,cells,water},group,level,shore=[]) {
   const buildings=[],extras=new Map(),wet={};
   for(const [key,data] of Object.entries(water)) wet[key]=waterTest(data,shore.find(s=>s.key===key)?.bridge);
@@ -86,8 +104,9 @@ export function network({pieces,cells,water},group,level,shore=[]) {
     return Map.prototype.get.call(this,k);
   };
   const bounds={x0:Math.min(...boxes.map(b=>b[1])),z0:Math.min(...boxes.map(b=>b[2])),x1:Math.max(...boxes.map(b=>b[3])),z1:Math.max(...boxes.map(b=>b[4]))};
+  const guards=seawalls(shore,queries.nearestRoadPoint);
   function loadAll(){ for(const k of extras.keys()){const i=Math.round(k/65536);load(i,k-i*65536);} }
-  return {...queries,get edgeVersion(){return edgeVersion;},addObstacle(r){loading=true;edgeVersion++;try{return addObstacle(r);}finally{loading=false;}},loadAll,pieces,junctions:joins,buildings,group,bounds,district,
+  return {...queries,guards,get edgeVersion(){return edgeVersion;},addObstacle(r){loading=true;edgeVersion++;try{return addObstacle(r);}finally{loading=false;}},loadAll,pieces,junctions:joins,buildings,group,bounds,district,
     submerged(x,z) {
       const k=district(x,z);
       return !!k&&wet[k](...convert('common',k,x,z));

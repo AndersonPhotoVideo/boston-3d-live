@@ -24,6 +24,7 @@ const SPEC = {
   road: { top: 5.7, girder: 1.1, ramp: 95, pad: 3 },
   path: { top: 5.2, girder: 0.55, ramp: 80, pad: 0.4, minW: 3 },
 };
+const RAIL = 1.1, PARAPET = 0.95, SOLID = 3, LANDING = .9;
 const MAX_GRADE = 0.25, STEP = 2, GROUND = 0.06, ABSORB = 16;
 // A footbridge lands on stairs near the carriageway edge unless the map itself shows a long approach on that side:
 // STAIR = run of the stair (three flights with landings, read as one slope), STAIR_TIP = mapped approach long enough to be a ramp.
@@ -288,7 +289,7 @@ export function planOverpasses(B, held = null, rim = null) {
       n.h = best.h; n.dz = best.dz; n.R = best.R;
     }
   }
-  if (held) for (const comp of crossing) for (const id of comp.nodes) { const n = nodes[id], h = held(n.x, n.z, comp.road || !!comp.ways[0].absorbed); if (h !== null && !(rim && !comp.road && !comp.ways[0].absorbed && h - n.h > 2.5 && rim(n.x, n.z) !== null)) { n.was = n.h; n.h = h; n.own = true; } }
+  if (held) for (const comp of crossing) for (const id of comp.nodes) { const n = nodes[id], bound = comp.road || !!comp.ways[0].absorbed, h = bound || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => held(n.x + i, n.z + j) !== null) ? held(n.x, n.z, bound) : null; if (h !== null && !(rim && !comp.road && !comp.ways[0].absorbed && h - n.h > 2.5 && rim(n.x, n.z) !== null)) { n.was = n.h; n.h = h; n.own = true; } }
   if (rim) for (const comp of crossing) {
     const on = n => rim(n.x, n.z) !== null, spur = !!comp.ways[0].absorbed;
     if (![...comp.nodes].some(id => on(nodes[id]))) continue;
@@ -334,6 +335,16 @@ export function planOverpasses(B, held = null, rim = null) {
       p.hwL = Math.max(p.hwL ?? 0, L); p.hwR = Math.max(p.hwR ?? 0, R);
     });
   }
+  const bars = (x, z, y) => { const h = held?.(x, z) ?? null; return h !== null && h > y - .5 && (h < y + RAIL || h < SOLID); };
+  for (const way of planned) if (way.path && !way.absorbed) way.pts.forEach((p, i) => {
+    if (p.own) return;
+    for (const [side, hw] of [[1, 'hwL'], [-1, 'hwR']]) {
+      const [u, v] = way.dir[i], clear = t => !bars(p.x - v * t * side, p.z + u * t * side, p.h);
+      if (clear(p[hw]) || !clear(0)) continue;
+      let lo = 0, hi = p[hw]; for (let k = 0; k < 16; k++) { const t = (lo + hi) / 2; if (clear(t)) lo = t; else hi = t; }
+      p[hw] = lo;
+    }
+  });
   const byIndex = new Map(planned.filter(w => w.index >= 0).map(w => [w.index, w]));
   // The stretches of a way that stay at street level (null: the whole way, as it was drawn before).
   function groundParts(index) {
@@ -407,7 +418,7 @@ export function planOverpasses(B, held = null, rim = null) {
     }
     return out;
   }
-  return { ways: planned, under, nodes, rim, groundParts, lift, lamps, report, spec: SPEC, ground: GROUND };
+  return { ways: planned, bars, under, nodes, rim, groundParts, lift, lamps, report, spec: SPEC, ground: GROUND };
 }
 
 // ---------------------------------------------------------------- meshes
@@ -465,6 +476,11 @@ class Acc {
   }
 }
 
+export function across(s, x, z, inset) {
+  const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z, l = Math.hypot(dx, dz) || 1, t = ((x - s.a.x) * dx + (z - s.a.z) * dz) / (l * l), lat = ((z - s.a.z) * dx - (x - s.a.x) * dz) / l;
+  if (t < 0 || t > 1 || lat > s.a.hwL + (s.b.hwL - s.a.hwL) * t - inset || -lat > s.a.hwR + (s.b.hwR - s.a.hwR) * t - inset) return null;
+  return s.ha + (s.hb - s.ha) * t;
+}
 export function buildOverpasses(THREE, world, group, opts = {}) {
   const plan = world.overpass;
   if (!plan?.ways.length) return null;
@@ -483,6 +499,11 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
       for (let z = Math.floor((Math.min(s.a.z, s.b.z) - r) / CELL); z <= Math.floor((Math.max(s.a.z, s.b.z) + r) / CELL); z++) {
         const k = x * 65536 + z; (decks.get(k) || decks.set(k, []).get(k)).push(s);
       }
+  };
+  const edges = [], guards = world.guards = world.guards || [];
+  const block = (x, z, u, v, along, across, top) => {
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [x + u * s * along / 2 - v * t * across / 2, z + v * s * along / 2 + u * t * across / 2]);
+    c.forEach((a, i) => guards.push({ a, b: c[(i + 1) % 4], lo0: -1.2, lo1: -1.2, hi0: top, hi1: top }));
   };
   let piers = 0, spans = 0;
   for (const way of plan.ways) {
@@ -566,45 +587,67 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
       // parapet (roads) or railing (footways), both edges
       for (const side of [1, -1]) {
         const e0 = side > 0 ? L0 : R0, e1 = side > 0 ? L1 : R1;
-        const out = side > 0 ? left : right;
-        // drip edge: a projecting lip under the deck edge, so the fascia has a dark shadow line along it
-        if (!stair) A.drip.beam([e0[0], ya - 0.1, e0[1]], [e1[0], yb2 - 0.1, e1[1]], 0.34, 0.13);
-        if (way.path) {
-          const r0 = [e0[0], 0, e0[1]], r1 = [e1[0], 0, e1[1]];
-          // iron railing: top rail, mid rail, toe rail, square balusters every 0.14 m, posts with caps every 2.4 m
-          for (const [yy, ww, hh] of [[1.1, 0.09, 0.06], [0.62, 0.04, 0.04], [0.08, 0.05, 0.12]]) A.iron.beam([r0[0], ya + yy, r0[2]], [r1[0], yb2 + yy, r1[2]], ww, hh);
-          const at2 = t => [e0[0] + (e1[0] - e0[0]) * t, ya + (yb2 - ya) * t, e0[1] + (e1[1] - e0[1]) * t];
-          const nb = Math.max(1, Math.round(segLen / (opts.mobile ? 0.4 : 0.2))), thick = opts.mobile ? 0.03 : 0.018, ux = (e1[0] - e0[0]) / segLen * thick, uz = (e1[1] - e0[1]) / segLen * thick;
-          for (let q = 0; q < nb; q++) { const P0 = at2((q + 0.5) / nb); for (const f of [left, right]) A.iron.quad([P0[0] - ux, P0[1] + 0.12, P0[2] - uz], [P0[0] + ux, P0[1] + 0.12, P0[2] + uz], [P0[0] + ux, P0[1] + 1.07, P0[2] + uz], [P0[0] - ux, P0[1] + 1.07, P0[2] - uz], f, [[0, 0], [0, 0], [0, 1], [0, 1]]); }
-          const first = Math.ceil(s0 / 2.4) * 2.4;
-          for (let s = first; s < s1 + 1e-6; s += 2.4) {
-            const P0 = at2(Math.min(1, Math.max(0, (s - s0) / segLen)));
-            A.iron.beam([P0[0], P0[1] - 0.05, P0[2]], [P0[0], P0[1] + 1.14, P0[2]], 0.08, 0.08);
-            A.iron.beam([P0[0], P0[1] + 1.14, P0[2]], [P0[0], P0[1] + 1.18, P0[2]], 0.12, 0.12);
-          }
-        } else {
-          const inx = [-out[0], 0, -out[2]], il = Math.hypot(inx[0], inx[2]) || 1;
-          const in0 = [e0[0] + inx[0] / il * 0.34, e0[1] + inx[2] / il * 0.34], in1 = [e1[0] + inx[0] / il * 0.34, e1[1] + inx[2] / il * 0.34];
-          const hp = 0.95;
-          const outer = [V(e0, ya), V(e1, yb2), V(e1, yb2 + hp), V(e0, ya + hp)];
-          A.granite.quad(...outer, out, [[s0, 0], [s1, 0], [s1, hp], [s0, hp]]);
-          const inner = [V(in0, ya), V(in1, yb2), V(in1, yb2 + hp), V(in0, ya + hp)];
-          A.granite.quad(...inner, inx, [[s0, 0], [s1, 0], [s1, hp], [s0, hp]]);
-          const cap = [V(e0, ya + hp), V(e1, yb2 + hp), V(in1, yb2 + hp), V(in0, ya + hp)];
-          A.granite.quad(...cap, UP, cap.map(v => [v[0], v[2]]));
-        }
+        edges.push({ way, stair, e0, e1, out: side > 0 ? left : right, ya, yb: yb2, s0, s1, lo0: ba > 0.2 ? ba : -0.3, lo1: bb > 0.2 ? bb : -0.3 });
       }
-      addDeck({ a: { x: a.x, z: a.z, hwL: a.hwL, hwR: a.hwR }, b: { x: b.x, z: b.z, hwL: b.hwL, hwR: b.hwR }, ha: a.h, hb: b.h, ya: info[i].yb, yb: info[i + 1].yb });
+      addDeck({ way, a: { x: a.x, z: a.z, hwL: a.hwL, hwR: a.hwR }, b: { x: b.x, z: b.z, hwL: b.hwL, hwR: b.hwR }, ha: a.h, hb: b.h, ya: info[i].yb, yb: info[i + 1].yb });
       // piers: wall piers under road decks, columns under footbridges, clear of the carriageway
       if (info[i].yb >= 2 && !a.own && a.dz >= 5 && arc[i] - lastPier >= 20) {
         lastPier = arc[i];
         const d = way.dir[i], bot = -1.2;
-        if (way.path) A.concrete.block(a.x, a.z, d[0], d[1], 1.0, 1.0, bot, info[i].yb + 0.02);
-        else A.concrete.block(a.x, a.z, d[0], d[1], 1.2, Math.max(1, a.hwL + a.hwR - 1.4), bot, info[i].yb + 0.02);
+        const along = way.path ? 1 : 1.2, across = way.path ? 1 : Math.max(1, a.hwL + a.hwR - 1.4);
+        A.concrete.block(a.x, a.z, d[0], d[1], along, across, bot, info[i].yb + 0.02);
+        block(a.x, a.z, d[0], d[1], along, across, info[i].yb);
         piers++;
       }
       spans++;
     }
+  }
+  const barred = (way, x, z, y) => {
+    const meets = h => h !== null && h > y - LANDING && h < y + RAIL;
+    for (const s of decks.get(hash(x, z)) || []) if (s.way !== way && meets(across(s, x, z, .2))) return true;
+    if (opts.beyond?.(x, z, .2).some(meets)) return true;
+    return !!plan.bars && [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]].some(([i, j]) => plan.bars(x + i, z + j, y));
+  };
+  const lerp = (p, q, t) => p + (q - p) * t;
+  for (const o of edges) {
+    const long = o.s1 - o.s0 || 1, n = Math.max(1, Math.ceil(long / .25)), free = [];
+    for (let i = 0; i < n; i++) { const t = (i + .5) / n; free.push(!barred(o.way, lerp(o.e0[0], o.e1[0], t), lerp(o.e0[1], o.e1[1], t), lerp(o.ya, o.yb, t))); }
+    for (let i = 0; i < n; i++) {
+      if (!free[i]) continue;
+      let j = i; while (j < n && free[j]) j++;
+      const t0 = i / n, t1 = j / n, spot = t => [lerp(o.e0[0], o.e1[0], t), lerp(o.e0[1], o.e1[1], t)], e0 = spot(t0), e1 = spot(t1), ya = lerp(o.ya, o.yb, t0), yb = lerp(o.ya, o.yb, t1), tall = o.way.path ? RAIL : PARAPET;
+      if (!o.stair) A.drip.beam([e0[0], ya - .1, e0[1]], [e1[0], yb - .1, e1[1]], .34, .13);
+      (o.way.path ? railing : parapet)(e0, e1, o.out, ya, yb, lerp(o.s0, o.s1, t0), lerp(o.s0, o.s1, t1));
+      const in2 = o.way.path ? 0 : .17 / (Math.hypot(o.out[0], o.out[2]) || 1), inner = p => [p[0] - o.out[0] * in2, p[1] - o.out[2] * in2];
+      guards.push({ a: inner(e0), b: inner(e1), lo0: lerp(o.lo0, o.lo1, t0), lo1: lerp(o.lo0, o.lo1, t1), hi0: ya + tall, hi1: yb + tall, half: o.way.path ? .05 : .17 });
+      i = j;
+    }
+  }
+  function railing(e0, e1, out, ya, yb2, s0, s1) {
+    const segLen = s1 - s0 || 1, left = out, right = out.map(v => -v);
+    const r0 = [e0[0], 0, e0[1]], r1 = [e1[0], 0, e1[1]];
+    for (const [yy, ww, hh] of [[1.1, 0.09, 0.06], [0.62, 0.04, 0.04], [0.08, 0.05, 0.12]]) A.iron.beam([r0[0], ya + yy, r0[2]], [r1[0], yb2 + yy, r1[2]], ww, hh);
+    const at2 = t => [e0[0] + (e1[0] - e0[0]) * t, ya + (yb2 - ya) * t, e0[1] + (e1[1] - e0[1]) * t];
+    const nb = Math.max(1, Math.round(segLen / (opts.mobile ? 0.4 : 0.2))), thick = opts.mobile ? 0.03 : 0.018, ux = (e1[0] - e0[0]) / segLen * thick, uz = (e1[1] - e0[1]) / segLen * thick;
+    for (let q = 0; q < nb; q++) { const P0 = at2((q + 0.5) / nb); for (const f of [left, right]) A.iron.quad([P0[0] - ux, P0[1] + 0.12, P0[2] - uz], [P0[0] + ux, P0[1] + 0.12, P0[2] + uz], [P0[0] + ux, P0[1] + 1.07, P0[2] + uz], [P0[0] - ux, P0[1] + 1.07, P0[2] - uz], f, [[0, 0], [0, 0], [0, 1], [0, 1]]); }
+    const first = Math.ceil(s0 / 2.4) * 2.4;
+    for (let s = first; s < s1 + 1e-6; s += 2.4) {
+      const P0 = at2(Math.min(1, Math.max(0, (s - s0) / segLen)));
+      A.iron.beam([P0[0], P0[1] - 0.05, P0[2]], [P0[0], P0[1] + 1.14, P0[2]], 0.08, 0.08);
+      A.iron.beam([P0[0], P0[1] + 1.14, P0[2]], [P0[0], P0[1] + 1.18, P0[2]], 0.12, 0.12);
+    }
+  }
+  function parapet(e0, e1, out, ya, yb2, s0, s1) {
+    const V = (p, y) => [p[0], y, p[1]];
+    const inx = [-out[0], 0, -out[2]], il = Math.hypot(inx[0], inx[2]) || 1;
+    const in0 = [e0[0] + inx[0] / il * 0.34, e0[1] + inx[2] / il * 0.34], in1 = [e1[0] + inx[0] / il * 0.34, e1[1] + inx[2] / il * 0.34];
+    const hp = PARAPET;
+    const outer = [V(e0, ya), V(e1, yb2), V(e1, yb2 + hp), V(e0, ya + hp)];
+    A.granite.quad(...outer, out, [[s0, 0], [s1, 0], [s1, hp], [s0, hp]]);
+    const inner = [V(in0, ya), V(in1, yb2), V(in1, yb2 + hp), V(in0, ya + hp)];
+    A.granite.quad(...inner, inx, [[s0, 0], [s1, 0], [s1, hp], [s0, hp]]);
+    const cap = [V(e0, ya + hp), V(e1, yb2 + hp), V(in1, yb2 + hp), V(in0, ya + hp)];
+    A.granite.quad(...cap, UP, cap.map(v => [v[0], v[2]]));
   }
   const out = new THREE.Group();
   out.name = 'Storrow overpasses';
@@ -641,7 +684,7 @@ export function buildOverpasses(THREE, world, group, opts = {}) {
     deckHeights(x, z, found);
     let best = g, bd = Math.abs(g - ref);
     for (const c of found) {
-      if (c.clear < 1.9 && (c.clear < 1.2 || c.h - ref < 1)) return c.h;               // solid ramp or abutment: nothing passes beneath it
+      if (ref - c.h < 1.2 && c.clear < 1.9 && (c.clear < 1.2 || c.h - ref < 1)) return c.h;
       const d = Math.abs(c.h - ref);
       if (d < bd) { best = c.h; bd = d; }
     }

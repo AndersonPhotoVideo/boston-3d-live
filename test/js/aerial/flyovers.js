@@ -1,13 +1,10 @@
 import { MAPS, out, convert } from './maps.js';
 import { FLY } from './flyover-data.js';
 import { RAMP, RAMP_AT, at as onRamp, roadY } from '../zakim-ramp.js';
+import { put, at, wall, push, fence, WHEELS, BODY } from '../walls.js';
 
 export const LIP = .9, PARAPET = .95, SLAB = .35, GIRDER = 1.25, LID = -1, EDGE = 1.05, JOINT = 1.4, SUNK = -.25;
-const CELL = 24, code = (a, b) => (Math.floor(a / CELL) + 4096) * 8192 + Math.floor(b / CELL) + 4096;
-const put = (map, x0, z0, x1, z1, pad, v) => {
-  for (let a = Math.floor((Math.min(x0, x1) - pad) / CELL); a <= Math.floor((Math.max(x0, x1) + pad) / CELL); a++)
-    for (let b = Math.floor((Math.min(z0, z1) - pad) / CELL); b <= Math.floor((Math.max(z0, z1) + pad) / CELL); b++) { const k = (a + 4096) * 8192 + b + 4096, c = map.get(k); if (c) c.push(v); else map.set(k, [v]); }
-};
+const CELL = 24;
 
 export const STRANDS = FLY.strands.map((s, id) => {
   const p = []; for (let i = 0; i < s.p.length; i += 5) p.push({ e: s.p[i], s: s.p[i + 1], y: s.p[i + 2], l: s.p[i + 3], r: s.p[i + 4], a: 0 });
@@ -17,7 +14,7 @@ export const STRANDS = FLY.strands.map((s, id) => {
 });
 const floor = new Map(), guards = new Map();
 for (const s of STRANDS) for (let i = 1; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i]; put(floor, a.e, a.s, b.e, b.s, Math.max(a.l, a.r, b.l, b.r) + 3, [s, i]); }
-const guard = (a, b, lo0, lo1, hi0, hi1) => put(guards, a[0], a[1], b[0], b[1], 3, { a, b, lo0, lo1, hi0, hi1 });
+const guard = (a, b, lo0, lo1, hi0, hi1) => wall(guards, { a, b, lo0, lo1, hi0, hi1 });
 for (const r of FLY.rails) for (let i = 3; i < r.length; i += 3) {
   const a = [r[i - 3], r[i - 2]], b = [r[i], r[i + 1]], y0 = r[i - 1], y1 = r[i + 2], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / d * .2, (b[0] - a[0]) / d * .2];
   const fill = Math.min(y0, y1) < 3.4;
@@ -43,7 +40,7 @@ if (FLY.names.includes('O\'Neill Tunnel')) {
 const shapes = (list, step, skip) => {
   const map = new Map();
   for (let i = 0; i < list.length; i += step) { const t = list.slice(i + skip, i + skip + 6); put(map, Math.min(t[0], t[2], t[4]), Math.min(t[1], t[3], t[5]), Math.max(t[0], t[2], t[4]), Math.max(t[1], t[3], t[5]), 0, t); }
-  return (e, s) => !!map.get(code(e, s))?.some(t => {
+  return (e, s) => !!at(map, e, s)?.some(t => {
     const q = (a, b) => (t[b] - t[a]) * (s - t[a + 1]) - (t[b + 1] - t[a + 1]) * (e - t[a]), u = q(0, 2), v = q(2, 4), w = q(4, 0);
     return u >= -1e-6 && v >= -1e-6 && w >= -1e-6 || u <= 1e-6 && v <= 1e-6 && w <= 1e-6;
   });
@@ -56,7 +53,7 @@ export { medianOn };
 const found = [];
 export function surfaces(e, s, pad = 0, over = 0) {
   found.length = 0;
-  const cell = floor.get(code(e, s));
+  const cell = at(floor, e, s);
   if (cell) for (const [S, i] of cell) {
     const a = S.p[i - 1], b = S.p[i], dx = b.e - a.e, dz = b.s - a.s, l = dx * dx + dz * dz, k = ((e - a.e) * dx + (s - a.s) * dz) / l;
     if (k < -(i === 1 ? over / Math.sqrt(l) : .12) || k > 1 + (i === S.p.length - 1 ? over / Math.sqrt(l) : .12)) continue;
@@ -74,7 +71,7 @@ export function top(e, s, ref, ground = 0, pad = 0) {
   for (const f of surfaces(e, s, pad, JOINT)) { if (f.y <= ref + LIP && f.y > y) y = f.y; low = Math.min(low, f.y); }
   return y > -99 ? y : gone && low < 99 ? low : ground;
 }
-export const near = (e, s) => floor.has(code(e, s));
+export const near = (e, s) => !!at(floor, e, s);
 export const built = (e, s, u, v) => surfaces(e, s, u === undefined ? 4 : 5).some(f => f.S.kind !== 'ghost' && (u === undefined || Math.abs(u * f.u + v * f.v) > .8));
 
 const touches = new Map();
@@ -220,26 +217,11 @@ export function* clearUnder(streets, key) {
   }
 }
 
-function push(e, s, r, y, tall, res) {
-  let hit = false, nx = 0, nz = 0;
-  for (let pass = 0; pass < 3; pass++) {
-    const cell = guards.get(code(e, s)); let moved = false;
-    if (cell) for (const g of cell) {
-      const dx = g.b[0] - g.a[0], dz = g.b[1] - g.a[1], k = Math.max(0, Math.min(1, ((e - g.a[0]) * dx + (s - g.a[1]) * dz) / (dx * dx + dz * dz || 1)));
-      const lo = g.lo0 + (g.lo1 - g.lo0) * k, hi = g.hi0 + (g.hi1 - g.hi0) * k;
-      if (y + tall < lo || y + .3 > hi) continue;
-      let vx = e - g.a[0] - dx * k, vz = s - g.a[1] - dz * k, d = Math.hypot(vx, vz);
-      if (d >= r) continue;
-      if (d < 1e-6) { const l = Math.hypot(dx, dz) || 1; vx = -dz / l; vz = dx / l; d = 1; e += vx * r; s += vz * r; } else { e += vx / d * (r - d); s += vz / d * (r - d); }
-      nx += vx / d; nz += vz / d; hit = moved = true;
-    }
-    if (!moved) break;
-  }
-  const l = Math.hypot(nx, nz) || 1; res.e = e; res.s = s; res.nx = nx / l; res.nz = nz / l; res.hit = hit; return hit;
-}
-
 export function levels(world, key, spot, lawns) {
-  if (!reaches(key)) return;
+  if (reaches(key)) ride(world, key, spot, lawns);
+  fence(world, key, spot);
+}
+function ride(world, key, spot, lawns) {
   const m = MAPS[key]; lawns?.set('flyovers-' + key, { world, inside: (x, z) => { const [e, s] = out(m, x, z); return near(e, s) && (hole(e, s) || surfaces(e, s, .3).some(f => f.y > -.6 && f.y < 1.2)); } });
   const res = {}, pavement = world.pavementY, wet = world.submerged, decks = world.deckHeights, collide = world.collide, walk = world.moveWalker;
   const back = (e, s) => convert('common', key, e, s), turn = (x, z, nx, nz) => { const a = back(0, 0), b = back(nx, nz); return [b[0] - a[0], b[1] - a[1]]; };
@@ -262,18 +244,18 @@ export function levels(world, key, spot, lawns) {
   world.deckHeights = (x, z) => { const r = decks ? decks(x, z) : [], [e, s] = out(m, x, z); if (near(e, s)) for (const f of surfaces(e, s)) if (Math.abs(f.y) > .2) r.push({ h: f.y, clear: f.y < 3.4 ? 0 : f.y - GIRDER }); return r; };
   world.collide = (x, z, r, smash) => {
     const [e, s] = out(m, x, z);
-    if (!near(e, s) && !guards.has(code(e, s))) return collide(x, z, r, smash);
+    if (!near(e, s) && !at(guards, e, s)) return collide(x, z, r, smash);
     const me = mine(x, z, 4), high = me && aloft(x, z), c = high ? { x, z, hit: false, nx: 0, nz: 0 } : collide(x, z, r, smash), [e2, s2] = out(m, c.x, c.z);
-    if (!push(e2, s2, r, me && level !== null ? level : 0, 1.3, res)) return c;
+    if (!push(guards, e2, s2, r, me && level !== null ? level : 0, WHEELS, res)) return c;
     const [px, pz] = back(res.e, res.s), n = turn(px, pz, res.nx, res.nz), nx = n[0] + (c.hit ? c.nx : 0), nz = n[1] + (c.hit ? c.nz : 0), l = Math.hypot(nx, nz) || 1;
     return { x: px, z: pz, hit: true, nx: nx / l, nz: nz / l };
   };
   world.moveWalker = (state, dx, dz, radius = .31) => {
     const [e, s] = out(m, state.x, state.z);
-    if (!near(e, s) && !guards.has(code(e, s))) return walk(state, dx, dz, radius);
+    if (!near(e, s) && !at(guards, e, s)) return walk(state, dx, dz, radius);
     const me = mine(state.x, state.z, .6);
     if (me && aloft(state.x, state.z)) { state.x += dx; state.z += dz; } else walk(state, dx, dz, radius);
-    if (push(...out(m, state.x, state.z), radius, me && level !== null ? level : 0, 1.6, res)) [state.x, state.z] = back(res.e, res.s);
+    if (push(guards, ...out(m, state.x, state.z), radius, me && level !== null ? level : 0, BODY, res)) [state.x, state.z] = back(res.e, res.s);
   };
   world.levelOf = () => level;
   world.buried = (x, z) => level !== null && level < -1 && surfaces(...out(m, x, z), .3).some(f => f.y < -1);

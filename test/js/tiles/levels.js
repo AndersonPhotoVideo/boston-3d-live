@@ -37,7 +37,7 @@ export function crossings(world,sky,player,bridges,height) {
     if(ref===undefined) return ground;
     let best=ground;
     for(const d of localDecks(x,z)) {
-      if(d.clear<1.9&&(d.clear<1.2||d.h-ref<1)) return d.h;
+      if(ref-d.h<1.2&&d.clear<1.9&&(d.clear<1.2||d.h-ref<1)) return d.h;
       if(Math.abs(d.h-ref)<Math.abs(best-ref)) best=d.h;
     }
     return best;
@@ -48,6 +48,10 @@ export function crossings(world,sky,player,bridges,height) {
       const ring=r.map(p=>convert(k,'common',...p));
       if(district(...ring[0])===k) return world.addObstacle(ring);
     }},k,{trees:[],lamps:[]});
+  }
+  for(const d of sky.local) for(const g of d.world.guards||[]) {
+    const [a,b]=[g.a,g.b].map(p=>convert(d.key,'common',...p)),[p,q]=[[g.a,a],[g.b,b]].map(([l,c])=>d.height(...l)-height(...c));
+    world.guards.push({...g,a,b,lo0:g.lo0+p,lo1:g.lo1+q,hi0:g.hi0+p,hi1:g.hi1+q});
   }
   levels(world,'common',player,lawnCuts);
   const base=world.pavementY;
