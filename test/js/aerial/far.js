@@ -16,6 +16,7 @@ import { SURF_U } from '../surfaces.js';
 import { atmosphere, DEPTH } from '../light.js';
 import { MAPS, KEYS, convert, margin, out } from './maps.js';
 import { mixOf } from '../seam.js';
+import { farShade, SHADE } from './far-shade.js';
 
 const HAZE_FROM = 450, END = 10400, AWAY = 'gl_Position = vec4(2., 2., 2., 1.)';
 
@@ -54,7 +55,7 @@ void setDepth(inout vec4 p, float push){
   p.z = b < farLimit ? (projectionMatrix[3][2] - projectionMatrix[2][2] * b) / b * w : (2. * farDepth(b) - 1.) * w;
 }
 `;
-export const COMMON = atmosphere + `
+export const COMMON = atmosphere + (NEW_CITY ? SHADE : '') + `
 uniform vec3 sunCol, hemiSky, hemiGround, uHazeCol;
 uniform float uHaze, uHazeSlow, uNight, uLate, uSkyGlow, farLimit, farHaze;
 uniform vec4 farFlood[8]; uniform vec3 farFloodCol[8];
@@ -69,7 +70,8 @@ vec3 hazed(vec3 c, vec3 w){
   return mix(c, hazeSky(d), hazeAt(r));
 }
 vec3 lightOn(vec3 n, vec3 w){
-  vec3 e = sunCol * max(dot(n, sunset), 0.) + mix(hemiGround, hemiSky, n.y * .5 + .5);
+  ${NEW_CITY ? 'vec2 shade = farLight(n, w);' : 'const vec2 shade = vec2(1.);'}
+  vec3 e = sunCol * max(dot(n, sunset), 0.) * shade.x + mix(hemiGround, hemiSky, n.y * .5 + .5) * shade.y;
   if (uNight > 0.) for (int i = 0; i < 8; i++) {
     float r = farFlood[i].w; vec3 d = w - farFlood[i].xyz; float l = length(d);
     if (l < r) { float k = 1. - smoothstep(0., r, l); e += farFloodCol[i] * (uNight * k * k * (.3 + .7 * clamp(dot(n, d / max(l, .01)), 0., 1.))); }
@@ -137,7 +139,8 @@ vec3 litWindows(vec2 q, vec2 px){
 vec3 face(){
   vec3 n = normalize(vNormal0), v = normalize(cameraPosition - vWorld), e = lightOn(n, vWorld);
   int make = int(vMake.x + .5), fin = make & 3; bool shop = (make & 4) > 0 && vAt.y < 3.8; float street = make > 0 ? mix(.56, .94, smoothstep(0., 20., vWorld.y)) : mix(.74, 1., smoothstep(0., 14., vWorld.y));
-  vec3 own = finish(fin), trim = vec3(1., .95, .84) * (.2 + .16 * float(make >> 4 & 3));
+  float much = ${NEW_CITY ? 'farness(vWorld)' : '0.'};
+  vec3 own = finish(fin) * mix(1., .8 + .4 * hash1(vec2(vMisc.x, 2.9)), much), trim = vec3(1., .95, .84) * (.2 + .16 * float(make >> 4 & 3));
   float fine = max(fwidth(vAt.x), fwidth(vAt.y)), close = 1. - smoothstep(.12, .5, fine);
   if ((make & 8) > 0) { float down = vMake.y - vAt.y; own = mix(own, trim * mix(.45, 1., smoothstep(.62, .5, down)), 1. - smoothstep(.62 - fine, .62 + fine, down)); }
   vec3 c = own * e * street;
@@ -150,6 +153,14 @@ vec3 face(){
     vec3 r = reflect(-v, n), tint = mix(vGlaze.rgb, sqrt(vGlaze.rgb), refl * .75) * mix(1., .78 + .44 * h, near);
     float fres = .04 + .96 * pow(1. - clamp(dot(n, v), 0., 1.), 5.), edge = .02 + .13 * hash1(vec2(floor(atan(r.z, r.x) * 15.), 4.7));
     vec3 sky = atmosphere(r, .12) * mix(1., mix(.6, 1., smoothstep(edge - .02, edge + .05, r.y)), .9);
+    if (much > 0.) {
+      vec2 g = vec2(dot(vWorld.xz, vec2(-n.z, n.x)), vWorld.y);
+      float cloud = texture2D(uMineral, g * vec2(.0019, .0031)).r * .65 + texture2D(uMineral, g * vec2(.0067, .0093)).r * .35;
+      float lot = floor(g.x / 27.), top = mix(14., 62., hash1(vec2(lot, 4.3)));
+      vec3 held = sky * mix(.68, 1.5, smoothstep(.3, .7, cloud));
+      held = mix(held, sky * mix(vec3(.3, .31, .34), vec3(.62, .58, .52), hash1(vec2(lot, 8.1))), .6 * (1. - smoothstep(top - 3., top + 3., g.y)));
+      sky = mix(sky, held, much * .85);
+    }
     vec3 glass = tint * (1. - .92 * refl) * e * .8 + sky * mix(vec3(fres), mix(tint, vec3(1.), fres), .92 * refl);
     glass += vec3(1., .83, .61) * pow(clamp(dot(r, sunset), 0., 1.), 260.) * refl * 1.4 * (1. - uNight);
     if (make > 3) {
@@ -159,7 +170,14 @@ vec3 face(){
       glass = mix(glass, trim * e * .8, close * (1. - smoothstep(.03, .03 + fine, abs(l.y))) * .7);
     }
     c = mix(c, glass, pane);
-    if (uNight > 0.) c += litWindows(q, px) * uNight * pane;
+    if (uNight > 0.) c += litWindows(q, px) * uNight * pane * (1. + .35 * much);
+    if (much > 0. && vMake.y > 55.) {
+      float from = vMake.y - vAt.y, middle = abs(vAt.y - vMake.y * mix(.42, .6, hash1(vec2(vMisc.x, 6.1)))), soft = max(fine, .3);
+      float crown = smoothstep(1. - soft, 1. + soft, from) * (1. - smoothstep(6. - soft, 6. + soft, from)), plant = 1. - smoothstep(2. - soft, 2. + soft, middle);
+      float pick = hash1(vec2(vMisc.x, 9.7));
+      c = mix(c, own * e * .34, much * max(crown * .75, plant * .55));
+      c += mix(vec3(1., .72, .42), vec3(.55, .75, 1.), step(.82, pick)) * (uNight * much * crown * step(.55, pick) * .22);
+    }
   }
   return c;
 }
@@ -328,6 +346,8 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     sunCol: { value: new T.Vector3() }, hemiSky: { value: new T.Vector3() }, hemiGround: { value: new T.Vector3() }, farLimit: { value: 2250 }, farHaze: { value: 1 / 9000 },
     farFlood: { value: flood }, farFloodCol: { value: floodCol }, show: { value: Array.from({ length: 32 }, () => new T.Vector4()) }, ownFrom: { value: 400 }, ownFrom2: { value: 450 }, lampFrom: { value: 120 },
     ownRange: { value: new T.Vector2() }, pixels: { value: 900 }, crowns: { value: null }, cutBox: { value: new T.Vector4() }, cutMate: { value: [new T.Vector4(), new T.Vector4()] }, picture: { value: mobile ? 7800 : 21600 }, sea: { value: 0 }, lift: { value: 0 }, level: { value: 0 } };
+  const shade = NEW_CITY ? farShade(T) : null;
+  if (shade) Object.assign(u, shade.uniforms);
   const lampU = { ...u, ownRange: { value: new T.Vector2() } };
   const shader = (vertexShader, fragmentShader, more = {}, uniforms = u) => new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...more });
   const mirror = new T.Group();     // the same far shore for the reflection in the river (waterfront.js)
@@ -348,6 +368,8 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     const inst = (a, size, unit = false) => new T.InstancedBufferAttribute(a, size, unit);
     const pos = part('wallPos', Int16Array), ys = part('wallY', Uint16Array), look = part('wallLook', Uint8Array);
     const wallM = shader(WALL, FACE);
+    shade?.place(head.walls.map(w => w.slice(2)));
+    if (shade) for (const [from, count, , , , , , slide = 0] of head.walls) for (let i = from; i < from + count; i++) shade.line(pos[i * 4] / 8 - slide, pos[i * 4 + 1] / 8 + slide, pos[i * 4 + 2] / 8 - slide, pos[i * 4 + 3] / 8 + slide, ys[i * 2 + 1] / 100);
     for (const [from, count, ...box] of head.walls) {
       const to = from + count, g = new T.InstancedBufferGeometry(), mix = new T.InstancedInterleavedBuffer(look.slice(from * 16, to * 16), 16);
       g.setAttribute('position', new T.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex(QUAD); g.instanceCount = count;
@@ -373,6 +395,10 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
       g.setAttribute('position', unit.attributes.position.clone()); g.setAttribute('normal', unit.attributes.normal.clone());
       g.setAttribute('at', inst(op.slice(from * 2, (from + count) * 2), 2)); g.setAttribute('size', inst(os.slice(from * 4, (from + count) * 4), 4, true));
       add(parts.blocks, bounded(g, box), blockM);
+    }
+    if (shade) {
+      for (const [, , base, verts, , , , , , slide = 0] of head.tris) for (let i = base; i < base + verts; i++) shade.spot(tp[i * 4] / 8 - slide, tp[i * 4 + 2] / 8 + slide, tp[i * 4 + 1] / 64);
+      shade.settle();
     }
     await rest();
     near = part('reach', Uint8Array).slice(); open = { f: head.open, data: part('open', Uint8Array).slice() };
@@ -491,6 +517,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     u.ownFrom2.value = trees ?? (high ? (mobile ? 500 : 880) : (mobile ? 255 : 460) * (driving ? 1.7 : 1));   // where the district's own trees start to dissolve
     parts.lamps.visible = n > .05;
     for (const o of parts.flats) o.visible = p.y > 0;
+    shade?.turn(root, u.sunset.value, p, mobile ? 250 : 805);
   }
   return {
     root, mirror, uniforms: u, parts, enter, update, toRiver,
