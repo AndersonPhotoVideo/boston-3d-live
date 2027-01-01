@@ -147,7 +147,7 @@ vec3 face(){
   if ((make & 8) > 0) { float down = vMake.y - vAt.y; own = mix(own, trim * mix(.45, 1., smoothstep(.62, .5, down)), 1. - smoothstep(.62 - fine, .62 + fine, down)); }
   vec3 c = own * e * street;
   if (shop) { float lit; vec3 s = shopAt(fine, trim, lit); c = s * e * street + s * vec3(1.5, 1.27, .95) * uNight * lit; }
-  else if (vCell.x > 0.) {
+  else if (min(vCell.x, vCell.y) > .01) {
     vec2 q = (vAt - vec2(0., float(make >> 6) * .4)) / vCell.xy, px = max(fwidth(q), vec2(1e-5)), hw = vCell.zw * .5, a = q - px * .5, b = q + px * .5;
     vec2 A = floor(a) * 2. * hw + clamp(fract(a) - .5 + hw, vec2(0.), 2. * hw), B = floor(b) * 2. * hw + clamp(fract(b) - .5 + hw, vec2(0.), 2. * hw);
     vec2 cover = clamp((B - A) / px, 0., 1.); float pane = cover.x * cover.y, near = 1. - smoothstep(.1, .42, max(px.x, px.y));

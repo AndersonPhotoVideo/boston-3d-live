@@ -58,7 +58,7 @@ export const BLOCKS = [
 const BASE = 5.1, GLASS = 4.15;
 for (const o of BLOCKS) o.top = BASE + o.groups.reduce((s, g) => s + g.n * g.h, 0) + o.cornice[1];
 
-function head(k, f, c, w, y, rise, colour, rim) {
+export function head(k, f, c, w, y, rise, colour, rim) {
   const n = k.lod ? 3 : 6, r = w / 2, at = (e, i, grow = 0) => { const a = i / n * Math.PI / 2; return [c + e * Math.cos(a) * (r + grow), y - rise + Math.sin(a) * (rise + grow)]; }, N = [f.n[0], 0, f.n[1]];
   for (const e of [-1, 1]) {
     quad(k, [f.at(c + e * r, .012, y + .02), ...Array.from({ length: n + 1 }, (_, i) => { const [t, v] = at(e, i); return f.at(t, .012, v + (i === n ? .02 : 0)); })], [tone(k, colour)], N, BRICK);
@@ -66,7 +66,7 @@ function head(k, f, c, w, y, rise, colour, rim) {
   }
   if (rim && !k.lod) slab(k, f, c - .15, c + .15, y - .04, y + .46, 0, .1, rim, { finish: LIMESTONE });
 }
-function upper(k, f, o, bays, plainly = false) {
+export function upper(k, f, o, bays, plainly = false) {
   const W = f.L / bays; let y = BASE;
   for (const g of o.groups) {
     const y1 = y + g.n * g.h, per = g.per ?? o.per, n = bays * per, w = W / per, [ww, wh] = g.win;
@@ -88,7 +88,7 @@ function upper(k, f, o, bays, plainly = false) {
   }
   return y;
 }
-function crown(k, f, o, y, e0, e1) {
+export function crown(k, f, o, y, e0, e1) {
   const [c, h, out, kind] = o.cornice, top = y + h;
   k.wall(f.a, f.b, y, top, { wall: o.brick, finish: BRICK, blank: true }); if (k.lod > 1) return;
   for (const [a, b, d] of [[.1, .3, .3], [.56, .76, .66], [.76, 1, 1]]) slab(k, f, -e0 * out * d, f.L + e1 * out * d, y + h * a, y + h * b, 0, out * d, c, { left: true, right: true });
@@ -96,7 +96,7 @@ function crown(k, f, o, y, e0, e1) {
   const s = kind > 1 ? .62 : 1.3, n = Math.round(f.L / s);
   for (let i = 0; i < n; i++) { const t = (i + .5) * f.L / n; slab(k, f, t - (kind > 1 ? .15 : .13), t + (kind > 1 ? .15 : .13), y + h * .3, y + h * .56, 0, out * (kind > 1 ? .4 : .58), c, { top: false }); }
 }
-function piers(k, f, o, bays, y, low, plainly) {
+export function piers(k, f, o, bays, y, low, plainly) {
   const W = f.L / bays, w = o.pier ?? .96, n = k.lod ? 0 : o.stone;
   for (let i = 0; i <= bays; i++) {
     const c = i * W, a = Math.max(0, c - w / 2), b = Math.min(f.L, c + w / 2);
@@ -118,11 +118,12 @@ function squeeze(f, r, L) {
   }
   return [a, b];
 }
-function ground(F, S, f, o, fit) {
+export function ground(F, S, f, o, fit) {
   const { k } = F, W = f.L / o.bays, [lo, hi] = fit ? squeeze(f, o.ring, f.L) : [0, f.L];
   if (lo > .3) slab(k, f, 0, lo + .1, 0, GLASS, -.6, 0, o.brick, { finish: BRICK }); if (hi < f.L - .3) slab(k, f, hi - .1, f.L, 0, GLASS, -.6, 0, o.brick, { finish: BRICK });
   o.units.forEach(([i0, i1, theme, { door } = {}], j) => {
     const t0 = Math.max(lo + .1, i0 * W + .3), t1 = Math.min(hi - .1, i1 * W - .3), more = { y1: GLASS, set: -.5, depth: 6, plinth: .5, transom: 2.9, cols: Math.max(2, Math.round((t1 - t0) / 1.35)), bar: o.frame, theme, seed: o.seed * 7 + j, wall: '#d3c6ad', back: ['#a5705a', '#c9bda6', '#8f9a8c', '#b49a78'][(o.seed + j) % 4], floor: '#8a765f', doors: door === undefined ? [] : [(door + .5) * W] };
+    if (o.open?.[0] && !j) Object.assign(more, { left: false, near: t0 + .35 }); if (o.open?.[1] && j === o.units.length - 1) Object.assign(more, { right: false, farther: t1 - .35 });
     if (k.lod > 1) slab(k, f, t0, t1, 0, GLASS, -.6, -.5, '#4f5a5c', { top: false, left: false, right: false }); else open(F, f, t0, t1, more);
   });
   slab(k, f, 0, f.L, GLASS, BASE, -.62, .08, o.fascia || o.brick, { finish: o.fascia ? 0 : BRICK, lo: .9 });

@@ -661,7 +661,11 @@ const GROUND = /* glsl */`
     // wet/dry mask (and with it roughness) flipped texel to texel and the sun lit the glossy texels as salt-and-pepper.
     // Asphalt warps by the smooth R channel only, and leaves the grain term out of the mask.
     float rain = smoothstep(0.52, 0.75, wide.r + mottle * 0.45 + (k == 6 ? 0.0 : grain * 0.05));
-    float wet = clamp(uWetness * (0.23 + 1.61 * rain), 0.0, 1.0);
+    float paved = 1.0;
+    #ifndef BOSTON_KERB
+      if (k == 7) paved = mix(1.0, flatness, uNight);
+    #endif
+    float wet = clamp(uWetness * (0.23 + 1.61 * rain), 0.0, 1.0) * paved;
     if (k == 5) {
       // Irregular paver lips and recessed joints with moss in darker crevices.
       vec4 b = sBond(p.yx + 0.002 * (mineral.rg - 0.5), fw.yx, vec2(0.2, 0.1), 0.007, 0.5, false);
@@ -795,7 +799,7 @@ ${PHONE ? '' : '    if (k == 5 || k == 6 || k == 7) sSheen = clamp(0.7 * uWetnes
     sSlope *= 1.0 - 0.89 * wet;
     sContact = mix(0.36, 1.0, occlusion.r) * crevice;
     sEmit += c * vec3(1.0, 0.68, 0.34) * lamp * 1.55 * uLampGain + vec3(1.0, 0.66, 0.32) * lamp * uLampFlat
-      + c * vec3(0.55, 0.62, 0.9) * uSkyGlow;   // night: the glow of the city sky keeps streets and lawns readable
+      + c * vec3(0.55, 0.62, 0.9) * uSkyGlow * (0.25 + 0.75 * paved);   // night: the glow of the city sky keeps streets and lawns readable
 `;
 
 const BARK = /* glsl */`

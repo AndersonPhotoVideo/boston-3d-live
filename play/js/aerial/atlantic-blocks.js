@@ -4,7 +4,7 @@ import { clothes, gym, bar } from './seaport-street-fronts.js';
 import { loft } from './summer-street-lofts.js';
 import { edges, snug } from './atlantic-towers.js';
 
-const { BRICK, LIMESTONE, GRANITE } = SURF, PALE = '#cfc3a8', STONE = '#c9bb9d', DINE = bar('#ffc98a', '#6b3a2c'), PUB = bar('#ffb870', '#31484f'), row = (n, h, more = {}) => ({ n, h, ...more });
+const { BRICK, LIMESTONE, CONCRETE } = SURF, PALE = '#cfc3a8', STONE = '#c9bb9d', DINE = bar('#ffc98a', '#6b3a2c'), PUB = bar('#ffb870', '#31484f'), row = (n, h, more = {}) => ({ n, h, ...more });
 const front = (o, s) => edges(o.ring, 7).find(f => f.n[1] * s > .9 && Math.abs(f.p(f.L / 2)[1]) < 19);
 const blade = (k, S, f, t, y0, y1, name) => { const w = name === 'b745' ? 1.2 : 2.2; slab(k, f, t - .07, t + .07, y0, y1, .3, .3 + w, name === 'b745' ? '#17191a' : '#eef0f0'); for (const y of [y0 + .3, y1 - .3]) slab(k, f, t - .03, t + .03, y - .03, y + .03, 0, .32, '#17191a'); for (const e of [-1, 1]) S.on(frame(f.p(t + e * .08, e > 0 ? .3 + w : .3), f.p(t + e * .08, e > 0 ? .3 : .3 + w)), name, w / 2, .01, (y0 + y1) / 2, w * .94); };
 const canvas = (k, o, s, list, colour, y = 3.95, out = 1.25) => { const f = front(o, s), W = f.L / o.bays; for (const i of list) awning(k, f, i * W + .55, (i + 1) * W - .55, y, { out, drop: .85, colour, base: .24, valance: .34 }); return [f, W]; };
@@ -54,10 +54,10 @@ export const russia = draw([RUSSIA], [RUSSIA.ring]);
 export function purchase(F, S) { row2(F, S); jetty(F.k); }
 function jetty(k) {
   const top = 40.4, skin = '#b8a99c', lower = 14.4, f = front({ ring: JETTY }, 1), W = f.L / 5; k.prism(JETTY, -.17, 0, '#8d867d', false);
-  const spec = { wall: skin, finish: GRANITE, glass: '#4f8088', refl: .7, bay: W, floor: 3.55, win: [.36, .44], recess: .28, bars: [0, 1] };
-  k.prism(JETTY, 0, lower, { ...spec, floor: 4.8, win: [.5, .56] }, false); k.prism(JETTY, lower, top, spec, false); k.roof(JETTY, top, { floor: '#98938b', wall: skin, height: 1, finish: GRANITE, coping: '#cfc4b8' });
+  const spec = { wall: skin, finish: CONCRETE, glass: '#4f8088', refl: .7, bay: W, floor: 3.55, win: [.36, .44], recess: .28, bars: [0, 1] };
+  k.prism(JETTY, 0, lower, { ...spec, floor: 4.8, win: [.5, .56] }, false); k.prism(JETTY, lower, top, spec, false); k.roof(JETTY, top, { floor: '#98938b', wall: skin, height: 1, finish: CONCRETE, coping: '#cfc4b8' });
   const P = (t, o) => f.p(t, o), jut = [P(.2, 0), P(f.L - .2, 0), P(f.L - .2, 1.7), P(.2, 1.7)], ring = jut; k.prism(ring, lower, 30, { ...spec, bay: W }, '#a79b90'); k.cap(ring, lower, '#2b3230', 0, true); if (k.lod > 1) return;
-  for (let i = 0; i <= 5; i++) { const t = Math.min(f.L - .5, Math.max(.5, i * W)); slab(k, f, t - .4, t + .4, 0, lower, 0, .36, skin, { finish: GRANITE, top: false, lo: .84 }); beam(k, f.at(t, .3, lower - 2.4), f.at(t, 1.6, lower - .1), .3, '#2b3230'); }
+  for (let i = 0; i <= 5; i++) { const t = Math.min(f.L - .5, Math.max(.5, i * W)); slab(k, f, t - .4, t + .4, 0, lower, 0, .36, skin, { finish: CONCRETE, top: false, lo: .84 }); beam(k, f.at(t, .3, lower - 2.4), f.at(t, 1.6, lower - .1), .3, '#2b3230'); }
   for (let i = 0; i < 5; i++) { slab(k, f, i * W + .7, (i + 1) * W - .7, .9, 3.5, .02, .1, '#1f2424'); if (!k.lod) for (let j = 1; j < 9; j++) slab(k, f, i * W + .7 + j * (W - 1.4) / 9 - .03, i * W + .7 + j * (W - 1.4) / 9 + .03, .9, 3.5, .1, .15, '#3a4240'); }
   for (const y of [lower + 3.55, lower + 7.1, lower + 10.65, 29.9]) slab(k, f, .2, f.L - .2, y - .04, y + .04, 1.7, 1.74, '#8d8077');
 }

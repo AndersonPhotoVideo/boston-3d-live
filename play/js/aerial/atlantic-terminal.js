@@ -2,7 +2,7 @@ import { SURF, beam, tidy } from './kit.js';
 import { frame, slab, quad, tone } from './cambridge-parts.js';
 import { edges, hedge } from './atlantic-towers.js';
 
-const { CONCRETE, GRANITE, PAINT } = SURF, GREY = '#a9aaa6', PALE = '#bcbdb9', STEEL = '#3b4a4d';
+const { CONCRETE, PAINT } = SURF, GREY = '#a9aaa6', PALE = '#bcbdb9', STEEL = '#3b4a4d';
 const box = (a, b, c, d) => [[a, c], [b, c], [b, d], [a, d]];
 export const HALL = box(80.6, 114.2, 25.4, 44.5), LIFTS = [box(75, 80.7, 18.8, 24.9), box(114.1, 120.4, 18.7, 24.9)], SIDES = [box(70, 80.6, 24.9, 44.2), box(114.2, 125.8, 24.9, 43.1)], VENT = box(150, 172.6, 19.6, 33), SHAFT = box(138.6, 150, 19.6, 34), STACKS = [box(39.8, 52.7, 34.5, 44.5), box(10.8, 32.7, 34.8, 44.8), box(-8.8, 3.3, 35.1, 45), box(-38, -8.8, 35.4, 45.2), box(7, 13.2, 19.6, 25.7)];
 export const WALLS = [HALL, ...LIFTS, ...SIDES, VENT, SHAFT, ...STACKS], RINGS = [...WALLS, box(106, 111.6, 19.8, 25)];
@@ -27,7 +27,7 @@ export function terminal(F, S) {
   for (const y of [14.4, 15.8]) slab(k, f, 0, f.L, y, y + .07, 1.96, 2.03, '#82837e'); k.fins(g.a, g.b, 0, beamY, { every: f.L / 12, w: .12, out: .14, colour: '#c6d0cc' }); for (let j = 1; j < 5; j++) slab(k, g, 0, g.L, j * beamY / 5 - .06, j * beamY / 5 + .06, 0, .12, '#c6d0cc');
   for (const c of [5.8, 16.8, 28]) { slab(k, g, c - 2.3, c + 2.3, 0, 2.5, .05, .12, '#2e4443', { metal: .4 }); for (let i = 0; i < 5; i++) slab(k, g, c - 2.3 + i * 1.15 - .05, c - 2.3 + i * 1.15 + .05, 0, 2.6, .1, .2, '#c9cfcd'); }
   slab(k, g, 13.2, 20.4, 2.9, 3.6, .1, 2.2, '#3a4647', { rear: true }); S.on(g, 'bus', 16.8, 2.24, 3.25, 6.4);
-  for (let i = 0; i < 8; i++) { const p = f.p(2 + i * 4.2, 7.4); k.cyl(...p, .2, .2, 0, .95, '#a7a59d', { seg: 10, finish: GRANITE }); }
+  for (let i = 0; i < 8; i++) { const p = f.p(2 + i * 4.2, 7.4); k.cyl(...p, .2, .2, 0, .95, '#a7a59d', { seg: 10, finish: CONCRETE }); }
 }
 const leaf = (i, j) => { const v = Math.sin(i * 12.9 + j * 78.2) * 43758.5; return v - Math.floor(v); };
 export function vent(k) {

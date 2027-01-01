@@ -23,7 +23,7 @@ function table(k, [x, z], i) {
   if (!k.lod) for (let j = 0; j < 3; j++) { const a = j * 2.094 + i, p = P(a, .95, 0); k.box(p[0], p[2], .4, .4, .42, .46, '#3c6b52', { rot: -a }); for (const [u, v] of [[-.16, -.16], [.16, -.16], [.16, .16], [-.16, .16]]) k.box(p[0] + u, p[2] + v, .045, .045, 0, .42, IRON); const q = P(a, 1.14, 0); k.box(q[0], q[2], .05, .4, .46, .84, '#3c6b52', { rot: a }); }
 }
 function panel(k, S, [x, z, d, i]) {
-  const f = turn([x, z, d], 1.36); slab(k, f, 0, 1.36, 0, .22, -.2, .2, '#8d8c86', { rear: true, finish: GRANITE }); slab(k, f, 0, 1.36, .22, 2.85, -.13, .13, '#1b1e1f', { rear: true }); S.on(f, i === 2 ? 'map' : 'ad' + i, .68, .15, 1.56, 1.2); S.on(turn([x, z, d + 180], 1.36), i ? 'ad0' : 'map', .68, .15, 1.56, 1.2);
+  const f = turn([x, z, d], 1.36); slab(k, f, 0, 1.36, 0, .22, -.2, .2, '#8d8c86', { rear: true, finish: CONCRETE }); slab(k, f, 0, 1.36, .22, 2.85, -.13, .13, '#1b1e1f', { rear: true }); S.on(f, i === 2 ? 'map' : 'ad' + i, .68, .15, 1.56, 1.2); S.on(turn([x, z, d + 180], 1.36), i ? 'ad0' : 'map', .68, .15, 1.56, 1.2);
 }
 function kiosk(k, S, [x, z, d]) {
   const g = '#1f4a3b', f = turn([x - Math.sin(rad(d)) * 1.1, z + Math.cos(rad(d)) * 1.1, d], 3.6), b = turn([x, z, d], 3.6); slab(k, b, 0, 3.6, 0, 2.7, -1.1, 1.1, g, { rear: true, lo: .84 }); slab(k, b, -.35, 3.95, 2.7, 2.95, -1.45, 1.45, '#163a2e', { rear: true }); k.pyramid([b.p(-.2, -1.3), b.p(3.8, -1.3), b.p(3.8, 1.3), b.p(-.2, 1.3)], 2.95, 3.7, '#5f8f7c');

@@ -44,5 +44,8 @@
 {"id": "spot-charles", "title": "Charles Street crossing", "note": "Between the Garden and the Common", "k": "common", "x": -277.5, "z": 68.9, "yaw": 2.79, "time": "day", "pitch": 0.05},
 {"id": "spot-low-newbury", "title": "Low sun on Newbury", "note": "Low sun down the shops", "k": "backbay", "x": 75, "z": -71, "yaw": 1.571, "time": "low", "pitch": 0.05},
 {"id": "spot-low-copley", "title": "Low sun at Copley", "note": "Trinity Church in evening light", "k": "backbay", "x": 112, "z": 88, "yaw": 1.484, "time": "low", "pitch": 0.08},
-{"id": "spot-low-garden", "title": "Low sun in the Public Garden", "note": "The pond and footbridge", "k": "backbay", "x": 765, "z": -252, "yaw": -2.409, "time": "low", "pitch": 0.03}
+{"id": "spot-low-garden", "title": "Low sun in the Public Garden", "note": "The pond and footbridge", "k": "backbay", "x": 765, "z": -252, "yaw": -2.409, "time": "low", "pitch": 0.03},
+{"id": "spot-panera", "title": "Broad Street corner", "note": "Brick corner shops by the Greenway", "k": "common", "x": 1130.2, "z": -171.0, "yaw": -2.583, "time": "day", "pitch": 0.08},
+{"id": "spot-market", "title": "Back of the Marketplace", "note": "Faneuil Hall Marketplace from the Greenway", "k": "common", "x": 997.6, "z": -555.1, "yaw": -1.047, "time": "day", "pitch": 0.05},
+{"id": "spot-garage", "title": "Dock Square garage", "note": "Clinton Street by Haymarket", "k": "common", "x": 893.4, "z": -575.6, "yaw": 0.3665, "time": "day", "pitch": 0.1}
 ]
