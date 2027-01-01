@@ -28,7 +28,10 @@ export function createBloom(renderer, u, mobile) {
       vec3 sum=vec3(0.);
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
         vec2 q=(p+uStep*vec2(float(x),float(y))*.3333)*scale;
-        sum+=clamp(texture2D(tColor,clamp(q,.5*texel,scale-.5*texel)).rgb-uWideAt,0.,3.5);
+        vec3 source=texture2D(tColor,clamp(q,.5*texel,scale-.5*texel)).rgb;
+        float peak=max(source.r,max(source.g,source.b));
+        float windowLight=smoothstep(.14,.51,peak)*(1.-smoothstep(.7,1.8,peak));
+        sum+=clamp(source-uWideAt,0.,3.5)+source*(windowLight*.32);
       }
       gl_FragColor=vec4(sum*${(SHARE / 9 / total).toFixed(5)},1.);
     }`, { uniforms: { tColor: u.tColor, scale: u.scale, texel: u.texel, uWideAt: u.uWideAt, uStep: from.uStep } });

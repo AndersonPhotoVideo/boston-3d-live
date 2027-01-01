@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { SURF_U } from './surfaces.js';
 // Patches of paving laid over the lawn (statues-east.js pad()): no blades stand inside them. The blades are dropped as they are drawn,
 // after patch() has rolled them, so the random sequence, and every tree, lamp and car, stays exactly as it was.
 export const lawnCuts=new Map();   // key -> {world, inside(x,z)}
@@ -47,7 +48,7 @@ export function lawnSampler(world,groups) {
     return false;
   };
   const shore=(x,z)=>{
-    if(!wet.size||![[-7,-7],[-7,7],[7,-7],[7,7]].some(([a,b])=>wet.has(key(x+a,z+b))))return Infinity;
+    if(!wet.size||!wet.has(key(x,z))&&!wet.has(key(x-7,z-7))&&!wet.has(key(x-7,z+7))&&!wet.has(key(x+7,z-7))&&!wet.has(key(x+7,z+7)))return Infinity;
     for(const r of [.4,1,1.8,2.8,4,5.4,7])for(let k=0;k<12;k++)if(pond(x+r*Math.cos(k*.5236),z+r*Math.sin(k*.5236)))return r;
     return Infinity;
   };
@@ -69,18 +70,21 @@ export function lawnSampler(world,groups) {
 // Indexed, tapered blades. Each clump shares one transform and a local tint.
 function tuft(mobile) {
   const p=[],n=[],colors=[],index=[];
-  for(let j=0;j<(mobile?5:9);j++){
+  for(let j=0;j<(mobile?9:15);j++){
     const a=j*2.4,s=Math.sin(a),c=Math.cos(a),r=.026+.013*(j%4);
-    const x=c*r,z=s*r,h=.052+.009*((j*3)%7),w=.006+.0013*(j%3);
+    const x=c*r,z=s*r,h=.06+.009*((j*3)%7),w=.0065+.0014*(j%3);
     const base=p.length/3;
-    for(const [y,reach,width,light] of [[-.005,0,1,.32],[.57*h,.013,.76,.86],[h,.048,0,1.42]]){
+    const bend=j<(mobile?2:4);
+    const profile=bend?[[-.007,0,1,.43],[.57*h,.013,.76,.88],[h,.048,0,1.44]]:[[-.007,0,1,.48],[h,.018+.007*(j%5),0,1.46]];
+    for(const [y,reach,width,light] of profile){
       for(const side of (width?[-1,1]:[0])){
         p.push(x+c*reach+s*w*side*width,y,z+s*reach-c*w*side*width);
         n.push(c*.38,.925,s*.38);
-        colors.push(light,light,light*(.73+j*.047));
+        colors.push(light*(.9+.04*(j%5)),light,light*(.74+(j%8)*.047));
       }
     }
-    index.push(base,base+1,base+2,base+1,base+3,base+2,base+2,base+3,base+4);
+    index.push(base,base+1,base+2);
+    if(bend)index.push(base+1,base+3,base+2,base+2,base+3,base+4);
   }
   const geo=new T.BufferGeometry();
   for(const [name,data] of [['position',p],['color',colors],['normal',n]])
@@ -94,21 +98,24 @@ export function plantLawns(world,mobile,stream) {
   const {height:sample,shore}=stream||lawnSampler(world),cache=new Map(),cut=stream?.cut||((px,pz)=>{for(const c of lawnCuts.values())if(c.world===world&&c.inside(px,pz))return true;return false;});
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide});
   const far=mobile?26:32,thick=mobile?6:6.5,grid=mobile?9:10,all=grid*grid,most=mobile?17000:27000;
-  const walker={value:new T.Vector2()},grown={value:0};
+  const walker={value:new T.Vector2()},grown={value:0},spread={value:1};
   material.onBeforeCompile=shader=>{
     shader.uniforms.breeze=stream?.time||world.materials.river.uniforms.time;
     shader.uniforms.walker=walker;
     shader.uniforms.grown=grown;
-    shader.vertexShader='uniform float breeze,grown;uniform vec2 walker;attribute float reach;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.spread=spread;
+    shader.uniforms.lawnSky=SURF_U.uSkyGlow;
+    shader.vertexShader='uniform float breeze,grown,spread;uniform vec2 walker;attribute float reach;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float d=distance(walker,instanceMatrix[3].xz);
-      float keep=grown*(1.-smoothstep(reach*.72,reach,d));
+      float keep=grown*(1.-smoothstep(reach*.72,reach,d/spread));
       transformed.xz*=keep*(1.+max(0.,d-4.)*.1);
       transformed.y*=keep*(1.+d*.012);
       transformed.x+=transformed.y*transformed.y*1.42*sin(dot(instanceMatrix[3].xz,vec2(.83,1.5))-breeze*2.17);
       transformed.y-=.006*(1.-keep);
     `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+    shader.fragmentShader='uniform float lawnSky;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*vec3(.46,.54,.78)*lawnSky;').replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n normal *= faceDirection;');
   };
   material.customProgramCacheKey=()=> 'lawn-spread';
@@ -121,6 +128,7 @@ export function plantLawns(world,mobile,stream) {
   world.group.add(mesh);
   stream?.wire(mesh);
   const buffers=[mesh.instanceMatrix,mesh.instanceColor,reaches],color=new T.Color();
+  for(const buffer of buffers)buffer.setUsage(T.DynamicDrawUsage);
   const order=Array.from({length:all},(_,k)=>k).sort((a,b)=>(a*37+11)%(all+2)-(b*37+11)%(all+2));
   const reachOf=k=>Math.min(far,thick*((k+.5)/all)**(-1/1.5));
   const wanted=gap=>{let n=0;while(n<all&&reachOf(n)>gap)n++;return n;};
@@ -149,19 +157,23 @@ export function plantLawns(world,mobile,stream) {
   }
   let lastX=Infinity,lastZ=Infinity,cutSeen=0,busy=false;
   function gather(cx,cz){
-    let room=mobile?1400:3000,n=0,height=0;
+    const radius=spread.value;
+    let room=radius<.6?540:mobile?1400:3000,n=0,height=0;
     busy=false;
     for(const a of around){
+      const gap=a.gap/radius;
+      if(gap>=far)break;
+      const need=radius===1?a.need:Math.min(a.need,Math.ceil(all*(thick/Math.max(thick,gap))**1.5));
       const i=cx+a.i,j=cz+a.j,id=i*65536+j;
       let tile=cache.get(id);
       if(!tile)cache.set(id,tile={i,j,tried:0,matrix:[],color:[],reach:[]});
-      if(tile.tried<a.need){
+      if(tile.tried<need){
         if(room<=0){busy=true;continue;}
-        room-=a.need-tile.tried;
-        grow(tile,a.need);
+        room-=need-tile.tried;
+        grow(tile,need);
       }
       for(let k=0;k<tile.reach.length&&n<most;k++){
-        if(tile.reach[k]<=a.gap)continue;
+        if(tile.reach[k]<=gap)continue;
         for(let m=0;m<16;m++)mesh.instanceMatrix.array[n*16+m]=tile.matrix[k*16+m];
         for(let m=0;m<3;m++)mesh.instanceColor.array[n*3+m]=tile.color[k*3+m];
         reaches.array[n]=tile.reach[k];
@@ -175,7 +187,7 @@ export function plantLawns(world,mobile,stream) {
     for(const [id,tile] of cache)if(Math.abs(tile.i-cx)>r||Math.abs(tile.j-cz)>r)cache.delete(id);
   }
   return Object.assign((x,z,high,driving)=>{
-    if(high||driving&&grown.value<=0){
+    if(high){
       mesh.visible=false;grown.value=0;
       if(lastX!==Infinity){lastX=Infinity;cache.clear();}
       return;
@@ -183,9 +195,14 @@ export function plantLawns(world,mobile,stream) {
     walker.value.set(x,z);
     const cx=Math.floor(x/2),cz=Math.floor(z/2);
     if(cutSeen!==lawnCuts.size){cutSeen=lawnCuts.size;cache.clear();lastX=Infinity;}
-    if(!driving&&(busy||cx!==lastX||cz!==lastZ)){lastX=cx;lastZ=cz;gather(cx,cz);}
-    if(driving)grown.value=Math.max(0,grown.value-.05);
-    else if(grown.value>0||!busy)grown.value=Math.min(1,grown.value+.04);
+    const speed=driving?Math.abs(driving.car?.vx??18):0;
+    const target=speed>9?.48:speed>3?.72:1;
+    const prev=spread.value;
+    spread.value+=Math.max(-.035,Math.min(.035,target-prev));
+    if(busy||cx!==lastX||cz!==lastZ||spread.value>prev||prev!==target&&spread.value===target){
+      lastX=cx;lastZ=cz;gather(cx,cz);
+    }
+    if(grown.value>0||!busy)grown.value=Math.min(1,grown.value+.04);
     mesh.visible=mesh.count>0&&grown.value>0;
   },{
     grass:(x,z)=>sample(x,z)!==undefined,

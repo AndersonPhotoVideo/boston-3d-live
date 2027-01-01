@@ -4,7 +4,7 @@ import { dress } from '../pack.js';
 
 const stub = b => ({ id: b.id, ring: b.ring, c: b.c, h: b.h, minH: b.minH, colour: b.colour, material: b.material, fam: b.fam, tint: b.tint, facadeVary: b.facadeVary });
 
-export function createHelper(mobile) {
+export function createHelper(mobile, instancedTrim = false) {
   let worker = null, up = false, serial = 0;
   const jobs = new Map(), told = new WeakMap();
   const fail = () => { up = false; worker?.terminate(); worker = null; for (const f of jobs.values()) f(null); jobs.clear(); };
@@ -16,7 +16,7 @@ export function createHelper(mobile) {
       const f = jobs.get(data.id); jobs.delete(data.id);
       f?.(data.parts && data.parts.map(unpack));
     };
-    worker.postMessage({ mobile });
+    worker.postMessage({ mobile, instancedTrim });
   } catch { worker = null; }
   return {
     ready: () => up,
@@ -34,12 +34,12 @@ export function createHelper(mobile) {
     },
   };
 }
-function unpack({ role, cast, bag, attributes, index, ball, bites }) {
-  if (bag) return { role, cast, geometry: dress(bag) };
+function unpack({ role, cast, bag, attributes, index, ball, bites, yards, sills }) {
+  if (bag) return { role, cast, geometry: dress(bag), yards, sills };
   const geometry = new T.BufferGeometry();
   for (const [name, array, size, norm] of attributes) geometry.setAttribute(name, new T.BufferAttribute(array, size, norm));
   geometry.setIndex(new T.BufferAttribute(index, 1));
   geometry.boundingSphere = new T.Sphere(new T.Vector3(ball[0], ball[1], ball[2]), ball[3]);
   geometry.userData.bites = bites;
-  return { role, cast, geometry };
+  return { role, cast, geometry, yards, sills };
 }

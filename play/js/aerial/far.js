@@ -10,6 +10,8 @@
 // Haze: only here, from HAZE_FROM metres on, for the far city and (the veil) for ground that far away. Nearer ground is not
 // drawn over at all.
 import { growTree, foliageAtlas } from '../canopy.js';
+import { NEW_CITY } from '../which-city.js';
+import { treeCards, CARD_V, CARD_F } from '../tree-cards.js';
 import { SURF_U } from '../surfaces.js';
 import { atmosphere, DEPTH } from '../light.js';
 import { MAPS, KEYS, convert, margin, out } from './maps.js';
@@ -253,6 +255,30 @@ void main(){
   vec3 back = normalize(vec3(vSide.z, 0., -vSide.x)), n = normalize(vSide * p.x + vec3(0., p.y + .45, 0.) + back * .55);
   gl_FragColor = vec4(hazed(t.rgb / max(t.a, .05) * vTint * lightOn(n, vWorld) * (1.05 - .6 * uNight), vWorld), 1.);
 }`;
+const CARDS_V = VERT + CARD_V + `
+attribute vec2 at; attribute vec4 look; attribute float up;
+uniform float ownFrom2; uniform vec2 ownRange;
+${AMONG}
+varying vec3 vWorld, vNormal0, vTint; varying float vShare;
+void main(){
+  vec3 o = (modelMatrix * vec4(at.x / 6., up * 25.5, at.y / 6., 1.)).xyz; float d = distance(o.xz, cameraPosition.xz), id = float(gl_InstanceID);
+  bool own = id >= ownRange.x && id < ownRange.y || among(at / 6.);
+  if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
+  float size = look.x * 2.55, a = fract(id * .618034) * 6.2831853, s = sin(a), c = cos(a), kind = floor(look.y * 255. + .5);
+  mat3 turn = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vec3 toEye, p = treeCard((cameraPosition - o) * turn / size, position.xy, kind, false, toEye);
+  vec4 tree = treeSize[int(kind)];
+  vShare = own ? clamp((d - ownFrom2) / (ownFrom2 * .25), 0., 1.) : 1.;
+  vNormal0 = turn * ((p - vec3(0., tree.y, 0.)) / tree.w + toEye * .55 + vec3(0., .45, 0.));
+  vWorld = o + turn * p * size; vTint = vec3(look.z, look.w, look.z) * 255. / 180.;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); setDepth(gl_Position, 1.);
+}`;
+const CARDS_F = COMMON + CARD_F + `
+varying vec3 vWorld, vNormal0, vTint; varying float vShare;
+void main(){
+  if (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) >= vShare) discard;
+  vec4 t = treePixel();
+  gl_FragColor = vec4(hazed(t.rgb * vTint * lightOn(normalize(vNormal0), vWorld) * (1.05 - .6 * uNight), vWorld), 1.);
+}`;
 const LAMP_V = VERT + `
 attribute vec2 at; attribute float up; uniform float lampFrom, pixels; uniform vec2 ownRange; varying float vGlow; varying vec3 vWorld;
 ${AMONG}
@@ -393,7 +419,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     ring(true, haze + ' gl_FragDepth = farDepth(z + 12.);', { ...open, stencilFunc: T.EqualStencilFunc, depthFunc: T.AlwaysDepth, depthWrite: true }, -.59);
   }
 
-  function plants(part) {
+  function sidePicture() {
     // The three street trees, seen level from the side, on one small picture.
     const W = 4 * (mobile ? 84 : 168), H = mobile ? 168 : 336, target = new T.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     const stage = new T.Scene(), eye = new T.OrthographicCamera(0, 4 * 17, 16.8, -.2, -20, 20), map = foliageAtlas(T), made = [map];
@@ -403,10 +429,13 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(stage, eye); renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha);
     for (const g of made) g.dispose();
     u.crowns.value = target.texture;
+  }
+  function plants(part) {
+    if (!NEW_CITY) sidePicture();
     const p = part('treePos', Int16Array), g = new T.InstancedBufferGeometry(); g.setIndex(QUAD); g.instanceCount = p.length / 2;
     g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setAttribute('at', new T.InstancedBufferAttribute(p.slice(), 2)); g.setAttribute('look', new T.InstancedBufferAttribute(part('treeLook', Uint8Array).slice(), 4, true)); g.setAttribute('up', new T.InstancedBufferAttribute(part('treeUp', Uint8Array).slice(), 1, true));
-    parts.trees = add(null, g, shader(TREE_V, TREE_F, { side: T.DoubleSide })); parts.trees.frustumCulled = false;
+    parts.trees = add(null, g, NEW_CITY ? shader(CARDS_V, CARDS_F, { side: T.DoubleSide }, { ...u, ...treeCards(T, renderer, mobile).uniforms }) : shader(TREE_V, TREE_F, { side: T.DoubleSide })); parts.trees.frustumCulled = false;
     const q = new T.BufferGeometry(), spots = new T.BufferAttribute(part('lampPos', Int16Array).slice(), 2); q.setAttribute('at', spots); q.setAttribute('position', spots); q.setAttribute('up', new T.BufferAttribute(part('lampUp', Uint8Array).slice(), 1, true)); q.boundingSphere = new T.Sphere(new T.Vector3(), 6e4);
     parts.lamps = new T.Points(q, shader(LAMP_V, LAMP_F, { blending: T.AdditiveBlending, transparent: true, depthWrite: false }, lampU)); parts.lamps.frustumCulled = false; root.add(parts.lamps);
   }

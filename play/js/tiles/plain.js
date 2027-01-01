@@ -27,7 +27,7 @@ export function plainMaterial(T) {
         float on=mix(occ*.85,step(1.-occ,variation),filterWeight);
         float tall=smoothstep(22.,60.,vMass.y)*step(.4,fract(bs*9.7));
         vec3 lampC=mix(mix(vec3(1.,.58,.27),vec3(1.,.77,.5),fract(bs*5.3)),vec3(.86,.94,1.),tall);
-        totalEmissiveRadiance+=lampC*uNight*.45*opening*on*(1.-roof)*step(.3,1.-roof);
+        totalEmissiveRadiance+=lampC*uNight*(.45+.21*uNight*filterWeight)*opening*on*(1.-roof);
       }`);
   };
   return material;

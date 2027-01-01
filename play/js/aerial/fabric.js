@@ -465,21 +465,32 @@ function block(k, R, F, seed, ctx, y0, P) {
   if (baseH) k.prism(ring, y0, y0 + baseH, (i, p, q) => (len(sub(q, p)) > 6 && fac(i) ? (F.lit ? { ...shop(F, r), glass: blend(F.glass, '#8fa5b2', .4), refl: .42 } : shop(F, r)) : { ...F, floor: baseH, win: [.34, .6], bay: F.bay }), false);
   // yA may be above y0 + baseH when rounding left a taller ground storey
   if (yA > y0 + baseH + .01) k.prism(ring, y0 + baseH, yA, { ...F, win: [.34, .6] }, false);
+  const facade = k.stones && k.batches.facade, firstWall = facade?.p.length;
   k.prism(ring, yA, y1, F, false);
   const stone = F.trim ? blend(F.wall, F.trim, .55) : tone(F.wall, 1.12);   // trim: brick blocks (data mode) get a cream stone band and cornice, not a brighter red
   // Match the actual fitted window grid, including short end bays. The
   // middle-distance shader already carries the recesses and divided lights.
-  if (P.detail && !lod && !noBase && !k.mobile) {
+  if (P.detail && !lod && !noBase && (!k.mobile || k.stones)) {
     const trim = P.detail.trim;
+    let vertex = firstWall;
     for(let i=0;i<n;i++) {
       const a=ring[i], b=ring[(i+1)%n], w=len(sub(b,a));
       if(w<2.45 || !fac(i)) continue;
+      let instanced = false;
+      if (facade) {
+        while (vertex < facade.p.length && (facade.p[vertex] !== a[0] || facade.p[vertex+2] !== a[1])) vertex += 12;
+        if (vertex < facade.p.length) {
+          k.stones.push([vertex / 3, trim, k.mobile && !baseH ? 1 : 0]);
+          instanced = true;
+        }
+      }
+      if (k.mobile || instanced && (!P.detail.loft || !baseH)) continue;
       const pitch=w/Math.max(1,Math.round(w/F.bay)), dx=(b[0]-a[0])/w, dz=(b[1]-a[1])/w;
       const point=(u,d)=>[a[0]+dx*u-dz*d,a[1]+dz*u+dx*d];
       const h=(y1-yA)/nf, off=h*(1-F.win[1])*.5;
       for(let u=pitch/2;u<w;u+=pitch) {
         const r=pitch*F.win[0]*.5+.13;
-        for(let j=0;j<Math.min(nf,8);j++) {
+        if (!instanced) for(let j=0;j<Math.min(nf,8);j++) {
           const y=yA+j*h;
           for(const v of [y+off-.17,y+h-off])
             ledge(k,point(u-r,0),point(u+r,0),.13,v,v+.18,trim,{top:v<10});

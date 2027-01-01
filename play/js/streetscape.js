@@ -13,6 +13,7 @@ import { finish } from './steps.js';
 import { soften, reach, watch, REACH_V, eyeUniform } from './dissolve.js';
 import { narrowSteps } from './narrow.js';
 import { swap } from './street-share.js';
+import { cardShape, cardMaterial } from './tree-cards.js';
 
 const GONE = { fenway: [[600.4, -15.6]], civic: [[452, -190.5]], eastcambridge: [[-390.2, 324.3]], northend: [[111.8, 209.7]] };
 
@@ -346,12 +347,27 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     farWood: mk(tv.far.wood, M.bark, perVar[v], false), farLeaf: mk(tv.far.leaves, M.leaves, perVar[v], false, true),
   }));
   treeMesh.forEach(tm => { tm.nearLeaf.setColorAt(0, WHITE); });
+  if (opts.cards) {
+    const card = cardMaterial(THREE, sunDir);
+    treeMesh.forEach((tm, v) => { tm.card = mk(cardShape(THREE, v), card, perVar[v], false, true); tm.card.name = 'Tree cards'; tm.nearWood.name = 'Tree wood'; tm.nearLeaf.name = 'Tree leaves'; });
+  }
+  const sets = treeMesh.flatMap(tm => [[tm.nearWood, tm.nearLeaf], [tm.farWood, tm.farLeaf, ...(tm.card ? [tm.card] : [])]]);
+  const pool = (set, n) => {
+    const old = set[0].instanceMatrix, tint = set[1].instanceColor;
+    set[0].instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16).setUsage(THREE.DynamicDrawUsage);
+    if (old.count <= n) set[0].instanceMatrix.array.set(old.array);
+    const next = tint && new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    if (next && tint.count <= n) next.array.set(tint.array);
+    for (const m of set) { m.instanceMatrix = set[0].instanceMatrix; if (m.instanceColor) m.instanceColor = next; }
+  };
+  const room = (set, n) => { if (opts.cards && n >= set[0].instanceMatrix.count) pool(set, Math.max(64, n + 1, set[0].instanceMatrix.count * 2)); };
+  if (opts.cards) for (const set of sets) pool(set, 64);
   const sizes = treeVariants.map(tv => { const b = new THREE.Box3().setFromBufferAttribute(tv.near.leaves.attributes.position); return [b.max.y, Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z)]; });
-  const lead = treeMesh.map(() => 0);
+  const lead = treeMesh.map(() => 0), all = treeMesh.map(() => 0);
   for (const [v, tm] of treeMesh.entries()) for (const m of [tm.farWood, tm.farLeaf]) {
     let n = 0;
     m.castShadow = true;
-    m.onBeforeShadow = (r, o, c, sc) => { n = m.count; if (!sc.userData.wide) m.count = lead[v]; };
+    m.onBeforeShadow = (r, o, c, sc) => { n = m.count; if (!sc.userData.wide) m.count = lead[v]; else if (tm.card) m.count = all[v]; };
     m.onAfterShadow = () => { m.count = n; };
   }
   const lampGeo = makeLamp();
@@ -386,7 +402,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     bandsFor = key;
     for (const tm of treeMesh) {
       for (const m of [tm.nearWood, tm.nearLeaf]) reach(m.geometry, 0, 1, NEAR_TREE, SWAP);
-      for (const m of [tm.farWood, tm.farLeaf]) reach(m.geometry, NEAR_TREE, SWAP, treeEnd, treeEnd*.2);
+      for (const m of [tm.farWood, tm.farLeaf, tm.card]) if (m) reach(m.geometry, NEAR_TREE, SWAP, treeEnd, treeEnd*.2);
     }
     for (const m of [lampIron, lampGlass, halos]) reach(m.geometry, 0, 1, NEAR_LAMP, NEAR_LAMP*.28);
   }
@@ -416,16 +432,17 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
       const tm = treeMesh[t.v], near = d2 + up2 < nearTo;
       q.setFromAxisAngle(UPV, t.rot); sc.setScalar(t.s); pos.set(t.x, t.y, t.z); mtx.compose(pos, q, sc);
       colr.setRGB(t.tint[0], t.tint[1], t.tint[2]);
-      if (near) { tm.nearWood.setMatrixAt(tm.nearWood.count++, mtx); tm.nearLeaf.setMatrixAt(tm.nearLeaf.count, mtx); tm.nearLeaf.setColorAt(tm.nearLeaf.count++, colr); stats.nearTrees++; }
+      if (near) { room(sets[t.v*2], tm.nearWood.count); tm.nearWood.setMatrixAt(tm.nearWood.count++, mtx); if (!opts.cards) tm.nearLeaf.setMatrixAt(tm.nearLeaf.count, mtx); tm.nearLeaf.setColorAt(tm.nearLeaf.count++, colr); stats.nearTrees++; }
       if (d2 + up2 > farFrom) {
         let n = tm.farWood.count++;
+        room(sets[t.v*2 + 1], n); if (tm.card) tm.card.count++;
         tm.farLeaf.count++; stats.farTrees++;
         if (!near && !overview && inSharp(t.x-x, t.z-z, sizes[t.v][0]*t.s, sizes[t.v][1]*t.s, sun, flat)) {
           const k = lead[t.v]++;
-          if (k < n) for (const a of [tm.farWood.instanceMatrix, tm.farLeaf.instanceMatrix, tm.farLeaf.instanceColor]) a.array.copyWithin(n*a.itemSize, k*a.itemSize, (k + 1)*a.itemSize);
+          if (k < n) for (const a of new Set([tm.farWood.instanceMatrix, tm.farLeaf.instanceMatrix, tm.farLeaf.instanceColor])) a.array.copyWithin(n*a.itemSize, k*a.itemSize, (k + 1)*a.itemSize);
           n = k;
         }
-        tm.farWood.setMatrixAt(n, mtx); tm.farLeaf.setMatrixAt(n, mtx); tm.farLeaf.setColorAt(n, colr);
+        tm.farWood.setMatrixAt(n, mtx); if (!opts.cards) tm.farLeaf.setMatrixAt(n, mtx); tm.farLeaf.setColorAt(n, colr);
       }
     }
     if (up2 < lampTo) for (let i = 0; i < lamps.length; i++) {
@@ -437,6 +454,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     }
     stats.lampsShown = lampIron.count;
     for (let i = 0; i < batches.length; i++) uploadInstances(batches[i]);
+    if (opts.cards) treeMesh.forEach((tm, v) => { all[v] = tm.farWood.count; tm.farWood.count = tm.farLeaf.count = 0; });
     return true;
   }
   onTod('lamps:' + (opts.district || 'sim'), cur => {

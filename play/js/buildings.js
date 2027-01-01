@@ -82,6 +82,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
       g.setAttribute('uv', new THREE.BufferAttribute(this.u.slice(0, n * 2), 2));
       g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, n * 3), 3, true));
       g.setAttribute('surf', new THREE.BufferAttribute(this.s.slice(0, n), 1));
+      if (this.beds) g.userData.beds = this.beds;
       if(this.weather){
         const mask=new Uint8Array(n*4);
         for(let j=0;j<this.weather.length;j+=2)mask.set(this.weather[j+1],4*this.weather[j]);
@@ -758,7 +759,9 @@ export function* buildingSteps(THREE, world, opts = {}) {
         const hb = T.kit && (!e.fac || P.kind==='plain') && (e.ped || P.detail && e.fac || openWall(b, e)) ? Math.min(h0, h1) : base;   // rear and free side walls get windows
         if (hb > base) {
           const turn = -e.U[1] * e.N[0] + e.U[0] * e.N[1] < 0, [u, v] = turn ? [e.p1, e.p0] : [e.p0, e.p1];
+          const start = T.kit.batches.facade.p.length;
           T.kit.wall(u, v, base - SY, hb - SY, { wall: col, finish: col.k || 0, glass: '#39434a', refl: .22, bay: P.detail ? 2.48+P.seed%6*.2 : 2.9, floor: P.fh || 3.3, win: P.detail ? [.54, .65] : [.36, .52], recess: P.detail ? .47 : .14, bars: [0, 1], seed: P.seed % 17 });
+          if (T.kit.stones && P.detail && !P.wood && !e.ped && e.l >= 3 && hb-base >= 7 && T.kit.batches.facade.p.length > start) T.kit.stones.push([start / 3, P.detail.trim, 1]);
           if (hb >= H) return;
         }
         const pts = [[e.p0[0], hb, e.p0[1]], [e.p1[0], hb, e.p1[1]], [e.p1[0], h1, e.p1[1]]];
@@ -1299,6 +1302,12 @@ export function* buildingSteps(THREE, world, opts = {}) {
     if (F.nb) { nb.burnGarden(r, F, e, g); nb.forecourt(P, e, T, g); return; }
     if (g < 1.2) return;
     // garden bed and low iron fence on the property line
+    const gaps = [];
+    for (const {door, bay} of F.mods) {
+      if (door) gaps.push((door.u-1.14)/e.l, (door.u+1.14)/e.l, 1);
+      if (bay) gaps.push((bay.u0-.2)/e.l, (bay.u1+.2)/e.l, (bay.p+.18)/g);
+    }
+    (T.body.beds ||= []).push([T.body.count*3, gaps]);
     poly(T.body, [W(f, 0, 0, SY + 0.03), W(f, e.l, 0, SY + 0.03), W(f, e.l, g, SY + 0.03), W(f, 0, g, SY + 0.03)], UP, jit(GARDEN, r, 0.2));
     for (const {door} of F.mods) if (door && g > door.end) {
       const x = door.u;
@@ -1501,7 +1510,11 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
 
   const FULL = opts.raw ? 60000 : 24000;
-  const fresh = lod => ({ body: new GB(true), glass: new GB(false, lod === 1), iron: new GB(), shop: new GB(), sign: new GB(), kit: new Kit(THREE, lod, mobile) });
+  const fresh = lod => {
+    const kit = new Kit(THREE, lod, mobile);
+    if (opts.instancedTrim && lod === 0) kit.stones = [];
+    return { body: new GB(true), glass: new GB(false, lod === 1), iron: new GB(), shop: new GB(), sign: new GB(), kit };
+  };
   function start(t) {
     const g = new THREE.Group(); g.name = 'bt-' + t.tk + '-L' + t.want;
     return { tile: t, lod: t.want, next: 0, group: g, parts: [], made: [], ...fresh(t.want) };
@@ -1539,10 +1552,22 @@ export function* buildingSteps(THREE, world, opts = {}) {
       T.parts.push(g => { const m = new THREE.Mesh(cut(gb.geo()), mat()); m.castShadow = shadow; m.receiveShadow = true; g.add(m); stats.tris += gb.used / 3; });
     }
     const kit = T.kit;
-    if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); for (const m of g.children) if (m.isMesh && !m.isInstancedMesh) cut(m.geometry); stats.tris += kit.triangles; }); }
+    if (kit.triangles && (all || kit.triangles > FULL / 2)) { T.kit = next.kit; T.parts.push(g => { kit.build(air, g); for (const m of g.children) if (m.isMesh && !m.isInstancedMesh) cut(m.geometry); stats.tris += kit.triangles; return kit.stones; }); }
   }
   function assemble(T) {
-    const g = new THREE.Group(); T.parts.shift()(g); opts.onTile?.(g);
+    const g = new THREE.Group(), stones = T.parts.shift()(g); opts.onTile?.(g);
+    for (const m of g.children) if (m.geometry?.userData.beds) {
+      const p = m.geometry.attributes.position.array;
+      m.userData.yards = m.geometry.userData.beds.map(([i, gaps]) => [p.slice(i,i+12), gaps]);
+      delete m.geometry.userData.beds;
+    }
+    if (stones?.length) {
+      const m = g.getObjectByName('aerial-facade'), { position: p, cell } = m.geometry.attributes;
+      m.userData.sills = stones.map(([i, trim, first]) => [
+        p.getX(i), p.getY(i), p.getZ(i), p.getX(i+1), p.getY(i+1), p.getZ(i+1), p.getY(i+3)-p.getY(i),
+        cell.getX(i), cell.getY(i), cell.getZ(i), cell.getW(i), trim, first
+      ]);
+    }
     if (!opts.raw) T.loose = g.children.filter(m => m.isMesh && !m.isInstancedMesh);
     T.made.push(...g.children);
   }
@@ -1565,24 +1590,34 @@ export function* buildingSteps(THREE, world, opts = {}) {
     return Math.hypot(dx, dz);
   }
   // With `soft` the old version stays until the new one has dissolved in over it.
+  const yards = new Map();
   function apply(t, lod, buffers, soft = false) {
     t.settle?.();
     const old = t.obj, was = t.plain?.visible;
     if (old && t.lod === 1) blocks?.leave(t);
     t.obj = null;
     if (lod < 2) {
-      t.obj = buffers.group; group.add(t.obj);
+      t.obj = buffers.group;
+      if (lod === 0 && opts.trimTile) stats.tris += opts.trimTile(t.obj);
+      group.add(t.obj);
       for (const m of t.obj.children) if (m.userData.waits) { [m.geometry.drawRange.count, m.frustumCulled] = m.userData.waits; delete m.userData.waits; }
     }
     t.lod = lod;
     const obj = t.obj;
+    if (old) yards.delete(old);
+    if (lod === 0) {
+      for (const m of obj.children) if (m.userData.yards) {
+        if (!yards.has(obj)) yards.set(obj, []);
+        yards.get(obj).push(...m.userData.yards);
+      }
+    }
     if (t.plain) { t.plain.userData.detailed = lod !== 2; t.plain.visible = lod === 2; }
     const finish = () => {
       t.settle = null;
       if (old) {
         group.remove(old);
         for (const mesh of old.children) {
-          stats.tris -= corners(mesh.geometry) / 3;
+          stats.tris -= corners(mesh.geometry) / 3 * (mesh.isInstancedMesh ? mesh.count : 1);
           mesh.geometry.dispose();
         }
       }
@@ -1622,6 +1657,8 @@ export function* buildingSteps(THREE, world, opts = {}) {
       const T = { tile: t, lod: J.lod, group: g, made: [] };
       for (const q of made) {
         const m = new THREE.Mesh(q.geometry, materialOf(q.role));
+        if (q.yards) m.userData.yards = q.yards;
+        if (q.sills) m.userData.sills = q.sills;
         m.castShadow = q.cast; m.receiveShadow = true; if (q.role.startsWith('aerial-')) m.name = q.role;
         if (q.geometry.userData.pack) seat(m);
         stats.tris += corners(q.geometry) / 3;
@@ -1737,5 +1774,5 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   // Between builds, join one block of distant tiles per call to save draw calls.
   const settle = () => blocks?.join();
-  return { group, tiles: all, whole: b => whole(b, opts.district), update, setReach, settle, obstacles, stats, materials: M, plan, dispose, brief, begin, bake, roleOf };
+  return { group, yards, tiles: all, whole: b => whole(b, opts.district), update, setReach, settle, obstacles, stats, materials: M, plan, dispose, brief, begin, bake, roleOf };
 }
