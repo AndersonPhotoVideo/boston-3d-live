@@ -5,7 +5,7 @@ import { createStage } from './talk-stage.js';
 import { CLIPS } from './talk-clips.js';
 
 const { hypot, min, max, random, sin, cos, abs, atan2, PI } = Math, REST = 1200, PHONE = 1;
-const RANK = { gun: 5, shout: 5, hit: 4, dhit: 4, stolen: 4, bump: 3, nearmiss: 3, crash: 3, sidewalk: 3, dhorn: 3, dcut: 3, horn: 3, cop: 2, goose: 2, stare: 2, dblock: 2, win: 2, lose: 2, naked: 2, scene: 2 };
+const RANK = { gun: 5, shout: 5, hit: 4, dhit: 4, stolen: 4, bump: 3, nearmiss: 3, crash: 3, sidewalk: 3, dhorn: 3, dcut: 3, horn: 3, corner: 3, cop: 2, goose: 2, stare: 2, dblock: 2, win: 2, lose: 2, naked: 2, scene: 2 };
 const QUIET = { gun: 4, hit: 3, bump: 5, nearmiss: 7, crash: 9, sidewalk: 9, dhorn: 4, horn: 4, dcut: 13, dhit: 6, dblock: 16, stare: 26, cop: 22, goose: 25, naked: 30, drunk: 8, high: 8, win: 12, lose: 12, stolen: 8 };
 const LOUD = new Set(['gun', 'shout', 'hit', 'dhit', 'stolen', 'bump', 'nearmiss', 'crash', 'sidewalk', 'dhorn', 'dcut', 'horn', 'dblock', 'dpass', 'names', 'venue', 'win', 'naked']);
 const WHERE = { eastcambridge: 'kendall', northeastern: 'college' }, CAMPUS = new Set(['kendall', 'northeastern', 'fenway', 'eastcambridge', 'backbay', 'cambridgeport']), SIGHTS = new Set(['common', 'northend', 'backbay', 'charlestown', 'civic', 'beacon']);
@@ -45,9 +45,9 @@ export function create(G) {
   const story = () => scene || G.busy === 'cut' || !!(box ||= document.getElementById('g-say')) && !box.hidden || other > 0 && other < 14 && ours <= 0;
   const quiet = () => !cfg.on || story() || !!(G.mods.chaos?.kit?.scene || G.mods.chaos?.kit?.says) || (G.mods.ui?.screen || 'play') !== 'play';
 
-  function start(line, mouths, { why = line.tag, behind = false, near = false, from = 0 } = {}) {
-    const cap = near ? cfg.bubbles && !!G.mods.ui?.chatty && !document.body.classList.contains('armed') && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
-    now = { line, mouths, why, cap, behind, turn: from - 1, t: 0, bubble: null, clip: null, rank: RANK[line.tag] || 1, kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
+  function start(line, mouths, { why = line.tag, behind = false, near = false, always = false, from = 0 } = {}) {
+    const cap = near ? cfg.bubbles && (always || !!G.mods.ui?.chatty && !document.body.classList.contains('armed')) && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
+    now = { line, mouths, why, cap, always, behind, turn: from - 1, t: 0, bubble: null, clip: null, rank: RANK[line.tag] || 1, kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
     for (const m of mouths) if (m.o && typeof m.o === 'object') tired.set(m.o, G.time);
     turn(); return line.key;
   }
@@ -65,7 +65,7 @@ export function create(G) {
   function follow() {
     const n = now, p = n.p; n.who.at(p); const dx = p.x - G.me.x, dz = p.z - G.me.z, d = hypot(dx, dz), e = G.camera.matrixWorld.elements, k = max(1, hypot(p.x - e[12], p.z - e[14]));
     hear = min(1, 7 / (7 + max(0, d - 3))) * max(0, 1 - d / 60); sound = max(-.85, min(.85, ((p.x - e[12]) * e[0] + (p.z - e[14]) * e[2]) / k));
-    n.clip?.place(hear, sound); if (n.bubble) { capped = G.time; if (d > 20 || (G.mods.ui?.heat || 0) >= 2 || document.body.classList.contains('armed')) { bubbles.hide(n.bubble); n.bubble = null; } else bubbles.move(n.bubble, p.x, p.y, p.z); } return d;
+    n.clip?.place(hear, sound); if (n.bubble) { capped = G.time; if (d > (n.always ? 30 : 20) || !n.always && ((G.mods.ui?.heat || 0) >= 2 || document.body.classList.contains('armed'))) { bubbles.hide(n.bubble); n.bubble = null; } else bubbles.move(n.bubble, p.x, p.y, p.z); } return d;
   }
   function stop(fade = .15, done = false) {
     const n = now; if (!n) return; now = null; if (!done) { n.clip?.stop(fade); stage.cut(n.line, n.turn); } bubbles.hide(n.bubble); for (const m of n.mouths) if (m.person) { m.o.say = 0; m.o.tel = false; } else if (m.o?.staged && !m.o.freed) m.o.play('idle'); gap = n.rank > 2 ? .9 : 2.2; next = max(next, 13 + random() * 9);
@@ -171,7 +171,7 @@ export function create(G) {
   for (const e of ['quit', 'explore']) G.on(e, () => stop(.1));
 
   return {
-    bark, say, log, cfg, lines: by, voice, get now() { return now && { key: now.line.key, tag: now.line.tag, turn: now.turn, why: now.why }; }, hush: () => stop(.12), overhear: () => stroll(), said, stage, mouth, start,
+    bark, say, log, cfg, lines: by, voice, get now() { return now && { key: now.line.key, tag: now.line.tag, turn: now.turn, why: now.why, rank: now.rank }; }, hush: () => stop(.12), overhear: () => stroll(), said, stage, mouth, start, quiet,
     update(dt) {
       if (!cfg.on) { if (now) stop(); return; } if (G.mods.ui && G.mods.ui.screen !== 'play') { if (now) stop(.1); return; } voice.load(); ours = max(0, ours - dt); other = G.mods.sound?.talking ? other + dt : 0; const hush = quiet(); stage.update(dt, !hush && gap <= 0 && !G.mods.chaos?.kit?.says && !replying(), !!now); if (hush) { if (now) stop(.12); next = max(next, 7); return; }
       gap = max(0, gap - dt); next -= dt;

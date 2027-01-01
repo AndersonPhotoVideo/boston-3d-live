@@ -1,6 +1,7 @@
 import { skinMaterial, skinMesh, kit, figureShells, sculptSteps } from './cast-skin.js';
 import { faces, BROW as BROW_ } from './cast-face.js';
 import { share } from '../squeeze.js';
+import { folkWear, LOOKS as FOLK } from './corner-folk-wear.js';
 
 const TORSO = [0, 1, 2], UP = [5, 8], FORE = [6, 9], HAND = [7, 10], THIGH = [11, 15], SHIN = [12, 16], FOOT = [13, 14, 17, 18], NECK = 3, HEAD = 4, { sin, cos, min, max, abs, hypot, sqrt, PI } = Math;
 const PINK = 0xe79a93, NAVY = 0x243560, POLO = 0xd9788a, KHAKI = 0xb7a27c;
@@ -35,12 +36,13 @@ export const LOOKS = {
   student: { name: 'Student', fig: 'f2', wear: 'plain' },
 };
 for (const [k, l] of Object.entries(LOOKS)) l.key = k;
+Object.assign(LOOKS, FOLK);
 
-const CELLS = { thirteen: [.25,.024,.43,.22], ny: [.02,.04,.22,.24], worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42] };
+const CELLS = { thirteen: [.25,.024,.43,.22], ny: [.02,.04,.22,.24], worth: [.02, .80, .98, .96], police: [.02, .62, .60, .78], star: [.64, .60, .82, .78], security: [.02, .46, .70, .60], shamrock: [.84, .60, .99, .75], crest: [.74, .42, .92, .58], joe: [.02, .28, .42, .44], larry: [.46, .26, .98, .42], train1: [.46, .13, .98, .24], train2: [.46, .02, .98, .13] };
 function atlas(T) {
   const c = document.createElement('canvas'), S = 1024; c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, S - 12, 12, 12); g.textAlign = 'center'; g.textBaseline = 'middle';
   const word = (id, text, font) => { const r = CELLS[id], w = (r[2] - r[0]) * S; g.font = font; const m = g.measureText(text).width; g.save(); g.translate((r[0] + r[2]) / 2 * S, (1 - (r[1] + r[3]) / 2) * S); g.scale(min(1, w * .96 / m), 1); g.fillText(text, 0, 0); g.restore(); };
-  word('ny','NY','900 170px Georgia, serif'); word('worth', 'WORTHINGTON', '800 150px Georgia, serif'); word('police', 'POLICE', '900 150px Arial, sans-serif'); word('security', 'SECURITY', '900 140px Arial, sans-serif'); word('joe', "Mug o' Joe's", 'italic 800 110px Georgia, serif'); word('larry', 'EAT ME', '900 160px Arial, sans-serif');
+  word('ny','NY','900 170px Georgia, serif'); word('train1', 'THERE IS ONLY', '700 92px "Comic Sans MS", "Chalkboard SE", sans-serif'); word('train2', 'ONE TRAIN', '700 98px "Comic Sans MS", "Chalkboard SE", sans-serif'); word('worth', 'WORTHINGTON', '800 150px Georgia, serif'); word('police', 'POLICE', '900 150px Arial, sans-serif'); word('security', 'SECURITY', '900 140px Arial, sans-serif'); word('joe', "Mug o' Joe's", 'italic 800 110px Georgia, serif'); word('larry', 'EAT ME', '900 160px Arial, sans-serif');
   const mid = id => [(CELLS[id][0] + CELLS[id][2]) / 2 * S, (1 - (CELLS[id][1] + CELLS[id][3]) / 2) * S, (CELLS[id][2] - CELLS[id][0]) / 2 * S];
   {
     const [x,y,r]=mid('thirteen')
@@ -322,6 +324,8 @@ export function dressing(T, D, mobile) {
     tourist(M) { return [look(M), dome(M, 0xe8dcc0, { y: .040 }), hat(M, [[1, .008], [1.5, -.018], [1.5, -.010], [1, .018]], 0xe8dcc0, M.eye + .042, { out: .008 }), box(.13, .09, .07, 0x17181c, 1, { at: [0, M.waist + .17, M.cut(M.waist + .17, [1, 2], .03, .09).z0 - .05] }), tube(.034, .038, .06, 0x0d0e11, 1, { at: [0, M.waist + .17, M.cut(M.waist + .17, [1, 2], .03, .09).z0 - .11], turn: [PI / 2, 0, 0] }), sling(M, s => [[s * .06, M.waist + .20, M.cut(M.waist + .2, [1, 2], .03, .09).z0 - .03], [s * .085, M.sho - .06]], .006, 0xd8463a)]; },
   };
 
+  Object.assign(WEAR, folkWear({ T, K, shell, look, skirt, hat, dome, brim, front, strip, collar, boots, belt, veil, beard, tash, tintOf, aimed, cells: CELLS, above, below }));
+
   const TONE = { m1: 0xaf7871, f1: 0xb88066, m2: 0x945f52, f2: 0xaa8479, m3: 0x65534e, f3: 0xaf6f71, m4: 0x845344, f4: 0xa0766c, m5: 0xb58a76, m6: 0xb08181 };
   const PROPS = {
     larry(M) {
@@ -394,6 +398,6 @@ export function dressing(T, D, mobile) {
     clear() { if (queue.length) make(mobile ? 1.5 : 3); for (const s of sets.values()) s.mesh?.clear(); },
     show(def, prop, row, face) { wearOf(def)?.mesh?.add(row, face); if (prop) propOf(def, prop)?.mesh?.add(row); },
     hold(def, prop, row) { if (prop && prop !== 'fists') propOf(def, prop)?.mesh?.add(row); },
-    flush() { for (const s of sets.values()) s.mesh?.flush(); }, get waiting() { return queue.length; }, finish() { while (queue.length) make(1e9); },
+    ready: key => !!sets.get(key)?.mesh, flush() { for (const s of sets.values()) s.mesh?.flush(); }, get waiting() { return queue.length; }, finish() { while (queue.length) make(1e9); },
   };
 }

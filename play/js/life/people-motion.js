@@ -242,10 +242,10 @@ export function pose(a, B, out, o) {
     let d = sqrt(dx * dx + dy * dy + dz * dz); const far = (g.th + g.sn) * .9985; if (d > far) { const f = far / d; dx *= f; dy *= f; dz *= f; d = far; }
     if (fine) { const m = ((a.leg ||= [note(), note()])[s]); if (!a.up[s]) keepLeg(m, g, hz - A[k + 2], hy - A[k + 1], A[k + 4], a.dt); }
     const c = sat((g.th * g.th + d * d - g.sn * g.sn) / (2 * g.th * d)), x = g.th * c, y = g.th * sqrt(1 - c * c), ux = dx / d, uy = dy / d, uz = dz / d;
-    let fx = sin(aim * .7) + (s ? .04 : -.04), fy = 0, fz = -cos(aim * .7); const f = fx * ux + fy * uy + fz * uz; fx -= f * ux; fy -= f * uy; fz -= f * uz; const l = 1 / (hypot(fx, fy, fz) || 1);
+    let fx = sin(aim * .7) + (s ? .04 : -.04), fy = a.kneeUp || 0, fz = -cos(aim * .7); const f = fx * ux + fy * uy + fz * uz; fx -= f * ux; fy -= f * uy; fz -= f * uz; const l = 1 / (hypot(fx, fy, fz) || 1);
     const kx = hx + ux * x + fx * l * y, ky = hy + uy * x + fy * l * y, kz = hz + uz * x + fz * l * y, bx = -sin(aim * .7), bz = cos(aim * .7);
-    limb(b, B, kx - hx, ky - hy, kz - hz, bx, .0, bz); P[b * 3 + 3] = kx; P[b * 3 + 4] = ky; P[b * 3 + 5] = kz;
-    limb(b + 1, B, hx + dx - kx, hy + dy - ky, hz + dz - kz, bx, .0, bz); P[b * 3 + 6] = hx + dx; P[b * 3 + 7] = hy + dy; P[b * 3 + 8] = hz + dz;
+    limb(b, B, kx - hx, ky - hy, kz - hz, bx, a.kneeUp ? -7 : .0, bz); P[b * 3 + 3] = kx; P[b * 3 + 4] = ky; P[b * 3 + 5] = kz;
+    limb(b + 1, B, hx + dx - kx, hy + dy - ky, hz + dz - kz, bx, a.kneeUp ? -.3 : .0, bz); P[b * 3 + 6] = hx + dx; P[b * 3 + 7] = hy + dy; P[b * 3 + 8] = hz + dz;
     turnAbout(b + 2, -yaw, A[k + 4], g.yaw); hang(b + 3, b + 2); turnAbout(b + 3, -yaw, A[k + 5], g.yaw);
   }
   // arms: swing against the legs, or reach for something

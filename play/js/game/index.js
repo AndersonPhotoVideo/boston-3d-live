@@ -1,6 +1,6 @@
 import { convert, KEYS, MAPS, within } from '../aerial/maps.js';
 
-const MODULES = ['sky', 'sound', 'ui', 'cast', 'motors', 'garage', 'law', 'places', 'story', 'hustle', 'chaos', 'talk'];
+const MODULES = ['sky', 'sound', 'ui', 'cast', 'motors', 'garage', 'law', 'places', 'story', 'hustle', 'chaos', 'talk', 'corner-folk'];
 import { BLANK, SAVE as SLOT, TEST } from '../tour.js';
 
 export async function createGame(host) {

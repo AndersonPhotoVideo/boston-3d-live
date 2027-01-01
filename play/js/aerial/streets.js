@@ -5,6 +5,8 @@ import { summerStreet } from './summer-street-plan.js';
 import { boylston } from './fenway-boylston-plan.js';
 import { hancockEnd, arlingtonEnd, parkEnd, theatreEnd } from './stuart-plan.js';
 import { huntington } from './huntington-plan.js';
+import { causeway } from './causeway-plan.js';
+import { north, south } from './congress-plan.js';
 
 const streets = [
   ['beacon', cambridge],
@@ -13,6 +15,9 @@ const streets = [
   ['fenway', boylston],
   ...[hancockEnd, arlingtonEnd, parkEnd, theatreEnd].map(s => ['common', s]),
   ['fenway', huntington],
+  ['zakim', causeway],
+  ['civic', north],
+  ['civic', south],
 ];
 
 export const streetTrees = streets.flatMap(([home, s]) => s.trees.map(t => { const [x, z] = convert(home, 'common', t.x, t.z), [a, b] = convert(home, 'common', t.x + 1, t.z); return { ...t, x, z, rot: t.rot - Math.atan2(b - z, a - x) }; }));
