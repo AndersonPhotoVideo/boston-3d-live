@@ -32,6 +32,8 @@ export function createCity(G, { cfg, state }) {
     open.connect(veil); veil.connect(bus); room.connect(bus); bus.connect(master);
   }
 
+  function reset() { ctx = null; layers.clear(); passing.length = 0; live.clear(); echo = wet = null; level = 0; }
+
   function get(name) {
     let e = store.get(name); if (e) { e.used = clock; return e; }
     e = { name, used: clock, buf: null, secs: 0, onsets: null }; store.set(name, e);
@@ -201,5 +203,5 @@ export function createCity(G, { cfg, state }) {
   G.on('pause', on => { if (!ctx) return; level = 0; to(bus.gain, 0, .08); if (on) quiet(); else senseIn = 0; });
   G.on('home', () => { strode = null; senseIn = min(senseIn, .05); });
 
-  return { start, update, dip() { dipped = clock + .8; }, get near() { return near; }, stats, get levels() { return Object.fromEntries([...layers].map(([k, l]) => [k, +l.want.toFixed(3)])); }, get secs() { let n = hum ? hum.duration : 0; for (const e of store.values()) n += e.secs; return n; }, get playing() { return live.size; }, get bus() { return bus; }, get nodes() { return { layers, open, room, passing }; }, force(name) { return EVENTS[name].go(); } };
+  return { start, reset, update, dip() { dipped = clock + .8; }, get near() { return near; }, stats, get levels() { return Object.fromEntries([...layers].map(([k, l]) => [k, +l.want.toFixed(3)])); }, get secs() { let n = hum ? hum.duration : 0; for (const e of store.values()) n += e.secs; return n; }, get playing() { return live.size; }, get bus() { return bus; }, get nodes() { return { layers, open, room, passing }; }, force(name) { return EVENTS[name].go(); } };
 }

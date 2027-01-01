@@ -40,7 +40,7 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   // The sound of a shot: a crack of noise over a short falling thump.
   let ctx = null, noise = null;
   function wake() {
-    if (ctx) return ctx.state === 'suspended' && ctx.resume();
+    if (ctx) return ctx.state !== 'running' && ctx.resume().catch(() => {});
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     ctx = new A(); noise = ctx.createBuffer(1, ctx.sampleRate * .6, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }

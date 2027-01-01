@@ -15,10 +15,20 @@ export function create(G) {
   let ctx = null, master, fx, tune, hiss, muffled = false, wanted = null, playing = null, talking = 0, line = null;
   const loops = new Set(), shelf = createShelf(G, () => ctx), city = createCity(G, { cfg, state: () => ({ on: cfg.on, talking: talking > 0, aired, muffled }) });
 
+  let heard = -1, stuck = 0, retry = 0, revived = 0;
+  function lose() {
+    const old = ctx; for (const l of loops) l.lose(); try { playing?.stop(); } catch {} playing = null; line = null; talking = 0; city.reset(); ctx = null; heard = -1; stuck = 0; revived++; if (old.state !== 'closed') old.close().catch(() => {});
+  }
+  function guard(dt) {
+    if (!ctx || document.hidden) return; if (ctx.currentTime !== heard) { heard = ctx.currentTime; stuck = 0; return; }
+    stuck += dt; if ((retry -= dt) > 0 || ctx.state === 'closed') return; retry = 1; ctx.resume().catch(() => {});
+  }
   function wake() {
+    if (ctx && (ctx.state === 'closed' || stuck > 3 && ctx.currentTime === heard)) lose();
     if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; }
     const A = window.AudioContext || window.webkitAudioContext; if (!A || navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
     try {
+      if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch {}
       ctx = new A({ latencyHint: 'interactive' });
       const squash = ctx.createDynamicsCompressor(); squash.threshold.value = -16; squash.ratio.value = 5; squash.attack.value = .004; squash.release.value = .16;
       master = ctx.createGain(); fx = ctx.createGain(); tune = ctx.createGain(); fx.connect(master); tune.connect(master); master.connect(squash); squash.connect(ctx.destination);
@@ -115,7 +125,7 @@ export function create(G) {
     crowd(out, stop) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; s.playbackRate.value = .6; f.type = 'bandpass'; f.frequency.value = 560; f.Q.value = 1.1; g.gain.value = .35; s.connect(f); f.connect(g); g.connect(out); stop.push(s); },
   };
   function loop(name, { at = null, vol = 1 } = {}) {
-    let node = null, over = false; const l = { at, level: vol, start() { if (node || over || !ctx) return; const { g, pan } = seat(this.at, 0), stop = []; (DRONE[name] || DRONE.crowd)(g, stop); for (const s of stop) { s.start(); } node = { g, pan, stop }; this.tune(); }, tune() { if (!node) return; const [a, p] = ear(this.at), t = ctx.currentTime; node.g.gain.setTargetAtTime(a * this.level * (G.paused ? 0 : 1), t, .04); node.pan?.pan.setTargetAtTime(p, t, .08); } };
+    let node = null, over = false; const l = { at, level: vol, lose() { node = null; }, start() { if (node || over || !ctx) return; const { g, pan } = seat(this.at, 0), stop = []; (DRONE[name] || DRONE.crowd)(g, stop); for (const s of stop) { s.start(); } node = { g, pan, stop }; this.tune(); }, tune() { if (!node) return; const [a, p] = ear(this.at), t = ctx.currentTime; node.g.gain.setTargetAtTime(a * this.level * (G.paused ? 0 : 1), t, .04); node.pan?.pan.setTargetAtTime(p, t, .08); } };
     loops.add(l); if (cfg.on && wake()) l.start();
     return { move(s) { l.at = s; }, vol(v) { l.level = v; l.tune(); }, stop() { if (over) return; over = true; loops.delete(l); if (!node) return; const n = node; n.g.gain.setTargetAtTime(0, ctx.currentTime, .03); setTimeout(() => { for (const s of n.stop) try { s.stop(); } catch {} n.g.disconnect(); }, 220); } };
   }
@@ -162,10 +172,10 @@ export function create(G) {
   G.on('pause', on => { for (const l of loops) l.tune(); if (on) synth?.pause?.(); else synth?.resume?.(); if (line?.buf) { if (on) cut(line); else if (!line.src) roll(line); } if (G.me.car) { G.session?.hush?.(on); if (!on && playing && !aired) G.session?.tunes?.(false); } });
   let beat = 0;
   function update(dt) {
-    city.update(dt);
+    guard(dt); city.update(dt);
     if (line?.secs && !line.buf && (line.wait += dt) > PATIENCE) robot(line.text, line.who);
     if (talking > 0 && !line?.on) { talking -= dt; if (talking <= 0) { talking = 0; apply(); } }
     if (!ctx || (beat -= dt) > 0) return; beat = .07; for (const l of loops) { l.start(); l.tune(); }
   }
-  return { play, loop, music, speak, mouth, hush, apply, update, speaking: t => !!(line?.on && line.text === t), aloud: t => !!(line?.on && line.text === t && (!line.secs || line.src)), get tapes() { return shelf; }, get city() { return city; }, get talking() { return talking > 0; }, quiet(v) { muffled = v; apply(); }, names: Object.keys(KIT), get now() { return wanted; }, get awake() { return ctx?.state === 'running'; }, get bus() { return ctx && { ctx, fx, out: master }; } };
+  return { play, loop, music, speak, mouth, hush, apply, update, speaking: t => !!(line?.on && line.text === t), aloud: t => !!(line?.on && line.text === t && (!line.secs || line.src)), get tapes() { return shelf; }, get city() { return city; }, get talking() { return talking > 0; }, quiet(v) { muffled = v; apply(); }, names: Object.keys(KIT), get now() { return wanted; }, get revived() { return revived; }, get awake() { return ctx?.state === 'running'; }, get bus() { return ctx && { ctx, fx, out: master }; } };
 }

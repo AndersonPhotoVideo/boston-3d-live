@@ -514,6 +514,10 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   function audioUnlock() {
     if (!active) return;
     try {
+      if (audio.started && (audio.ctx.state === 'closed' || audio.stuck > 180 && audio.ctx.currentTime === audio.heard)) {
+        if (audio.ctx.state !== 'closed') audio.ctx.close().catch(() => {});
+        audio.started = false; audio.v8 = audio.engine = null; audio.stuck = 0; if (rig) rig.engine = null;
+      }
       if (!audio.started) {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         audio.ctx = ctx;
@@ -544,7 +548,8 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
         noise.start();
         audio.started = true;
       }
-      if (audio.ctx.state === 'suspended') audio.ctx.resume();
+      audio.hushed = false;
+      if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
     } catch (e) { /* no audio device */ }
   }
   function voice() {
@@ -609,6 +614,8 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   function updateAudio() {
     if (!audio.started || !active) return;
     const ctx = audio.ctx;
+    if (ctx.currentTime !== audio.heard) { audio.heard = ctx.currentTime; audio.stuck = 0; }
+    else if (!audio.hushed && !document.hidden && (audio.stuck = (audio.stuck || 0) + 1) % 60 === 0 && ctx.state !== 'closed') ctx.resume().catch(() => {});
     const own = audio.engine;
     if (own) audio.engine.update(car.rpm * (typeof spec?.voice === 'number' ? spec.voice : 1), input.throttle, clamp(car.rpm / V.redline, 0, 1), car.shiftT > 0);
     let f = Math.max(24, car.rpm / 60 * 3 * 2);
@@ -786,7 +793,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     return { rig: old, at: from };
   }
   return {
-    tunes: radioPower, hush(on) { radioPower(!on); if (audio.ctx) on ? audio.ctx.suspend() : audio.ctx.resume(); },
+    tunes: radioPower, hush(on) { audio.hushed = on; radioPower(!on); if (audio.ctx) on ? audio.ctx.suspend() : audio.ctx.resume(); },
     enter, exit, adopt, step, idle, swap, drop, stand, unpark, disown() { if (parked) parked.dead = true; }, ground, snapChase, resetRoad,
     get hook() { return hook; }, set hook(h) { hook = h; },
     get rig() { return rig; }, get outline() { return outline; }, get active() { return active; }, get camMode() { return camMode; },
