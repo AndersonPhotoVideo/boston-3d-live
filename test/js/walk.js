@@ -143,7 +143,7 @@ const far=createFar(T,scene,{mobile,light,post,renderer});   // the rest of the 
 far.load();
 const flyovers=createFlyovers(T,{mobile,light});scene.add(flyovers.root);
 const bridges=createBridges(T,{mobile,light}),fleet=createBoats(T,{mobile,light});   // over and on the Charles
-scene.add(bridges.root,fleet.root);far.mirror.add(bridges.mirror,fleet.mirror);
+scene.add(bridges.root,fleet.root);far.mirror.add(bridges.mirror,fleet.mirror);far.afloat={bridges:bridges.root,fleet:fleet.root};
 for(const o of [flyovers.root,bridges.root,fleet.root,far.root])still(o);
 let small;   // docks, boats and canopies for the whole city
 post.resize();hook(renderer,camera);
@@ -935,7 +935,7 @@ async function go(id,wheel){
   progress(.93,'Raising the skyline');
   await far.load();
   if(single)city.enter();
-  small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});still(small.root);
+  small??=await createSmall(T,scene,{mobile,wire:g=>light.wire(g)});still(small.root);far.afloat.docks=small.root;
   small.enter(key);
   const detail=!active&&id==='trinity'&&params.get('detail');
   active=id;named=null;

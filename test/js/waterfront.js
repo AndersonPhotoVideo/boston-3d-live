@@ -200,7 +200,7 @@ export function* waterfront(world,data,group){
     yield;
   }
   world.recordShore?.(contacts,bridge);
-  world.updateWater=connectWater(world,contacts);
+  connectWater(world);
   return waterTest(data,bridge,parks);
 }
 
@@ -267,24 +267,6 @@ export function reflection(renderer,world,camera,light,mobile,key='',beyond=null
   skyDome.scale.setScalar(1500);skyDome.frustumCulled=false;skyDome.renderOrder=-10;skyDome.visible=false;scene.add(skyDome);
   const heroProxies=new Map(),heroMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,color:0xa6b6c9});
   function mirrorHeroes(){
-    if(world.reflectors){
-      for(const proxy of heroProxies.values())proxy.visible=false;
-      world.reflectors((mesh,kind)=>{
-        let proxy=heroProxies.get(mesh);
-        if(!proxy){
-          proxy=new T.Mesh(mesh.geometry,kind==='building'?mat:kind==='shore'?shore:heroMat);
-          proxy.matrixAutoUpdate=false;
-          heroProxies.set(mesh,proxy);
-          scene.add(proxy);
-        }
-        proxy.visible=true;
-        proxy.geometry=mesh.geometry;
-        proxy.matrix.copy(mesh.matrixWorld);
-        proxy.matrixWorldNeedsUpdate=true;
-      });
-      for(const [mesh,proxy] of heroProxies)if(!proxy.visible){scene.remove(proxy);heroProxies.delete(mesh);}
-      return;
-    }
     const heroes=world.heroes;
     if(!heroes)return;
     heroes.group.updateMatrixWorld(true);
@@ -311,12 +293,11 @@ export function reflection(renderer,world,camera,light,mobile,key='',beyond=null
   // lively: things move in the reflection, so draw it again every few frames even if you stand still.
   let since=0, turn=false;
   function refresh(active,lively=false){
-    world.updateWater(camera.position,mobile);
     const centre=world.gardenCentre;
     const garden=centre && Math.hypot(camera.position.x-centre.x,camera.position.z-centre.z)<130;
     const pc=world.poolCentre,pool=!!pc && Math.hypot(camera.position.x-pc.x,camera.position.z-pc.z)<260;
     if(!active && !garden && !pool && camera.position.y<40){u.hasMirror.value=false;return;}
-    u.hasMirror.value=true;
+    u.hasMirror.value=true;u.mirrorSky.value=0;u.mirrorShare.value=1;u.mirrorDepth.value=null;u.mirrorLevel.value=garden||pool?-.3:-.6;
     camera.getWorldDirection(dir);
     const built=world.heroes?world.heroes.triangles:0,fresh=built!==lastBuilt;lastBuilt=built;
     if(!fresh&&target&&u.mirrorMap.value===target.texture&&light.rest&&(turn=!turn))return;

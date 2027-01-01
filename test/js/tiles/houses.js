@@ -2,6 +2,7 @@ import { fixed } from '../still.js';
 import * as T from 'three';
 import { decode,packShell } from './pages.js';
 import { plainMaterial } from './plain.js';
+import { stoneTrim } from './stone-trim.js';
 import { createChinatown } from '../chinatown.js';
 import { buildingSteps } from '../buildings.js';
 import { createHelper } from './helper.js';
@@ -55,7 +56,8 @@ async function input(key) {
 
 export async function houses(scene,light,mobile,post,renderer) {
   const keys=await (await fetch('data/tiles/houses/index.json')).json();
-  const helpers=Array.from({length:mobile?1:2},()=>createHelper(mobile));
+  const helpers=Array.from({length:mobile?1:2},()=>createHelper(mobile,true));
+  const trimTile=stoneTrim(T,mobile,light);
   const plain=plainMaterial(T),aerial=createMaterials(T,mobile);
   const districts=[];
   async function load(key,i) {
@@ -73,7 +75,7 @@ export async function houses(scene,light,mobile,post,renderer) {
       if(a) return {dist:a[0],width:a[1]};
     }};
     const settle=settleOn(key),wire=g=>light.wire(g);
-    const B=await pace(buildingSteps(T,{...world,addObstacle:null},{mobile,district:key,aerial,mid:mobile?210:700,helper:helpers[i%helpers.length],budgetMs:2,wire,onTile(g){settle(g);wire(g);}}));
+    const B=await pace(buildingSteps(T,{...world,addObstacle:null},{mobile,district:key,aerial,mid:mobile?210:700,helper:helpers[i%helpers.length],budgetMs:2,wire,instancedTrim:true,trimTile,onTile(g){settle(g);wire(g);}}));
     B.update(1e6,1e6,true);
     B.setReach(mobile?1.3:1.6);
     const byKey=new Map(B.tiles.map(t=>[t.tk,t]));

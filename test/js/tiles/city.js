@@ -14,14 +14,65 @@ import { crossings,lighting } from './levels.js';
 import { waterfront } from './shore.js';
 import { lawnCuts,lawnSampler,plantLawns } from '../lawns.js';
 import { network } from './world.js';
+import { createEdges } from './edges.js';
 
-function lawns(world,road,blocks,mobile,light) {
+function gardenBeds(districts) {
+  const cells=new Map(),active=new Map(),at=(x,z)=>Math.floor(x/8)*65536+Math.floor(z/8);
+  function refresh(grass) {
+    for(const [obj,bed] of active) if(!bed.owner.has(obj)) {
+      active.delete(obj);
+      for(const [id,q] of bed.rows) {
+        const cell=cells.get(id);
+        cell.delete(q);
+        if(!cell.size) cells.delete(id);
+      }
+      grass.invalidate(bed.x,bed.z,bed.size);
+    }
+    for(const {key,B} of districts) for(const [obj,patches] of B.yards) {
+      if(active.has(obj))continue;
+      const bed={owner:B.yards,rows:[],x:Infinity,z:Infinity,size:0};
+      let right=-Infinity,bottom=-Infinity;
+      for(const [p,gaps] of patches) {
+        const [x,z]=convert(key,'common',p[0],p[2]),[x1,z1]=convert(key,'common',p[3],p[5]),[x2,z2]=convert(key,'common',p[9],p[11]);
+        const u=x1-x,v=z1-z,s=x2-x,t=z2-z,det=u*t-v*s;
+        if(Math.abs(det)<1e-5) continue;
+        const q={x,z,p,gaps,u:u/det,v:v/det,s:s/det,t:t/det,edge:.13/Math.hypot(u,v),inset:.2/Math.hypot(s,t)};
+        const a=Math.min(x,x1,x2,x1+s),b=Math.min(z,z1,z2,z1+t),c=Math.max(x,x1,x2,x1+s),d=Math.max(z,z1,z2,z1+t);
+        bed.x=Math.min(bed.x,a);bed.z=Math.min(bed.z,b);right=Math.max(right,c);bottom=Math.max(bottom,d);
+        for(let i=Math.floor(a/8);i<=Math.floor(c/8);i++)for(let j=Math.floor(b/8);j<=Math.floor(d/8);j++) {
+          const id=i*65536+j;
+          if(!cells.has(id))cells.set(id,new Set());
+          cells.get(id).add(q);bed.rows.push([id,q]);
+        }
+      }
+      active.set(obj,bed);
+      if(!bed.rows.length)continue;
+      bed.size=Math.max(right-bed.x,bottom-bed.z);
+      grass.invalidate(bed.x,bed.z,bed.size);
+    }
+  }
+  function height(x,z) {
+    const cell=cells.get(at(x,z));
+    if(!cell)return;
+    beds: for(const q of cell) {
+      const dx=x-q.x,dz=z-q.z,a=dx*q.t-dz*q.s,b=dz*q.u-dx*q.v;
+      if(a<q.edge||a>1-q.edge||b<q.inset||b>1-q.inset)continue;
+      const {p,gaps}=q;
+      for(let i=0;i<gaps.length;i+=3) if(a>=gaps[i]&&a<=gaps[i+1]&&b<=gaps[i+2])continue beds;
+      return p[1]+(a>b?(p[4]-p[1])*a+(p[7]-p[4])*b:(p[10]-p[1])*b+(p[7]-p[10])*a);
+    }
+  }
+  return {refresh,height};
+}
+
+function lawns(world,road,blocks,mobile,light,edges) {
   const homes=new Map(blocks.districts.map(d=>[d.world,d.key]));
   const nearby=new Set(),size=road.size;
+  const beds=gardenBeds(blocks.districts);
   let field,version=-1,left,top,right,bottom;
   const grass=plantLawns(world,mobile,{
     time:light.time,wire:light.wire,
-    height:(x,z)=>field?.height(x,z),
+    height:(x,z)=>field?.height(x,z)??beds.height(x,z)??edges.turf(x,z),
     shore:(x,z)=>field.shore(x,z),
     cut(x,z) {
       for(const c of lawnCuts.values()) {
@@ -33,8 +84,10 @@ function lawns(world,road,blocks,mobile,light) {
     }
   });
   road.plants.grass=grass.grass;
+  lawnCuts.set('path edges',{world,inside:edges.bare});
+  edges.onReady=(x,z,size)=>grass.invalidate(x,z,size);
   return (x,z,high,driving)=>{
-    if(high||driving) {
+    if(high) {
       grass(x,z,high,driving);
       field=null;nearby.clear();version=-1;
       return;
@@ -61,7 +114,8 @@ function lawns(world,road,blocks,mobile,light) {
         field=lawnSampler(world,groups);
       }
     }
-    grass(x,z,false,false);
+    beds.refresh(grass);
+    grass(x,z,false,driving);
   };
 }
 
@@ -81,7 +135,8 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
   const {floods,illuminate}=lighting(world,shore,floodlit);
   const {props,life}=await streetLife(world,height,mobile,light);
   world.heroes={list:Array.from(sights.choices.values(),v=>v.e)};
-  const grass=lawns(world,road,blocks,mobile,light);
+  const edges=createEdges(group,world,road,mobile,light,props.furniture);
+  const grass=lawns(world,road,blocks,mobile,light,edges);
   const mirror=waterfront(world,shore,road,blocks,sights,renderer,camera,light,mobile,far);
   for(const child of group.children) if(!child.userData.moves) still(child);
   const mask=blocks.keys.reduce((m,k)=>m|1<<KEYS.indexOf(k),0);
@@ -120,7 +175,8 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     far.update(camera,camera.position.y,false,true,treesTo(mobile,road.plants.reach,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)-1.7))*.8);
     far.uniforms.sea.value=0;
     far.uniforms.ownFrom.value=mobile?250:805;
+    edges.update(camera,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)));
     return changed||!!built||landmark;
   }
-  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,blocks,sights,sky,enter,fill,update,floods,props,life,grass};
+  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
 }

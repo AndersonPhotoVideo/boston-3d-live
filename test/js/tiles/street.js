@@ -66,6 +66,8 @@ function styles(light,mobile,port) {
   far.name='ground far';
   group.add(far);
   crest(T,group);
+  const shore=group.getObjectByName('ponds in sight').material;
+  shore.vertexShader=shore.vertexShader.replaceAll('vec4(position, 1.)','vec4(position.x, max(position.y, .15), position.z, 1.)');
   for (const o of group.children) soften(o.material);
   light.wire(group);
   return meshes.map(m=>group.children.filter(o=>o.geometry===m.geometry));
@@ -201,6 +203,7 @@ export async function streets(scene,light,mobile,manifest,renderer) {
       total+=I.byteLength+Object.values(g.attributes).reduce((n,v)=>n+v.array.byteLength,0);
       reach(g,-1,0,1,0);
       const key=manifest.keys[district],set=key==='cambridgeport'?port:normal;
+      g.userData.port=set===port;
       const passes=[];
       if(layer!==1&&layer!==3) parts.push({g,passes});
       for(const o of set[layer]) {
@@ -310,5 +313,5 @@ export async function streets(scene,light,mobile,manifest,renderer) {
     }
     return false;
   }
-  return {ground,plan,fill,update,stats,active,size,level,plants,nearWater,get pending(){return !!(queued||pending.size);},get version(){return loaded+freed;}};
+  return {ground,plan,fill,update,stats,active,size,level,plants,files:manifest.files,nearWater,get pending(){return !!(queued||pending.size);},get version(){return loaded+freed;}};
 }
