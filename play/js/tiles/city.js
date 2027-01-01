@@ -14,6 +14,7 @@ import { crossings,lighting } from './levels.js';
 import { waterfront } from './shore.js';
 import { lawnCuts,lawnSampler,plantLawns } from '../lawns.js';
 import { network } from './world.js';
+import { createEdges } from './edges.js';
 
 function gardenBeds(districts) {
   const cells=new Map(),active=new Map(),at=(x,z)=>Math.floor(x/8)*65536+Math.floor(z/8);
@@ -64,14 +65,14 @@ function gardenBeds(districts) {
   return {refresh,height};
 }
 
-function lawns(world,road,blocks,mobile,light) {
+function lawns(world,road,blocks,mobile,light,edges) {
   const homes=new Map(blocks.districts.map(d=>[d.world,d.key]));
   const nearby=new Set(),size=road.size;
   const beds=gardenBeds(blocks.districts);
   let field,version=-1,left,top,right,bottom;
   const grass=plantLawns(world,mobile,{
     time:light.time,wire:light.wire,
-    height:(x,z)=>field?.height(x,z)??beds.height(x,z),
+    height:(x,z)=>field?.height(x,z)??beds.height(x,z)??edges.turf(x,z),
     shore:(x,z)=>field.shore(x,z),
     cut(x,z) {
       for(const c of lawnCuts.values()) {
@@ -83,6 +84,8 @@ function lawns(world,road,blocks,mobile,light) {
     }
   });
   road.plants.grass=grass.grass;
+  lawnCuts.set('path edges',{world,inside:edges.bare});
+  edges.onReady=(x,z,size)=>grass.invalidate(x,z,size);
   return (x,z,high,driving)=>{
     if(high) {
       grass(x,z,high,driving);
@@ -132,7 +135,8 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
   const {floods,illuminate}=lighting(world,shore,floodlit);
   const {props,life}=await streetLife(world,height,mobile,light);
   world.heroes={list:Array.from(sights.choices.values(),v=>v.e)};
-  const grass=lawns(world,road,blocks,mobile,light);
+  const edges=createEdges(group,world,road,mobile,light,props.furniture);
+  const grass=lawns(world,road,blocks,mobile,light,edges);
   const mirror=waterfront(world,shore,road,blocks,sights,renderer,camera,light,mobile,far);
   for(const child of group.children) if(!child.userData.moves) still(child);
   const mask=blocks.keys.reduce((m,k)=>m|1<<KEYS.indexOf(k),0);
@@ -171,7 +175,8 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     far.update(camera,camera.position.y,false,true,treesTo(mobile,road.plants.reach,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)-1.7))*.8);
     far.uniforms.sea.value=0;
     far.uniforms.ownFrom.value=mobile?250:805;
+    edges.update(camera,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)));
     return changed||!!built||landmark;
   }
-  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,blocks,sights,sky,enter,fill,update,floods,props,life,grass};
+  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
 }

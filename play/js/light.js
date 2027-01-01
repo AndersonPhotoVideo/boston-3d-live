@@ -1,3 +1,4 @@
+import { rippleTile,poolUniforms,poolFragment,POOL_V } from './pool.js';
 import { NEW_CITY } from './which-city.js';
 import * as T from 'three';
 import { rest, through } from './sight.js';
@@ -87,7 +88,7 @@ export function lightCity(scene, renderer, mobile) {
     skyHaze:{value:new T.Vector3(1.52,1.13,.86)}, skyGround:{value:new T.Vector3(.115,.145,.184)},
     skyTint:{value:new T.Vector3(1,1,1)}, skyBand:{value:new T.Vector3(0,0,0)},
     cloudTint:{value:new T.Vector3(1.65,1.47,1.32)}, cloudAmt:{value:.38}, discTint:{value:new T.Vector3(26,19,10)},
-    starAmt:{value:0}, glintTint:{value:new T.Vector3(1,1,1)}, waterDark:{value:1}, mirrorGain:{value:.54},
+    starAmt:{value:0}, glintTint:{value:new T.Vector3(1,1,1)}, waterLit:{value:new T.Vector3(1,1,1)},
     floodA:{value:flood.a}, floodB:{value:flood.b}, floodOn:{value:0} };
   // Three r160 includes this chunk after direct lights, before the BRDF.
   T.ShaderChunk.lights_fragment_maps += `
@@ -181,110 +182,13 @@ export function lightCity(scene, renderer, mobile) {
   sky.frustumCulled=false;
   sky.renderOrder=-100;
   scene.add(sky);
-  const reflection={mirrorMap:{value:null},mirrorVP:{value:new T.Matrix4()},hasMirror:{value:false}};
-  // river: where this water is the Charles, whose wide water shows the sky in its ripples: river[0]*x+river[1]*z+river[2],
-  // from 0 to 1. Nothing given leaves ponds and the harbour as they are.
+  const reflection=poolUniforms();
+  uniforms.ripples={value:rippleTile(renderer)};
+  const pool=poolFragment(atmosphere,mobile?4:7);
   function water(river=[0,0,0]) {
-    // Heights in metres. Gravity disperses the longer waves more slowly in
-    // time, while short ripples vanish once a pixel spans most of a cycle.
-    const waves=`
-      uniform float time,strength;
-      vec3 wave(vec2 x,vec2 k,float amplitude,float phase,vec2 pixel){
-        float t=dot(x,k)-sqrt(9.81*length(k))*time+phase;
-        float weight=1.-smoothstep(1.25,3.85,dot(abs(k),pixel));
-        return amplitude*weight*vec3(sin(t),k*cos(t));
-      }
-      vec3 swell(vec2 x,vec2 pixel){
-        vec2 drift=x*.092-time*vec2(.022,.057);
-        x+=1.7*(vec2(field(drift),field(drift.yx+6.))-.5);
-        return strength*(wave(x,vec2(.57,1.23),.014,1.7,pixel)
-          +wave(x,vec2(-1.13,1.72),.009,.3,pixel)
-          +wave(x,vec2(1.94,2.39),.006,3.4,pixel)
-          +wave(x,vec2(-.41,3.41),.005,5.2,pixel));
-      }`;
     return new T.ShaderMaterial({
-      uniforms:{...uniforms,...reflection,strength:{value:1},river:{value:new T.Vector3(...river)},contact:{value:null},contactBox:{value:new T.Vector4()}},
-      vertexShader:noise+waves+`varying vec3 p;
-      void main(){
-        p=position;
-        float weight=1.-smoothstep(6.,11.,distance(cameraPosition,p));
-        p.y+=swell(p.xz,vec2(0.)).x*weight;
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-      }`,
-      fragmentShader:atmosphere+noise+waves+`
-      varying vec3 p;
-      uniform float waterDark, mirrorGain;
-      uniform vec3 river;
-      uniform vec3 glintTint;
-      uniform sampler2D contact;
-      uniform vec4 contactBox;
-      uniform sampler2D mirrorMap;
-      uniform mat4 mirrorVP;
-      uniform bool hasMirror;
-      void main(){
-        vec3 v=normalize(cameraPosition-p);
-        float basin=clamp(dot(river.xy,p.xz)+river.z,0.,1.);
-        vec2 footprint=fwidth(p.xz);
-        vec3 longWaves=swell(p.xz,footprint);
-        vec2 wind=vec2(.09,.24)*time;
-        float gust=field(p.xz*.075-wind*.13);
-        vec2 uv=p.xz+longWaves.yz*.64;
-        float turn=field(uv*.62-wind)*3.;
-        vec2 chop=wave(uv,vec2(3.74,6.83),.0044,turn,footprint).yz
-          +wave(uv,vec2(-6.1,8.8),.0028,turn*.65,footprint).yz
-          +wave(uv,vec2(-4.3,16.1),.0017,turn*1.3,footprint).yz
-          +wave(uv,vec2(12.9,22.3),.0012,turn*.8,footprint).yz;
-        float fine=1.-smoothstep(.025,.18,length(footprint));
-        vec2 flecks=vec2(field(uv*7.-wind*2.),field(uv.yx*10.+wind*1.6))-.5;
-        vec2 distantWind=vec2(field(uv*.21-wind*.39),field(uv.yx*.15+wind*.27))-.5;
-        vec2 slope=longWaves.yz+strength*(.48+gust)*(chop+fine*flecks*.12)
-          +strength*distantWind*.054*(1.-smoothstep(2.,27.,length(footprint)));
-        vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
-        vec3 r=reflect(-v,n);
-        float f=.028+.93*pow(1.-clamp(dot(n,v),0.,1.),4.6);
-        vec3 depths=mix(vec3(.012,.022,.031),vec3(.012,.019,.039),strength);
-        depths*=.84+.25*gust+3.4*longWaves.x-.86*dot(slope,sunset.xz);
-        depths*=waterDark;
-        // The broad river reflects a dark bank below the grazing sky band.
-        vec3 sky=atmosphere(r,.09)*mix(.135,.42,smoothstep(.58,.94,r.y));
-        // Toward the sun the warm haze turned the far river into a flat brown sheet. Keep its brightness, cool its colour.
-        sky=mix(vec3(.34,.52,.86)*dot(sky,vec3(.2126,.7152,.0722)),sky,smoothstep(.58,.94,r.y));
-        if(basin>0.){
-          // Ripples too small to see still lean toward the sky, so far water shows it from well above the horizon: blue by
-          // day, warm at sunset. Gusts draw long darker and lighter lanes across it.
-          float off=length(cameraPosition-p), spread=smoothstep(6.,160.,off);
-          float lane=.62*field(p.xz*vec2(.0065,.021)-time*vec2(.004,.011))+.38*field(p.xz*vec2(.03,.085)-time*vec2(.012,.04));
-          vec3 up=normalize(vec3(r.x,max(r.y,0.)+mix(.07,.23,spread)+.1*(lane-.5),r.z));
-          vec3 open=atmosphere(up,.1)*mix(.47,.83,lane);
-          sky=mix(sky,open,basin);
-          depths=mix(depths,vec3(.010,.036,.056)*(.7+.6*gust+3.4*longWaves.x-.9*dot(slope,sunset.xz))*waterDark,basin);
-          f=mix(f,min(f,.78),basin);
-        }
-        if(hasMirror){
-          vec4 clip=mirrorVP*vec4(p,1.);
-          vec3 ripple=mat3(viewMatrix)*vec3(slope.x,0.,slope.y);
-          vec2 q=clip.xy/max(.00001,clip.w)*.5+.5+vec2(ripple.x*.082,ripple.z*.31);
-          vec4 city=texture2D(mirrorMap,clamp(q,0.,1.));
-          if(basin>0.){
-            // Broken water draws every light out into a tall streak.
-            for(int i=1;i<5;i++){float k=float(i)*.016;city+=texture2D(mirrorMap,clamp(q+vec2(ripple.x*.03,k),0.,1.))+texture2D(mirrorMap,clamp(q-vec2(ripple.x*.03,k),0.,1.));}
-            city/=9.;
-          }
-          float edge=1.-smoothstep(.488,.5,max(abs(q.x-.5),abs(q.y-.5)));
-          if(clip.w>0.)sky=mix(sky,city.rgb*mirrorGain,edge*city.a*.91);
-        }
-        vec3 c=mix(depths,sky,f);
-        float glint=clamp(dot(r,sunset),0.,1.);
-        c+=vec3(1.,.73,.47)*glintTint*(5.8*pow(glint,650.)+.44*pow(glint,97.));
-        vec2 st=(p.xz-contactBox.xy)*contactBox.zw;
-        float shore=texture2D(contact,st).r;
-        float froth=field(uv*4.1-wind)+.46*field(uv*15.+wind);
-        float foam=shore*smoothstep(.65,1.18,froth+longWaves.x*7.)*(1.-smoothstep(.12,.54,length(footprint)));
-        c=mix(c,vec3(.58,.68,.69),foam*.73);
-        gl_FragColor=vec4(c,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
+      uniforms:{...uniforms,...reflection,strength:{value:1},river:{value:new T.Vector3(...river)}},
+      vertexShader:POOL_V,fragmentShader:pool
     });
   }
   let lastX=Infinity, lastZ=Infinity, large=false;
@@ -413,8 +317,8 @@ export function lightCity(scene, renderer, mobile) {
     sun.intensity = p.sunI0 + p.angle*p.sunIk;
     fill.color.setRGB(...p.fillSky); fill.groundColor.setRGB(...p.fillGround);
     fill.intensity = p.fillI0 + p.angle*p.fillIk;
-    for (const k of ['skyZenith','skyHorizon','skyHaze','skyGround','skyTint','skyBand','cloudTint','discTint','glintTint']) v3(k, p[k]);
-    for (const k of ['cloudAmt','starAmt','waterDark','mirrorGain']) uniforms[k].value = p[k];
+    for (const k of ['skyZenith','skyHorizon','skyHaze','skyGround','skyTint','skyBand','cloudTint','discTint','glintTint','waterLit']) v3(k, p[k]);
+    for (const k of ['cloudAmt','starAmt']) uniforms[k].value = p[k];
     uniforms.floodOn.value = p.flood > 0 ? 1 : 0;
   }
   // Up to FLOOD landmark floodlights: [{x,y,z,r,rgb:[r,g,b],i}]. Strength is scaled by the mode's flood amount.
@@ -425,7 +329,7 @@ export function lightCity(scene, renderer, mobile) {
       flood.b[i].set(f ? f.rgb[0]*f.i*amount : 0, f ? f.rgb[1]*f.i*amount : 0, f ? f.rgb[2]*f.i*amount : 0, 0);
     }
   }
-  const api={wire,position,turn,lean,carry,sweep,still,get twist(){return twist;},water,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD,rest:0};
+  const api={wire,position,turn,lean,carry,sweep,still,get twist(){return twist;},water,sky,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD,rest:0};
   return api;
 }
 

@@ -431,7 +431,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     const river = light.water(), water = { ...river.uniforms, river: basin, level: { value: -.6 } };
     for (const k of ['cutBox', 'picture', 'sea', 'lift', 'farLimit']) water[k] = u[k];
     sheet(0, shader(FLAT_V.replace('varying vec3 vWorld;', 'varying vec3 vWorld, p;').replace('gl_Position =', 'p = vWorld; gl_Position ='),
-      '#define main farWater\n' + river.fragmentShader + '\n#undef main\n' + CUT + 'void main(){ float a = max(1. - sea, rim(p)); if (a < .004 || mine()) discard; inSight(); farWater(); gl_FragColor.a = a; }', blend, water), -5.35);
+      '#define main farWater\n' + river.fragmentShader + '\n#undef main\n' + CUT + 'void main(){ float a = max(1. - sea, rim(p)); if (a < .004 || mine()) discard; inSight(); farWater(); gl_FragColor.a = a; }', blend, water), -5.35).name = 'Far water';
     sheet(1, grass, -5.34);
     // The veil: the haze over ground that far away, and its depth, which the sheets above do not keep past the far plane.
     const ring = (past, main, state, order) => {

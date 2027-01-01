@@ -167,7 +167,7 @@ export async function createSide(key, mobile) {
       if (wet || f.includes('vSWorld')) f = f.replace('reflect(normalize(vSWorld - cameraPosition), inverseTransformDirection(normal, viewMatrix))', 'reflect(normalize(vSWorld - cameraPosition), cutTurn(inverseTransformDirection(normal, viewMatrix)))').replaceAll('cameraPosition', 'cutInto(cameraPosition)');
       f = f.replace('normalize(vFaceN)', 'normalize(cutTurn(vFaceN))').replace('dot(sunset, N)', 'dot(cutTurn(sunset), N)').replace('dot(sunset, U)', 'dot(cutTurn(sunset), U)').replace('mat3(viewMatrix) * fBend', 'mat3(viewMatrix) * cutHome(fBend)');
       f = f.replace('stepA = ray.xz', 'stepA = cutTurn(ray).xz').replace('stepB = ray.xz', 'stepB = cutTurn(ray).xz').replace('float turn = atan(rd.z, rd.x) * 15.;', 'vec3 rdIn = cutTurn(rd); float turn = atan(rdIn.z, rdIn.x) * 15.;');
-      if (wet) f = f.replace('mirrorVP*vec4(p,1.)', 'mirrorVP*vec4(cutBack(p),1.)').replace('vec3 r=reflect(-v,n);', 'vec3 r=cutHome(reflect(-v,n));').replaceAll('dot(slope,sunset.xz)', 'dot(slope,cutTurn(sunset).xz)').replace('mat3(viewMatrix)*vec3(slope.x,0.,slope.y)', 'mat3(viewMatrix)*cutHome(vec3(slope.x,0.,slope.y))');
+      if (wet) f = f.replace('vec3 spot=p;', 'vec3 spot=cutBack(p);').replace('vec3 r=reflect(-v,n);', 'vec3 r=cutHome(reflect(-v,n));');
       sh.vertexShader = HEAD + v.replace(MAIN, VERTEX(m.userData.cutAt));
       sh.fragmentShader = HEAD + f.replace(MAIN, FRAGMENT);
     };

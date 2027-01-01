@@ -2,6 +2,7 @@
 // first coordinate spans a full revolution. All colour work is in linear RGB.
 import { bakeSteps, mineralTexture } from './materials.js';
 import { finish } from './steps.js';
+import { stoneTexture, PATH_PARS, path } from './tiles/path-ground.js';
 import { UNPACK, UNPACK_PARS } from './pack.js';
 
 export const SURF = {
@@ -34,7 +35,7 @@ export const TUNING = {
 
 export const SURF_U = {
   uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null }, uShared: { value: null },
-  uMineral: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uLate: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
+  uMineral: { value: null }, uStones: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uLate: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
   uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
   uCarve: { value: [TUNING.edge, TUNING.crevice, TUNING.pom, TUNING.grime] },
@@ -627,11 +628,6 @@ const GROUND = /* glsl */`
     }
     if (k == 6) {
       // Use continuous world coordinates on ribbons and intersection fans.
-      // A narrow level set forms branching tar repairs without tile seams.
-      float ridge = texture2D(uMineral, p * 0.051 + vec2(0.17, 0.61)).r - 0.5 + mottle * 0.09; // smooth R field; the G channel is white noise and made the tar a scatter of dots
-      float width = max(0.002, fwidth(ridge));
-      float tar = (1.0 - smoothstep(0.003, 0.012 + width, abs(ridge)))
-        * smoothstep(0.47, 0.58, wide.r) * (1.0 - smoothstep(0.008, 0.055, footprint));
       float repair = smoothstep(0.56, 0.60, wide.r + 0.09 * mottle);
       float chip = smoothstep(0.15, 0.37, grain);
       // Wet patches read as smooth glossy puddles with soft edges: the per-texel aggregate (grain, chips, slopes) only
@@ -640,10 +636,22 @@ const GROUND = /* glsl */`
       float puddle = smoothstep(0.10, 0.58, wet);
       wet = puddle * 0.92;
       chip *= 1.0 - puddle;
-      c *= vec3(.91,.99,1.08)*(1.+.46*drift.x)*(0.97 + 0.62 * grain * (1.0 - 0.8 * puddle) + 0.76 * chip + 0.23 * mottle) * (1.0 - 0.24 * repair) * (1.0 - 0.53 * tar);
-      sRough = 0.84 + 0.16 * mottle - 0.11 * repair - 0.31 * tar;
-      sHeight = 0.0024 * tar + 0.0014 * mottle;
+      c *= vec3(.91,.99,1.08)*(1.+.46*drift.x)*(0.97 + 0.62 * grain * (1.0 - 0.8 * puddle) + 0.76 * chip + 0.23 * mottle) * (1.0 - 0.24 * repair);
+      sRough = 0.84 + 0.16 * mottle - 0.11 * repair;
+      sHeight = 0.0014 * mottle;
       sSlope = slope * 0.28 * (1.0 - smoothstep(0.0, 0.5, puddle));
+      #ifdef BOSTON_ROAD
+        vec2 rx = dFdx(p) * 1.25, ry = dFdy(p) * 1.25;
+        float pickAt = textureGrad(uMineral, p * 0.061 + 0.23, rx * 0.0488, ry * 0.0488).r * 9.0, turnAt = floor(pickAt);
+        sSpot = vec4(fract(sin(vec2(5.3, 9.1) * turnAt) * 37.7), fract(sin(vec2(5.3, 9.1) * (turnAt + 1.0)) * 37.7));
+        sShift = pickAt - turnAt;
+        vec4 bit = sStones(p * 1.25, rx * 1.5, ry * 1.5);
+        float shownBit = (1.0 - smoothstep(0.0025, 0.011, footprint)) * (1.0 - 0.85 * puddle);
+        float risen = smoothstep(0.30, 0.58, bit.r + 0.3 * mottle);
+        vec3 mineralBit = mix(vec3(1.22, 1.2, 1.16), mix(vec3(1.75, 1.66, 1.5), vec3(1.5, 1.56, 1.66), step(0.5, fract(bit.g * 7.0))), smoothstep(0.55, 0.95, bit.g));
+        c *= mix(vec3(1.0), mix(vec3(0.74), mineralBit, risen), 0.85 * shownBit);
+        sSlope += (bit.ba - 0.5) * 1.1 * shownBit * (1.0 - 0.6 * smoothstep(0.0012, 0.004, footprint)) * (1.0 - smoothstep(0.0, 0.5, puddle));
+      #endif
     }
     #if defined(BOSTON_KERB) && defined(USE_COLOR)
     if (k == 7) {
@@ -691,7 +699,14 @@ const GROUND = /* glsl */`
       #endif
     }
     #endif
+    #ifdef BOSTON_PATH
+    vec2 pathX = dFdx(p), pathY = dFdy(p);
+    if (k == 10) {${path(PHONE)}      wet *= 0.20;
+    }
+    if (k == 9) {
+    #else
     if (k == 9 || k == 10) {
+    #endif
       if (k == 9) {
         float dry = smoothstep(0.56, 0.81, wide.r + 0.21 * mottle);
         c = mix(c, c * vec3(1.68, 1.2, 0.76), dry) * (1.0 + 0.82 * mottle + 0.61 * grain);
@@ -1147,6 +1162,7 @@ function pattern(kind) {
 
 function init(THREE) {
   if (!SURF_U.uMineral.value) SURF_U.uMineral.value = mineralTexture(THREE);
+  if (!SURF_U.uStones.value) SURF_U.uStones.value = stoneTexture(THREE, PHONE);
   if (!SURF_U.uAOBox.value) SURF_U.uAOBox.value = new THREE.Vector4(0, 0, 1, 1);
   if (!SURF_U.uShared.value) SURF_U.uShared.value = new THREE.Matrix3();
 }
@@ -1166,7 +1182,7 @@ export function applySurface(THREE, mat, kind) {
   const carve = (TUNING.edge > 0 ? '#define BOSTON_EDGE\n' : '') + (TUNING.crevice > 0 ? '#define BOSTON_CREVICE\n' : '')
     + (TUNING.pom > 0 && (attr || kind === SURF.PAVING) ? '#define BOSTON_POM\n' : '')
     + (TUNING.grime > 0 ? '#define BOSTON_GRIME ' + (PHONE ? 1 : 2) + '\n' : '')
-    + (kind === SURF.GRANITE ? '#define BOSTON_KERB\n' : '');
+    + (kind === SURF.GRANITE ? '#define BOSTON_KERB\n' : '') + (kind === SURF.GRAVEL ? '#define BOSTON_PATH\n' + PATH_PARS : '') + (kind === SURF.ASPHALT ? '#define BOSTON_ROAD\n' + PATH_PARS : '');
   mat.onBeforeCompile = sh => {
     const gleam = (gleamOn() ? '#define BOSTON_GLEAM\n' : '') + carve;
     Object.assign(sh.uniforms, SURF_U);
