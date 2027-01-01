@@ -7,6 +7,7 @@
 
 import { PARS_V, PARS_F, SOFT, EDGE, AROUND } from '../contact.js';
 import { microFinish } from '../surfaces.js';
+import { sparse } from '../sight.js';
 
 // Half lengths, widths and axles in metres, as modelled (_tools/traffic_cars/cars.py).
 // base: wheelbase, nose: bumper to front axle, R/track: wheel radius and half track, H: height.
@@ -374,7 +375,7 @@ export function* carSteps(T, { max, mobile }) {
     const buffer = new T.InstancedInterleavedBuffer(new Float32Array(count * STRIDE), STRIDE, 1).setUsage(T.DynamicDrawUsage);
     let at = 0; for (const [key, n] of [['iR', 3], ['iU', 3], ['iB', 3], ['iP', 3], ['iCol', 4], ['iState', 4]]) { g.setAttribute(key, new T.InterleavedBufferAttribute(buffer, n, at)); at += n; }
     g.boundingSphere = everywhere; g.instanceCount = 0;
-    const mesh = new T.Mesh(g, material); mesh.name = 'Traffic: ' + name; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+    const mesh = new T.Mesh(g, material); mesh.name = 'Traffic: ' + name; sparse(mesh); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
     group.add(mesh);
     const set = { g, buffer, a: buffer.array, n: 0, max: count }; sets.push(set);
     return set;

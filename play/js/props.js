@@ -8,6 +8,7 @@ import { soften, reach } from './dissolve.js';
 import { microFinish } from './surfaces.js';
 import { share } from './squeeze.js';
 import { swap } from './street-share.js';
+import { sparse } from './sight.js';
 import { furnitureKit, extras, jets, HALF } from './street-furniture.js';
 
 export function createProps(THREE, BGU, world, opts = {}) { return finish(propsSteps(THREE, BGU, world, opts)); }
@@ -84,7 +85,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     mesh.count = 0; mesh.castShadow = shadow; mesh.receiveShadow = true;
     // The shared instance buffer's bounds are stale after compaction. Cull the
     // individual anchors explicitly instead of testing a district-sized sphere.
-    mesh.frustumCulled = false;
+    sparse(mesh);
     group.add(mesh);
     const batch = { mesh, list, slope, radius, distance: distance * (mobile ? 0.74 : 1), active: mat === M.lens };
     lay(batch);

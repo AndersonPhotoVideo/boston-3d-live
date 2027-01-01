@@ -5,6 +5,7 @@ import { SURF_U } from '../surfaces.js';
 import { share } from '../squeeze.js';
 import { build, BONES, POSE } from './people-motion.js';
 import { PARS_V, PARS_F, settling } from '../contact.js';
+import { sparse } from '../sight.js';
 
 export const HEAD_TEXELS = 4, WIDTH = HEAD_TEXELS + BONES.length * 2, ROW = WIDTH * 4;
 export const JAW = { turn: .15, up: .03, back: .01, at: HEAD_TEXELS * 4 + 39 };
@@ -225,7 +226,7 @@ export function* drawSteps(T, mobile, own) {
     g.setAttribute('position', new T.BufferAttribute(new Uint8Array(count), 1)); g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(Math.max(1, n)).map((_, i) => l * 1024 + first + i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4); return g;
   });
   A.shade = shade(T, A, total);
-  A.geos.forEach((g, l) => { if (!A.rows[l]) return; const m = new T.Mesh(g, A.mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.name = 'People ' + l; group.add(m); });
+  A.geos.forEach((g, l) => { if (!A.rows[l]) return; const m = sparse(new T.Mesh(g, A.mat)); m.receiveShadow = true; m.renderOrder = 2; m.name = 'People ' + l; group.add(m); });
   const s = new T.Mesh(A.shade.geometry, A.shade.material); s.frustumCulled = false; s.receiveShadow = true; s.renderOrder = 1; s.name = 'People shade'; group.add(s);
   return { group, ...A, first: [0, A.rows[0], A.rows[0] + A.rows[1]],
     // n[l]: how many rows of each level are in use this frame

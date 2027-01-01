@@ -13,6 +13,7 @@ import { finish } from './steps.js';
 import { soften, reach, watch, REACH_V, eyeUniform } from './dissolve.js';
 import { narrowSteps } from './narrow.js';
 import { swap } from './street-share.js';
+import { sparse } from './sight.js';
 import { cardShape, cardMaterial } from './tree-cards.js';
 import { streetTrees } from './aerial/streets.js';
 import { terrain } from './terrain.js';
@@ -341,7 +342,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const WHITE = new THREE.Color(1, 1, 1);
   const mk = (geo, mat, n, shadow = true, tinted = false) => {
     soften(mat);
-    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true;
+    const m = sparse(new THREE.InstancedMesh(geo, mat, Math.max(1, n))); m.castShadow = shadow; m.receiveShadow = true;
     if (tinted) m.setColorAt(0, WHITE);
     m.count = 0; group.add(m); return m;
   };
@@ -352,8 +353,8 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   }));
   treeMesh.forEach(tm => { tm.nearLeaf.setColorAt(0, WHITE); });
   if (opts.cards) {
-    const card = cardMaterial(THREE, glowDir);
-    treeMesh.forEach((tm, v) => { tm.card = mk(cardShape(THREE, v), card, perVar[v], false, true); tm.card.name = 'Tree cards'; tm.nearWood.name = 'Tree wood'; tm.nearLeaf.name = 'Tree leaves'; });
+    const card = cardMaterial(THREE, glowDir), crowns = treeVariants.map(tv => { const b = new THREE.Box3().setFromBufferAttribute(tv.near.leaves.attributes.position).union(new THREE.Box3().setFromBufferAttribute(tv.near.wood.attributes.position)), s = b.getBoundingSphere(new THREE.Sphere()); s.radius *= 1.25; return s; });
+    treeMesh.forEach((tm, v) => { tm.card = mk(cardShape(THREE, v), card, perVar[v], false, true); tm.card.sparse.reach = crowns[v]; tm.card.name = 'Tree cards'; tm.nearWood.name = 'Tree wood'; tm.nearLeaf.name = 'Tree leaves'; });
   }
   const sets = treeMesh.flatMap(tm => [[tm.nearWood, tm.nearLeaf], [tm.farWood, tm.farLeaf, ...(tm.card ? [tm.card] : [])]]);
   const pool = (set, n) => {
@@ -383,7 +384,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
     fragmentShader: 'uniform float uGain; varying vec2 vUv; void main(){ float d=length(vUv-.5)*2.; float g=exp(-d*d*14.)*.9+exp(-d*d*4.5)*.14; float e=clamp(1.-d,0.,1.); gl_FragColor=vec4(vec3(1.,.66,.34)*g*uGain*e*e,1.); }',
   });
   const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), haloMat, Math.max(1, lamps.length));
-  halos.frustumCulled = false; halos.count = 0; halos.renderOrder = 4; halos.name = 'Lamp glow'; group.add(halos);
+  sparse(halos, new THREE.Sphere(new V3(0, 3.1, 0), 4)); halos.count = 0; halos.renderOrder = 4; halos.name = 'Lamp glow'; group.add(halos);
   let night = 0;
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new V3(), pos = new V3(), UPV = new V3(0, 1, 0), colr = new THREE.Color();
 

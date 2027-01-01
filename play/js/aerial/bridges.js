@@ -13,6 +13,7 @@ import { onTod } from '../night.js';
 import { MAPS, convert, out, within } from './maps.js';
 import { LONG, HARV, PARAPETS, axis, deck, edge } from './decks.js';
 import { surfaces } from './flyovers.js';
+import { sparse } from '../sight.js';
 
 const UP = .15;      // the kit stands everything on the pavement, this far up; heights here are above the street
 const GRANITE = '#aaa497', WARM = '#9d9484', STEEL = '#3b403f', RIB = '#a7aaa6', BLUE = '#56646f', FASCIA = '#b3a88f', ROAD = '#4b4b4d', WALK = '#77746e', IRON = '#262a2b', PAINT = '#c9c7bf', YELLOW = '#c79a35';
@@ -408,7 +409,7 @@ export function createBridges(T, { mobile, light }) {
 
   // ---------------------------------------------------------------- the Red Line
   const CARS = 6, LONGCAR = 21, train = redLine(T, mobile), cars = new T.InstancedMesh(train.geometry, train.material, CARS), wet = new T.InstancedMesh(train.geometry, train.water, CARS);
-  cars.frustumCulled = wet.frustumCulled = false; cars.castShadow = !mobile; cars.receiveShadow = true; cars.name = 'Red Line train';
+  sparse(cars); wet.frustumCulled = false; cars.castShadow = !mobile; cars.receiveShadow = true; cars.name = 'Red Line train';
   // Its way: up out of the cutting in Main Street, over the river, into the station between the two ramps.
   const way = [], w0 = LONG.end - 26;
   for (let s = w0 + 130; s > LONG.from; s -= 4) { const p = LONG.at(s, -1.9), y = LONG.h(Math.min(s, LONG.end)) + .2 - Math.max(0, Math.min(5.2, (s - LONG.shore[1]) * .082)); way.push([p[0], y, p[1]]); }

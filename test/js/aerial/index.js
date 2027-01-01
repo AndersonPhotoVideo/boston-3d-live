@@ -50,6 +50,7 @@ import { downtown } from './downtown.js';
 import { statuesEast } from './statues-east.js';
 import { owned } from '../night.js';
 import { condenseSteps } from '../pack.js';
+import { sparse } from '../sight.js';
 import { finish } from '../steps.js';
 import { unload } from './ferry.js';
 import { harvest } from '../turf.js';
@@ -278,6 +279,7 @@ export function createHeroes(T, world, home, { mobile = false, streamed = false,
       if (cargo) yield* unload(T, k, e.h, cargo, world ? home : null, world); else e.h.build(k, world ? home : null, world);
       yield;
       const made = k.build(materials);
+      for (const o of k.extras) if (o.isInstancedMesh && o.name === 'foliage') sparse(o);
       made.userData.triangles = k.triangles;
       // Beacon's tile callback drapes raw vertices, before district transforms.
       // Sample the ground at the base instead so the landmark stays level.

@@ -4,6 +4,7 @@
 import { onTod } from '../night.js';
 import { MAPS, convert } from './maps.js';
 import { createFleet, waters, dice } from './fleet.js';
+import { sparse } from '../sight.js';
 
 const WATER = -.6, REACH = 2600;
 
@@ -107,7 +108,7 @@ export function createBoats(T, { mobile, light }) {
     const sloops = of('sloop'), rowers = [...of('eight'), ...of('scull')], kayaks = of('kayak'), moored = fleet.moorings;
     // The four that stay out at night are sloops near the middle of the list; they come first in every mesh.
     const mesh = (g, n, m = cloth, inWater = true) => {
-      const o = new T.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(T.DynamicDrawUsage); root.add(o);
+      const o = sparse(new T.InstancedMesh(g, m, n)); o.instanceMatrix.setUsage(T.DynamicDrawUsage); root.add(o);
       if (inWater) { const r = new T.InstancedMesh(g, m === sailM ? sailWet : wet, n); r.instanceMatrix = o.instanceMatrix; r.frustumCulled = false; mirror.add(r); o.twin = r; }
       return o;
     };
@@ -139,7 +140,7 @@ export function createBoats(T, { mobile, light }) {
           float v = exp(-pow((s - arm) / (.035 + .06 * a), 2.)) * (1. - a) * .42, mid = exp(-pow(s / (.1 + .1 * a), 2.)) * exp(-a * 3.4) * .8;
           float o = (v + mid) * smoothstep(.3, .75, n + .16) * k.x * smoothstep(0., .03, a) * (1. - smoothstep(500., 1500., far));
           gl_FragColor = vec4(vec3(.74, .82, .88) * shade, o); }`,
-    }), movers.length); p.wake.frustumCulled = false; p.wake.renderOrder = 1; p.wake.instanceMatrix.setUsage(T.DynamicDrawUsage); root.add(p.wake);
+    }), movers.length); sparse(p.wake); p.wake.renderOrder = 1; p.wake.instanceMatrix.setUsage(T.DynamicDrawUsage); root.add(p.wake);
 
     // Navigation lights: red to port, green to starboard, white at the masthead.
     const spots = new T.BufferGeometry(), at = new T.BufferAttribute(new Float32Array(4 * 9), 3).setUsage(T.DynamicDrawUsage), tint = []; for (let i = 0; i < 4; i++) tint.push(1, .12, .08, .1, 1, .35, 1, .93, .8);

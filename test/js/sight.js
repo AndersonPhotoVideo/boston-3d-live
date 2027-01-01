@@ -126,12 +126,61 @@ function seen(o) {
   s.tick = tick;
   return true;
 }
+const CROWD = 64, LEAN = .6;
+export function sparse(o, reach) {
+  o.sparse = { still: o.frustumCulled && !!o.boundingSphere, reach, shown: false, of: null, version: -1, count: -1, n: 0, box: null, m: new Float64Array(16).fill(NaN) };
+  o.frustumCulled = true;
+  return o;
+}
+function laid(o, s) {
+  const a = o.instanceMatrix, e = o.matrixWorld.elements, m = s.m, A = a.array, total = o.count;
+  let same = s.of === a && s.version === a.version && s.count === total;
+  for (let i = 0; same && i < 15; i++) if (m[i] !== e[i]) same = false;
+  if (same || !A) return !!s.box;
+  m.set(e); s.of = a; s.version = a.version; s.count = total;
+  if (!s.reach && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+  const q = s.reach || o.geometry.boundingSphere, cx = q.center.x, cy = q.center.y, cz = q.center.z, n = s.n = Math.min(CROWD, total), box = s.box ||= new Float32Array(CROWD * 6);
+  const wide = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
+  for (let k = 0, j = 0, b = 0; k < n; k++, b += 6) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const to = Math.round((k + 1) * total / n); j < to; j++) {
+      const i = j * 16, a0 = A[i], a1 = A[i + 1], a2 = A[i + 2], a4 = A[i + 4], a5 = A[i + 5], a6 = A[i + 6], a8 = A[i + 8], a9 = A[i + 9], a10 = A[i + 10];
+      const big = Math.max(a0 * a0 + a1 * a1 + a2 * a2, a4 * a4 + a5 * a5 + a6 * a6, a8 * a8 + a9 * a9 + a10 * a10);
+      if (big === 0) continue;
+      const u = a0 * cx + a4 * cy + a8 * cz + A[i + 12], v = a1 * cx + a5 * cy + a9 * cz + A[i + 13], w = a2 * cx + a6 * cy + a10 * cz + A[i + 14];
+      const x = e[0] * u + e[4] * v + e[8] * w + e[12], y = e[1] * u + e[5] * v + e[9] * w + e[13], z = e[2] * u + e[6] * v + e[10] * w + e[14], r = q.radius * Math.sqrt(big) * wide + LEAN;
+      if (x - r < x0) x0 = x - r; if (x + r > x1) x1 = x + r; if (y - r < y0) y0 = y - r; if (y + r > y1) y1 = y + r; if (z - r < z0) z0 = z - r; if (z + r > z1) z1 = z + r;
+    }
+    box[b] = x0; box[b + 1] = y0; box[b + 2] = z0; box[b + 3] = x1; box[b + 4] = y1; box[b + 5] = z1;
+  }
+  return true;
+}
+function some(o) {
+  const s = o.sparse;
+  if (!o.isInstancedMesh) { if (s.shown) return o.geometry.instanceCount > 0; s.shown = true; return true; }
+  const known = laid(o, s);
+  if (!s.shown) { s.shown = true; return true; }
+  if (!known) return true;
+  const f = s.box;
+  for (let k = 0, i = 0; k < s.n; k++, i += 6) if (f[i] <= f[i + 3] && !outside(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]) && !hidden(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5])) return true;
+  return false;
+}
+function start(frustum) {
+  live = 2;
+  for (let i = 0; i < 6; i++) { const p = frustum.planes[i]; planes[i * 4] = p.normal.x; planes[i * 4 + 1] = p.normal.y; planes[i * 4 + 2] = p.normal.z; planes[i * 4 + 3] = p.constant; }
+}
 const plain = T.Frustum.prototype.intersectsObject;
 T.Frustum.prototype.intersectsObject = function (o) {
+  if (o.sparse) {
+    if (o.sparse.still && !plain.call(this, o)) return false;
+    if (!live) return true;
+    if (live === 1) start(this);
+    return some(o);
+  }
   if (o.fixedSphere ? !this.intersectsSphere(o.fixedSphere) : !plain.call(this, o)) return false;
   if (o.fixedSphere && !o.geometry.userData.bites) return true;
   if (!live) return true;
-  if (live === 1) { live = 2; for (let i = 0; i < 6; i++) { const p = this.planes[i]; planes[i * 4] = p.normal.x; planes[i * 4 + 1] = p.normal.y; planes[i * 4 + 2] = p.normal.z; planes[i * 4 + 3] = p.constant; } }
+  if (live === 1) start(this);
   return seen(o);
 };
 export const rest = () => { live = 0; };
