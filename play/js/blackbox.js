@@ -5,7 +5,7 @@
   const before = read(NOW, null), crashes = read(OLD, []), fell = !!before && !before.closed && !before.hidden && before.rows?.length > 2;
   if (fell) { before.beat = read(BEAT, null); crashes.unshift(before); crashes.length = Math.min(crashes.length, 3); keep(OLD, crashes); }
 
-  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap(), small = new WeakSet();
+  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap(), small = new WeakSet(), did = { link: 0, tex: 0, buf: 0, script: 0, mb: 0 };
   if (P) {
     const cur = g => { let m = bound.get(g); if (!m) bound.set(g, m = { el: new Map() }); return m; };
     const set = (o, n, k) => { if (!o) return; mem[k] += n - (size.get(o) || 0); size.set(o, n); const t = mem.buf + mem.tex + mem.rb; if (t > mem.top) { mem.top = t; mem.topAt = clock(); } };
@@ -32,6 +32,7 @@
     wrap('compressedTexImage2D', (m, [t, l, f, w, h]) => { const x = tex(m, t), n = w * h * packed(f); set(x, l || t > 34069 ? (size.get(x) || 0) + n : n, 'tex'); });
     wrap('generateMipmap', (m, [t]) => { const x = tex(m, t); if (small.delete(x)) set(x, (size.get(x) || 0) * 1.333, 'tex'); });
     wrap('deleteTexture', (m, [x]) => set(x, 0, 'tex'));
+    wrap('linkProgram', () => { did.link++; }); for (const n of ['texImage2D', 'texSubImage2D', 'compressedTexImage2D', 'compressedTexSubImage2D']) wrap(n, () => { did.tex++; }); wrap('bufferData', () => { did.buf++; });
     wrap('bindRenderbuffer', (m, [, r]) => { m.rb = r; });
     wrap('renderbufferStorage', (m, [, f, w, h]) => set(m.rb, w * h * wide(f), 'rb'));
     wrap('renderbufferStorageMultisample', (m, [, s, f, w, h]) => set(m.rb, w * h * wide(f) * Math.max(1, s), 'rb'));
@@ -47,7 +48,7 @@
   const beat = () => { if (performance.now() < hot) keep(BEAT, [clock(), step, mb(mem.buf + mem.tex + mem.rb), sweeps, stay()]); };
   setInterval(beat, 100);
   const save = () => { wrote = performance.now(); soon = 0; keep(NOW, box); };
-  const mark = text => { if (/^(getting|letting)/.test(text)) hot = performance.now() + 9000; step = text; box.notes.push([clock(), String(text).slice(0, 90), mb(mem.buf + mem.tex + mem.rb)]); if (box.notes.length > 60) box.notes.shift(); if (performance.now() - wrote > 250) save(); else soon ||= setTimeout(save, 260); };
+  const mark = text => { if (/^(getting|letting)/.test(text)) hot = performance.now() + 9000; step = text; box.notes.push([clock(), String(text).slice(0, 150), mb(mem.buf + mem.tex + mem.rb)]); if (box.notes.length > 60) box.notes.shift(); if (performance.now() - wrote > 250) save(); else soon ||= setTimeout(save, 260); };
   const wrong = text => { text = String(text).slice(0, 240); const l = box.errors.at(-1); if (l?.[1] === text) l[2]++; else box.errors.push([clock(), text, 1]); if (box.errors.length > 14) box.errors.shift(); mark('error'); };
   addEventListener('error', e => wrong(e.message ? `${e.message} ${(e.filename || '').split('/').pop()}:${e.lineno}` : `could not load ${(e.target?.src || e.target?.href || '').split('/').pop()}`), true);
   addEventListener('unhandledrejection', e => wrong('promise ' + (e.reason?.message || e.reason)));
@@ -57,7 +58,11 @@
   addEventListener('pageshow', e => { if (e.persisted) { box.closed = false; mark('came back'); } });
   document.addEventListener('visibilitychange', () => { box.hidden = document.hidden; mark(document.hidden ? 'hidden' : 'on screen'); save(); });
   const tick = t => { requestAnimationFrame(tick); if (last) worst = Math.max(worst, t - last); last = t; if (!drawn) frames++; };
-  let drawn = 0; const drew = t => { if (drawn && !document.hidden) worst = Math.max(worst, t - drawn); drawn = t; frames++; };
+  let drawn = 0; let stuck = '', stuckAt = -1e9; const drew = t => {
+    const gap = drawn ? t - drawn : 0, all = mem.buf + mem.tex + mem.rb; if (gap && !document.hidden) worst = Math.max(worst, gap);
+    if (gap > 300 && !document.hidden) { stuck = `froze ${Math.round(gap)} ms  game ${Math.round(did.script)} ms  new shaders ${did.link}  pictures ${did.tex}  meshes ${did.buf}  ${mb(all - did.mb) >= 0 ? '+' : ''}${mb(all - did.mb)} MB  ${step}`; stuckAt = t; const was = step; mark(stuck); step = was; }
+    drawn = t; frames++; did.link = did.tex = did.buf = did.script = 0; did.mb = all;
+  }, spent = ms => { did.script = ms; };
   requestAnimationFrame(tick);
 
   const look = () => {
@@ -66,7 +71,7 @@
   };
   setInterval(() => {
     if (document.hidden) return; const row = look(); frames = 0; worst = 0; sweeps = 0; box.rows.push(row); if (box.rows.length > 150) box.rows.shift(); if (box.rows.length % 2 === 0) save();
-    if (line) line.textContent = `${row[1]} fps  worst ${row[2]} ms  size ${row[15] ?? '?'}  ${row[16] ?? ''}  eased ${row[17] ?? 0}  work ${row[18] ?? '?'}/${row[19] ?? '?'} ms  ${row[20] ?? '?'} draws ${row[21] ?? '?'}k  graphics ${row[3] + row[4] + row[5]} MB  top ${mb(mem.top)}  ${row[9]}  errors ${box.errors.reduce((n, e) => n + e[2], 0)}  crashes ${crashes.length}`;
+    if (line) line.textContent = `${row[1]} fps  worst ${row[2]} ms  size ${row[15] ?? '?'}  ${row[16] ?? ''}  eased ${row[17] ?? 0}  work ${row[18] ?? '?'}/${row[19] ?? '?'} ms  ${row[20] ?? '?'} draws ${row[21] ?? '?'}k  graphics ${row[3] + row[4] + row[5]} MB  top ${mb(mem.top)}  ${row[9]}  errors ${box.errors.reduce((n, e) => n + e[2], 0)}  crashes ${crashes.length}${performance.now() - stuckAt < 20000 ? '\n' + stuck : ''}`;
   }, 1000);
 
   const page = (b, title) => {
@@ -81,7 +86,7 @@
   const show = on => {
     try { on ? localStorage.setItem(SHOW, '1') : localStorage.removeItem(SHOW); } catch {}
     if (!on) { line?.remove(); line = null; return; } if (line) return;
-    line = document.createElement('div'); line.id = 'blackbox'; line.style.cssText = 'position:fixed;z-index:70;left:50%;bottom:calc(2px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:96vw;padding:2px 8px;border-radius:7px;background:#000a;color:#d8ffd8;font:600 10px/1.4 ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;pointer-events:none'; line.textContent = 'recording'; document.body.append(line);
+    line = document.createElement('div'); line.id = 'blackbox'; line.style.cssText = 'position:fixed;z-index:70;left:50%;bottom:calc(2px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:96vw;padding:2px 8px;border-radius:7px;background:#000a;color:#d8ffd8;font:600 10px/1.4 ui-monospace,Menlo,monospace;white-space:pre;overflow:hidden;pointer-events:none'; line.textContent = 'recording'; document.body.append(line);
   };
   const offer = () => { if (document.getElementById('blackbox-offer')) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'blackbox-offer'; b.textContent = 'It crashed. Copy the report';
@@ -91,6 +96,6 @@
   const home = new URL('./', location.href);
   window.caches?.open('boston-city:' + home.pathname).then(c => c.match(home.href + '__saved__/now')).then(r => r?.json()).then(j => { box.build = j?.version || 'not saved on this phone yet'; }).catch(() => {});
   setInterval(() => { box.top = `${mb(mem.top)} MB at ${mem.topAt} s`; }, 1000);
-  window.blackbox = { mark, hold, drew, set step(v) { step = v; }, copy, report, show, offer, fell, get shown() { return !!line; }, get crashes() { return crashes.length; }, forget() { crashes.length = 0; keep(OLD, crashes); }, mem };
+  window.blackbox = { mark, hold, drew, spent, set step(v) { step = v; }, copy, report, show, offer, fell, get shown() { return !!line; }, get crashes() { return crashes.length; }, forget() { crashes.length = 0; keep(OLD, crashes); }, mem };
   const ready = () => { if (new URLSearchParams(location.search).get('log') === '1' || localStorage.getItem(SHOW)) show(true); }; document.body ? ready() : addEventListener('DOMContentLoaded', ready);
 })();

@@ -12,7 +12,7 @@ export function paceOf(params, saved) {
   return saved?.pace || (saved?.steady === true ? '30' : 'auto');
 }
 
-export function createGovernor({ post, light, renderer, camera, params, mobile, saved = () => null, busy = () => false }) {
+export function createGovernor({ post, light, renderer, camera, params, mobile, saved = () => null, busy = () => false, loading = () => false }) {
   const asked = params.get('sharp'), pinned = Number(asked) > 0 ? clamp(Number(asked), LEAST, MOST) : 0;
   const forced = params.has('ease') ? clamp(Math.round(Number(params.get('ease')) || 0), 0, 5) : -1, haste = clamp(Number(params.get('haste')) || 1, 1, 20);
   const free = mobile && post.scales && !pinned, bell = new MessageChannel(), eye = camera.position.clone(), way = camera.quaternion.clone();
@@ -22,6 +22,7 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
   const beats = [];
   let movedAt = 0, raisedAt = -1e9, lid = MOST, lidTill = 0, lids = 0, trial = null, back = 0, backGap = 0, deaf = 0, deafs = 0, pressedAt = 0;
   let calmAt = 0, trials = 0, freedAt = -1e9, coolTill = 0, misses = 0;
+  let loadAt = 0, loadEnd = -1e9, rushed = false;
   let bucket = [], bucketAt = 0, heat = 0, heatAt = 0, weak = 0, weakAt = 0, taps = 4;
   const costs = [], base = [];
   bell.port1.onmessage = e => { if (last && last.id === e.data) last.idle = performance.now(); };
@@ -46,7 +47,9 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
     const turned = Math.abs(way.dot(camera.quaternion)), leapt = eye.distanceToSquared(camera.position) > 150 || turned < .92;
     if (turned < .999999 || eye.distanceToSquared(camera.position) > 4e-5) wentAt = now;
     eye.copy(camera.position); way.copy(camera.quaternion);
-    if (leapt || busy()) { quiet = now + 1500; frames = []; }
+    if (loading()) { loadAt ||= now; loadEnd = now; } else if (now - loadEnd > 3000) loadAt = 0;
+    rushed = !!loadAt && now - loadAt > 4000;
+    if (leapt || busy() || loadEnd === now && !rushed) { quiet = now + 1500; frames = []; }
     if (p?.done) {
       const gap = now - p.now;
       if (gap > 250) { quiet = Math.max(quiet, now + 600); frames = []; }
@@ -66,7 +69,7 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
 
   function judge(now) {
     const col = i => frames.map(f => f[i]), gaps = col(0);
-    const b = { at: now, gap: mean(gaps), high: at(gaps, .85), script: at(col(1)), full: at(col(2)), top: at(col(2), .9), cost: at(col(1)) / (at(col(3)) + 150) };
+    const b = { at: now, rushed, gap: mean(gaps), high: at(gaps, .85), script: at(col(1)), full: at(col(2)), top: at(col(2), .9), cost: at(col(1)) / (at(col(3)) + 150) };
     frames = [];
     beats.push(b); if (beats.length > 16) beats.shift();
     warmth(now, b);
@@ -84,13 +87,26 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
     const filled = late && !pressed && gap - full < 4, unsure = late && !pressed && gap - full > 7, prompt = gap < beat * 1.06 && mean(near.map(q => q.high)) < beat * 1.35;
     const roof = Math.min(LIDS[ease()], filled ? 1.35 : MOST, lid);
     const since = now - movedAt, step = d => { fit(size + d * NOTCH); movedAt = now; };
-    if (back) { if (since > 900 && going) { if (size + .001 < Math.min(back, LIDS[ease()]) && gap < backGap * 1.08) step(1); else back = 0; } return; }
+    if (back) {
+      if (since < 1600 || !going) return;
+      if (gap > backGap * 1.08) { back = 0; if (size > LEAST + .001) step(-1); }
+      else if (size + .001 < Math.min(back, LIDS[ease()])) step(1);
+      else back = 0;
+      return;
+    }
     if (size > LIDS[ease()] + .001) { if (since > 900) step(-1); return; }
     if (pressed) pressedAt = now; else if (now - pressedAt > 2500) trial = null;
     if (trial && trial.down < 2) trial.gap = Math.max(trial.gap, gap);
     if (pressed && now > deaf) {
       if (now - raisedAt < 6000) { settle(now); raisedAt = -1e9; }
-      if (since < (sure ? 900 : 2400) || size <= LEAST + .001) return;
+      if (since < (sure ? 900 : 2400)) return;
+      if (size <= LEAST + .001) {
+        const down = trial?.down || 0;
+        if (down ? gap > trial.gap * .94 : Math.abs(gap - PACE) < 1.5) { back = down ? trial.size : START; backGap = gap; deafs = Math.min(deafs + 3, 5); deaf = now + 30000 * 2 ** deafs; trial = null; }
+        else if (down) trial = { size, gap, down: 0 };
+        return;
+      }
+      if (b.rushed) return;
       trial ??= { size, gap, down: 0 };
       if (trial.down >= (Math.abs(gap - PACE) < 1.5 ? 10 : 5)) {
         if (gap > trial.gap * .94) { back = trial.size; backGap = gap; deafs = Math.min(deafs + (trial.down >= 10 ? 3 : 1), 5); deaf = now + 30000 * 2 ** deafs; trial = null; return; }

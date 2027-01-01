@@ -1119,7 +1119,7 @@ function draw(){
   post.wet?.aim(inside.on?0:T.MathUtils.smoothstep(tod.night,.35,.95));
   post.render();
 }
-const gov=createGovernor({post,light,renderer,camera,params,mobile,saved:()=>game?.store?.ui,busy:()=>!!(next&&!next.city&&!next.failed||releasing||pending||game?.paused||game?.busy==='cut'||game?.mods?.story?.kit?.cut?.on)});
+const gov=createGovernor({post,light,renderer,camera,params,mobile,saved:()=>game?.store?.ui,busy:()=>!!(next&&!next.city&&!next.failed||releasing||game?.paused||game?.busy==='cut'||game?.mods?.story?.kit?.cut?.on),loading:()=>!!pending});
 function frame(now){
   requestAnimationFrame(frame);
   const began=performance.now();
@@ -1168,7 +1168,7 @@ function frame(now){
   }
   showCoords(now);rename(now);remember(now);
   draw();
-  gov.close();busy=performance.now()-began;
+  gov.close();busy=performance.now()-began;window.blackbox?.spent(busy);
 }
 // Where you are, always on screen (Tyler's bug screenshots): district, x and z in that district's metres, height, facing.
 // The same numbers reproduce the view: open #<place>, then boston.state = {x, z, alt, yaw}. A click hides it for this visit.
