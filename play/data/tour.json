@@ -26,5 +26,9 @@
 {"id": "spot-gillette", "title": "Gillette", "note": "World Shaving Headquarters", "k": "chinatown", "x": 384, "z": 282, "yaw": 3.05, "time": "day", "pitch": 0.1},
 {"id": "spot-home", "title": "If You Lived Here", "note": "You'd be home now", "k": "zakim", "x": -462.1, "z": 353.8, "yaw": -0.712, "time": "day", "pitch": 0.05},
 {"id": "spot-crossing", "title": "Downtown Crossing", "note": "Washington Street at Winter", "k": "common", "x": 407.9, "z": -11.5, "yaw": 0.716, "time": "day", "pitch": 0.05},
-{"id": "spot-jersey", "title": "Jersey Street", "note": "Outside the gates of Fenway Park", "k": "fenway", "x": -61.5, "z": -179.5, "yaw": -0.25, "time": "day", "pitch": 0.05}
+{"id": "spot-jersey", "title": "Jersey Street", "note": "Outside the gates of Fenway Park", "k": "fenway", "x": -61.5, "z": -179.5, "yaw": -0.25, "time": "day", "pitch": 0.05},
+{"id": "spot-garden", "title": "Boylston by the Public Garden", "note": "Shops and planters facing the Garden", "k": "common", "x": -353.7, "z": 345.9, "yaw": 1.78, "time": "day", "pitch": 0.05},
+{"id": "spot-boylston", "title": "Boylston by the Common", "note": "Lamps, fences and new shopfronts", "k": "common", "x": -115.3, "z": 310.1, "yaw": 1.92, "time": "day", "pitch": 0.05},
+{"id": "spot-station", "title": "Boylston station", "note": "The Green Line entrances on the Common", "k": "common", "x": 60.5, "z": 323.7, "yaw": -0.03, "time": "day", "pitch": 0.05},
+{"id": "spot-tremont", "title": "Tremont Street", "note": "The shops facing the Common", "k": "common", "x": 199.6, "z": 1.9, "yaw": -2.66, "time": "day", "pitch": 0.05}
 ]
