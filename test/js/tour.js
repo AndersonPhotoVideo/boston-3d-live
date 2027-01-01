@@ -4,11 +4,12 @@ export const JOB = TEST && new URLSearchParams(location.search).get('job');
 export const RIDE = TEST && new URLSearchParams(location.search).get('ride');
 export const SAVE = BLANK ? 'masshole-blank-1' : TEST ? 'masshole-test-1' : 'masshole-save-1';
 const params = new URLSearchParams(location.search), want = params.get('see');
+export const EXPLORE = TEST && !BLANK && !JOB && !RIDE && params.has('explore');
 
 export async function openTour() {
   if (!TEST && !want || BLANK && !want || JOB || RIDE) return null;
   try {
-    const list = await (await fetch(new URL('../data/tour.json', import.meta.url), { cache: 'no-cache' })).json();
+    const list = await (await fetch(new URL(EXPLORE ? '../data/spots.json' : '../data/tour.json', import.meta.url), { cache: 'no-cache' })).json();
     const i = want ? list.findIndex(s => s.id === want) : location.hash ? -1 : 0;
     return i < 0 && want ? null : { list, i, at: list[i] || null };
   } catch (e) { console.warn('tour', e); return null; }
@@ -68,9 +69,11 @@ export function guide(G, tour) {
       const u = new URL(location.href); u.searchParams.set('see', s.id); u.hash = ''; history.replaceState(null, '', u);
     } catch (e) { console.error('tour', e); } finally { await ui?.fade?.(false, .35); busy = false; }
   }
-  const pick = async () => { const i = await ui.ask("What's new", tour.list.map(s => ({ label: s.title, sub: s.note || '' })), { sub: 'Pick a place and you go there', close: 'Stay here' }); if (Number.isInteger(i) && i >= 0 && tour.list[i]) to(i); };
+  const word = EXPLORE ? 'Teleport' : "What's new", hint = EXPLORE ? 'Jump to a great spot' : 'Jump to a place that changed';
+  const pick = async () => { const i = await ui.ask(word, tour.list.map(s => ({ label: s.title, sub: s.note || '' })), { sub: 'Pick a place and you go there', close: 'Stay here' }); if (Number.isInteger(i) && i >= 0 && tour.list[i]) to(i); };
   G.every(1, () => { const s = tour.at; if (!busy && s?.rate && (G.me.inside || G.dist(s) > 60)) G.host.tod.pace?.(1); });
   const door = tour.at && G.mods.places?.shops?.mem; if (door) Object.assign(door.carded ||= {}, { hi: 1, barbs: 1 });
   if (tour.at) sky(tour.at); if (tour.at?.fight || tour.at?.show) stage(G, tour.at).catch(e => console.error('tour', e));
-  return { to, pick, get at() { return tour.at; } };
+  if (EXPLORE && !want) G.after(2, pick);
+  return { to, pick, word, hint, get at() { return tour.at; } };
 }
