@@ -250,7 +250,7 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
   const group = new T.Group(), all = []; group.name = who;
   function make() {
     const { skin, locks, tint } = inks(), g = new T.Group(), bones = [...names, ...extra.map(x => x.name)].map(n => { const b = new T.Bone(); b.name = n; g.add(b); return b; }), skeleton = new T.Skeleton(bones, inverse);
-    for (const [i, s] of shapes.entries()) { const m = new T.SkinnedMesh(s, i ? locks : skin); m.name = who + (i ? ' hair' : ' body'); m.frustumCulled = false; m.receiveShadow = true; m.bind(skeleton, new T.Matrix4()); g.add(m); }
+    for (const [i, s] of shapes.entries()) { const m = new T.SkinnedMesh(s, i ? locks : skin); m.name = who + (i ? ' hair' : ' body'); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.bind(skeleton, new T.Matrix4()); g.add(m); }
     g.visible = false; group.add(g); const S = { group: g, tint, dye: '', bones, who: null, k: 0, ph: 0, t: 0, grip: [0, 0], aim: 0, call: 0, chin: 0, open: 0, arm: [0, 0], push: [new Float64Array(6), new Float64Array(6)], fresh: true, used: false }; g.userData.rig = S; if (head.holds) S.kit = createNanaKit(T, bones, at, g); all.push(S); return S;
   }
   for (let i = 0; i < (head.parts ? most : 1); i++) make();

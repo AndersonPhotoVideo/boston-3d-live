@@ -1,7 +1,8 @@
 // Hub Cycle — a Boston city bicycle. Step-through frame, fenders, basket, upright rider.
 // Frame: +Z forward, +X left, +Y up, origin on the ground between the wheels.
+import { underCar } from '../contact.js';
 import {
-  gloss, std, add, tube, makeWheel, fender, contactShadow, label, mergeStatic, pedalingRider, useThree,
+  gloss, std, add, tube, makeWheel, fender, label, mergeStatic, pedalingRider, useThree,
 } from './parts.js';
 import { tod } from '../night.js';
 
@@ -125,12 +126,13 @@ function build(THREE) {
     pivot: PIVOT,
   });
 
-  contactShadow(THREE, group, 0.7, 1.85);
+
   group.userData.body = body;
   group.userData.wheels = [
     { steer: pivot, spin: front.spin, r: R },
     { steer: rear.steer, spin: rear.spin, r: R },
   ];
+  underCar(group, { length: 1.7, width: 0.5, height: 1.1, wheels: group.userData.wheels });
   group.userData.materials = { paint, head, tail, rim: silver, chrome: silver, black };
   const lit = new Set(); group.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && m !== head && m !== tail && !m.map) lit.add(m); });
   for (const m of lit) { m.emissive.copy(m.color); m.emissiveIntensity = 0; }

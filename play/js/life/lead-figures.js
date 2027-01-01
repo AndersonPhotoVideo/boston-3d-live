@@ -87,7 +87,7 @@ export async function leadFigures(T, D, { mobile, most = 2, only } = {}) {
     const g = new T.InstancedBufferGeometry(), a = h.attributes ||= { position: new T.BufferAttribute(h.position, 4, true), uv: new T.BufferAttribute(h.uv, 2, true), oct: new T.BufferAttribute(h.oct, 4), bone: new T.BufferAttribute(h.bone, 4), wt: new T.BufferAttribute(h.wt, 4, true), index: new T.BufferAttribute(h.index, 1) };
     for (const k of ['position', 'uv', 'oct', 'bone', 'wt']) g.setAttribute(k, a[k]); g.setAttribute('normal', a.position); g.setIndex(a.index);
     const row = new T.InstancedBufferAttribute(new Float32Array(most), 1); row.setUsage(T.DynamicDrawUsage); g.setAttribute('row', row); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4);
-    const m = new T.Mesh(g, material(T, D, h)); m.frustumCulled = false; m.receiveShadow = true; m.visible = false; m.name = 'Lead ' + h.name; group.add(m); made[i] = { g, m, row, n: 0 };
+    const m = new T.Mesh(g, material(T, D, h)); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.visible = false; m.name = 'Lead ' + h.name; group.add(m); made[i] = { g, m, row, n: 0 };
   });
   group.name = 'Leads';
   return {

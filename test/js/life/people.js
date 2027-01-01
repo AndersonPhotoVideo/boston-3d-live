@@ -5,7 +5,7 @@
 // view and out of it. Those far away are moved on a few at a time; those in sight get footsteps and a pose every frame.
 import { graphSteps, WALK, CROSS, PATH } from './people-graph.js';
 import { feet, step, pose, ang, mix, sat, smooth } from './people-motion.js';
-import { drawSteps, HEAD_TEXELS, ROW } from './people-draw.js';
+import { drawSteps, HEAD_TEXELS, ROW, footing } from './people-draw.js';
 import { launch, fall, write, getUp, shove, release, AIR, LIE, RISE, DONE } from './people-fall.js';
 import { moves, street } from './people-clips.js';
 import { itemSteps, PHONE, CUP, TOTE, PACK } from './people-items.js';
@@ -495,7 +495,7 @@ export function* peopleSteps(T, ctx) {
       if (a.body) { a.t += dt; if (a.move) a.move.k = 0; write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); } else { gesture(a, dt); if (moves.by) street(a, dt, l < 2 && a.does === POST && !a.sit && (!a.item || a.item === PACK) && a.fear <= 0 && a.flinch <= 0 && a.hurt < .3); pose(a, a.B, data, o + HEAD_TEXELS * 4); }
       data[o] = a.x; data[o + 1] = a.y; data[o + 2] = a.z; data[o + 3] = a.size; data[o + 4] = a.fig; data[o + 5] = a.top; data[o + 6] = a.low; data[o + 7] = a.hair;
       data[o + 8] = (1 - sat((sqrt(a.d2) - see * .84) / (see * .15))) * (a.body ? max(0, a.body.fade) : 1); data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0;
-      data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall;
+      data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall; footing(a, data, o, F.joints, floorAt, a.d2 < 1600 && (frame + a.id) % 8 === 0, 0, world.lawn);
     }
     for (let l = 0; l < 3; l++) for (let r = first[l] + used[l]; r < first[l] + most[l]; r++) data[r * ROW + 3] = 0;
     D.flush(used); I.update(all, act, nActive, data); stats.active = nActive; stats.drawn = drawn; stats.ms = performance.now() - t0;

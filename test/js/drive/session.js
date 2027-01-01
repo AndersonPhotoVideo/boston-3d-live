@@ -251,6 +251,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     const hill = B || pose || hillAngles(dt);
     // Wheels stay on the road; only the body rides on its springs (the wheels used to sink into the road under braking).
     if (B) carGroup.position.set(B.x, B.y, B.z); else carGroup.position.set(car.x, visualY, car.z);
+    carGroup.userData.rise = B && (bodily.air || bodily.wild) ? Math.max(0, B.y - bodily.gy) : 0;
     const lean = ride ? car.pose.roll : 0;
     carGroup.rotation.set(hill.pitch, B ? B.yaw : Math.PI - car.heading, hill.roll + lean);
     body.position.y = -car.pose.heave;
@@ -833,7 +834,7 @@ function carEnvironment(renderer) {
   try {
     const pm = new THREE.PMREMGenerator(renderer);
     const rt = pm.fromEquirectangular(tex);
-    pm.dispose(); tex.dispose();
+    pm.dispose(); tex.dispose(); rt.texture.userData.made = true;
     return rt.texture;
   } catch (e) { return null; }
 }

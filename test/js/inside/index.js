@@ -5,6 +5,7 @@ import { convert } from '../aerial/maps.js';
 import { PLACES } from './places.js';
 import { createCrowd } from './crowd.js';
 import { createEntrances } from './entrance.js';
+import { EYE } from '../tod.js';
 import { ROOM } from '../life/people-draw.js';
 
 const { hypot, max, min, sin, cos, floor, PI } = Math, CELL = 3, NEAR = 42, FAR = 95;
@@ -171,15 +172,15 @@ export function createInside(T, { scene, state, camera, renderer, light, mobile,
   function shade() {
     if (!on) return;
     const c = clock.cur, night = c?.night || 0, dusk = c?.dusk || 0, u = look.uniforms;
-    u.uGain.value = 1 / renderer.toneMappingExposure;
+    u.uGain.value = EYE.gain / renderer.toneMappingExposure;
     u.uDay.value = (1 - night) * (1 - .35 * dusk) + .012;
     u.uDayTint.value.set(1, 1 - .16 * dusk, 1 - .34 * dusk);
     u.uSky.value.set(1.9 - 1.85 * night, 2.1 - .35 * dusk - 2.03 * night, 2.4 - .9 * dusk - 2.25 * night);
     u.uLow.value.set(1.25 - 1.17 * night, 1.25 - .15 * dusk - 1.17 * night, 1.2 - .3 * dusk - 1.1 * night);
-    ROOM.value = seen() ? night * (on.module.lamps?.(feet.x, feet.y, feet.z) ?? .5) * .6 / renderer.toneMappingExposure : 0;
+    ROOM.value = seen() ? night * (on.module.lamps?.(feet.x, feet.y, feet.z) ?? .5) * .6 * EYE.gain / renderer.toneMappingExposure : 0;
     if (!seen()) {
       if (light.fill.color.getHex() !== 0xfff1dd) street = { sun: light.sun.intensity, fill: light.fill.intensity, sky: light.fill.color.clone(), ground: light.fill.groundColor.clone() };
-      light.fill.color.setHex(0xfff1dd); light.fill.groundColor.setHex(0x9a8c7c); light.sun.intensity = 0; light.fill.intensity = 2.6 / renderer.toneMappingExposure;
+      light.fill.color.setHex(0xfff1dd); light.fill.groundColor.setHex(0x9a8c7c); light.sun.intensity = 0; light.fill.intensity = 2.6 * EYE.gain / renderer.toneMappingExposure;
     } else if (street) { light.sun.intensity = street.sun; light.fill.intensity = street.fill; light.fill.color.copy(street.sky); light.fill.groundColor.copy(street.ground); street = null; }
   }
   onTod('inside', () => { t = 9; });

@@ -7,6 +7,7 @@
 import { GLTFLoader } from './loaders/GLTFLoader.js';
 import { tod } from './night.js';
 import { CITY_NIGHT, halo } from './vehicles/halo.js';
+import { underCar } from './contact.js';
 
 const FRONT_AXLE = 1.0;                             // metres from the front bumper to the front axle, as in skin.py
 const files = new Map();
@@ -104,13 +105,16 @@ vec3 gMirror(vec3 rw, float rough) {
 `;
 // Replaces three's reflection step in the city (light.js has installed its sky there); elsewhere the page's environment map is used.
 export const CITY_LIGHT = `
+#ifdef USE_ENVMAP
+  #include <lights_fragment_maps>
+#endif
 #if defined(RE_IndirectSpecular) && !defined(USE_ENVMAP)
   radiance += gMirror(inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), material.roughness);
   #ifdef USE_CLEARCOAT
     clearcoatRadiance += gMirror(inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), material.clearcoatRoughness);
   #endif
 #endif
-#if defined(RE_IndirectDiffuse)
+#if defined(RE_IndirectDiffuse) && !defined(USE_ENVMAP)
   if (floodOn > 0.) irradiance += floodLight(cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, inverseTransformDirection(geometryNormal, viewMatrix));
 #endif
 `;
@@ -412,16 +416,7 @@ export async function createCar(THREE, BGU, o) {
     label(0.305, 0.1525, 0, 1 / 3, 1, 1, X.plate, X.plateTilt), label(0.21, 0.0473, 0, 0, 1, 0.3, X.badge, X.badgeTilt, X.badgeTurn, 0.004)]), M.plate);
   plates.renderOrder = 1; shell.add(plates);
 
-  // ---------------- contact shadow: darkest between the wheels, soft past the sills ----------------
-  const N = 64, px = new Uint8Array(N * N * 4), sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = Math.abs((i + 0.5) / N * 2 - 1) * 1.35, z = Math.abs((j + 0.5) / N * 2 - 1) * 2.75;
-    const d = Math.hypot(Math.max(0, x - 0.70), Math.max(0, z - 2.12)); px[(j * N + i) * 4 + 3] = 255 * 0.9 * (1 - sm(0, 0.58, d));
-  }
-  const st = new THREE.DataTexture(px, N, N); st.magFilter = st.minFilter = THREE.LinearFilter; st.needsUpdate = true;
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.5).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, color: 0x000000 }));
-  shadow.position.set(0, 0.012, shift - 2.28); group.add(shadow);
+  underCar(group, { length: 4.56, width: 1.9, height: 1.2, wheels, middle: shift - 2.28 });
 
   let tris = 0; group.traverse(m => { if (m.isMesh) tris += (m.geometry.index || m.geometry.attributes.position).count / 3; });
   group.userData.tris = tris;

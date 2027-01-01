@@ -142,7 +142,8 @@ export function createMenus(G, ui, { restore }) {
       flip('Left-handed', () => cfg.left, v => { cfg.left = v; }, 'Swaps the thumbs around');
     }
     if (ui.touch) pick('Smoothness', [['auto', 'Auto'], ['30', 'Steady 30'], ['free', 'Free']], () => cfg.pace || (cfg.steady === true ? '30' : 'auto'), v => { cfg.pace = v; cfg.steady = v === '30'; }, 'Auto picks what feels best. Steady 30 runs cooler, Free runs as fast as it can');
-    const sky = G.mods.sky; if (sky) pick('Time of day', [['auto', 'Moves'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']], () => sky.mode, v => sky.choose(v));
+    const sky = G.mods.sky; if (sky) pick('Time of day', [['auto', 'Moves'], ['day', 'Day'], ['low', 'Low sun'], ['sunset', 'Sunset'], ['night', 'Night']], () => sky.mode, v => sky.choose(v));
+    { const tod = G.host.tod, row = make('label', 'line', '<span class="what"><b>Exposure</b><small>How bright the picture is. The middle is normal</small></span>', into), range = document.createElement('input'); Object.assign(range, { type: 'range', min: -100, max: 100, value: Math.round(Math.log2(tod.bright) * 100) }); range.oninput = () => { if (Math.abs(range.value) < 6) range.value = 0; tod.brighten(2 ** (range.value / 100)); }; row.append(range); }
     if (window.boston?.post?.wet) pick('Wet streets at night', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], () => cfg.wet || 'auto', v => { cfg.wet = v; window.boston.post.wet.choose(v); }, 'Lights mirrored on the road. Auto turns it down if your computer struggles');
     if (ui.touch) flip('Buzz', () => cfg.haptics, v => { cfg.haptics = v; }, 'Shakes the phone on hits, where it can');
     if (document.fullscreenEnabled && !navigator.standalone) flip('Full screen', () => !!document.fullscreenElement, v => v ? document.documentElement.requestFullscreen().catch(() => {}) : document.exitFullscreen());

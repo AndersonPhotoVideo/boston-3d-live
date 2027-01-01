@@ -1,3 +1,4 @@
+import { underCar } from '../contact.js';
 import { GLTFLoader } from '../loaders/GLTFLoader.js';
 import { tod } from '../night.js';
 import { VERT_PARS, FRAG_PARS, MIRROR, CITY_LIGHT, OCCLUDE, KIT, streetTexture, createDials } from '../car.js';
@@ -173,16 +174,6 @@ export function plateTexture(THREE, text, style = {}) {
   return t;
 }
 
-function pool(THREE, w, l) {
-  const N = 48, px = new Uint8Array(N * N * 4), sm = v => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = Math.abs((i + 0.5) / N * 2 - 1) * (w / 2 + 0.4), z = Math.abs((j + 0.5) / N * 2 - 1) * (l / 2 + 0.4), d = Math.hypot(Math.max(0, x - w / 2 + 0.28), Math.max(0, z - l / 2 + 0.2));
-    px[(j * N + i) * 4 + 3] = 230 * (1 - sm(d / 0.6));
-  }
-  const t = new THREE.DataTexture(px, N, N); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w + 0.8, l + 0.8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: 0 }));
-}
-
 export async function forge(THREE, def, o = {}) {
   const lite = o.lite ?? phone(), { geo, meta, sheet } = await parts(THREE, def.file || def.id, lite), t = def.tuning, shift = (t.a0 ?? 0) + meta.sf;
   const city = THREE.ShaderChunk.envmap_physical_pars_fragment.includes('vec3 atmosphere(');
@@ -290,7 +281,7 @@ export async function forge(THREE, def, o = {}) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(0.305, 0.1525), M.plate); m.rotation.order = 'YXZ'; m.rotation.set(-p[3], turn, 0); m.position.set(p[0], p[1], -p[2]); m.renderOrder = 1; shell.add(m);
     }
   }
-  const long = meta.tail - meta.nose, shadow = pool(THREE, meta.half * 2, long); shadow.position.set(0, 0.012, shift - (meta.nose + meta.tail) / 2); group.add(shadow);
+  const long = meta.tail - meta.nose, shadow = underCar(group, { length: long, width: meta.half * 2, height: meta.height, wheels, middle: shift - (meta.nose + meta.tail) / 2 });
 
   const pair = (x, y, s, tail, size) => (x < 0.06 ? [0] : [x, -x]).map(v => ({ x: v, y, z: -s, tail, size }));
   glow = halo(THREE, [...(meta.lamps || [[(blade[0][0] + blade[1][0]) / 2, (blade[0][1] + blade[1][1]) / 2, -blade[0][2]]]).flatMap(([x, y, s]) => pair(x, y, s, false, 0.4)), ...pair(line[0] < 0.06 && line[1] > 0.3 ? line[1] * 0.68 : (line[0] + line[1]) / 2, line[2], line[3], true, 0.44)], shared.uNight); shell.add(glow);

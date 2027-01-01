@@ -1,4 +1,4 @@
-import { drawSteps, HEAD_TEXELS } from './life/people-draw.js';
+import { drawSteps, HEAD_TEXELS, footing } from './life/people-draw.js';
 import { feet, step, pose, steer, BONES } from './life/people-motion.js';
 import { gear, wear } from './inside/gear.js';
 import { createLead } from './life/lead-rig.js';
@@ -94,7 +94,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
     if (own) { if (a.fig === D.blank) own.add(a, d, HEAD_TEXELS * 4, dt); own.flush(); }
     d[0] = a.x; d[1] = a.y; d[2] = a.z; d[3] = a.size; d[4] = a.fig; d[5] = look?.top || 0; d[6] = look?.low || 0; d[7] = look?.hair || 0;
     d[8] = 1; d[9] = d[5] ? F.lum[0] : 0; d[10] = d[6] ? F.lum[1] : 0; d[11] = d[7] ? F.lum[2] : 0; if (hat) wear(hat, a, d, HEAD_TEXELS * 4, F.joints); if (belt) wear(belt, a, d, HEAD_TEXELS * 4, F.joints, CHEST);
-    d[12] = F.joints[39]; d[13] = F.joints[41] - .06; d[14] = F.joints[51]; d[15] = 0;
+    d[12] = F.joints[39]; d[13] = F.joints[41] - .06; d[14] = F.joints[51]; d[15] = 0; footing(a, d, 0, F.joints, ground, true, a.fig === D.blank ? .02 : 0, world.lawn);
     D.flush([1, 0, 0]); if (W) { if (look?.wear) W.show(look, null, 0); W.flush(); }
   }
 

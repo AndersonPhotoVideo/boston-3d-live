@@ -19,6 +19,7 @@ import {groundSteps,useGround,disposeSurfaces,SURF_U} from './surfaces.js';
 import {lightCity,composite,surface} from './light.js';
 import {createGovernor} from './governor.js';
 import {createTimeOfDay} from './tod.js';
+import {createSkylight} from './skylight.js';
 import {createGuns} from './guns.js';
 import {BLANK,openTour} from './tour.js';
 import {createWalker} from './walker.js';
@@ -1129,7 +1130,8 @@ function frame(now){
   if(!ready||document.hidden)return;
   gov.open(now);
   clock+=dt;
-  if(!game?.paused){tod.update(dt,!!inside.on);update(dt);}
+  skylight.choose(tod.imaged);skylight.within(!!inside.on);skylight.update(tod.easing);if(skylight.settle(dt))tod.apply();
+  if(!game?.paused){tod.update(dt,!!inside.on);update(dt);}else tod.adjust(dt,!!inside.on);
   if(!game?.paused)guns.update(dt);
   game?.update(dt);
   if(city.one)stride(dt);
@@ -1188,12 +1190,12 @@ function sendInside(o,group){
   for(const l of lights)l.layers.enable(PROBE);
   o.traverse(x=>x.layers.enable(PROBE));o.frustumCulled=false;
   if(group)scene.add(group);
-  post.upload(insideView);
+  skylight.bare(()=>post.upload(insideView));
   if(group)scene.remove(group);
   o.traverse(x=>x.layers.disable(PROBE));o.frustumCulled=culled;
   for(const l of lights)l.layers.disable(PROBE);
 }
-const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city,setEye:y=>{eye=y;},send:sendInside,compile:o=>{const list=[...post.compile(o)];return()=>list.every(m=>{const p=renderer.properties.get(m).currentProgram;return !p||p.isReady();});},
+const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city,setEye:y=>{eye=y;},send:sendInside,compile:o=>{const list=[...skylight.bare(()=>post.compile(o))];return()=>list.every(m=>{const p=renderer.properties.get(m).currentProgram;return !p||p.isReady();});},
   light:{sun:scene.children.find(o=>o.isDirectionalLight&&o.name!=='Distant shadows'),fill:scene.children.find(o=>o.isHemisphereLight)},
   onEnter:p=>{$('district').textContent=p.label;$('street').textContent=p.street;},
   onLeave:()=>{tod.apply();light.position(state.x,0,state.z,false,true);eye=city.height(state.x,state.z)+city.world.pavementY(state.x,state.z);$('district').textContent=places[active][0];$('street').textContent=places[active][1];if(location.hash.startsWith('#inside-'))history.replaceState(null,'','#'+active);}});
@@ -1219,7 +1221,10 @@ for(const p of inside.PLACES.filter(p=>!p.dev&&!p.shop)){
   b.onclick=()=>visit(p.id).catch(fail);
   document.querySelector('nav').append(b);
 }
-window.boston={gov,post,guns,hero,walker,inside,visit,relayed,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
+const skylight=createSkylight({scene,renderer,light,mobile,compile:o=>post.compile(o),built:()=>post.built,
+  spot:v=>state.fly||state.overview?v.copy(camera.position):v.set(state.x,city.height(state.x,state.z)+3.2,state.z)});
+if(params.get('hdr'))skylight.load(params.get('hdr')).catch(e=>console.warn(e));
+window.boston={skylight,gov,post,guns,hero,walker,inside,visit,relayed,state,camera,renderer,scene,places,mobile,hdr:post.hdr,go,view,fly,reset,tod,light,
   stitch,far,bridges,flyovers,fleet,get ready(){return ready;},get city(){return city;},get active(){return active;},get mate(){return mates[0]?.city||null;},get mates(){return mates.map(m=>m.city);},get settling(){return pending||mates.some(m=>m.pending||mixOf(m.city.key)<1)||dissolve.dissolving()>0;},get owner(){return city?.one?city.world.district(state.x,state.z):city&&ownerAt(city.key,state.x,state.z);},
   get plan(){return plan.map(n=>[n.key,Math.round(n.cost),Math.round(n.gap),Math.round(n.door),n.on&&n.on.far,n.on&&n.on.out]);},
   get next(){return next&&{key:next.key,ready:!!next.city,rush:!!next.rush,failed:!!next.failed};},

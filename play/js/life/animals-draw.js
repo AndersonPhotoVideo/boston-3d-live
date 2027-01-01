@@ -104,14 +104,15 @@ function decals(T, n) {
   const at = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4), as = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4);
   for (const a of [at, as]) a.setUsage(T.DynamicDrawUsage);
   g.setAttribute('spot', at); g.setAttribute('look', as); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4);
-  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, uniforms: { uNight: SURF_U.uNight },
+  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, blending: T.CustomBlending, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, uniforms: { uNight: SURF_U.uNight },
     vertexShader: `attribute vec4 spot, look; varying vec2 u; varying vec3 k;
       void main() { float a = spot.w, c = cos(a), s = sin(a); vec2 e = look.w > 1.5 ? vec2(1.) : vec2(1., 1.7), o = look.w > .5 && look.w < 1.5 ? vec2(0., .72) : vec2(0.);
         vec2 p = (position.xz + o) * look.x * e; u = position.xz; k = look.yzw;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(spot.x + c * p.x - s * p.y, spot.y, spot.z + s * p.x + c * p.y, 1.); }`,
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(spot.x + c * p.x - s * p.y, spot.y, spot.z + s * p.x + c * p.y, 1.);
+        if (look.w < .5) { vec3 at = vec3(spot.x + c * p.x - s * p.y, spot.y, spot.z + s * p.x + c * p.y), eye = cameraPosition - at; vec4 near = projectionMatrix * modelViewMatrix * vec4(at + eye * min(.4, .035 / max(eye.y, .05)), 1.); gl_Position.z = near.z / near.w * gl_Position.w; } }`,
     fragmentShader: `uniform float uNight; varying vec2 u; varying vec3 k;
       void main() { float d = length(u), a; vec3 c = vec3(0.);
-        if (k.z < .5) { float q = 1. - min(1., d); a = k.x * q * q * (3. - 2. * q) * (1. - .35 * uNight); }
+        if (k.z < .5) { a = min(.9, k.x * (1.5 / (1. + d * d * 9.) + .25) * smoothstep(1., .45, d)); }
         else if (k.z < 1.5) { float y = (u.y + 1.) * .5, x = abs(u.x), arm = .07 + y * .80, w = .05 + .15 * y;
           float side = exp(-pow((x - arm + w * .5) / w, 2.)), crest = sin(x * 21. + y * 30. - k.y * 2.2), mid = sin(y * 40. - k.y * 5.) * smoothstep(arm * .8, 0., x) * (1. - y) * .5;
           a = (side * (.28 + .72 * crest) + mid) * k.x * smoothstep(1., .25, y) * smoothstep(0., .08, y); c = vec3(a > 0. ? 1. : 0.); a = abs(a); }

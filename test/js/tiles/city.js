@@ -86,7 +86,7 @@ function lawns(world,road,blocks,mobile,light,edges) {
       return false;
     }
   });
-  road.plants.grass=grass.grass;
+  road.plants.grass=grass.grass;world.lawn=(x,z)=>grass.ground(x,z);
   lawnCuts.set('path edges',{world,inside:edges.bare});
   edges.onReady=(x,z,size)=>grass.invalidate(x,z,size);
   meadow=createMeadow(world,road,grass,mobile,light);

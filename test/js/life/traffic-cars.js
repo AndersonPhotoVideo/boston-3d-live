@@ -5,6 +5,7 @@
 // No lights and no shadow maps: each car brings a soft shadow on the road, its lamp light on the road and a glow at each
 // lamp, all in one further draw call.
 
+import { PARS_V, PARS_F, SOFT, EDGE, AROUND } from '../contact.js';
 import { microFinish } from '../surfaces.js';
 
 // Half lengths, widths and axles in metres, as modelled (_tools/traffic_cars/cars.py).
@@ -258,6 +259,8 @@ function carMaterial(T, shared, cabin, privacy) {
           coat *= 1. - .97*gone; radiance *= coat*(up < 0. ? mix(.50, .22, smoothstep(0., -.12, up)) : mix(.46, 1., smoothstep(.12, .42, up)));
           radiance = mix(radiance, vec3(dot(radiance, vec3(.333)))*vec3(1.08, .98, .88), smoothstep(.30, .10, up)*.6);
           radiance += uNight*coat*vec3(1., .78, .52)*.055*smoothstep(-.02, .10, up)*smoothstep(.75, .25, up); }   // lit windows and lamps along the street
+      #elif defined(STANDARD) && defined(RE_IndirectSpecular)
+        { float facing = clamp(dot(geometryNormal, geometryViewDir), 0., 1.); radiance *= (vKind == PAINT || vKind == BAND ? mix(1.2, 2.2, facing) : vKind == GLASS ? mix(1., 1.5, facing) : 1.)*(1. - .97*gone)*(burnt ? .22 : 1.); }
       #endif`)
       .replace('#include <aomap_fragment>', `
       reflectedLight.indirectDiffuse *= vOpen; reflectedLight.indirectSpecular *= .25 + .75*vOpen; reflectedLight.directSpecular *= smoothstep(.2, .7, vOpen); reflectedLight.directDiffuse *= .35 + .65*smoothstep(.1, .6, vOpen);`);
@@ -271,21 +274,24 @@ function carMaterial(T, shared, cabin, privacy) {
 // ---------- shadow, light on the road and lamp glow: seven quads a car ----------
 function groundMaterial(T, shared) {
   return new T.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    uniforms: Object.assign(T.UniformsUtils.clone(T.UniformsLib.lights), shared, { uSunSoft: SOFT, uSoft: EDGE, uAround: AROUND }), lights: true, transparent: true, depthWrite: false, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
     vertexShader: `
-    attribute vec4 iA, iF, iC, iD;   // place + fade; forward + sunlit share; half length, half width, height, brake; lamp heights, half spacing
+    ${PARS_V}
+    attribute vec4 iA, iF, iC, iD, iE;   // place + fade; forward + sunlit share; half length, half width, height, brake; lamp heights, half spacing
     uniform float uNight; uniform vec3 uSun;
-    varying vec2 q; varying vec3 box; flat varying int what; flat varying vec4 amount; flat varying vec2 slip;
+    varying vec2 q; varying vec3 box; flat varying int what; flat varying vec4 amount, tread; flat varying vec3 slip;
     bool out1(float bit) { return mod(floor(iD.w/bit + .01), 2.) > .5; }
     void main() {
       what = int(position.z + .5); vec3 f = iF.xyz, r = normalize(vec3(-f.z, 0., f.x)), u = cross(r, f), at = iA.xyz;
       vec2 c = position.xy; box = iC.xyz; amount = vec4(iA.w > 1.5 ? iA.w - 2. : iA.w, iF.w, iC.w, 0.); bool off = false;
       vec3 sun = transpose(mat3(modelMatrix))*uSun, seen = (inverse(modelMatrix)*vec4(cameraPosition, 1.)).xyz;
       float low = max(sun.y, .05), run = min(iC.z*length(sun.xz)/low, 6.5); vec2 away = -normalize(sun.xz)*run;
-      slip = vec2(dot(away, r.xz), dot(away, normalize(f.xz)));
+      slip = vec3(dot(away, r.xz), dot(away, normalize(f.xz)), sunShare(sunWay())); tread = iE;
       if (what == 0) {   // shadow, also long enough for a low sun
-        vec2 m = iC.yx + .7, lo = -m + min(slip, 0.), hi = m + max(slip, 0.);
-        q = mix(lo, hi, c*.5 + .5); at += r*q.x + f*q.y + u*.035;
+        if (slip.z*iF.w < .02) slip.xy = vec2(0.);
+        vec2 m = iC.yx + 1.3, lo = -m + min(slip.xy, 0.), hi = m + max(slip.xy, 0.);
+        q = mix(lo, hi, c*.5 + .5); gl_Position = lay(at + r*q.x + f*q.y, normalize((modelMatrix*vec4(u, 0.)).xyz), .05); return;
       } else if (what == 1) { q = vec2(c.x*5., (c.y*.5 + .5)*19.); at += r*q.x + f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02; amount.w = (out1(1.) ? 1. : 0.) + (out1(2.) ? 2. : 0.); }
       else if (what == 2) { q = vec2(c.x*2., (c.y*.5 + .5)*4.); at += r*q.x - f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02; }
       else {
@@ -299,20 +305,21 @@ function groundMaterial(T, shared) {
       gl_Position = off ? vec4(2., 2., 2., 1.) : projectionMatrix*modelViewMatrix*vec4(at, 1.);
     }`,
     fragmentShader: `
-    varying vec2 q; varying vec3 box; flat varying int what; flat varying vec4 amount; flat varying vec2 slip;
-    uniform float uNight, uShade;
+    ${PARS_F}
+    varying vec2 q; varying vec3 box; flat varying int what; flat varying vec4 amount, tread; flat varying vec3 slip;
+    uniform float uNight, uSunSoft;
     float rect(vec2 p, vec2 h, float r) { vec2 d = abs(p) - h + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
     void main() {
       vec3 light = vec3(0.); float dark = 0.;
       if (what == 0) {
-        float d = rect(q, box.yx - vec2(.10, .12), .45);
-        dark = .80*(1. - smoothstep(-.42, .34, d));
-        if (uShade > .01 && amount.y > .01) {
+        vec2 a = carUnder(q, box.yx, box.z, vec4(tread.xyz, 1.), tread.w); float thrown = 0., seen = slip.z > .02 ? sunSeen(amount.y) : 0.;
+        if (slip.z > .02 && seen > .01) {
           float s = 1e3; bool tall = box.z > 2.2;
-          for (int i = 0; i < 4; i++) s = min(s, rect(q - slip*(.12 + (tall ? .88 : .46)*float(i)/3.), box.yx - .06, .35));
-          if (!tall) for (int i = 0; i < 4; i++) s = min(s, rect(q - slip*(.62 + .38*float(i)/3.) + vec2(0., .12*box.x), vec2(box.y*.74, box.x*(.60 - .06*float(i))), .3));
-          dark = 1. - (1. - dark)*(1. - uShade*amount.y*(1. - smoothstep(-.05, .09 + .012*length(slip), s)));
+          for (int i = 0; i < 4; i++) s = min(s, rect(q - slip.xy*(.12 + (tall ? .88 : .46)*float(i)/3.), box.yx - .06, .35));
+          if (!tall) for (int i = 0; i < 4; i++) s = min(s, rect(q - slip.xy*(.62 + .38*float(i)/3.) + vec2(0., .12*box.x), vec2(box.y*.74, box.x*(.60 - .06*float(i))), .3));
+          thrown = 1. - smoothstep(-.05, .09 + length(slip.xy)*(.006 + uSunSoft), s);
         }
+        dark = settleOn(slip.z, seen, thrown, a.x, (1. - a.x)*(1. - a.y));
       } else if (what == 1) {
         float y = q.y, w = .55 + y*.16, a = exp(-pow((q.x - .5)/w, 2.))*(amount.w > 1.5 ? 0. : 1.) + exp(-pow((q.x + .5)/w, 2.))*(mod(amount.w, 2.) > .5 ? 0. : 1.);
         light = vec3(1., .90, .72)*a*.19*smoothstep(0., 2.6, y)*exp(-y*.13)*(1. - smoothstep(13., 19., y))*(1. - smoothstep(3.6, 5., abs(q.x)))*uNight;
@@ -355,7 +362,7 @@ export async function stuntSUV(T,mobile) {
 export function* carSteps(T, { max, mobile }) {
   const meshes = yield load();
   yield;
-  const group = new T.Group(), shared = { uNight: { value: 0 }, uShade: { value: .5 }, uSun: { value: new T.Vector3(-.6, .6, .3) } };
+  const group = new T.Group(), shared = { uNight: { value: 0 }, uSun: { value: new T.Vector3(-.6, .6, .3) } };
   const everywhere = new T.Sphere(new T.Vector3(), 1e6), sets = [];
   const paints = table(PAINT), work = table(WORK), taxi = lin(0xe9a90c), bus = lin(0xdfe1e1);
   function add(data, count, material, name) {
@@ -386,15 +393,17 @@ export function* carSteps(T, { max, mobile }) {
   wheels[1] = add(meshes.wheel_1, max * 4, plain, 'wheels middle');
   yield;
   // Shadow and light quads.
-  const quad = new T.InstancedBufferGeometry(), corners = [], order = [];
-  for (let k = 0; k < 7; k++) { corners.push(-1, -1, k, 1, -1, k, 1, 1, k, -1, 1, k); order.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); }
-  quad.setAttribute('position', new T.BufferAttribute(new Float32Array(corners), 3)); quad.setIndex(order);
-  const below = new T.InstancedInterleavedBuffer(new Float32Array(max * 16), 16, 1).setUsage(T.DynamicDrawUsage), under = below.array;
-  ['iA', 'iF', 'iC', 'iD'].forEach((key, i) => quad.setAttribute(key, new T.InterleavedBufferAttribute(below, 4, i * 4)));
-  quad.boundingSphere = everywhere; quad.instanceCount = 0;
+  const quad = new T.InstancedBufferGeometry(), pool = new T.InstancedBufferGeometry(), corners = [], order = [], spill = [];
+  for (let k = 0; k < 7; k++) { corners.push(-1, -1, k, 1, -1, k, 1, 1, k, -1, 1, k); (k === 1 || k === 2 ? spill : order).push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); }
+  quad.setAttribute('position', new T.BufferAttribute(new Float32Array(corners), 3)); quad.setIndex(order); pool.setAttribute('position', quad.attributes.position); pool.setIndex(spill);
+  const below = new T.InstancedInterleavedBuffer(new Float32Array(max * 20), 20, 1).setUsage(T.DynamicDrawUsage), under = below.array;
+  ['iA', 'iF', 'iC', 'iD', 'iE'].forEach((key, i) => { quad.setAttribute(key, new T.InterleavedBufferAttribute(below, 4, i * 4)); pool.setAttribute(key, quad.attributes[key]); });
+  pool.boundingSphere = quad.boundingSphere = everywhere; pool.instanceCount = quad.instanceCount = 0;
   const flat = groundMaterial(T, shared); flat.side = T.DoubleSide; flat.userData.cutAt = 'iA.xyz*step(iA.w, 1.5)';
-  const ground = new T.Mesh(quad, flat); ground.name = 'Traffic: shadows and lamps'; ground.frustumCulled = false; ground.renderOrder = 2; ground.matrixAutoUpdate = false;
-  group.add(ground);
+  const ground = new T.Mesh(quad, flat); ground.name = 'Traffic: shadows and lamps'; ground.frustumCulled = false; ground.renderOrder = 2; ground.receiveShadow = true; ground.matrixAutoUpdate = false;
+  const spread = groundMaterial(T, shared); spread.side = T.DoubleSide; spread.transparent = false; spread.userData.cutAt = flat.userData.cutAt;
+  const pools = new T.Mesh(pool, spread); pools.name = 'Traffic: light on the road'; pools.frustumCulled = false; pools.renderOrder = .9; pools.receiveShadow = true; pools.matrixAutoUpdate = false; pools.visible = false;
+  group.add(pools); group.add(ground);
 
   const level = new Int8Array(max).fill(-1), since = new Float64Array(max).fill(-1), colour = new Float32Array(max * 3), ball = new T.Sphere();
   const steps = mobile ? [0, 30] : [25, 72];
@@ -444,12 +453,13 @@ export function* carSteps(T, { max, mobile }) {
             x + fx * ahead + rx * side * b.track + ux * b.R, y + fy * ahead + ry * side * b.track + uy * b.R, z + fz * ahead + rz * side * b.track + uz * b.R, tint, fade, stop, 0, 0, type);
         }
       }
-      const o = shadows++ * 16;
+      const o = shadows++ * 20;
       under[o] = c.x; under[o + 1] = tip || high ? c.floorY ?? y - high : y; under[o + 2] = z; under[o + 3] = fade; under[o + 4] = fx; under[o + 5] = fy; under[o + 6] = fz; under[o + 7] = sun(c);
       under[o + 8] = k.hl; under[o + 9] = k.hw; under[o + 10] = k.H; under[o + 11] = stop; under[o + 12] = k.lamp[0]; under[o + 13] = k.lamp[1]; under[o + 14] = k.lamp[2]; under[o + 15] = c.torn ? c.torn.lamps : 0;
+      under[o + 16] = b.hl - b.nose; under[o + 17] = b.hl - b.nose - b.base; under[o + 18] = b.track; under[o + 19] = Math.max(0, high) + Math.abs(Math.sin(tip)) * k.hw;
     }
     for (let i = 0; i < sets.length; i++) { const s = sets[i]; s.g.instanceCount = s.n; if (s.n) send(s.buffer, s.n * STRIDE); }
-    quad.instanceCount = shadows; if (shadows) send(below, shadows * 16);
+    pool.instanceCount = quad.instanceCount = shadows; pools.visible = shadows > 0 && shared.uNight.value >= .02; if (shadows) send(below, shadows * 20);
   }
   function send(buffer, count) {   // only the part in use goes to the graphics card (three empties the list when it has sent it)
     const part = buffer.part ||= { start: 0, count: 0 }; part.count = count;
@@ -458,10 +468,9 @@ export function* carSteps(T, { max, mobile }) {
   }
   // Time of day (js/tod.js): lamps, the direction of the shadows and how much darker they are than the sunlit road.
   function tod(cur) {
-    const angle = cur.angle * Math.PI / 180, strength = (cur.sunI0 + cur.angle * cur.sunIk) * Math.sin(angle);
+    const angle = cur.angle * Math.PI / 180;
     shared.uNight.value = cur.car ?? cur.night;
     shared.uSun.value.set(cur.hx, Math.tan(angle), cur.hz).normalize();
-    shared.uShade.value = .92 * strength / (strength + cur.fillI0 + cur.angle * cur.fillIk);
   }
   const own = { mobile, raw: (l, b) => meshes[BODIES[b].name + '_' + l], add: (data, l, b, name) => { const s = add(data, 1, coats[l][b], name); s.mesh = group.children[group.children.length - 1]; s.g.name = 'dented'; return s; }, put,
     drop(s) { const i = sets.indexOf(s); if (i >= 0) sets.splice(i, 1); s.mesh.removeFromParent(); s.g.dispose(); }, coat: (l, b) => coats[l][b], colour, UNIT, STRIDE };

@@ -77,24 +77,6 @@ export function fender(THREE, parent, mat, R, y, z, span) {
   return arc;
 }
 
-export function contactShadow(THREE, group, w, len) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 64;
-  const g = cv.getContext('2d');
-  const grd = g.createRadialGradient(32, 32, 4, 32, 32, 32);
-  grd.addColorStop(0, 'rgba(0,0,0,0.85)');
-  grd.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 64, 64);
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, len).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.45, depthWrite: false }),
-  );
-  mesh.position.y = 0.015;
-  mesh.userData.keep = true;
-  group.add(mesh);
-}
-
 export function label(THREE, parent, text, color, x, y, z, w, h, ry) {
   const cv = document.createElement('canvas');
   cv.width = 256; cv.height = 128;

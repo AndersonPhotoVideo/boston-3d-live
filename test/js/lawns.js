@@ -263,7 +263,11 @@ export const lawnShade=(source,colour)=>'uniform float lawnSky,lawnNight,lawnGai
         float lamp=vLawnLamp*lawnNight;
         totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.55,.62,.9)*lawnSky+vec3(1.,.68,.34)*lamp*1.55*lawnGain)+vec3(1.,.66,.32)*lamp*lawnFlat;`)
       .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+        #ifdef USE_ENVMAP
+          reflectedLight.indirectDiffuse*=mix(vec3(1.),vLawn.rgb,.45)*vLawn.a;
+        #else
         reflectedLight.indirectDiffuse*=vLawn.rgb*vLawn.a;
+        #endif
         reflectedLight.indirectSpecular*=mix(.4,1.,vLawn.a);
         reflectedLight.directDiffuse*=mix(.37,1.,vLawn.a);`);
 

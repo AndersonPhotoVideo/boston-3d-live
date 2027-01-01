@@ -4,6 +4,7 @@
 import { SURF_U } from '../surfaces.js';
 import { share } from '../squeeze.js';
 import { build, BONES, POSE } from './people-motion.js';
+import { PARS_V, PARS_F, settling } from '../contact.js';
 
 export const HEAD_TEXELS = 4, WIDTH = HEAD_TEXELS + BONES.length * 2, ROW = WIDTH * 4;
 export const JAW = { turn: .15, up: .03, back: .01, at: HEAD_TEXELS * 4 + 39 };
@@ -85,10 +86,15 @@ float pFold(float l, float own) { return clamp(pow(l / max(own, .0005) + .02, mi
 // After three's own lights: the light the street throws back, and the pools under the lamps at night. Needs uAO, uIrradiance, uAOBox, uNight, uLampGain, vPWorld.
 export const ROOM = { value: 0 };
 export const STREET = /* glsl */`#include <lights_fragment_end>
+        #ifdef USE_ENVMAP
+          #define LOCAL .45
+        #else
+          #define LOCAL 1.
+        #endif
         {
           vec2 at = (vPWorld.xz - uAOBox.xy) / uAOBox.zw, m = min(at, 1. - at) * uAOBox.zw; float in_ = smoothstep(0., 5., min(m.x, m.y));
           vec3 b = texture2D(uIrradiance, at).rgb; b = mix(b, vec3(dot(b, vec3(.21, .72, .07))), .4) * 1.5;
-          reflectedLight.indirectDiffuse *= mix(vec3(1.), clamp(b, .55, 1.5), in_) * mix(.72, 1., smoothstep(0., .9, vPWorld.y - .0));
+          reflectedLight.indirectDiffuse *= mix(vec3(1.), clamp(b, .55, 1.5), in_ * LOCAL) * mix(.72, 1., smoothstep(0., .9, vPWorld.y - .0));
           float lamp = texture2D(uAO, at).g * in_ * uNight;
           vec3 up = inverseTransformDirection(normal, viewMatrix);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .70, .38) * lamp * uLampGain * (.55 + .75 * max(0., up.y * .8 + .35)); }`;
@@ -129,17 +135,70 @@ function material(T, A, mobile, room) {
 // A soft dark patch under each person, and a tighter one under each foot that is down.
 function shade(T, A, rows) {
   const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(rows * 3).map((_, i) => i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4);
-  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, uniforms: { pPose: { value: A.pose }, uNight: SURF_U.uNight },
-    vertexShader: `uniform highp sampler2D pPose; attribute float row; varying vec2 u; varying float k;
-      void main() { int r = int(row) / 3, w = int(row) - r * 3; vec4 h0 = texelFetch(pPose, ivec2(0, r), 0), f = texelFetch(pPose, ivec2(3, r), 0); float fade = texelFetch(pPose, ivec2(2, r), 0).x;
-        float air = max(0., f.w - 1.), low = min(1., f.w); u = position.xz; vec3 c = h0.xyz; vec2 s;   // f.w: 0 standing, 1 on the ground, more: so high above it
-        if (w == 0) { s = vec2(.42 + .5 * low + .3 * air); k = .34 / (1. + 2.5 * air); } else { int b = ${HEAD_TEXELS} + (w == 1 ? 13 : 17) * 2; vec4 q = texelFetch(pPose, ivec2(b, r), 0); vec3 j = w == 1 ? vec3(f.x, 0., f.y) : vec3(f.z, 0., f.y);
-          vec3 p = texelFetch(pPose, ivec2(b + 1, r), 0).xyz + j + 2. * cross(q.xyz, cross(q.xyz, j) + q.w * j); c.xz += p.xz * h0.w; s = vec2(.19); k = .5 * (1. - smoothstep(.03, .2, p.y)) * (1. - low); }
-        k *= fade; vec4 p4 = vec4(c + vec3(position.x * s.x, .012, position.z * s.y), 1.); gl_Position = projectionMatrix * modelViewMatrix * p4; if (h0.w <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
-    fragmentShader: `uniform float uNight; varying vec2 u; varying float k; void main() { float d = 1. - min(1., length(u)); gl_FragColor = vec4(0., 0., 0., k * d * d * (3. - 2. * d) * (1. - .35 * uNight)); }` });
-  m.userData.cutAt = 'texelFetch(pPose, ivec2(0, int(row) / 3), 0).xyz';
-  const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; return o;
+  g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(rows).map((_, i) => i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4);
+  const m = settling({ pPose: { value: A.pose } }, /* glsl */`
+    precision highp int;
+    ${PARS_V}
+    uniform highp sampler2D pPose; attribute float row;
+    varying vec3 q; flat varying vec4 vSun, vMid, vHow, vHeel, vBall, vTread; flat varying float vTurf;
+    flat varying vec4 vLegL, vLegR, vArmL, vArmR, vTorso; flat varying vec2 vHead;
+    int r; float N, size; vec3 side, high;
+    vec3 at(int b, vec3 rest) {
+      vec4 k = texelFetch(pPose, ivec2(${HEAD_TEXELS} + b * 2, r), 0); vec3 p = texelFetch(pPose, ivec2(${HEAD_TEXELS + 1} + b * 2, r), 0).xyz, j = rest * N;
+      return (p + j + 2. * cross(k.xyz, cross(k.xyz, j) + k.w * j)) * size;
+    }
+    vec2 onto(vec3 p) { return vec2(dot(p, side), dot(p, high)); }
+    void main() {
+      r = int(row); vec4 h0 = texelFetch(pPose, ivec2(0, r), 0), f = texelFetch(pPose, ivec2(3, r), 0); float fade = texelFetch(pPose, ivec2(2, r), 0).x;
+      if (h0.w <= 0. || fade <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+      size = h0.w; N = texelFetch(pPose, ivec2(${HEAD_TEXELS + 5}, r), 0).w; if (N < .2) N = 1.45;
+      vec2 slope = vec2(texelFetch(pPose, ivec2(${HEAD_TEXELS + 1}, r), 0).w, texelFetch(pPose, ivec2(${HEAD_TEXELS + 3}, r), 0).w);
+      float air = max(0., f.w - 1.), low = min(1., f.w);
+      vec3 sun = sunWay(); float share = sunShare(sun), tall = max(sun.y, .1); vec2 flat_ = normalize(sun.xz + 1e-4);
+      side = vec3(-flat_.y, 0., flat_.x); high = normalize(vec3(0., 1., 0.) - sun * sun.y);
+      vec3 pelvis = at(0, vec3(0., .62, -.01)), neck = at(3, vec3(0., .98, .01)), head = at(4, vec3(0., 1.13, -.02));
+      vec4 ball = vec4(texelFetch(pPose, ivec2(${HEAD_TEXELS + 27}, r), 0).w, texelFetch(pPose, ivec2(${HEAD_TEXELS + 29}, r), 0).w, texelFetch(pPose, ivec2(${HEAD_TEXELS + 35}, r), 0).w, texelFetch(pPose, ivec2(${HEAD_TEXELS + 37}, r), 0).w) / N;
+      if (abs(ball.y) + abs(ball.w) < .001) ball = vec4(-.088, -.064, .088, -.064);
+      vec2 heel1 = vec2(f.x, f.y + .06) / N, heel2 = vec2(f.z, f.y + .06) / N, d1 = normalize(ball.xy - heel1), d2 = normalize(ball.zw - heel2); heel1 -= d1 * .032; heel2 -= d2 * .032; ball.xy += d1 * .024; ball.zw += d2 * .024;
+      vec3 heelL = at(13, vec3(heel1.x, 0., heel1.y)), heelR = at(17, vec3(heel2.x, 0., heel2.y)), ballL = at(14, vec3(ball.x, 0., ball.y)), ballR = at(18, vec3(ball.z, 0., ball.w));
+      vec3 ground = vec3(slope.x, -1., slope.y); vTurf = texelFetch(pPose, ivec2(${HEAD_TEXELS + 7}, r), 0).w;
+      vHeel = vec4(heelL.xz, heelR.xz); vBall = vec4(ballL.xz, ballR.xz); vTread = max(vec4(0.), -vec4(dot(heelL, ground), dot(heelR, ground), dot(ballL, ground), dot(ballR, ground)));
+      vLegL = vec4(onto(at(12, vec3(-.061, .341, .008))), onto(at(13, vec3(-.064, .05, .02)))); vLegR = vec4(onto(at(16, vec3(.061, .341, .008))), onto(at(17, vec3(.064, .05, .02))));
+      vArmL = vec4(onto(at(6, vec3(-.154, .752, .03))), onto(at(7, vec3(-.2, .55, .0)))); vArmR = vec4(onto(at(9, vec3(.154, .752, .03))), onto(at(10, vec3(.2, .55, .0))));
+      vTorso = vec4(onto(neck), onto(pelvis)); vHead = onto(head);
+      vec2 mid = mix((heelL.xz + heelR.xz) * .5, pelvis.xz, .6 + .4 * low); vMid = vec4(mid, (neck.xz - pelvis.xz) * low * 1.3); vHow = vec4(fade, air, low, size * N / 1.45); vSun = vec4(sun, share);
+      float reach = 1.05 + .75 * low, run = share < .02 ? 0. : min(max(head.y + .14, .3) / tall * length(sun.xz), 11.);
+      vec2 c = mid * .5 + side.xz * position.x * reach - flat_ * (position.z > 0. ? run + reach * .7 : -reach);
+      q = vec3(c.x, dot(c, slope), c.y); gl_Position = lay(h0.xyz + q, normalize(vec3(-slope.x, 1., -slope.y)), .075);
+    }`, /* glsl */`
+    ${PARS_F}
+    uniform float uSunSoft;
+    varying vec3 q; flat varying vec4 vSun, vMid, vHow, vHeel, vBall, vTread; flat varying float vTurf;
+    flat varying vec4 vLegL, vLegR, vArmL, vArmR, vTorso; flat varying vec2 vHead;
+    float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) { vec2 d = b - a, e = p - a; float t = clamp(dot(e, d) / max(dot(d, d), 1e-5), 0., 1.); return length(e - d * t) - mix(ra, rb, t); }
+    float sole(vec2 p, vec2 heel, vec2 ball, float up, float tip) {
+      vec2 d = ball - heel, e = p - heel; float t = clamp(dot(e, d) / max(dot(d, d), 1e-5), 0., 1.), lift = max(0., mix(up, tip, t) - .012), far = max(0., length(e - d * t) - mix(.028, .034, t) * vHow.w);
+      return (.93 * exp(-far / (.022 + lift * .5)) * exp(-lift / .035) + .5 * exp(-far / (.1 + lift)) * exp(-lift / .16));
+    }
+    void main() {
+      vec2 p = q.xz; float k = vHow.w, core = 0.;
+      if (vHow.y < .3) { core = 1. - (1. - min(.95, sole(p, vHeel.xy, vBall.xy, vTread.x, vTread.z))) * (1. - min(.95, sole(p, vHeel.zw, vBall.zw, vTread.y, vTread.w))); core *= (1. - .6 * vHow.z) * (1. - .3 * vTurf); }
+      float d = limb(p, vMid.xy - vMid.zw, vMid.xy + vMid.zw, .0, .0) / k, ao = .72 / (1. + d * d / .085) * smoothstep(1.05, .35, d) / (1. + 2.5 * vHow.y); ao = mix(ao, .7 * exp(-max(0., d - .12) / .16), vHow.z * step(vHow.y, .02));
+      float share = vSun.w, seen = share > .02 ? sunSeen(1.) : 1., thrown = 0.;
+      if (share > .02 && seen > .01) {
+        vec3 away = normalize(vec3(0., 1., 0.) - vSun.xyz * vSun.y); vec2 flat_ = normalize(vSun.xz + 1e-4), a = vec2(dot(p, vec2(-flat_.y, flat_.x)), dot(q, away));
+        float s = length(a - vHead) - .108 * k; s = min(s, limb(a, vTorso.xy, vTorso.zw, .135 * k, .135 * k)); s = min(s, limb(a, vTorso.zw, vLegL.xy, .09 * k, .062 * k)); s = min(s, limb(a, vTorso.zw, vLegR.xy, .09 * k, .062 * k));
+        s = min(s, limb(a, vLegL.xy, vLegL.zw, .062 * k, .045 * k)); s = min(s, limb(a, vLegR.xy, vLegR.zw, .062 * k, .045 * k));
+        s = min(s, limb(a, vTorso.xy, vArmL.xy, .06 * k, .045 * k)); s = min(s, limb(a, vTorso.xy, vArmR.xy, .06 * k, .045 * k)); s = min(s, limb(a, vArmL.xy, vArmL.zw, .045 * k, .035 * k)); s = min(s, limb(a, vArmR.xy, vArmR.zw, .045 * k, .035 * k));
+        float from = max(0., a.y) / max(away.y, .1) / max(vSun.y, .1), w = .012 + from * uSunSoft; thrown = smoothstep(w, -w, s) * smoothstep(10.5, 7., length(p));
+      }
+      float a = settleOn(share, seen, thrown, core, (1. - core) * (1. - ao)) * vHow.x;
+      if (vTurf > 0.) a = min(a, .6 + .1 * (1. - core));
+      if (a < .004) discard;
+      gl_FragColor = vec4(vec3(1. - a), -1. + vHow.x * (1. - (1. - core) * (1. - .85 * ao)));
+    }`);
+  m.userData.cutAt = 'texelFetch(pPose, ivec2(0, int(row)), 0).xyz'; m.side = T.DoubleSide;
+  const o = new T.Mesh(g, m); o.frustumCulled = false; return o;
 }
 
 const texture = T => (data, w, h, format, type, internal) => { const t = new T.DataTexture(data, w, h, format, type); t.internalFormat = internal; t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
@@ -166,11 +225,16 @@ export function* drawSteps(T, mobile, own) {
     g.setAttribute('position', new T.BufferAttribute(new Uint8Array(count), 1)); g.setAttribute('row', new T.InstancedBufferAttribute(new Float32Array(Math.max(1, n)).map((_, i) => l * 1024 + first + i), 1)); g.instanceCount = 0; g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4); return g;
   });
   A.shade = shade(T, A, total);
-  A.geos.forEach((g, l) => { if (!A.rows[l]) return; const m = new T.Mesh(g, A.mat); m.frustumCulled = false; m.receiveShadow = true; m.name = 'People ' + l; group.add(m); });
-  const s = new T.Mesh(A.shade.geometry, A.shade.material); s.frustumCulled = false; s.renderOrder = 3; s.name = 'People shade'; group.add(s);
+  A.geos.forEach((g, l) => { if (!A.rows[l]) return; const m = new T.Mesh(g, A.mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.name = 'People ' + l; group.add(m); });
+  const s = new T.Mesh(A.shade.geometry, A.shade.material); s.frustumCulled = false; s.receiveShadow = true; s.renderOrder = 1; s.name = 'People shade'; group.add(s);
   return { group, ...A, first: [0, A.rows[0], A.rows[0] + A.rows[1]],
     // n[l]: how many rows of each level are in use this frame
-    flush(n) { for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; } A.pose.needsUpdate = true; A.shade.geometry.instanceCount = A.total * 3; },
+    flush(n) { for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; } A.pose.needsUpdate = true; A.shade.geometry.instanceCount = A.total; },
     dispose() { A.pose.dispose(); } };
+}
+export function footing(a, d, o, J, floorAt, due, wide = 0, lawn) {
+  if (due || a.tiltX === undefined) { a.turf = lawn?.(a.x, a.z) ? 1 : 0; const e = .35, x = (floorAt(a.x + e, a.z) - floorAt(a.x - e, a.z)) / (2 * e), z = (floorAt(a.x, a.z + e) - floorAt(a.x, a.z - e)) / (2 * e), steep = Math.abs(x) > .3 || Math.abs(z) > .3; a.tiltX = steep ? 0 : x; a.tiltZ = steep ? 0 : z; }
+  d[o + HEAD_TEXELS * 4 + 31] = a.turf; d[o + HEAD_TEXELS * 4 + 7] = a.tiltX; d[o + HEAD_TEXELS * 4 + 15] = a.tiltZ; d[o + HEAD_TEXELS * 4 + 23] = J[10];
+  d[o + HEAD_TEXELS * 4 + 111] = J[42] - wide * 1.6; d[o + HEAD_TEXELS * 4 + 119] = J[44]; d[o + HEAD_TEXELS * 4 + 143] = J[54] + wide * 1.6; d[o + 12] -= wide; d[o + 14] += wide; d[o + HEAD_TEXELS * 4 + 151] = J[56];
 }
 export { POSE };

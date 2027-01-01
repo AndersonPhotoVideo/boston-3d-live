@@ -18,8 +18,10 @@ const GOLDEN = {
   starAmt: 0, glintTint: V(1, 1, 1), waterLit: V(1.02, .93, .82),
   night: 0, dusk: 0, lampGain: 1, lampFlat: 0, shopGain: 1, skyGlow: 0, flood: 0, car: 0,
   haze: 0, hazeCol: V(.6, .7, .85), hazeSlow: 1, sat: .935, glowAt: 2.35, glowGain: .023, wide: 0, wideAt: 1,
-  folk: 1, cars: 1, late: 0,
+  folk: 1, cars: 1, late: 0, soft: 0, image: 0, adapt: 0, pond: 0,
 };
+
+export const EYE = { gain: 1 };
 
 const MODES = {
   golden: GOLDEN,
@@ -55,6 +57,15 @@ const MODES = {
     haze: .0008, hazeCol: V(.012, .018, .04), hazeSlow: .12, sat: .88, glowAt: 1.1, glowGain: .035, wide: .16, wideAt: .85,
   },
 };
+MODES.low = {
+  ...GOLDEN, angle: 14, exposure: 122, wet: 34, hx: -.9994, hz: -.0349,
+  sunLo: lin(0xffb673), sunHi: lin(0xffe0b4), sunI0: 7, sunIk: 0,
+  fillSky: lin(0xa9c4f2), fillGround: lin(0x8c8288), fillI0: .25, fillIk: 0,
+  skyZenith: V(.055, .16, .47), skyHorizon: V(.52, .62, .88), skyHaze: V(2.5, 1.35, .68), skyGround: V(.1, .11, .14),
+  skyTint: V(1.15, .95, .78), skyBand: V(.16, .08, .05), cloudTint: V(1.95, 1.25, .92), cloudAmt: .46, discTint: V(60, 34, 15),
+  glintTint: V(1.35, .95, .6), waterLit: V(.8, .68, .6), haze: .00022, hazeCol: V(.86, .64, .5), hazeSlow: .5, sat: .96,
+  soft: .0085, image: 1, adapt: .4, pond: 1,
+};
 const WEST = 160.37, MOON = 51.52, unlit = { sunI0: 0, sunIk: 0, fillIk: 0, discTint: V(0, 0, 0), skyTint: V(0, 0, 0), skyBand: V(0, 0, 0), glintTint: V(0, 0, 0) };
 const DUSK = {
   ...MODES.night, ...unlit, angle: 1, exposure: 138, wet: 60, fillSky: lin(0x6673ae), fillGround: lin(0x34303f), fillI0: 1.42,
@@ -80,7 +91,7 @@ const ROUND = 28, LINE = [
   [22, 34.5, 'day', { ...MODES.day, angle: 46 }, 80], [25, 37.4, 'day', MODES.day, 116], [28, 40, 'golden', GOLDEN, WEST],
 ], START = { golden: 0, sunset: 5, night: 9.4, day: 23.5 };
 const smooth = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
-const FIXED = { golden: 16.3, day: 12.5, sunset: 18.8, night: 21 }, PULSE = {
+const FIXED = { golden: 16.3, low: 17.9, day: 12.5, sunset: 18.8, night: 21 }, PULSE = {
   folk: [[0, .4], [1, .24], [2.5, .1], [4.5, .08], [6, .24], [7.5, .62], [8.5, .84], [10, .78], [12.5, .92], [14.5, .84], [16, 1], [20, 1], [21, .86], [22.5, .6], [24, .4]],
   cars: [[0, .44], [1.5, .28], [3, .18], [4.5, .2], [6, .5], [7.5, .96], [9, .96], [10.5, .8], [14, .84], [16, 1], [19, 1], [21, .8], [22.5, .6], [24, .44]],
   late: [[0, .9], [2, 1], [5.5, 1], [7, .55], [8.5, .1], [9, 0], [19, 0], [20, .14], [21, .42], [22, .68], [23, .84], [24, .9]],
@@ -106,7 +117,7 @@ function sample(at, out) {
   pulse(mix(a[1], b[1], t) % 24, out);
   return LINE[t < .5 ? i : i + 1][2];
 }
-const KEYS = Object.keys(GOLDEN);
+const KEYS = Object.keys(GOLDEN), KEY = -3.5;
 function sunAt(at) {
   const i = spanAt(at), a = LINE[i], b = LINE[i + 1], t = b[0] > a[0] ? (at - a[0]) / (b[0] - a[0]) : 0, way = mix(a[4], b[4], t) * Math.PI / 180;
   return [Math.cos(way), mix(a[3].angle, b[3].angle, t), Math.sin(way)];
@@ -122,12 +133,16 @@ export function createTimeOfDay({ light, post, renderer, mobile }) {
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const cur = clone(GOLDEN), want = clone(GOLDEN);
+  let bright = 1, lens = 1;
+  try { bright = Math.min(2, Math.max(.5, +localStorage.getItem('boston.exposure') || 1)); } catch {}
+  EYE.gain = bright;
   let mode = 'golden', moving = false, running = false, held = false, at = 0, rate = 1, due = 0, home = 'golden';
-  const names = ['day', 'sunset', 'night'];
+  const names = ['day', 'low', 'sunset', 'night'];
 
+  const expose = () => { renderer.toneMappingExposure = cur.exposure / 100 * EYE.gain * lens; };
   function apply() {
     light.look(cur);
-    renderer.toneMappingExposure = cur.exposure / 100;
+    expose();
     SURF_U.uNight.value = cur.night; SURF_U.uLampGain.value = cur.lampGain; SURF_U.uLampFlat.value = cur.lampFlat; SURF_U.uShopGain.value = cur.shopGain; SURF_U.uSkyGlow.value = cur.skyGlow; SURF_U.uLate.value = cur.late;
     const u = post.uniforms;
     if (u) {
@@ -148,6 +163,7 @@ export function createTimeOfDay({ light, post, renderer, mobile }) {
   function set(name, instant = false, save = true) {
     if (!MODES[name]) name = 'golden';
     mode = name;
+    if (!(name in START)) running = false;
     if (running) { at = START[name]; mode = sample(at, want); } else Object.assign(want, clone(MODES[name]));
     if (instant) Object.assign(cur, clone(want));
     moving = true;
@@ -160,7 +176,16 @@ export function createTimeOfDay({ light, post, renderer, mobile }) {
     if (instant) { apply(); moving = false; }
   }
   // Ease toward the wanted set. Exponential, so a switch part-way through just turns around.
+  function open(dt, indoors) {
+    const eye = post.eye, adapt = indoors ? 0 : cur.adapt; eye?.watch(adapt > .01);
+    const seen = eye?.seen, to = adapt > .01 && Number.isFinite(seen) ? 2 ** Math.min(.55, Math.max(-.5, adapt * (KEY - seen))) : 1;
+    if (EYE.gain === bright && lens === to) return;
+    EYE.gain = Math.abs(bright - EYE.gain) < .002 ? bright : EYE.gain + (bright - EYE.gain) * (1 - Math.exp(-dt * 6));
+    lens = to === 1 && Math.abs(lens - 1) < .002 ? 1 : lens * (to / lens) ** (1 - Math.exp(-dt * (to < lens ? 1.8 : 1.1)));
+    expose();
+  }
   function update(dt, indoors = false) {
+    open(dt, indoors);
     if (running && !held) {
       at = (at + dt * rate / 60) % ROUND;
       if (!moving && !indoors && (due -= dt) <= 0) { due = mobile ? .2 : .1; const was = mode; mode = sample(at, cur); if (was !== mode) sync(); apply(); }
@@ -195,6 +220,8 @@ export function createTimeOfDay({ light, post, renderer, mobile }) {
   function rest(name = home, instant = false) { home = name; if (!running) set(home, instant, false); }
   return {
     set, update, apply() { if (running && !moving) mode = sample(at, cur); apply(); }, cur, MODES, run, rest, ROUND,
+    adjust: open, get bright() { return bright; }, brighten(v) { bright = Math.min(2, Math.max(.5, v)); try { localStorage.setItem('boston.exposure', bright); } catch {} },
+    get easing() { return moving; }, get imaged() { return cur.image > .5 || MODES[mode].image > .5; },
     hold(on) { held = on; }, pace(n) { rate = n; },
     get running() { return running; }, get at() { return at; },
     get hour() { const i = spanAt(at), a = LINE[i], b = LINE[i + 1]; return (running ? mix(a[1], b[1], b[0] > a[0] ? (at - a[0]) / (b[0] - a[0]) : 0) : FIXED[mode]) % 24; },

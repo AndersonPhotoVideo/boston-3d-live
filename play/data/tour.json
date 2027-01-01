@@ -41,5 +41,8 @@
 {"id": "spot-statehouse", "title": "State House", "note": "The front wall and gates from the Common", "k": "common", "x": 56.2, "z": -192.6, "yaw": 1.2, "time": "day", "pitch": 0.08},
 {"id": "spot-park", "title": "Park Street", "note": "The walk down to the church", "k": "common", "x": 208.2, "z": -203.3, "yaw": 2.47, "time": "day", "pitch": 0.05},
 {"id": "spot-arlington", "title": "Arlington Street", "note": "Toward the Garden's main gate", "k": "common", "x": -537.9, "z": 132.5, "yaw": 2.79, "time": "day", "pitch": 0.05},
-{"id": "spot-charles", "title": "Charles Street crossing", "note": "Between the Garden and the Common", "k": "common", "x": -277.5, "z": 68.9, "yaw": 2.79, "time": "day", "pitch": 0.05}
+{"id": "spot-charles", "title": "Charles Street crossing", "note": "Between the Garden and the Common", "k": "common", "x": -277.5, "z": 68.9, "yaw": 2.79, "time": "day", "pitch": 0.05},
+{"id": "spot-low-newbury", "title": "Low sun on Newbury", "note": "Low sun down the shops", "k": "backbay", "x": 75, "z": -71, "yaw": 1.571, "time": "low", "pitch": 0.05},
+{"id": "spot-low-copley", "title": "Low sun at Copley", "note": "Trinity Church in evening light", "k": "backbay", "x": 112, "z": 88, "yaw": 1.484, "time": "low", "pitch": 0.08},
+{"id": "spot-low-garden", "title": "Low sun in the Public Garden", "note": "The pond and footbridge", "k": "backbay", "x": 765, "z": -252, "yaw": -2.409, "time": "low", "pitch": 0.03}
 ]

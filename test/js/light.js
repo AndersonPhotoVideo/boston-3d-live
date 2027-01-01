@@ -4,6 +4,8 @@ import * as T from 'three';
 import { rest, through } from './sight.js';
 import { createWet, WET_MIX, WET_PARS } from './wet.js';
 import { createBloom, BLOOM_PARS, BLOOM_MIX } from './bloom.js';
+import { createEye } from './eye.js';
+import { SOFT, EDGE, softSun } from './contact.js';
 
 // The share of the depth range the near scene keeps; the rest is for the far city (js/aerial/far.js reserve()).
 export const DEPTH = .9;
@@ -89,7 +91,7 @@ export function lightCity(scene, renderer, mobile) {
     skyTint:{value:new T.Vector3(1,1,1)}, skyBand:{value:new T.Vector3(0,0,0)},
     cloudTint:{value:new T.Vector3(1.65,1.47,1.32)}, cloudAmt:{value:.38}, discTint:{value:new T.Vector3(26,19,10)},
     starAmt:{value:0}, glintTint:{value:new T.Vector3(1,1,1)}, waterLit:{value:new T.Vector3(1,1,1)},
-    floodA:{value:flood.a}, floodB:{value:flood.b}, floodOn:{value:0} };
+    floodA:{value:flood.a}, floodB:{value:flood.b}, floodOn:{value:0}, uSoft:EDGE, uShot:{value:new T.Vector4()}, uProbeOn:{value:0}, pondCalm:{value:0}, uProbe:{value:Array.from({length:9},()=>new T.Vector3())} };
   // Three r160 includes this chunk after direct lights, before the BRDF.
   T.ShaderChunk.lights_fragment_maps += `
     #if defined(STANDARD) && defined(RE_IndirectSpecular) && !defined(USE_ENVMAP)
@@ -102,6 +104,7 @@ export function lightCity(scene, renderer, mobile) {
   T.ShaderChunk.shadowmap_pars_fragment += `
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 1
       // The sun's shadow: the sharp map near you, easing into the wide one, easing into plain light where that ends.
+      ${softSun(slim, mobile)}
       float cityShadow() {
         vec3 a = vDirectionalShadowCoord[0].xyz, b = vDirectionalShadowCoord[1].xyz;
         vec2 e = abs(a.xy - .5), o = abs(b.xy - .5);
@@ -114,6 +117,7 @@ export function lightCity(scene, renderer, mobile) {
             mix(texture2DCompare(directionalShadowMap[1], uv + vec2(0., t.y), z), texture2DCompare(directionalShadowMap[1], uv + t, z), f.x), f.y);
           lit = mix(lit, 1., smoothstep(.38, .49, max(o.x, o.y)));
         }
+        if (uSoft.x > 0.) return mix(lit, softSun(a), near);
         if (near <= 0.) return lit;
         return mix(lit, getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]), near);
       }
@@ -131,6 +135,16 @@ export function lightCity(scene, renderer, mobile) {
       ` + begin.slice(direct, after) + `
     #endif` + begin.slice(after);
   T.ShaderChunk.envmap_physical_pars_fragment += '\n#define FLOOD_N '+FLOOD+'\n'+atmosphere;
+  const seenFrom = 'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );';
+  if (!T.ShaderChunk.envmap_physical_pars_fragment.includes(seenFrom)) console.warn('Reflections stay unshifted');
+  T.ShaderChunk.envmap_physical_pars_fragment = T.ShaderChunk.envmap_physical_pars_fragment.replace(seenFrom, seenFrom + `
+      if (uShot.w > 0.) {
+        vec3 off = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz - uShot.xyz;
+        float aside = length(off.xz); off.xz *= min(1., .5 * uShot.w / max(aside, .001)); off.y = clamp(off.y, -1., 2.5 * uShot.w);
+        reflectVec = normalize(reflectVec * uShot.w + off);
+      }`).replace('#ifdef USE_ENVMAP', '#ifdef USE_ENVMAP\n uniform vec4 uShot; uniform float uProbeOn; uniform vec3 uProbe[9];').replace('vec3 worldNormal = inverseTransformDirection( normal, viewMatrix );', `vec3 worldNormal = inverseTransformDirection( normal, viewMatrix );
+      if (uProbeOn < 0.) return vec3(0.);
+      if (uProbeOn > 0.) { vec3 n = worldNormal; return uProbeOn * envMapIntensity * max(vec3(0.), uProbe[0] + uProbe[1] * n.y + uProbe[2] * n.z + uProbe[3] * n.x + uProbe[4] * n.x * n.y + uProbe[5] * n.y * n.z + uProbe[6] * (3. * n.z * n.z - 1.) + uProbe[7] * n.x * n.z + uProbe[8] * (n.x * n.x - n.y * n.y)); }`);
   const installed = new WeakSet();
   function wire(object) {
     object.traverse(o=>{
@@ -286,6 +300,7 @@ export function lightCity(scene, renderer, mobile) {
     c.far=reach*2;
     c.left=c.bottom=-radius; c.right=c.top=radius; c.updateProjectionMatrix();
     aim(sun,x,y,z,radius,reach,size);
+    EDGE.value.y=.5/radius; EDGE.value.z=reach*2;
     renderer.shadowMap.needsUpdate=true;
   }
   const still = new T.Vector3(), up = new T.Vector3(0,1,0);
@@ -316,10 +331,12 @@ export function lightCity(scene, renderer, mobile) {
     sun.color.setRGB(...p.sunLo).lerp(hi.setRGB(...p.sunHi), p.angle/65);
     sun.intensity = p.sunI0 + p.angle*p.sunIk;
     fill.color.setRGB(...p.fillSky); fill.groundColor.setRGB(...p.fillGround);
-    fill.intensity = p.fillI0 + p.angle*p.fillIk;
+    fill.intensity = p.fillI0 + p.angle*p.fillIk; if (p.image > 0) fill.intensity *= 1 + p.image*api.lack;
     for (const k of ['skyZenith','skyHorizon','skyHaze','skyGround','skyTint','skyBand','cloudTint','discTint','glintTint','waterLit']) v3(k, p[k]);
     for (const k of ['cloudAmt','starAmt']) uniforms[k].value = p[k];
     uniforms.floodOn.value = p.flood > 0 ? 1 : 0;
+    uniforms.pondCalm.value = p.pond > .004 ? p.pond : 0;
+    EDGE.value.x = p.soft > .0005 ? p.soft : 0; SOFT.value = Math.max(.006, p.soft);
   }
   // Up to FLOOD landmark floodlights: [{x,y,z,r,rgb:[r,g,b],i}]. Strength is scaled by the mode's flood amount.
   function setFloods(list, amount) {
@@ -329,7 +346,7 @@ export function lightCity(scene, renderer, mobile) {
       flood.b[i].set(f ? f.rgb[0]*f.i*amount : 0, f ? f.rgb[1]*f.i*amount : 0, f ? f.rgb[2]*f.i*amount : 0, 0);
     }
   }
-  const api={wire,position,turn,lean,carry,sweep,still,get twist(){return twist;},water,sky,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD,rest:0};
+  const api={lack:0,wire,position,turn,lean,carry,sweep,still,get twist(){return twist;},water,sky,setAngle,look,setFloods,dir,time,reflection,uniforms,flood:FLOOD,rest:0};
   return api;
 }
 
@@ -352,7 +369,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
             uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1}, uSpan:{value:1}, uTaps:{value:4},
             ...(scales?{toneMappingExposure:{value:1}}:{}) };   // kept in step with the camera in render()
   const wet=!mobile&&hdr&&new URLSearchParams(location.search).get('wet')!=='off'?createWet(renderer,camera,u,DEPTH):null;
-  const bloom=hdr?createBloom(renderer,u,mobile):null;
+  const bloom=hdr?createBloom(renderer,u,mobile):null, eye=hdr?createEye(renderer,u):null;
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,
@@ -516,7 +533,7 @@ ${bloom?BLOOM_MIX.slice(1):''}
     if(target) renderer.setRenderTarget(target);
     through(()=>renderer.render(scene,camera));
     if(target){
-      wet?.draw(performance.now()); bloom.draw();
+      eye?.draw(); wet?.draw(performance.now()); bloom.draw();
       renderer.setRenderTarget(shown||null);
       renderer.render(screen,ortho);
       if(shown){renderer.setRenderTarget(null);renderer.render(finish,ortho);}
@@ -525,7 +542,9 @@ ${bloom?BLOOM_MIX.slice(1):''}
   }
   // The shader programs `object` needs, made the way render() will use them: drawn into the HDR target when there is one,
   // lit by the scene's lights. Returns the materials (renderer.compile); their programs finish linking in the background.
+  const built=[], noted=new WeakMap();
   function compile(object) {
+    if(object.isObject3D) object.traverse(o=>{for(const m of Array.isArray(o.material)?o.material:[o.material]) {const k=o.isInstancedMesh?2:1;if(m?.isMeshStandardMaterial&&o.geometry&&!((noted.get(m)||0)&k)) {noted.set(m,noted.get(m)|k);built.push({m:new WeakRef(m),o:new WeakRef(o),many:k===2,tint:!!o.instanceColor,parts:Object.entries(o.geometry.attributes).map(([n,a])=>[n,a.itemSize])});}}});
     const was=renderer.getRenderTarget();
     if(target) renderer.setRenderTarget(target);
     try { return renderer.compile(object,camera,scene); } finally { renderer.setRenderTarget(was); }
@@ -544,7 +563,7 @@ ${bloom?BLOOM_MIX.slice(1):''}
     renderer.shadowMap.needsUpdate=shadows;
     return true;
   }
-  const api={after:null,wet,resize,render,compile,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
+  const api={after:null,wet,eye,resize,render,compile,built,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
     dispose(){wet?.dispose();target?.dispose();shown?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();last?.material.dispose();}};
   return api;
 }

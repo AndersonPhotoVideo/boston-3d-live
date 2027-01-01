@@ -1165,7 +1165,11 @@ const NORMAL = /* glsl */`
 
 const INDIRECT = /* glsl */`
 #include <aomap_fragment>
+  #ifdef USE_ENVMAP
+    reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(sBounce), .45) * sContact;
+  #else
   reflectedLight.indirectDiffuse *= sBounce * sContact;
+  #endif
   reflectedLight.indirectSpecular *= sGloss * mix(0.4, 1.0, sContact);
   reflectedLight.directDiffuse *= mix(0.37, 1.0, sContact);
   reflectedLight.directSpecular *= sKeen;

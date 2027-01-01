@@ -453,7 +453,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
       if (c.hidden) { if (c.group && !c.rig) c.group.visible = false; continue; }
       if (c.group) {
         const g = c.group; if (!c.driven) {
-          g.visible = true; g.position.set(c.x + (c.ox || 0), c.lift.y, c.z + (c.oz || 0)); g.rotation.set(-c.lift.pitch, PI - c.h, c.lift.roll + (c.toss ? 0 : c.tilt)); if (c.shell) { c.shell.rotation.z = -c.roll; c.shell.rotation.x = c.dive; }
+          g.visible = true; g.userData.rise = c.lift.air || c.toss ? max(0, c.lift.y - floor.at(c.x, c.z)) : 0; g.position.set(c.x + (c.ox || 0), c.lift.y, c.z + (c.oz || 0)); g.rotation.set(-c.lift.pitch, PI - c.h, c.lift.roll + (c.toss ? 0 : c.tilt)); if (c.shell) { c.shell.rotation.z = -c.roll; c.shell.rotation.x = c.dive; }
           if (c.wheels) c.wheels.forEach((w, i) => { w.spin.rotation.x = c.spin / (w.r || .33); if (i < (c.wheels.length > 2 ? 2 : 1)) w.steer.rotation.y = -c.steer; });
           c.group.userData.tick?.(dt, { vx: c.vf, steer: -c.steer, pose: { roll: 0 }, speedMs: c.v, wRL: c.vf / .33 });
         }

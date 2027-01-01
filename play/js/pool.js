@@ -61,7 +61,7 @@ void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
 
 export const poolFragment=(atmosphere,taps)=>atmosphere+`
 varying vec3 p;
-uniform float time,mirrorLevel,mirrorShare,mirrorSky,shoreOn;
+uniform float time,mirrorLevel,mirrorShare,mirrorSky,shoreOn,pondCalm;
 uniform vec3 glintTint,waterLit;
 uniform sampler2D ripples,mirrorMap,mirrorDepth,shoreWide,shoreNear;
 uniform vec4 shoreWideBox,shoreNearBox;
@@ -128,6 +128,7 @@ void main(){
     }
     float share=mirrorShare*min(1.,kept/${taps}.*1.43)*(1.-smoothstep(.08,.2,abs(p.y-mirrorLevel)));
     seen/=max(.001,kept);
+    if(pondCalm>0.){float lum=dot(seen.rgb,vec3(.2126,.7152,.0722)),leaf=smoothstep(.04,.3,(seen.g-max(seen.r,seen.b))/max(seen.g,.001))*pondCalm;seen.rgb=mix(seen.rgb,min(lum,.28)*vec3(.3,.62,1.02),leaf*.92);}
     sky=mix(sky,seen.rgb+sky*(1.-clamp(seen.a,0.,1.))*(1.-mirrorSky),share);
     clear=mix(clear,1.-clamp(seen.a,0.,1.),share);
   }
