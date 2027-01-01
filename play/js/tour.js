@@ -1,6 +1,7 @@
 export const TEST = /\/test\//.test(location.pathname);
 export const BLANK = TEST && new URLSearchParams(location.search).has('blank');
 export const JOB = TEST && new URLSearchParams(location.search).get('job');
+export const STAGE = JOB ? +new URLSearchParams(location.search).get('stage') || 0 : 0;
 export const RIDE = TEST && new URLSearchParams(location.search).get('ride');
 export const SAVE = BLANK ? 'masshole-blank-1' : TEST ? 'masshole-test-1' : 'masshole-save-1';
 const params = new URLSearchParams(location.search), want = params.get('see');

@@ -28,7 +28,7 @@ import { TWO } from './story-two.js';
 import { THREE } from './story-three.js';
 import { FOUR } from './story-four.js';
 import { HEISTS } from './story-heists.js';
-import { JOB, RIDE } from '../tour.js';
+import { JOB, STAGE, RIDE } from '../tour.js';
 import { GREEN } from './story-green.js';
 import { NORTHEND } from './story-northend.js';
 import { NAGS, FAILS, FINDS, credits, hook } from './story-words.js';
@@ -192,7 +192,7 @@ export function create(G) {
     root.append(rows);
   }
 
-  async function straight() { await G.mods.ui?.fade?.(true, .3); await kit.seat(spotOf(book.get(JOB)), 0); G.mods.ui?.fade?.(false, .4); start(JOB); }
+  async function straight() { await G.mods.ui?.fade?.(true, .3); await kit.seat(spotOf(book.get(JOB)), 0); G.mods.ui?.fade?.(false, .4); start(JOB, Math.min(STAGE, book.get(JOB).stages.length - 1)); }
 
   const news = () => { G.mods.ui?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }) ?? G.mods.ui?.phone?.app?.('story', { name: 'Missions', icon: 'star', order: 0, badge: () => next().length, open: app }); };
   G.on('ready', news);

@@ -1,6 +1,8 @@
 import { clamp, pick } from './story-kit.js';
 import { createCoach } from './story-coach.js';
 import { gallop, feast } from './story-horse.js';
+import { getaway } from './story-getaway.js';
+import { loadBlasts } from './act-effek.js';
 
 const { PI, abs, sin, cos, max, min, random } = Math, D = PI / 180;
 const bb = (x, z) => ({ k: 'backbay', x, z }), ne = (x, z) => ({ k: 'northend', x, z }), cv = (x, z) => ({ k: 'civic', x, z });
@@ -32,7 +34,7 @@ const prologue = {
       m.free(truck, fitzy, mack); ['van', 'fitzy', 'mack'].forEach(m.drop); await m.hold(m.mount(TRUCK)); await m.hold(m.drive(at, yaw)); G.emit('flash', {});
     },
     async m => {
-      const G = m.game, coach = createCoach(m); lightRoads(m, () => m.v.taught ? .3 : .1); m.cast?.dressed?.('duggan', 'horse'); if (!m.v.taught && !m.again) { m.unmark(); m.mark(bb(861, -376), { r: 7 }); await coach.lesson(coach.wheel()); m.v.taught = true; }
+      const G = m.game, coach = createCoach(m); lightRoads(m, () => m.v.taught ? .3 : .1); loadBlasts(G); m.cast?.dressed?.('duggan', 'horse'); if (!m.v.taught && !m.again) { m.unmark(); m.mark(bb(861, -376), { r: 7 }); await coach.lesson(coach.wheel()); m.v.taught = true; }
       m.music('chase'); m.each(() => { if ((m.motors?.damage || 0) > .55) { m.motors.repair(); m.sfx('punch'); m.bark('fitzy', ['Fuck it. Didn\'t need that part.', 'I got tape. Keep driving.', 'It\'s supposed to sound like that now.']); } }); let dozen = 0, fed = 0, loose = 0, hungry = false; const cops = [], full = () => cops.filter(c => c.on);
       const add = (d, side, a) => { const c = m.car(['police'], m.behind(d, side), G.me.yaw); c.siren?.(true); const o = { c, on: true, a, off: false }; cops.push(o); return o; };
       const drop = () => {
@@ -65,8 +67,7 @@ const prologue = {
       m.v.dozen = dozen; m.free(cops.map(c => c.c)); m.drop('biscuit'); m.drop('duggan');
     },
     async m => {
-      const n = m.road(NANA(m)); lightRoads(m, () => .4); m.music('comedy'); m.each(() => { if ((m.motors?.damage || 0) > .55) { m.motors.repair(); m.sfx('punch'); m.bark('fitzy', ['Fuck it. Didn\'t need that part.', 'I got tape. Keep driving.', 'It\'s supposed to sound like that now.']); } }); 
-      m.chat([['fitzy', 'Alright. Don\'t hit me. I gotta tell you somethin\'.'], ['fitzy', 'I owe fifty grand to Chip Worthington the Fourth. By Christmas. The prick\'s got a number in his name.'], ['mack', 'Who the fuck lends YOU fifty grand?'], ['fitzy', 'He asked for collateral. I was so hammered I thought it was a salad.'], ['mack', 'What did you put down, Fitzy?'], ['fitzy', 'So now he\'s flattenin\' Nana\'s building. For micro-lofts.'], ['mack', 'You dumb son of a bitch.'], ['fitzy', 'She don\'t know that part. You tell her, she\'ll bury me in the yard. She\'s got the spot picked out.'], ['fitzy', 'You know what a micro-loft is? You can take a shit and fry an egg without standin\' up. Three grand a month.'], ['fitzy', 'So we get fifty grand. Or we piss him off so bad he leaves Boston.'], ['fitzy', 'I never made fifty grand in my life. But I been pissin\' people off since birth.'], ['fitzy', 'He tipped me in oat milk once. I\'d have burned his boat for less.']], .9);
+      const n = m.road(NANA(m)); lightRoads(m, () => .4); if (!m.v.rode) m.v.rode = await getaway(m, n.spot, TRUCK, m.lane(bb(861, -376), 0));
       await m.go(n.spot, { text: 'Drive to Nana\'s', sub: 'North End', r: 12, slow: 5, leash: 3, keep: m.markAt });
       await m.heard(20); await m.wait(.3);
       if (!m.bot && m.ui && !m.v.walked) { m.goal('Go see Nana', 'On foot'); m.mark(NANA(m), { r: 2 }); const coach = createCoach(m); await coach.lesson(coach.foot(NANA(m))); m.v.walked = true; m.unmark(); if (G_car(m)) await m.hold(m.walk(null)); }

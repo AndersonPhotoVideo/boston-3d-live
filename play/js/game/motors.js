@@ -198,7 +198,7 @@ export function create(G) {
     clock += dt; watchProps(); sync(dt); cars.step(dt);
     if (cars.sim) for (const r of floor.ramps) if (!cars.sim.guests.includes(r)) cars.sim.guests.push(r);
     ride.idle(dt);
-    if (clock > lookAt) { lookAt = clock + .15; const m = G.me; target = !m.car && !m.inside && m.free && !taking && G.busy !== 'cut' ? reach(m.x, m.z, 3.6, m.yaw) : null; prompt(target); }
+    if (clock > lookAt) { lookAt = clock + .15; const m = G.me; target = !m.car && !G.state.gunner && !m.inside && m.free && !taking && G.busy !== 'cut' ? reach(m.x, m.z, 3.6, m.yaw) : null; prompt(target); }
     point(dt);
     if (clock > padAt && G.mods.ui?.boost) { padAt = clock + .1; if (G.me.car !== padOn || G.me.car) { padOn = G.me.car; G.mods.ui.boost(padOn ? pad : null); } }
     dents.update(dt); cars.draw(dt); fx.update(dt);

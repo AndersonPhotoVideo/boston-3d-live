@@ -3,7 +3,7 @@ const near = a => a - Math.round(a / (PI * 2)) * PI * 2, sat = t => t < 0 ? 0 : 
 
 export function createHero({ state, walker, guns }) {
   const S = { aim: 0, scope: false, crouch: false, play: '', t: 0, id: 0, hop: 0, vy: 0, dir: 0, busy: 0, cool: 0, from: 0, look: 0 }, page = document.documentElement, cam = { side: .46, far: 3.9, zoom: 1, tall: 0 };
-  const live = () => !state.fly && !state.drive && !state.overview && walker.mix > .6 && walker.hero && !/\b(bars|titled|menu|choosing)\b/.test(page.className) && !state.push;
+  const live = () => !state.fly && !state.gunner && !state.drive && !state.overview && walker.mix > .6 && walker.hero && !/\b(bars|titled|menu|choosing)\b/.test(page.className) && !state.push;
   const moving = () => state.wish && hypot(state.wish.x, state.wish.z) > .3;
   function act(name, secs, lock) { S.play = name; S.t = 0; S.id++; S.busy = lock ?? secs; S.secs = secs; }
   function dodge() {
