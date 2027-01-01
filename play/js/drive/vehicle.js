@@ -14,8 +14,8 @@ import { stepTwoWheel } from './twowheel.js';
 import { createBody } from './body.js';
 
 export function createVehicle(env, tuning) {
-  const FIXED_DT = 1 / 240;
-  const MAX_SUBSTEPS = 30;
+  const PAIRS = 120;
+  const LONGEST = 0.125;
   const V = {
     m0: 1450.0, frontPct: 0.39, rearPct: 0.61, L: 2.453,
     trackF: 1.588, trackR: 1.505, hCG0: 0.440, clearance: 0.1125,
@@ -184,7 +184,7 @@ export function createVehicle(env, tuning) {
     m: dyn.M, h: dyn.hCG, track: Math.min(V.trackF, V.trackR), front: dyn.aCG, rear: dyn.bCG, hl: (V.length || 4.55) / 2, hw: (V.width || 1.9) / 2, H: V.height || 1.28, mid: V.length ? 0 : 0.1,
     yaw: dyn.Izz, roll: V.Ixx0, hertz: V.hertz || (V.bounce ? 1.45 : tuning ? 1.65 : 1.9), boxy: (V.height || 0) > 2, floor: env.floor,
   }) : null;
-  let half = 0, told = 0, crestT = 0;
+  let half = 1, told = 0, crestT = 0;
   function tell(lx, y, lf, nl, ny, nf, dv, kind, other) {
     if (kind !== 'car' && dv < told) return;
     told = Math.max(told, dv * 1.25); env.onHit?.(lx, y, lf, nl, ny, nf, dv, kind, other);
@@ -633,22 +633,19 @@ export function createVehicle(env, tuning) {
     if (body.over > 2.5 && !body.flip) body.right();
     if (body.upright && !body.flip && Math.hypot(body.wx, body.wz) < 1.6) { body.settle(car); car.air = false; car.gear = 1; car.shiftT = 0; car.wFL = car.wFR = car.vx / V.Rf; car.wRL = car.wRR = car.vx / V.Rr; }
   }
-  let acc = 0;
   function step(dt) {
-    if (dt > 0.25) dt = 0.25;
+    if (dt > LONGEST) dt = LONGEST;
     pollInput(dt);
     if (env.kind === 'two-wheel') {
       stepTwoWheel(car, input, env.tuning, dt, env);
       return;
     }
-    acc += dt;
-    let n = 0;
-    while (acc >= FIXED_DT && n < MAX_SUBSTEPS) {
-      if (body?.wild) { if (half ^= 1) tumbling(FIXED_DT * 2); } else physicsStep(FIXED_DT);
-      acc -= FIXED_DT;
-      n++;
+    if (!(dt > 0)) return;
+    const steps = 2 * Math.max(1, Math.ceil(dt * PAIRS - 0.1)), h = dt / steps;
+    half = 1;
+    for (let n = 0; n < steps; n++) {
+      if (body?.wild) { if (half ^= 1) tumbling(h * 2); } else physicsStep(h);
     }
-    if (n === MAX_SUBSTEPS) acc = 0;
   }
   function reset(pose) {
     car.x = pose.x; car.z = pose.z; car.heading = pose.heading;
@@ -666,7 +663,6 @@ export function createVehicle(env, tuning) {
     }
     input.throttle = input.brake = input.steerCmd = 0;
     input.handbrake = false;
-    acc = 0;
   }
   function setTouch(t) {
     touch.steer = t.steer || 0;

@@ -10,6 +10,7 @@ import { carRadio } from '../radio.js';
 import { convert, crossing, link, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
 import { createSmoke } from './smoke.js';
+import { follow } from './follow.js';
 
 
 const $ = id => document.getElementById(id);
@@ -279,6 +280,11 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   }
   const phone = () => !!hook && !!globalThis.boston?.mobile;
   const lifted = () => !!hook && (camera.aspect < 1 || phone());
+  const camAim = new THREE.Vector3(NaN, NaN, NaN), lookAim = camAim.clone();
+  function chase(at, was, x, y, z, rate, dt) {
+    at.set(follow(at.x, was.x, x, rate, dt), follow(at.y, was.y, y, rate, dt), follow(at.z, was.z, z, rate, dt));
+    was.set(x, y, z);
+  }
   function placeChase(dt) {
     const th = (bodily ? viewH : car.heading) + input.look;
     const fx = Math.sin(th), fz = -Math.cos(th);
@@ -288,14 +294,10 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     const side = frame && !tall ? dist * frame.side : 0;
     const rx = Math.cos(th), rz = Math.sin(th);
     const tx = car.x - fx * dist + rx * side, tz = car.z - fz * dist + rz * side, ty = visualY + (frame ? frame.height : (ride && ride.tuning.camHeight) || 1.8) * (tall ? 1.4 : 1);
-    camPos.x = smooth(camPos.x, tx + fx * lead / 5.5, 5.5, dt);
-    camPos.y = smooth(camPos.y, ty, 5.5, dt);
-    camPos.z = smooth(camPos.z, tz + fz * lead / 5.5, 5.5, dt);
+    chase(camPos, camAim, tx + fx * lead / 5.5, ty, tz + fz * lead / 5.5, 5.5, dt);
     const lookA = (frame ? frame.look : 5) * (tall ? 1.5 : 1);
     const lx = car.x + fx * lookA, lz = car.z + fz * lookA;
-    camLook.x = smooth(camLook.x, lx + fx * lead / 8, 8, dt);
-    camLook.y = smooth(camLook.y, visualY + (frame ? frame.lookY : (ride && ride.tuning.lookY) || 1.2), 8, dt);
-    camLook.z = smooth(camLook.z, lz + fz * lead / 8, 8, dt);
+    chase(camLook, lookAim, lx + fx * lead / 8, visualY + (frame ? frame.lookY : (ride && ride.tuning.lookY) || 1.2), lz + fz * lead / 8, 8, dt);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     applyFov(58 + spd * (calm ? 3 : 10) + (hook?.fov || 0) * (calm ? 0.35 : 1), chaseNear(dt));
@@ -352,7 +354,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     applyFov(frame ? 38 : 50, 0.08);
   }
   function snapChase() {
-    visualY = bodily?.live ? bodily.level : ground(car.x, car.z); viewH = car.heading;
+    visualY = bodily?.live ? bodily.level : ground(car.x, car.z); viewH = car.heading; camAim.setScalar(NaN); lookAim.setScalar(NaN);
     const th = car.heading, fx = Math.sin(th), fz = -Math.cos(th);
     const tall = lifted(), dist0 = (frame ? frame.dist : (ride && ride.tuning.chase) || 5.6) * (tall ? 1.25 : 1);
     const side = frame && !tall ? dist0 * frame.side : 0;
@@ -733,7 +735,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   function adopt(x, z, heading, level) {
     if (level !== undefined) visualY = level;
     const turn = heading - car.heading, c = Math.cos(turn), s = Math.sin(turn), up = ground(x, z) - visualY;
-    for (const p of [camPos, camLook]) {
+    for (const p of [camPos, camLook, camAim, lookAim]) {
       const dx = p.x - car.x, dz = p.z - car.z;
       p.set(x + dx * c - dz * s, p.y + up, z + dx * s + dz * c);
     }
