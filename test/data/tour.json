@@ -2,5 +2,7 @@
 {"id": "spot-cambridge", "title": "Cambridge Street", "note": "By the hospital, at Blossom Street", "k": "beacon", "x": 58, "z": -309.5, "yaw": 1.2, "time": "day", "pitch": 0.08},
 {"id": "spot-mailbox", "title": "New street props", "note": "Mailboxes, meters and hydrants on Tremont Street", "k": "common", "x": -542.9, "z": 1299.2, "yaw": 5.46, "time": "day", "pitch": -0.05},
 {"id": "spot-liberty", "title": "Liberty Hotel", "note": "The old Charles Street Jail", "k": "beacon", "x": -232, "z": -375, "yaw": 0.814, "time": "day", "pitch": 0.1},
-{"id": "spot-circle", "title": "Charles Circle", "note": "Foot of the Longfellow Bridge ramp", "k": "common", "x": -463, "z": -605, "yaw": 5.02, "time": "day"}
+{"id": "spot-circle", "title": "Charles Circle", "note": "Foot of the Longfellow Bridge ramp", "k": "common", "x": -463, "z": -605, "yaw": 5.02, "time": "day"},
+{"id": "spot-seaport", "title": "Seaport Boulevard", "note": "Planted islands, lamps and lit shops in the Seaport", "k": "seaport", "x": -59.0, "z": -247.2, "yaw": 2.13, "time": "day", "pitch": 0.02},
+{"id": "spot-summer", "title": "Summer Street", "note": "The brick lofts and hotels of Fort Point", "k": "seaport", "x": -404.9, "z": -17.2, "yaw": 1.986, "time": "day", "pitch": 0.04}
 ]
