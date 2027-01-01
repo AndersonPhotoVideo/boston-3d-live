@@ -10,5 +10,6 @@
 {"id": "spot-huntington", "title": "Huntington Avenue", "note": "Green Line tracks, Northeastern and the museum", "k": "fenway", "x": 585.87, "z": 460.41, "yaw": 1.077, "time": "day", "pitch": 0.04},
 {"id": "spot-causeway", "title": "Causeway Street", "note": "The Garden, North Station and the sports bars", "k": "zakim", "x": 60, "z": 407, "yaw": 0.96, "time": "day", "pitch": 0.05},
 {"id": "spot-congress", "title": "Congress Street", "note": "Granite banks down to Post Office Square", "k": "civic", "x": 5.1, "z": 101.8, "yaw": 2.971, "time": "day", "pitch": 0.05},
-{"id": "spot-ray", "title": "Ray at Downtown Crossing", "note": "Walk past and hear him out", "k": "civic", "x": -296.45, "z": 467.69, "yaw": -1.17, "time": "day", "pitch": 0.0}
+{"id": "spot-ray", "title": "Ray at Downtown Crossing", "note": "Walk past and hear him out", "k": "civic", "x": -296.45, "z": 467.69, "yaw": -1.17, "time": "day", "pitch": 0.0},
+{"id": "spot-kendall", "title": "Main Street, Kendall Square", "note": "The station, the MIT Museum and the lab buildings", "k": "common", "x": -1681.2, "z": -786.4, "yaw": 4.817, "time": "day", "pitch": 0.05}
 ]
