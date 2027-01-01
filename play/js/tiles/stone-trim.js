@@ -1,5 +1,6 @@
+import { microFinish } from '../surfaces.js';
 export function stoneTrim(T,mobile,light) {
-  const material=new T.MeshStandardMaterial({roughness:.84});
+  const material=microFinish(T,new T.MeshStandardMaterial({roughness:.84}),{scale:1.5,slope:.28,tone:.09,rough:.1,pits:.12,wave:.03});
   const matrix=new T.Matrix4(),color=new T.Color();
   return group=>{
     const walls=[];

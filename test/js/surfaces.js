@@ -1,6 +1,6 @@
 // MeshStandardMaterial extension. Surface UVs are metres, except bark whose
 // first coordinate spans a full revolution. All colour work is in linear RGB.
-import { bakeSteps, mineralTexture } from './materials.js';
+import { bakeSteps, mineralTexture, microTexture } from './materials.js';
 import { finish } from './steps.js';
 import { stoneTexture, PATH_PARS, path } from './tiles/path-ground.js';
 import { UNPACK, UNPACK_PARS } from './pack.js';
@@ -30,10 +30,23 @@ const RELIEF = knob('relief', 1, 0, 4);
 export const TUNING = {
   reliefBrick: knob('reliefBrick', RELIEF, 0, 4), reliefStone: knob('reliefStone', RELIEF, 0, 4),
   texScale: knob('texScale', 1, 0.5, 2), gleam: PHONE ? 0 : knob('gleam', 0, 0, 3),
-  edge: knob('edge', 1, 0, 3), crevice: knob('crevice', 1, 0, 3), pom: PHONE ? 0 : knob('pom', 1, 0, 3), grime: knob('grime', 1, 0, 3),
+  edge: knob('edge', 1, 0, 3), crevice: knob('crevice', 1, 0, 3), pom: PHONE ? 0 : knob('pom', 1, 0, 3), grime: knob('grime', 1, 0, 3), micro: knob('micro', PHONE ? 0 : 1, 0, 3),
 };
 
+const MICRO_ROWS = {
+  [SURF.NONE]: [1.6, 1.6, .12, .045, .03, .10], [SURF.BRICK]: [2.6, 2.6, .44, .11, .30, .10], [SURF.FLEMISH]: [2.6, 2.6, .44, .11, .30, .10],
+  [SURF.BROWNSTONE]: [1.3, 2.1, .38, .13, .16, .12], [SURF.ASHLAR]: [1.4, 1.7, .30, .11, .12, .12], [SURF.LIMESTONE]: [1.3, 1.9, .26, .09, .10, .12],
+  [SURF.RUSTIC]: [.75, .85, .95, .15, .08, .12], [SURF.CONCRETE]: [1.5, 1.5, .12, .07, .42, .16], [SURF.GRANITE]: [2.1, 2.1, .32, .11, .08, .14],
+  [SURF.PAVING]: [2.3, 2.3, .30, .08, .26, .08], [SURF.SLATE]: [1.5, 2.4, .36, .12, .10, .12], [SURF.CLAPBOARD]: [.55, 3.4, .15, .07, .10, .10],
+  [SURF.SHUTTER]: [.55, 3.4, .12, .06, .08, .10], [SURF.PAINT]: [2.9, .8, .11, .06, .10, .10], [SURF.LACQUER]: [2.3, .9, .07, .04, .05, .07],
+  [SURF.WORN]: [2.9, 1.1, .12, .08, .10, .10], [SURF.CANVAS]: [.9, .55, .26, .07, 0, .03], [SURF.BRASS]: [2.1, 2.1, .05, .05, .08, .14],
+  [SURF.IRON]: [1.9, 1.9, .09, .06, .14, .16], [SURF.COPPER]: [1.2, 1.2, .10, .09, .10, .16], [SURF.MEMBRANE]: [.9, .9, .34, .12, .22, .12],
+};
+const microRows = new Float32Array(33 * 8);
+for (const [k, row] of Object.entries(MICRO_ROWS)) microRows.set(row, k * 8);
+
 export const SURF_U = {
+  uMicro: { value: null }, uMicroRow: { value: microRows }, uPore: { value: 0 }, uFine: { value: TUNING.micro },
   uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null }, uShared: { value: null },
   uMineral: { value: null }, uStones: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uLate: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
@@ -56,6 +69,11 @@ uniform mat3 uShared;
 uniform float uNight, uLate, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
 
 uniform float uCarve[4];
+#ifdef BOSTON_MICRO
+uniform sampler2D uMicro;
+uniform vec4 uMicroRow[66];
+uniform float uPore, uFine;
+#endif
 float sSeam = 1.0;
 ${PHONE ? '' : 'float sSheen = 0.0;\n'}
 float sHash(vec2 p) {
@@ -359,6 +377,9 @@ const COMMON = /* glsl */`
     float grain = mineral.g - 0.5;
     float mottle = vein.x - 0.5;
     vec2 slope = mineral.ba - 0.5;
+    vec3 flatN = cross(dFdx(vSWorld), dFdy(vSWorld));
+    float flatness = smoothstep(0.75, 0.92, abs(flatN.y) / max(length(flatN), 1e-9));
+    int mk = k;
 `;
 
 const WALL = /* glsl */`
@@ -435,7 +456,7 @@ const WALL = /* glsl */`
         c *= pit.y * (1. - pit.x * (.1 + .14 * smoothstep(.12, .0, b.z)));
         sContact *= 1. - .22 * pit.x;
       #endif
-      if (concrete) {
+      if (concrete && flatness < .5) {
         // Form ties and board grain on exposed cast surfaces.
         vec2 hole = mod(sp, vec2(1.22, 0.61)) - vec2(0.61, 0.305);
         float tie = (1.0 - smoothstep(0.012, 0.019 + footprint, length(hole))) * (1.0 - smoothstep(0.01, 0.055, footprint));
@@ -472,23 +493,25 @@ const WALL = /* glsl */`
       sRough = 0.56 + 0.16 * wood;
     }
     if(k==23){
-      // Overlapping leaf clusters projected in world space. Use the same
-      // position on each side of a silhouette triangle.
-      vec2 q=vec2(vSWorld.x+.72*vSWorld.z,vSWorld.y-.58*vSWorld.z)*vec2(26.,31.);
-      float cover=0.;
-      for(int i=0;i<3;i++){
-        float seed=sHash(floor(q));
-        vec2 p0=fract(q)-.5;
-        p0.x+=(seed-.5)*p0.y;
-        float leaf=1.-smoothstep(.28,.43,length(p0*vec2(1.32,.91)));
-        cover=max(cover,leaf*(.5+.5*seed));
-        q=mat2(.72,-.67,.67,.72)*q+5.37;
+      vec3 faceN = abs(flatN);
+      vec2 q = (faceN.y > faceN.x && faceN.y > faceN.z ? vSWorld.xz : faceN.x > faceN.z ? vSWorld.zy : vSWorld.xy) * 23.0;
+      float cover = 0.0, hue = 0.5;
+      for (int i = 0; i < 3; i++) {
+        vec2 cell = floor(q);
+        float seed = sHash(cell + 3.1 * float(i)), turn = 6.2832 * sHash(cell + 17.3);
+        vec2 p0 = fract(q) - 0.5 - 0.22 * (vec2(seed, fract(seed * 7.3)) - 0.5);
+        p0 = vec2(cos(turn) * p0.x + sin(turn) * p0.y, cos(turn) * p0.y - sin(turn) * p0.x);
+        float edge = length(p0 * vec2(1.9 + 1.2 * p0.y, 1.0)), leaf = (1.0 - smoothstep(0.30, 0.46, edge)) * (0.35 + 0.65 * seed);
+        leaf *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.07, abs(p0.x)));
+        if (leaf > cover) { cover = leaf; hue = fract(seed * 13.7); }
+        q = mat2(0.72, -0.67, 0.67, 0.72) * q * 1.13 + 5.37;
       }
-      float fade=1.-smoothstep(.15,1.,length(fwidth(q)));
-      cover=mix(.5,cover,fade);
-      c*=vec3(.23,.35,.16)+vec3(1.14,1.02,.61)*cover;
-      sHeight=.0024*cover;
-      sRough=.57+.21*grain;
+      float fade = 1.0 - smoothstep(0.008, 0.045, footprint);
+      cover = mix(0.5, cover, fade); hue = mix(0.5, hue, fade);
+      c *= (vec3(0.27, 0.36, 0.20) + vec3(1.12, 1.02, 0.66) * cover) * mix(vec3(0.84, 0.94, 0.92), vec3(1.16, 1.06, 0.98), hue);
+      c *= 1.0 + 0.3 * mottle;
+      sHeight = 0.006 * cover * fade;
+      sRough = 0.60 + 0.18 * grain;
     }
     if(k==19){
       float grainLine=texture2D(uMineral,p*vec2(2.1,.065)+worldGrain*.019).r-.5;
@@ -587,6 +610,45 @@ const WALL = /* glsl */`
       sRough -= 0.22 * uWetness * damp;
       sEmit += c * vec3(1.0, 0.67, 0.32) * lamp * lamp * (0.05 + 0.1 * uLampGain) * (1.0 - smoothstep(0.0, 5.0, vSWorld.y));
     }
+`;
+
+const MICRO = (when, dry) => /* glsl */`
+    #ifdef BOSTON_MICRO
+    if (footprint < 0.06 && (${when})) {
+      vec4 row = uMicroRow[mk * 2], more = uMicroRow[mk * 2 + 1];
+      float shown = uFine * (1.0 - smoothstep(0.015, 0.058, footprint)) * ${dry};
+      vec2 at = p * row.xy + vec2(0.37, 0.61) * float(mk);
+      if (mk == 0) {
+        float top = max(c.r, max(c.g, c.b)), sat = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
+        float stoneLike = smoothstep(0.62, 0.34, sat) * smoothstep(0.07, 0.2, top);
+        row.zw *= 0.45 + 0.9 * stoneLike + 1.3 * flatness * stoneLike; more.x *= stoneLike * (1.0 + 1.5 * flatness);
+      }
+      vec4 m = texture2D(uMicro, at);
+      vec2 tilt = 2.0 * m.rg - 1.0;
+      #if BOSTON_MICRO > 1
+        vec4 m2 = texture2D(uMicro, vec2(at.y, -at.x) * 0.37 + 0.21);
+        tilt = 0.85 * tilt + 0.6 * vec2(1.0 - 2.0 * m2.g, 2.0 * m2.r - 1.0);
+        m.b = mix(m.b, m2.b, 0.4);
+      #endif
+      float swell = 2.0 * m.b - 1.0;
+      if (mk == 16) {
+        vec4 drawn = texture2D(uMicro, mix(p * vec2(0.17, 2.7), p.yx * vec2(0.06, 4.3), flatness) + 0.43);
+        float lines = 2.0 * drawn.b - 1.0;
+        tilt = mix(tilt + vec2(0.0, 0.5 * (2.0 * drawn.g - 1.0)), 1.1 * tilt + vec2(2.4 * (2.0 * drawn.g - 1.0), 0.0), flatness);
+        c *= 1.0 + shown * (0.05 + 0.05 * flatness) * lines;
+        more.x *= 1.0 - 0.72 * flatness;
+        float spots = texture2D(uMicro, p * 0.115 + 0.19).a;
+        c *= 1.0 - 0.3 * uFine * flatness * spots * (1.0 - smoothstep(0.02, 0.058, footprint));
+      }
+      if (mk >= 20 && mk <= 22 || mk == 0) {
+        vec4 wave = texture2D(uMicro, p * 0.19 + 0.77);
+        sSlope += shown * (mk == 0 ? 0.02 : 0.032) * (2.0 * wave.rg - 1.0);
+      }
+      sSlope += row.z * shown * tilt / max(sRelief, 1.0);
+      c *= max(0.4, 1.0 + shown * (row.w * swell + row.z * 0.55 * dot(tilt, mix(vec2(0.25, -0.9), vec2(0.5, 0.5), flatness)) - more.x * (m.a - uPore)));
+      sRough += shown * (more.y * swell + 0.25 * more.x * (m.a - uPore));
+    }
+    #endif
 `;
 
 const GROUND = /* glsl */`
@@ -1145,25 +1207,27 @@ function pattern(kind) {
     bool leaded = k == 26;
     if (leaded) k = 11;
     if (k == 8) { ${BARK} }
-    else if (k >= 5 && k <= 10) { ${GROUND} }
+    else if (k >= 5 && k <= 10) { ${GROUND} ${MICRO('mk == 5 || mk == 7', '(1.0 - 0.9 * wet)')} }
     else if (k == 11 || k == 12) { ${GLASS} ${LEADED} }
-    else { ${QUARRY} ${WALL} }
+    else { ${QUARRY} ${WALL} ${MICRO('mk < 23 && mk != 18 || mk == 24 || mk > 26 && mk < 30 || mk == 31', '1.0')} }
   `;
   if (kind==='masonry') return `
     if (k == 8) { ${BARK} }
-    else if (k >= 5 && k <= 10) { ${GROUND} }
+    else if (k >= 5 && k <= 10) { ${GROUND} ${MICRO('mk == 5 || mk == 7', '(1.0 - 0.9 * wet)')} }
     else if (k == 11 || k == 12) { ${GLASS} }
-    else { ${WALL} }
+    else { ${WALL} ${MICRO('mk < 23 && mk != 18 || mk == 24 || mk > 26 && mk < 30 || mk == 31', '1.0')} }
   `;
   if (kind === 'glass') return GLASS + GLASS_WALL + PANE;
   if (kind === SURF.WINDOW || kind === SURF.SHOP) return GLASS + GLASS_WALL;
   if (kind === SURF.BARK) return BARK;
+  if (kind === SURF.PAVING || kind === SURF.GRANITE) return GROUND + MICRO('true', '(1.0 - 0.9 * wet)');
   if (kind >= SURF.PAVING && kind <= SURF.GRAVEL) return GROUND;
-  return WALL;
+  return WALL + MICRO('mk < 23 && mk != 18 || mk == 24 || mk > 26 && mk < 30 || mk == 31', '1.0');
 }
 
 function init(THREE) {
   if (!SURF_U.uMineral.value) SURF_U.uMineral.value = mineralTexture(THREE);
+  if (!SURF_U.uMicro.value) { const t = SURF_U.uMicro.value = microTexture(THREE); t.anisotropy = PHONE ? 2 : 8; SURF_U.uPore.value = t.userData.pore; }
   if (!SURF_U.uStones.value) SURF_U.uStones.value = stoneTexture(THREE, PHONE);
   if (!SURF_U.uAOBox.value) SURF_U.uAOBox.value = new THREE.Vector4(0, 0, 1, 1);
   if (!SURF_U.uShared.value) SURF_U.uShared.value = new THREE.Matrix3();
@@ -1184,6 +1248,7 @@ export function applySurface(THREE, mat, kind) {
   const carve = (TUNING.edge > 0 ? '#define BOSTON_EDGE\n' : '') + (TUNING.crevice > 0 ? '#define BOSTON_CREVICE\n' : '')
     + (TUNING.pom > 0 && (attr || kind === SURF.PAVING) ? '#define BOSTON_POM\n' : '')
     + (TUNING.grime > 0 ? '#define BOSTON_GRIME ' + (PHONE ? 1 : 2) + '\n' : '')
+    + (TUNING.micro > 0 ? '#define BOSTON_MICRO ' + (PHONE ? 1 : 2) + '\n' : '')
     + (kind === SURF.GRANITE ? '#define BOSTON_KERB\n' : '') + (kind === SURF.GRAVEL ? '#define BOSTON_PATH\n' + PATH_PARS : '') + (kind === SURF.ASPHALT ? '#define BOSTON_ROAD\n' + PATH_PARS : '');
   mat.onBeforeCompile = sh => {
     const gleam = (gleamOn() ? '#define BOSTON_GLEAM\n' : '') + carve;
@@ -1218,9 +1283,66 @@ export function applySurface(THREE, mat, kind) {
       .replace('#include <aomap_fragment>', INDIRECT)
       .replace('#include <opaque_fragment>', PHONE ? '#include <opaque_fragment>' : SHEEN);
   };
-  mat.customProgramCacheKey = () => 'boston-surface-5-' + kind + (gleamOn() ? '-g' : '');
+  mat.customProgramCacheKey = () => 'boston-surface-6-' + kind + (gleamOn() ? '-g' : '');
   mat.needsUpdate = true;
   mat.unpacks = attr;
+  return mat;
+}
+
+const FINISH_V = `varying vec3 vMicroP, vMicroN;
+void main(){
+  vMicroP = position; vMicroN = normal;
+  #ifdef USE_INSTANCING
+    vMicroP = vMicroP * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + vec3(0.0, 0.0, fract(dot(instanceMatrix[3].xz, vec2(0.137, 0.271))) * 3.0);
+  #endif
+`;
+const FINISH_F = `varying vec3 vMicroP, vMicroN;
+uniform sampler2D uMicro;
+uniform float uPore, uFine;
+uniform vec4 uFinishA, uFinishB;
+void main(){
+  vec2 finishX = vec2(0.0), finishY = vec2(0.0), finishTilt = vec2(0.0); float finishRough = 0.0;
+`;
+const FINISH_COLOR = where => `
+  {
+    vec3 px = dFdx(vMicroP), py = dFdy(vMicroP), a = abs(vMicroN);
+    float foot = max(length(px), length(py)) * uFinishB.w;
+    if (foot < 0.06 && (${where})) {
+      bool top = a.y > a.x && a.y > a.z, side = a.x > a.z;
+      vec2 at = top ? vMicroP.xz : side ? vMicroP.zy : vMicroP.xy;
+      finishX = top ? px.xz : side ? px.zy : px.xy; finishY = top ? py.xz : side ? py.zy : py.xy;
+      at *= uFinishB.w; finishX *= uFinishB.w; finishY *= uFinishB.w;
+      vec2 fine = uFinishA.x * vec2(1.0, uFinishB.z), broad = vec2(0.31, 0.11);
+      float shown = uFine * (1.0 - smoothstep(0.015, 0.058, foot));
+      vec4 m = textureGrad(uMicro, at * fine, finishX * fine, finishY * fine), w = textureGrad(uMicro, at * broad + 0.37, finishX * broad, finishY * broad);
+      finishTilt = shown * (uFinishA.y * (2.0 * m.rg - 1.0) + uFinishB.y * (2.0 * w.rg - 1.0));
+      float swell = 2.0 * m.b - 1.0, cloud = 2.0 * w.b - 1.0;
+      diffuseColor.rgb *= max(0.4, 1.0 + shown * (uFinishA.z * (0.6 * swell + cloud) - uFinishB.x * (m.a - uPore)));
+      finishRough = shown * uFinishA.w * (0.55 * swell + cloud);
+    }
+  }
+  #include <alphamap_fragment>`;
+const FINISH_N = `#include <normal_fragment_maps>
+  {
+    vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+    float det = dot(px, r1) * faceDirection;
+    vec3 lean = sign(det) * (dot(finishTilt, finishX) * r1 + dot(finishTilt, finishY) * r2);
+    normal = normalize(abs(det) * normal - lean + normal * 1e-12);
+  }`;
+export function microFinish(THREE, mat, { scale = 2, slope = .1, tone = .06, rough = .12, pits = .1, wave = .03, squash = 1, unit = 1, where = 'true' } = {}) {
+  if (!(TUNING.micro > 0)) return mat;
+  init(THREE);
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey(), main = /void\s+main\s*\(\s*(void)?\s*\)\s*\{/;
+  const a = { value: new THREE.Vector4(scale, slope, tone, rough) }, b = { value: new THREE.Vector4(pits, wave, squash, unit) };
+  mat.onBeforeCompile = function (sh, r) {
+    before.call(this, sh, r);
+    Object.assign(sh.uniforms, { uMicro: SURF_U.uMicro, uPore: SURF_U.uPore, uFine: SURF_U.uFine, uFinishA: a, uFinishB: b });
+    sh.vertexShader = sh.vertexShader.replace(main, FINISH_V);
+    sh.fragmentShader = sh.fragmentShader.replace(main, FINISH_F).replace('#include <alphamap_fragment>', FINISH_COLOR(where))
+      .replace('#include <normal_fragment_begin>', 'roughnessFactor = clamp(roughnessFactor + finishRough, 0.045, 1.0);\n  #include <normal_fragment_begin>')
+      .replace('#include <normal_fragment_maps>', FINISH_N);
+  };
+  mat.customProgramCacheKey = () => key + '|micro|' + where;
   return mat;
 }
 
@@ -1252,7 +1374,7 @@ export function useGround(ao) {
 }
 
 export function disposeSurfaces() {
-  for (const u of [SURF_U.uProbes, SURF_U.uAO, SURF_U.uIrradiance, SURF_U.uMineral]) {
+  for (const u of [SURF_U.uProbes, SURF_U.uAO, SURF_U.uIrradiance, SURF_U.uMineral, SURF_U.uMicro]) {
     u.value?.dispose();
     u.value = null;
   }

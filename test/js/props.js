@@ -5,6 +5,7 @@ import { pitSteps } from './tree-pits.js';
 import { streetView, uploadInstances, uploadPrefix } from './furniture.js';
 import { finish } from './steps.js';
 import { soften, reach } from './dissolve.js';
+import { microFinish } from './surfaces.js';
 import { share } from './squeeze.js';
 import { swap } from './street-share.js';
 import { furnitureKit, extras, jets, HALF } from './street-furniture.js';
@@ -43,9 +44,9 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
   const box = (w, h, d, x, y, z, c) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
 
   const M = {
-    body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }),
+    body: microFinish(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 }), { scale: 2.6, slope: .035, tone: .06, rough: .16, pits: .04, wave: .03 }),
     lens: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-    iron: new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.6, metalness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
+    iron: microFinish(THREE, new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.6, metalness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), { scale: 2.8, slope: .24, tone: .14, rough: .2, pits: .2, wave: 0 }),
   };
   const batches = [];
   const lay = batch => {

@@ -1,5 +1,5 @@
 import { share } from './squeeze.js';
-import { SURF_U } from './surfaces.js';
+import { SURF_U, microFinish } from './surfaces.js';
 
 export const KIND = { bin: 0, mail: 1, relay: 2, pay: 3, bag: 4, carton: 5, hydrant: 6 };
 const SIZE = 1024, PI = Math.PI;
@@ -338,7 +338,7 @@ export function furnitureMaterial(T, mobile = false) {
         if (abs(aPart.y - 3.) < .5) vReach.x = 1.;`);
     sh.fragmentShader = 'varying vec2 vFinish;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= vFinish.x;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= vFinish.y;');
   };
-  return mat;
+  return microFinish(T, mat, { scale: 2.4, slope: .07, tone: .07, rough: .14, pits: .18, wave: .025 });
 }
 function shadeOf(T) {
   const mat = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });

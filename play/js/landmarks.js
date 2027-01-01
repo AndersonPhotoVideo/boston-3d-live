@@ -10,7 +10,7 @@ import { finish } from './steps.js';
 // stripLandmarks(BACKBAY)  : call BEFORE createWorld. Removes the generic OSM records inside each landmark outline,
 //                            so world.js / buildings.js do not also build them (no rowhouse stoops on Trinity, etc).
 // createLandmarks(THREE, world) -> { group, stats } : call after createWorld. Builds the landmark meshes and their collision walls.
-import { applySurface, SURF } from './surfaces.js';
+import { applySurface, microFinish, SURF } from './surfaces.js';
 import { onTod } from './night.js';
 import { LANDMARKS } from './landmarks-data.js';
 import { citgoSign } from './citgo.js';
@@ -82,7 +82,7 @@ export function* landmarkSteps(THREE, world, opts = {}) {
   }
   // ---------- materials ----------
   const body = applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), 'attr');
-  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.55 });
+  const metal = microFinish(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.55 }), { scale: 2.1, slope: .07, tone: .07, rough: .16, pits: .1, wave: .035 });
   const dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.5, envMapIntensity: 0.9 });
   const glassCache = new Map();
   function glassMat(grid, darkGrid) {        // curtain wall: pane colour x mullion grid; grid = [pane width, pane height] m

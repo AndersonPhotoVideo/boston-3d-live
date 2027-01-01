@@ -41,6 +41,46 @@ export function mineralTexture(THREE) {
   return texture(THREE, new Uint8Array(data.buffer), n, n, THREE.RGBAFormat, true);
 }
 
+export function microTexture(THREE) {
+  const n = 512, mask = n - 1, count = n * n, height = new Float32Array(count), pore = new Float32Array(count), data = new Uint8Array(count * 4);
+  let state = 4127;
+  const random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
+  for (let step = 64; step >= 4; step /= 2) {
+    const cells = n / step, cm = cells - 1, grid = new Float32Array(cells * cells).map(random), weight = Math.pow(step / 64, .82), ease = new Float32Array(step);
+    for (let i = 0; i < step; i++) { const t = i / step; ease[i] = t * t * t * (t * (t * 6 - 15) + 10); }
+    for (let y = 0; y < n; y++) {
+      const a = (y / step | 0) * cells, b = ((y / step | 0) + 1 & cm) * cells, v = ease[y % step];
+      for (let x = 0; x < n; x++) {
+        const c = x / step | 0, d = c + 1 & cm, u = ease[x % step], top = grid[a + c] + (grid[a + d] - grid[a + c]) * u, low = grid[b + c] + (grid[b + d] - grid[b + c]) * u;
+        height[y * n + x] += weight * (top + (low - top) * v - .5);
+      }
+    }
+  }
+  for (let i = 0; i < 1100; i++) {
+    const r = 1.1 + 3.1 * Math.pow(random(), 4), x0 = random() * n, y0 = random() * n, squash = .7 + .6 * random(), deep = .5 + .5 * random(), e = Math.ceil(r * 1.6);
+    for (let y = -e; y <= e; y++) for (let x = -e; x <= e; x++) {
+      const d = Math.hypot(x * squash, y) / r, j = (Math.floor(y0 + y) & mask) * n + (Math.floor(x0 + x) & mask);
+      if (d < 1.25) pore[j] = Math.max(pore[j], deep * Math.min(1, (1.25 - d) * 1.8));
+    }
+  }
+  let mean = 0, spread = 0;
+  for (let i = 0; i < count; i++) { mean += pore[i]; spread += height[i] * height[i]; }
+  spread = Math.sqrt(spread / count);
+  const level = new Float32Array(count);
+  for (let i = 0; i < count; i++) level[i] = height[i] / spread - .3 * pore[i];
+  const byte = v => Math.max(0, Math.min(255, Math.round(127.5 + 127.5 * v)));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x, j = i * 4;
+    data[j] = byte(1.5 * (level[y * n + (x + 1 & mask)] - level[y * n + (x - 1 & mask)]));
+    data[j + 1] = byte(1.5 * (level[(y + 1 & mask) * n + x] - level[(y - 1 & mask) * n + x]));
+    data[j + 2] = byte(height[i] / spread * .36);
+    data[j + 3] = Math.round(255 * pore[i]);
+  }
+  const t = texture(THREE, data, n, n, THREE.RGBAFormat, true);
+  t.userData.pore = mean / count;
+  return t;
+}
+
 function canvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;

@@ -5,6 +5,8 @@
 // No lights and no shadow maps: each car brings a soft shadow on the road, its lamp light on the road and a glow at each
 // lamp, all in one further draw call.
 
+import { microFinish } from '../surfaces.js';
+
 // Half lengths, widths and axles in metres, as modelled (_tools/traffic_cars/cars.py).
 // base: wheelbase, nose: bumper to front axle, R/track: wheel radius and half track, H: height.
 // cabin: window line, front seats, rear seats (99: none), back wall, as local height and local z.  lamp: height of head lamps, tail lamps, half spacing.
@@ -187,7 +189,7 @@ function carMaterial(T, shared, cabin, privacy) {
       bool left = vLocal.x < 0.;
       float turning = left ? vState.y : vState.z, rough = .5, metal = 0.;
       vec3 c = vec3(.02); carGlow = vec3(0.);
-      if (vKind == PAINT) { c = vPaint.rgb; rough = .17; metal = .12; }
+      if (vKind == PAINT) { c = vPaint.rgb; rough = .17; metal = .12; float low = smoothstep(.66, .3, vLocal.y)*(.35 + .65*soft2(vec2((vLocal.x + vLocal.z)*3.1, vLocal.y*9.))); c = mix(c, vec3(.11, .1, .088), .16*low); rough += .2*low; }
       else if (vKind == GLASS) { c = vec3(.004); rough = .04; }
       else if (vKind == TRIM) { c = vec3(.016); rough = .55; }
       else if (vKind == HEAD) { c = vec3(.62, .65, .68); rough = .07; metal = .25; carGlow = vec3(1., .93, .80)*(.10 + 2.4*uNight);
@@ -263,7 +265,7 @@ function carMaterial(T, shared, cabin, privacy) {
   };
   m.userData.cutAt = 'iP*step(iCol.w, 1.5)';
   m.customProgramCacheKey = () => 'traffic-car' + (inside ? '-near' : '');
-  return m;
+  return microFinish(T, m, { scale: 2.2, slope: .012, tone: 0, rough: .05, pits: 0, wave: .012, unit: UNIT, where: 'vKind == PAINT' });
 }
 
 // ---------- shadow, light on the road and lamp glow: seven quads a car ----------

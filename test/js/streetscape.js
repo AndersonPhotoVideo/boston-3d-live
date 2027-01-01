@@ -6,7 +6,7 @@ import { LOTS } from './road-lots.js';
 import { streetView, uploadInstances } from './furniture.js';
 import { LINE_TREES } from './aerial/line-trees.js';
 import { onTod } from './night.js';
-import { applySurface, SURF, SURF_U } from './surfaces.js';
+import { applySurface, microFinish, SURF, SURF_U } from './surfaces.js';
 import { foliageAtlas, growTree } from './canopy.js';
 import { plantLawns } from './lawns.js';
 import { finish } from './steps.js';
@@ -60,7 +60,7 @@ export function* streetscapeSteps(THREE, BGU, world, B, opts = {}) {
   const M = Object.assign({
     bark: applySurface(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), SURF.BARK),
     leaves: new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: opts.district ? .245 : .33, side: THREE.DoubleSide, vertexColors: true, roughness: 0.75 }),
-    iron: new THREE.MeshStandardMaterial({ color: opts.district === 'cambridgeport' ? 0x253935 : 0x0d0e10, roughness: 0.45, metalness: 0.6 }),
+    iron: microFinish(THREE, new THREE.MeshStandardMaterial({ color: opts.district === 'cambridgeport' ? 0x253935 : 0x0d0e10, roughness: 0.45, metalness: 0.6 }), { scale: 3.1, slope: .16, tone: .1, rough: .2, pits: .2, wave: .02 }),
     lampGlass: new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffc982, emissiveIntensity: opts.lampGlow ?? 0.6, roughness: 0.2 }),
   }, opts.materials || {});
   // backlit leaves glow when the camera looks toward the sun through the canopy

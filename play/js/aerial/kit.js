@@ -11,7 +11,7 @@
 //   bars [1,0]       mullions per window           metal 0         metal panels, 0..1
 // Bays are stretched a little so a whole number fits each wall, unless fit:false (use that on
 // round towers made of many short walls, so the pattern runs on around the curve).
-import { SURF, applySurface } from '../surfaces.js';
+import { SURF, applySurface, microFinish } from '../surfaces.js';
 import { facadeMaterial } from './facade.js';
 import { spare } from '../squeeze.js';
 export { SURF };
@@ -23,7 +23,7 @@ export function createMaterials(T, mobile) {
   return {
     body: applySurface(T, new T.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), 'attr'),
     facade: facadeMaterial(T, mobile),
-    metal: new T.MeshStandardMaterial({ vertexColors: true, roughness: .36, metalness: .6 }),
+    metal: microFinish(T, new T.MeshStandardMaterial({ vertexColors: true, roughness: .36, metalness: .6 }), { scale: 2.1, slope: .07, tone: .07, rough: .16, pits: .1, wave: .035 }),
   };
 }
 
@@ -240,8 +240,29 @@ export class Kit {
     }
     if (cap && r1 > .05) this.poly(circle(x, z, r1, seg).map(p => [p[0], y1, p[1]]), colour, finish, [0, 1, 0], metal);
   }
+  bush(x, z, r, y0, h, colour, rz, rot, seg, rings) {
+    const g = this.batches.body, R = rng(Math.round(x * 131 + z * 67 + y0 * 29)), base = lin(colour), cr = Math.cos(rot), sr = Math.sin(rot), total = seg * (rings * 2 - 1), large = r > .75;
+    const S = large ? seg : 6, N = large ? rings : 2, leaves = large ? Math.round(total * .3) : total - S * (N * 2 - 1), turn = R() * 6.28, shade = m => base.map(v => v * m), rows = [];
+    const put = (d, k, m) => { const n = unit([d[0] / r, d[1] / h + .15, d[2] / rz]), p = [d[0] * r * k, d[1] * h * k, d[2] * rz * k]; return g.v([x + p[0] * cr - p[2] * sr, y0 + p[1] + GROUND, z + p[0] * sr + p[2] * cr], [n[0] * cr - n[2] * sr, n[1], n[0] * sr + n[2] * cr], p[0], p[1], shade(m), SURF.SHRUB); };
+    const ray = (a, f) => [Math.cos(a) * Math.cos(f), Math.sin(f), Math.sin(a) * Math.cos(f)];
+    for (let j = 0; j <= N; j++) {
+      const row = Array.from({ length: S }, (_, i) => put(ray(turn + (i + j * .5) / S * 6.2832, j / N * 1.5708), (large ? .9 : .82) + (j === N ? .1 : R() * .2), .55 + .4 * j / N)); row.push(row[0]); rows.push(row);
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < S; i++) {
+      const at = rows[j][i] * 3, n = [g.n[at], g.n[at + 1] + 1, g.n[at + 2]];
+      g.tri(rows[j][i], rows[j][i + 1], rows[j + 1][i], n);
+      if (j < N - 1) g.tri(rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i], n);
+    }
+    const size = Math.min(.95, .26 / Math.max(r, .2) + .3) * (large ? .6 : .8);
+    for (let i = 0; i < leaves; i++) {
+      const f = Math.asin(Math.min(.98, .04 + .94 * (i + R() * .6) / leaves)), a = turn + i * 2.39996 + R() * .5, d = ray(a, f), e = size * (.75 + R() * .5), side = [-Math.sin(a), 0, Math.cos(a)], lift = [-Math.cos(a) * Math.sin(f), Math.cos(f), -Math.sin(a) * Math.sin(f)], w = R() * 6.2832, u = side.map((v, q) => v * Math.cos(w) + lift[q] * Math.sin(w)), t = side.map((v, q) => lift[q] * Math.cos(w) - v * Math.sin(w)), m = .8 + R() * .45;
+      const at = (b, l, o) => d.map((v, q) => v * o + u[q] * b * e + t[q] * l * e), A = at(-.36, -.35, .8), B = at(.36, -.35, .8), C = at(0, .75, 1.14), low = v => [v[0], Math.max(0, v[1]), v[2]];
+      g.tri(put(low(A), 1, m * .75), put(low(B), 1, m * .75), put(low(C), 1, m * 1.15), [d[0] * cr - d[2] * sr, d[1], d[0] * sr + d[2] * cr]);
+    }
+  }
   dome(x, z, r, y0, h, colour, { rz = r, rot = 0, seg = 24, rings = 8, finish = 0, metal = false } = {}) {
     seg = Math.max(8, Math.round(seg / (1 + .6 * this.lod))); rings = Math.max(3, Math.round(rings / (1 + .6 * this.lod)));
+    if (finish === SURF.SHRUB && this.lod < 2 && !metal) return this.bush(x, z, r, y0, h, colour, rz, rot, seg, rings);
     const g = this.batches[metal ? 'metal' : 'body'], col = lin(colour), cr = Math.cos(rot), sr = Math.sin(rot), rows = [];
     for (let j = 0; j <= rings; j++) {
       const f = j / rings * Math.PI / 2, c = Math.cos(f), s = Math.sin(f);

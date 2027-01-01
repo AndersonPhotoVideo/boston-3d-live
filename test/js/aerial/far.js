@@ -134,7 +134,9 @@ vec3 litWindows(vec2 q, vec2 px){
   lamp = mix(lamp, vec3(1., .82, .58), shop);
   lamp = mix(lamp, vec3(1., .76, .45), .6 * smoothstep(500., 1800., distance(vWorld, cameraPosition)));      // a skyline glows warmer than a window close by
   float shut = .3 + .75 * hash1(vec2(seed, 8.3));
-  return lamp * (.62 - .25 * office) * (1. + .9 * shop) * on * (1. - .82 * shop * smoothstep(shut, shut + .04, uLate));
+  float close = (1. - shop) * (1. - smoothstep(350., 1100., distance(vWorld, cameraPosition)));
+  lamp = mix(lamp, mix(vec3(1., .6, .29), vec3(1., .8, .56), office), close * .8);
+  return lamp * (.62 - .25 * office) * (1. - .45 * close) * (1. + .9 * shop) * on * (1. - .82 * shop * smoothstep(shut, shut + .04, uLate));
 }
 vec3 face(){
   vec3 n = normalize(vNormal0), v = normalize(cameraPosition - vWorld), e = lightOn(n, vWorld);

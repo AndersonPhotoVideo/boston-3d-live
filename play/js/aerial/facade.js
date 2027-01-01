@@ -94,18 +94,45 @@ const FACADE = `
       float glow = (.35 + .9 * k3 * k3) * body;
       sEmit += homeC * uNight * (.52+.18*uNight) * mix(share * .2, step(1. - share, k2 * .6 + h2 * .4) * glow, near) * fGlass;
     } else if (uNight > 0.) {
-      // Lit windows by night. Each building lights its own share (a third to two thirds), leaning by storey;
-      // shopfronts at street level are the brightest. Glass towers and tall blocks read as offices: cool white.
-      float bs = sHash(vec2(seed, .37));
-      float occ = (mix(.32, .66, bs) + .16 * (sHash(vec2(id.y, seed * 1.7)) - .5)) * (1. - .45 * smoothstep(.45, .9, vGlaze.a));
-      float shopRow = 1. - smoothstep(3.2, 6., vSWorld.y);
-      occ = mix(occ, .9, shopRow);
+      float bs = sHash(vec2(seed, .37)), shopRow = 1. - smoothstep(3.2, 6., vSWorld.y);
       float office = clamp(smoothstep(.12, .5, vGlaze.a) * .7 + smoothstep(22., 60., vSWorld.y) * .6 + (bs - .5) * .4, 0., 1.);
-      vec3 lampC = mix(mix(vec3(1., .58, .27), vec3(1., .77, .5), sHash(vec2(seed, 5.1))), vec3(.86, .94, 1.), office);
-      lampC = mix(lampC, vec3(1., .82, .58), shopRow);
-      float on = mix(occ * .85, step(1. - occ, h2), near);
-      float shut = .3 + .75 * sHash(vec2(seed, 8.3));
-      sEmit += lampC * uNight * (.5 - .22 * office + .125*uNight*(1.-shopRow)) * (.75 + .5 * h1) * (1. + .9 * shopRow) * pane * on * (1. - .82 * shopRow * smoothstep(shut, shut + .04, uLate));
+      float occ = (mix(.32, .66, bs) + .16 * (sHash(vec2(id.y, seed * 1.7)) - .5)) * (1. - .45 * smoothstep(.45, .9, vGlaze.a));
+      occ = mix(occ, .9, shopRow);
+      float shut = .3 + .75 * sHash(vec2(seed, 8.3)), closing = 1. - .82 * shopRow * smoothstep(shut, shut + .04, uLate);
+      vec3 mean = mix(vec3(1., .6, .29), vec3(1., .8, .56), office) * (occ * mix(.42, .85, shopRow));
+      vec3 lit = mean;
+      if (near > .01) {
+        vec2 wide = 2. * hm, cuts = max(vec2(1.), floor(wide / vec2(3.1, 2.9))), at = clamp(p1 / wide + .5, 0., .999) * cuts, half1 = hm / cuts;
+        vec2 sub = floor(at), p = (fract(at) - .5) * 2. * half1;
+        float span = size.x < 2.3 && vCell.z > .78 ? 3. : 1.;
+        vec2 room = vec2(floor(id.x / span), id.y) * 7. + sub;
+        float k1 = sHash(room * 1.31 + seed * 2.17 + .5), k2 = sHash(room * 2.71 + seed * 5.3 + 3.), k3 = sHash(room.yx * 1.93 + seed * 1.1 + 4.), k4 = fract(k3 * 57.3 + k2 * 11.7);
+        vec2 sl = vec2(dot(E, U), E.y) / max(.2, -dot(E, N)), blur = soft + .02;
+        float depth = mix(2.9, 5.2, office), rise = half1.y + .28 - p.y, zc = rise / max(sl.y, .001);
+        float over = smoothstep(depth, depth - .35, zc), up = clamp(p.y / (2. * half1.y) + .5, 0., 1.), side = clamp(p.x / (2. * half1.x) + .5, 0., 1.);
+        vec2 w = p + sl * depth, c = vec2(p.x + sl.x * zc + k4 * 3., zc);
+        vec2 tray = abs(fract(c / vec2(1.9, 1.7)) - .5) * vec2(1.9, 1.7), edge = blur * (1. + abs(vec2(sl.x, sl.y)) * .6) + .03;
+        vec2 inTray = 1. - smoothstep(vec2(.5, .14) - edge, vec2(.5, .14) + edge, tray);
+        float desk = .13 + .24 * up + over * (.04 + 2.1 * inTray.x * inTray.y / (1. + .06 * zc * zc));
+        vec2 bulb = (p - vec2((k4 - .5) * half1.x * 1.2, half1.y * (.05 + .55 * k2))) / vec2(.5, .62);
+        float home = mix(.1, .34, smoothstep(.05, .8, up)) + .8 * exp(-dot(bulb, bulb)) + .22 * over * (1. - smoothstep(0., 3., zc));
+        float body = mix(home, desk, step(k1 * .6 + .2, office));
+        float tall = -half1.y + (.15 + .95 * sHash(vec2(floor(w.x / .66), k3 * 91.)));
+        body *= 1. - .62 * (1. - over) * (1. - smoothstep(tall - .05, tall + .05 + blur.y, w.y));
+        float drop = 1. - (.1 + .8 * k4), cover1 = smoothstep(drop - .02, drop + .02, up) * step(.5, k2) * (1. - shopRow);
+        float slat = mix(1., .8 + .2 * smoothstep(.2, .5, abs(fract(p1.y * 9.) - .5) * 2.), 1. - smoothstep(.02, .06, px.y * size.y));
+        body = mix(body, (.2 + .16 * up) * slat, cover1);
+        float cloth = step(.66, k1) * (1. - office) * (1. - smoothstep(.17, .22, min(side, 1. - side)));
+        body = mix(body, .17 + .05 * sin(p1.x * 42.), cloth * (1. - cover1));
+        if (cuts.y > 1.) body *= smoothstep(.06, .11, min(fract(at.y), 1. - fract(at.y)) * 2. * half1.y);
+        vec3 tone = mix(vec3(1., .42, .13), vec3(1., .68, .36), k3);
+        tone = mix(tone, mix(vec3(1., .69, .37), vec3(.93, .96, 1.), smoothstep(.45, 1., k4)), office * .85);
+        tone = mix(tone, vec3(.5, .66, 1.), step(.955, k4) * (1. - office) * .8);
+        tone = mix(tone, vec3(1., .82, .58), shopRow);
+        float level = mix(.42 + .95 * k3 * k3, 1., shopRow * .7);
+        lit = mix(mean, tone * (step(1. - occ, mix(k2, h2, .25)) * level * mix(body * 1.7, .62 + .9 * body, shopRow)), near);
+      }
+      sEmit += lit * uNight * (.4 + .5 * shopRow) * closing * fGlass;
     }
   }
 `;

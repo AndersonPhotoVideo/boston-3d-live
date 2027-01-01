@@ -63,7 +63,7 @@ function gravel(T) {
     }
   }
   const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
-  return crushed = new T.MeshStandardMaterial({ map: t, roughness: .96, metalness: 0 });
+  return crushed = new T.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.6, roughness: .96, metalness: 0 });
 }
 function stones(k, xs, lo, hi, y) {
   const B = k.ballast ||= { p: [], u: [], i: [] };
