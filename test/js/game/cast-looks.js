@@ -61,7 +61,7 @@ function atlas(T) {
 
 export function dressing(T, D, mobile) {
   const sculpt = (_, parts, opts) => ({ parts, opts });
-  const group = new T.Group(), K = kit(T), shell = figureShells(T, D), mat = skinMaterial(T, D.pose, atlas(T), { alphaTest: .5 }), sets = new Map(), queue = [], most = 44, sizes = new Map();
+  const group = new T.Group(), K = kit(T), shellNow = figureShells(T, D), shell = (...a) => () => shellNow(...a), mat = skinMaterial(T, D.pose, atlas(T), { alphaTest: .5 }), sets = new Map(), queue = [], most = 44, sizes = new Map();
   group.name = 'Cast clothes';
   const { ball, box, tube, ring, spun, cord, card, loft, fit, join, put } = K;
 
@@ -107,7 +107,7 @@ export function dressing(T, D, mobile) {
   const peaked = (M, ink, band, badge) => { const h = M.head, y = M.eye + .042; return [hat(M, [[1, 0], [1.02, .045], [1.30, .083], [1.28, .100], [.7, .118], [0, .122]], ink, y), hat(M, [[1.015, .002], [1.03, .036]], band, y), brim(M, 0x0b0c10, { reach: .055, y: .046, curve: .018, wide: .56 }), card(.042, .042, CELLS.star, HEAD, { at: [h.x, y + .062, h.z - h.d * 1.17 - .018], turn: [.35, PI, 0] })].map((g, i) => i === 3 ? tintOf(g, badge) : g); };
   const tintOf = (g, hex) => { const C = new T.Color(hex), c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, C.r, C.g, C.b); return g; };
   const chest = (M, rect, ink, { x = 0, y, w, h, back = false, bone = 2, out = .012 }) => { const c = M.cut(y, [1, 2], .02, x ? abs(x) + .04 : .06), z = back ? max(...[-1, -.5, 0, .5, 1].map(u => M.cut(y + u * h * .5, [1, 2, 5, 8], .03, w * .5).z1)) + out + .006 : M.cut(y, [1, 2], .02, abs(x) + .03).z0 - out; return tintOf(card(w, h, rect, bone, { at: [x, y, z], turn: [0, back ? 0 : PI, 0] }, back ? 1.1 : .9), ink); };
-  const collar = (M, ink, out = 0) => {
+  const collar = (M, ink, out = 0) => () => {
     if (M.F.name === 'm2') return [];
     const y = M.at(3)[1], n = M.cut(y + .02, [2, 3, 4], .025, .1), rise = a => -cos(a) * .030, N = 30, R = M.round(a => max(...[.0, .015, .03].map(u => M.hit([n.x, y + u + rise(a), n.z], [sin(a), 0, -cos(a)], [1, 2, 3], .115))) || n.w), row = (u, e, t) => [...Array(N + 1)].map((_, i) => { const a = t + (PI * 2 - t * 2) * i / N, w = R(a) + e + out; return [n.x + sin(a) * w, y + u + rise(a), n.z - cos(a) * w]; });
     const rows = [[.026, .003, .16], [.032, .008, .20], [.008, .018, .28], [-.014, .026, .36]].map(q => row(...q)); return [sheet(M, rows, ink, [2, 3], false), sheet(M, rows, ink, [2, 3], true)];
@@ -126,13 +126,13 @@ export function dressing(T, D, mobile) {
     return [...side(-1), lay(PI), ...side(1).reverse()];
   };
   const sling = (M, chest, r, ink, lift = .004) => cord(loop(M, chest, r + lift), r, ink, 2, {}, 84);
-  const lining = g => { const o = g.clone(); for (const k in o.attributes) { const t = o.attributes[k], n = t.itemSize, v = t.array; for (let i = 0; i < v.length; i += n * 3) for (let j = 0; j < n; j++) { const q = v[i + j]; v[i + j] = v[i + n + j]; v[i + n + j] = q; } } const N = o.attributes.normal.array; for (let i = 0; i < N.length; i++) N[i] = -N[i]; return o; };
+  const lining = g => () => { const o = g(); for (const k in o.attributes) { const t = o.attributes[k], n = t.itemSize, v = t.array; for (let i = 0; i < v.length; i += n * 3) for (let j = 0; j < n; j++) { const q = v[i + j]; v[i + j] = v[i + n + j]; v[i + n + j] = q; } } const N = o.attributes.normal.array; for (let i = 0; i < N.length; i++) N[i] = -N[i]; return o; };
   const veil = (M, ink) => {
     const f = M.f, chin = f.my - .047, zk = .02 - (M.hit([f.mx, chin - .012, .02], [0, 0, -1], [HEAD, NECK], .3) || .1) - .012, edge = p => p[2] - (-.040 + max(0, M.eye + .055 - p[1]) * .42), low = p => p[1] - f.my + .055, knot = [f.mx, chin - .014, zk], hood = { bones: [HEAD, NECK], out: .009, ink };
     const wing = s => { const wide = (u, z) => min(f.side(1, f.my + u, z) - M.head.x, M.head.x - f.side(-1, f.my + u, z)); return cord([...[[-.048, .030], [-.030, .010], [-.012, .000]].map(([u, z]) => [M.head.x + s * (wide(u, z) + .006), f.my + u, z]), [f.mx + s * .040, chin - .004, zk + .03], [f.mx + s * .012, knot[1], zk]], .0105, ink, HEAD, {}, 14); };
     return [shell(M.fig, 0, { ...hood, clip: [edge, low] }), lining(shell(M.fig, 0, { ...hood, clip: [edge, low, p => .12 - edge(p)] })), wing(1), wing(-1), ball(.017, ink, HEAD, { at: knot, size: [1.1, .85, .8] }), ...[-1, 1].map(s => fit(put(new T.ConeGeometry(.017, .058, 8), { at: [knot[0] + s * .021, knot[1] - .024, zk + .002], turn: [.15, 0, s * .62], size: [1, 1, .45] }), ink, HEAD))];
   };
-  const sheet = (M, rows, ink, bones, flip) => {
+  const sheet = (M, rows, ink, bones, flip) => () => {
     const m = rows[0].length, p = rows.flat(), id = [], w = p.map(v => M.weigh(...v, bones)); for (let k = 0; k + 1 < rows.length; k++) for (let q = 0; q + 1 < m; q++) { const a = k * m + q, b = a + 1, e = a + m, c = e + 1; id.push(...flip ? [a, c, b, a, e, c] : [a, b, c, a, c, e]); }
     const o = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3)); o.setIndex(id); o.computeVertexNormals(); const f = fit(o, ink, 2); id.forEach((v, i) => { const r = w[v]; f.attributes.bone.setXYZ(i, r[0], r[1], r[2]); f.attributes.wt.setXY(i, r[3], r[4]); }); return f;
   };
@@ -382,16 +382,22 @@ export function dressing(T, D, mobile) {
   };
   function aimed(M, list) { const g = M.grip[1], m = new T.Matrix4().makeRotationX(-PI / 2).setPosition(...g); return list.map(q => q.applyMatrix4(m)); }
 
-  function* steps(s) { const list = s.build().flat(9); for (let i = 0; i < list.length; i++) { if (list[i]?.parts) { const { parts, opts, then } = list[i]; list[i] = yield* sculptSteps(T, parts, opts); then?.(list[i]); } else { if (typeof list[i] === 'function') list[i] = list[i](); if (i % 6 === 0) yield; } } s.mesh = skinMesh(T, join(list), mat, most, 'Cast wear'); group.add(s.mesh.mesh); }
-  function set(key, build) {
-    let s = sets.get(key); if (s) return s; s = { mesh: null, build }; sets.set(key, s); queue.push(s); return s;
+  function* settle(x, list) {
+    if (Array.isArray(x)) for (const q of x) yield* settle(q, list);
+    else if (typeof x === 'function') { yield; yield* settle(x(), list); }
+    else if (x?.parts) { const g = yield* sculptSteps(T, x.parts, x.opts); x.then?.(g); list.push(g); }
+    else list.push(x);
+  }
+  function* steps(s) { const M = measure(s.fig), list = []; yield; yield* settle(s.build(M), list); yield; const all = join(list); yield; s.mesh = skinMesh(T, all, mat, most, 'Cast wear'); group.add(s.mesh.mesh); }
+  function set(key, fig, build) {
+    let s = sets.get(key); if (s) return s; s = { mesh: null, fig, build }; sets.set(key, s); queue.push(s); return s;
   }
   const figOf = def => max(0, D.meta.figures.findIndex(f => f.name === def.fig));
   function make(ms) {
     const s = queue[0], t = performance.now(); try { s.steps ||= steps(s); do { if (s.steps.next().done) { queue.shift(); s.steps = null; return; } } while (performance.now() - t < ms); } catch (e) { console.error('cast wear', e); queue.shift(); }
   }
-  const wearOf = def => def.wear && WEAR[def.wear] ? set(def.wear + '|' + def.fig, () => WEAR[def.wear](measure(figOf(def)))) : null;
-  const propOf = (def, prop) => prop && PROPS[prop] ? set('prop ' + prop + '|' + def.fig, () => PROPS[prop](measure(figOf(def)))) : null;
+  const wearOf = def => def.wear && WEAR[def.wear] ? set(def.wear + '|' + def.fig, figOf(def), WEAR[def.wear]) : null;
+  const propOf = (def, prop) => prop && PROPS[prop] ? set('prop ' + prop + '|' + def.fig, figOf(def), PROPS[prop]) : null;
   return {
     group, mat, measure, PROPS, WEAR, K,
     want(def, prop) { wearOf(def); propOf(def, prop); },

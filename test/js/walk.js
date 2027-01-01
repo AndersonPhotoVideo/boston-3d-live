@@ -1274,6 +1274,7 @@ async function warmUp(){
   await game.mods.cast?.warm?.();
   const towns=new Set([city,next?.city,...mates.map(m=>m.city)].map(c=>c?.group));
   for(const o of [...scene.children])if(!towns.has(o)&&!o.userData.district&&!shines(o))await link(o);
+  for(const o of [city.spares?.(),game.mods['corner-folk']?.spares?.()])if(o){light.wire(o);await link(o);}
   const {sample}=await import('./drive/session.js');
   for(const id of [null,'interceptor','hub-cycle']){
     if(state.drive)return;

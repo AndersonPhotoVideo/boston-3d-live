@@ -1,5 +1,6 @@
 import { SURF, beam, rng } from './kit.js';
 import { nightOnly } from './hub.js';
+import { share, makers } from './shared.js';
 
 export const GRANITE = '#c3beb2', PAVER = '#c4866c', IRON = '#1e2422', WOOD = '#8a6644', LAWN = '#71904a';
 
@@ -93,16 +94,19 @@ export function foliage(k, list, size, { hue = .245, sat = .42, light = .2 } = {
   k.extras.push(m);
 }
 let vine;
-const leafMaterial = T => vine ||= new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: .8 });
+const leafMaterial = T => vine ||= share(new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: .8 }), 'leaf');
+const globeMaterial = T => share(new T.MeshBasicMaterial(), 'globe');
+export const poolMaterial = T => share(new T.MeshBasicMaterial({ vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false }), 'globe-pool');
+makers.set('leaf', leafMaterial); makers.set('globe', globeMaterial); makers.set('globe-pool', poolMaterial);
 
 export function globes(k, list, r = .27, pool = 6) {
   if (k.lod > 1 || !list.length) return;
   const T = k.T, o = new T.Object3D(), c = new T.Color(), put = (m, f) => { list.forEach((p, i) => { f(p); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(p[3]).multiplyScalar(m.userData.gain)); }); m.computeBoundingSphere(); k.extras.push(m); nightOnly(k); };
-  const g = new T.InstancedMesh(new T.IcosahedronGeometry(r, k.lod ? 0 : 2), new T.MeshBasicMaterial(), list.length); g.userData.gain = 2.1;
+  const g = new T.InstancedMesh(new T.IcosahedronGeometry(r, k.lod ? 0 : 2), globeMaterial(T), list.length); g.userData.gain = 2.1;
   put(g, p => { o.position.set(p[0], p[1] + .15, p[2]); o.scale.set(1, 1.25, 1); });
   if (!pool) return;
   const disc = new T.CircleGeometry(1, 24), n = disc.attributes.position.count, fall = new Float32Array(n * 3); fall.set([1, 1, 1]);
   disc.setAttribute('color', new T.BufferAttribute(fall, 3)); disc.rotateX(-Math.PI / 2);
-  const m = new T.InstancedMesh(disc, new T.MeshBasicMaterial({ vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false }), list.length); m.userData.gain = .17;
+  const m = new T.InstancedMesh(disc, poolMaterial(T), list.length); m.userData.gain = .17;
   put(m, p => { o.position.set(p[0], (p[4] ?? 0) + .27, p[2]); o.scale.set(pool, 1, pool); });
 }

@@ -6,7 +6,7 @@ const makers = new Map(), jobs = new Map(), lists = new Map(), waiting = [];
 let mobile = false, instancedTrim = false, go = null;
 addEventListener('message', e => { if (go) go(e.data); else waiting.push(e.data); });
 
-const T = await import('../../vendor/three.module.min.js'), { createBuildings } = await import('../buildings.js'), { town } = await import('../aerial/index.js'), { settleOn } = await import('../terrain.js'), { squeeze, buffers, FITS } = await import('../pack.js'), { bite } = await import('../sight.js');
+const T = await import('../../vendor/three.module.min.js'), { createBuildings } = await import('../buildings.js'), { town } = await import('../aerial/index.js'), { settleOn } = await import('../terrain.js'), { squeeze, buffers, FITS } = await import('../pack.js'), { bite } = await import('../sight.js'), { load } = await import('../aerial/ferry.js');
 
 const maker = district => makers.get(district) || makers.set(district, createBuildings(T, { buildings: [], facades: [], vacant: [], buildingGroup: new T.Group() }, { mobile, district, raw: true, instancedTrim, onTile: settleOn(district) })).get(district);
 function known(one, district) {
@@ -29,6 +29,7 @@ function send(B, id, made) {
 go = d => {
   if (d.id === undefined) { mobile = d.mobile; instancedTrim = d.instancedTrim; postMessage({ up: true }); return; }
   if (d.drop) { jobs.delete(d.id); return; }
+  if (d.hero >= 0) { try { const { cargo, move } = load(T, d); postMessage({ id: d.id, cargo }, move); } catch { postMessage({ id: d.id }); } return; }
   for (const [name, list] of d.towns) { town(name, list); lists.set(name, list); }
   const B = maker(d.district), job = jobs.get(d.id) || jobs.set(d.id, B.begin(d.lod)).get(d.id);
   if (!job.bad) try { d.items.forEach((one, i) => B.bake(job, known(one, d.district), d.last && i === d.items.length - 1)); } catch (error) { job.bad = String(error?.stack || error); }

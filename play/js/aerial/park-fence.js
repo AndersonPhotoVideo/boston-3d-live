@@ -1,3 +1,4 @@
+import { poolMaterial } from './park-parts.js';
 import { SURF, Kit, beam } from './kit.js';
 import { applySurface } from '../surfaces.js';
 import { nightOnly } from './hub.js';
@@ -97,7 +98,7 @@ function lights(k, list, r, pool) {
     for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; pos.push(x + Math.cos(t) * pool, UP + .1, z + Math.sin(t) * pool); col.push(0, 0, 0); idx.push(o, o + 1 + (i + 1) % n, o + 1 + i); }
   }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere();
-  const q = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); q.name = 'park lamps'; q.renderOrder = 2; k.extras.push(q); nightOnly(k);
+  const q = new T.Mesh(g, poolMaterial(T)); q.name = 'park lamps'; q.renderOrder = 2; k.extras.push(q); nightOnly(k);
 }
 
 export function parkFence(name, home, lines, { glow = () => [], more = () => {}, outline }) {

@@ -1,6 +1,6 @@
 import { Glasshouse } from './glasshouse.js';
 import { lawnCuts } from '../lawns.js';
-import { slab, tone, quad, frame, rack, seat, paper, bin, cabinet, post, bollard, atlas, sheet, swing, write, poster } from './cambridge-parts.js';
+import { announce, slab, tone, quad, frame, rack, seat, paper, bin, cabinet, post, bollard, atlas, sheet, swing, write, poster } from './cambridge-parts.js';
 import { steel } from './main-kendall-north.js';
 import { lamps, glows, fence, tray, treebed, stairwell } from './common-edge-kit.js';
 import { terrain, flat } from '../terrain.js';
@@ -83,3 +83,4 @@ const lift = (k, home, at, rings) => {
 };
 const solid = f => { const made = steel(f.build); return { ...f, build(k, at, world) { made(k, at, world); if (at && at !== f.home && terrain(at) !== flat) lift(k, f.home, at, f.outline); } }; };
 export const commonEdge = [edge('bw', 'Boylston Street by the Public Garden', garden), edge('be', 'Boylston Street by the Common', common), edge('ts', 'Tremont Street by Boylston station', south), edge('tn', 'Tremont Street by Park Street station', north)].map(solid);
+announce('common-edge', SIGNS, { size: 1024 });

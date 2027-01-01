@@ -1,3 +1,4 @@
+import { share, makers } from './shared.js';
 import { SURF, rng } from './kit.js';
 import { frame, quad, slab, tone } from './cambridge-parts.js';
 import { acorn, bench, shrub } from './park-parts.js';
@@ -63,8 +64,9 @@ function gravel(T) {
     }
   }
   const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
-  return crushed = new T.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.6, roughness: .96, metalness: 0 });
+  return crushed = share(new T.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.6, roughness: .96, metalness: 0 }), 'gravel');
 }
+makers.set('gravel', gravel);
 function stones(k, xs, lo, hi, y) {
   const B = k.ballast ||= { p: [], u: [], i: [] };
   for (let i = 0; i < xs.length - 1; i++) { const a = xs[i], b = xs[i + 1], n = B.p.length / 3; for (const [x, z] of [[a, lo(a)], [b, lo(b)], [b, hi(b)], [a, hi(a)]]) { B.p.push(x, (typeof y === 'function' ? y(x) : y) + .15, z); B.u.push(x / 1.7, z / 1.7); } B.i.push(n, n + 2, n + 1, n, n + 3, n + 2); }

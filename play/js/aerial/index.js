@@ -49,7 +49,9 @@ import { parkstreet } from './parkstreet.js';
 import { downtown } from './downtown.js';
 import { statuesEast } from './statues-east.js';
 import { owned } from '../night.js';
-import { condense } from '../pack.js';
+import { condenseSteps } from '../pack.js';
+import { finish } from '../steps.js';
+import { unload } from './ferry.js';
 import { harvest } from '../turf.js';
 import { chinatown } from './chinatown.js';
 import { signs } from './signs.js';
@@ -252,7 +254,7 @@ export function claim(data, home) {
   squareFronts(data, home);
 }
 
-export function createHeroes(T, world, home, { mobile = false, streamed = false, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
+export function createHeroes(T, world, home, { mobile = false, streamed = false, crew = null, wire = () => {}, materials = createMaterials(T, mobile) } = {}) {
   const group = new T.Group();
   group.name = 'Aerial heroes';
   // Without a world this is a neighbour drawn from afar: the first district that covers a building shows it.
@@ -271,21 +273,21 @@ export function createHeroes(T, world, home, { mobile = false, streamed = false,
     if (world && h.walls) for (const l of h.walls) solid(h.home === home ? l : l.map(q => convert(h.home, home, ...q)));
     return { h, rings, holder, x, z, half: Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - z))), error: h.error || [.15, .8, 3], made: [], lod: -1, lay };
   });
-  function show(e, lod, soft) {
-    if (!e.made[lod]) {
+  function* raise(e, lod, cargo = null) {
       const k = new Kit(T, lod, mobile);
-      e.h.build(k, world ? home : null, world);
-      e.made[lod] = k.build(materials);
-      e.made[lod].userData.triangles = k.triangles;
+      if (cargo) yield* unload(T, k, e.h, cargo, world ? home : null, world); else e.h.build(k, world ? home : null, world);
+      yield;
+      const made = k.build(materials);
+      made.userData.triangles = k.triangles;
       // Beacon's tile callback drapes raw vertices, before district transforms.
       // Sample the ground at the base instead so the landmark stays level.
       if (e.lay) {
-        e.made[lod].traverse(m => { if (m.geometry) m.geometry.applyMatrix4(e.lay); });
-        wire(e.made[lod]);
+        made.traverse(m => { if (m.geometry) m.geometry.applyMatrix4(e.lay); });
+        wire(made);
       } else if (world && e.h.home !== home) {
         const [x,z] = e.h.anchor ? convert(e.h.home, home, ...e.h.anchor) : [e.x,e.z];
         const probes = new T.Group(), parts = [];
-        e.made[lod].traverse(m => {
+        made.traverse(m => {
           if (!m.material) return;
           parts.push(m);
           probes.add(new T.Mesh(new T.BufferGeometry().setFromPoints([new T.Vector3(x,0,z)]), m.material));
@@ -294,18 +296,22 @@ export function createHeroes(T, world, home, { mobile = false, streamed = false,
         parts.forEach((m, i) => { m.material = probes.children[i].material; m.customDepthMaterial ??= probes.children[i].customDepthMaterial; });
         e.holder.position.y = probes.children[0]?.geometry.attributes.position.getY(0) || 0;
         for (const p of probes.children) p.geometry.dispose();
-      } else wire(e.made[lod]);
-      if (streamed && lod < 2) e.turf ??= harvest(e.made[lod], e.h.open || e.half < 9);
-      condense(e.made[lod]);
+      } else wire(made);
+      if (streamed && lod < 2 && !e.turf) { yield; e.turf = harvest(made, e.h.open || e.half < 9); }
+      yield* condenseSteps(made);
       if (streamed && !e.holder.parent) group.add(e.holder);
-      e.holder.add(e.made[lod]);
-    }
+      e.holder.add(made);
+      return made;
+  }
+  function show(e, lod, soft) {
+    if (!e.made[lod]) e.made[lod] = finish(raise(e, lod));
+    if (e.job) { e.job.dead = true; e.job = null; }
     e.settle?.();
     const from = e.made[e.lod], to = e.made[lod];
-    const finish = () => { e.settle = null; e.made.forEach((m, i) => { if (m) m.visible = i === e.lod; }); };
+    const settled = () => { e.settle = null; e.made.forEach((m, i) => { if (m) m.visible = i === e.lod; }); };
     e.lod = lod;
-    finish();
-    if (soft && from && from !== to) { from.visible = true; e.settle = crossfade(from, to, finish); }
+    settled();
+    if (soft && from && from !== to) { from.visible = true; e.settle = crossfade(from, to, settled); }
   }
   const local = new T.Vector3(), front = new T.Vector3(), inward = new T.Matrix4();
   // Returns true when something changed, so shadows can refresh. `all` makes every swap at once.
@@ -322,11 +328,34 @@ export function createHeroes(T, world, home, { mobile = false, streamed = false,
       while (want > 0 && e.error[want] * scale / d > limit * (want === e.lod ? 1.15 : 1)) want--;
       if (mobile && want === 0 && d > 45) want = 1;
       if (want === e.lod) continue;
+      if (soft && e.job) continue;
       if (all) { show(e, want, soft); changed = true; continue; }
       const seen = (e.x - local.x) * front.x + (e.z - local.z) * front.z > -e.half, rank = (e.lod < 0 ? 0 : 1) * 1e4 + (want > e.lod && e.lod >= 0 ? 1e5 : 0) + d * (seen ? 1 : 4);
       if (rank < best) { best = rank; first = [e, want]; }
     }
-    if (first) { show(...first, soft); changed = true; }
+    if (first && soft && crew?.up() && !first[0].made[first[1]]) order(...first);
+    else if (first) { show(...first, soft); changed = true; }
+    return changed;
+  }
+  const queue = [];
+  function order(e, lod) {
+    if (!crew.room()) return;
+    const job = e.job = { e, lod, dead: false };
+    crew.send(e.h, lod, world ? home : null, cargo => { if (!job.dead) { job.steps = raise(e, lod, cargo); queue.push(job); } });
+  }
+  function work(until) {
+    let changed = false;
+    while (queue.length && performance.now() < until) {
+      const job = queue[0], { e, lod } = job;
+      if (!job.dead || job.begun) {
+        job.begun = true;
+        const step = job.steps.next();
+        if (!step.done) continue;
+        if (job.dead) { step.value.removeFromParent(); step.value.traverse(m => { m.geometry?.dispose(); if (m.isInstancedMesh) m.dispose(); }); }
+        else { e.job = null; e.made[lod] = step.value; show(e, lod, true); changed = true; }
+      }
+      queue.shift();
+    }
     return changed;
   }
   // A hero's `after(world, streets, to)` runs here too: the lamps and trees are planted, so it may take one out without moving the others.
@@ -336,5 +365,5 @@ export function createHeroes(T, world, home, { mobile = false, streamed = false,
     for (const r of late.splice(0)) world.addObstacle(r);
     for (const e of list) e.h.after?.(world, streets, (x, z) => e.h.home === home ? [x, z] : convert(e.h.home, home, x, z));
   };
-  return { group, update: owned(update), list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
+  return { group, update: owned(update), work: owned(work), list, settle, materials, get triangles() { return list.reduce((a, e) => a + (e.made[e.lod]?.userData.triangles || 0), 0); } };
 }

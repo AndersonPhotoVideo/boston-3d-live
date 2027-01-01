@@ -4,6 +4,8 @@ import { dress } from '../pack.js';
 
 const stub = b => ({ id: b.id, ring: b.ring, c: b.c, h: b.h, minH: b.minH, colour: b.colour, material: b.material, fam: b.fam, tint: b.tint, facadeVary: b.facadeVary });
 
+let first = null;
+export const sharedHelper = (mobile, instancedTrim) => first ||= createHelper(mobile, instancedTrim);
 export function createHelper(mobile, instancedTrim = false) {
   let worker = null, up = false, serial = 0;
   const jobs = new Map(), told = new WeakMap();
@@ -14,12 +16,13 @@ export function createHelper(mobile, instancedTrim = false) {
     worker.onmessage = ({ data }) => {
       if (data.up) { up = true; return; }
       const f = jobs.get(data.id); jobs.delete(data.id);
-      f?.(data.parts && data.parts.map(unpack));
+      f?.(data.cargo || data.parts && data.parts.map(unpack));
     };
     worker.postMessage({ mobile, instancedTrim });
   } catch { worker = null; }
   return {
     ready: () => up,
+    hero(hero, lod, home, f) { const id = ++serial; jobs.set(id, f); worker.postMessage({ id, hero, lod, home, mobile }); },
     open(district, lod) {
       const id = ++serial;
       return {

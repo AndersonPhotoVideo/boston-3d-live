@@ -2,6 +2,7 @@ import { onTod } from '../night.js';
 import { Sheet, Glasshouse } from './glasshouse.js';
 import { atlas } from './cambridge-parts.js';
 import { nightOnly } from './hub.js';
+import { share, makers } from './shared.js';
 
 let night = 0, clear = null, pool = null;
 const lit = [];
@@ -24,15 +25,19 @@ function globes(k, g, list, shape) {
     }
   }
 }
+const poolOf = T => pool ||= share(new T.MeshBasicMaterial({ vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false }), 'glow-pool');
+const clearOf = T => clear ||= share(new T.MeshStandardMaterial({ color: '#a9bcc2', metalness: .8, roughness: .07, transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true }), 'glow-clear');
+makers.set('glow-pool', T => { poolOf(T); follow(); return pool; }); makers.set('glow-clear', T => { clearOf(T); follow(); return clear; });
 function pools(k, list) {
   const T = k.T, n = k.lod ? 10 : 20, p = [], c = [], idx = [];
   for (const [x, , z] of list) { const s = p.length / 3; p.push(x, .2, z); c.push(.22, .185, .13); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push(x + Math.cos(a) * 5.5, .2, z + Math.sin(a) * 5.5); c.push(0, 0, 0); idx.push(s, s + 1 + (i + 1) % n, s + 1 + i); } }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setIndex(idx); g.computeBoundingSphere();
-  pool ||= new T.MeshBasicMaterial({ vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false });
+  poolOf(T);
   const m = new T.Mesh(g, pool); m.name = 'seaport-lamp-pools'; k.extras.push(m); nightOnly(k);
 }
 export const dresser = (name, { shape = GLOBE, size = 1024 } = {}) => {
  let own = null;
+ makers.set('glow-' + name, () => own);
  return (k, signs, draw, lamps = []) => {
   if (k.lod > 1) return draw({ k, g: blank, s: still }, still);
   const T = k.T, A = atlas(T, name, [['white', 24, 24, (c, W, H) => { c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); }], ...signs], { scale: k.mobile ? 1 : 2, size }), w = A.at.white, spot = [(w[0] + w[2]) / 2, (w[1] + w[3]) / 2], g = new Rooms(k, spot);
@@ -40,8 +45,8 @@ export const dresser = (name, { shape = GLOBE, size = 1024 } = {}) => {
     add(P, n, r) { g.rooms.poly(P, [1.5, 1.45, 1.4], n, [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]); },
     on(f, name, t, o, y, w, flip = false) { const r = A.at[name], h = w / r[4], s = flip ? -1 : 1, a = t - s * w / 2, b = t + s * w / 2; S.add([f.at(a, o, y - h / 2), f.at(b, o, y - h / 2), f.at(b, o, y + h / 2), f.at(a, o, y + h / 2)], [f.n[0] * s, 0, f.n[1] * s], r); },
   };
-  if (!own) lit.push(own = new T.MeshBasicMaterial({ map: A.material.map, vertexColors: true, side: T.DoubleSide, alphaTest: .4 }));
-  clear ||= new T.MeshStandardMaterial({ color: '#a9bcc2', metalness: .8, roughness: .07, transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true });
+  if (!own) lit.push(own = share(new T.MeshBasicMaterial({ map: A.material.map, vertexColors: true, side: T.DoubleSide, alphaTest: .4 }), 'glow-' + name));
+  clearOf(T);
   follow(); draw({ k, g, s: S }, S); globes(k, g, lamps, shape); if (lamps.length) pools(k, lamps); follow();
   const rooms = g.rooms.mesh(T, own); rooms.name = name + '-shop-rooms'; k.extras.push(rooms);
   const panes = g.sheets.get('clear'); if (panes) { const m = panes.mesh(T, clear, { order: 2 }); m.name = name + '-shop-glass'; k.extras.push(m); }

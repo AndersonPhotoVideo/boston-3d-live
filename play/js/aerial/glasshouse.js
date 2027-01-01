@@ -1,4 +1,5 @@
 import { onTod } from '../night.js';
+import { share, makers } from './shared.js';
 
 // See-through glass with lit rooms behind it, shared by the glass buildings (Congress Square, The Exchange, Sephora, the taproom).
 //   Panes   clear glass: quads collected into one mesh per material. The glass is a thin mirror laid over the room behind it, so by day
@@ -19,7 +20,7 @@ function glass(T, look) {
     const [color, metalness, d, n] = LOOK[look];
     const m = new T.MeshStandardMaterial({ color, metalness, roughness: .07, transparent: true, depthWrite: false, side: T.DoubleSide });
     follow(() => { m.opacity = mix(d, n); });
-    mats.set(look, m);
+    mats.set(look, share(m, 'glass', look));
   }
   return mats.get(look);
 }
@@ -29,10 +30,11 @@ function room(T, level) {
   if (!mats.has(key)) {
     const m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
     follow(() => { m.color.setRGB(mix(.5, level), mix(.52, level * .88), mix(.55, level * .68)); });
-    mats.set(key, m);
+    mats.set(key, share(m, 'room', level));
   }
   return mats.get(key);
 }
+makers.set('glass', glass); makers.set('room', room);
 // A surface that is lit by the sun by day and by its own lamps at night (timber soffits, sign letters).
 export function lamplit(T, key, { color, emissive, map = null, d = 0, n = 1, roughness = .6 }) {
   if (!mats.has(key)) {

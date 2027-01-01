@@ -3,6 +3,8 @@ import { span, facing, turn } from './westend-parts.js';
 import { onTod } from '../night.js';
 import { shrub, leafOut, globes } from './park-parts.js';
 import { Glasshouse } from './glasshouse.js';
+import { share, makers } from './shared.js';
+import { finish } from '../steps.js';
 import { lawnCuts } from '../lawns.js';
 import { meterGeometry, CELL } from '../street-furniture.js';
 
@@ -90,21 +92,26 @@ export function sheet(T) {
 const atlases = new Map(), glow = [];
 let night = 0;
 onTod('cambridge-signs', cur => { night = cur.night; for (const f of glow) f(); });
-export function atlas(T, key, list, { size = 1024, scale = 1, day = .12, lit = .9 } = {}) {
+const plans = new Map();
+export const announce = (key, list, options) => plans.set(key, mobile => [list, { ...options, scale: mobile ? 1 : 2 }]);
+makers.set('atlas', function* (T, key) { return atlases.get(key)?.material ?? (plans.has(key) ? (yield* atlasSteps(T, key, ...plans.get(key)(announce.mobile))).material : null); });
+export const atlas = (T, key, list, options) => finish(atlasSteps(T, key, list, options));
+function* atlasSteps(T, key, list, { size = 1024, scale = 1, day = .12, lit = .9 } = {}) {
   if (atlases.has(key)) return atlases.get(key);
   const cv = document.createElement('canvas'), at = {}, c = (cv.width = cv.height = size * scale, cv.getContext('2d'));
   c.scale(scale, scale);
   let x = 2, y = 2, row = 0;
   for (const [name, w, h, draw] of [...list].sort((a, b) => b[2] - a[2])) {
     if (x + w + 2 > size) { x = 2; y += row + 4; row = 0; }
-    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); draw(c, w, h); c.restore();
+    yield; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); draw(c, w, h); c.restore();
     at[name] = [(x + .5) / size, 1 - (y + h - .5) / size, (x + w - .5) / size, 1 - (y + .5) / size, w / h];
     x += w + 4; row = Math.max(row, h);
   }
   if (y + row > size) throw new Error('sign atlas ' + key + ' is too small: ' + (y + row));
   const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
   const material = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: day, roughness: .55, alphaTest: .4 });
-  const out = { at, material };
+  if (atlases.has(key)) { t.dispose(); material.dispose(); return atlases.get(key); }
+  const out = { at, material: share(material, 'atlas', key) };
   atlases.set(key, out);
   const follow = () => { material.emissiveIntensity = day + (lit - day) * night; };
   glow.push(follow); follow();
@@ -260,13 +267,14 @@ export function swing(k, axis) {
   for (const m of k.extras) { if (m.isInstancedMesh) { for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, one); m.setMatrixAt(i, one.premultiply(M)); } m.computeBoundingSphere(); } else m.geometry.applyMatrix4(M); }
 }
 export function streetStretch(street, name, x0, x1, z0, z1, { home, more = null, height = 9 }) {
-  const { plan, beds, rows, bedded, axis, place } = street;
+  const { plan, beds, rows, bedded, axis, place } = street, lay = world => { if (world && beds.length) lawnCuts.set(name, { world, inside: (x, z) => bedded(x, z) }); };
   return {
     name, home, bare: true, open: true, height, error: [.2, 1, 3], outline: [[[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(place)],
+    lay,
     build(k, at, world) {
       if (k.lod > 1) return;
       const glow = [], each = (list, f) => list.forEach((p, i) => p.x >= x0 && p.x < x1 && f(p, i));
-      if (world && beds.length) lawnCuts.set(name, { world, inside: (x, z) => bedded(x, z) });
+      lay(world);
       each(plan.lamps, p => lamp(k, p.x, p.z, [[0, -p.s]], glow)); each(plan.twins, p => lamp(k, p.x, p.z, [[0, -1], [0, 1]], glow, 9.2)); each(plan.trees, (p, i) => pit(k, p.x, p.z, p.s, 100 + i)); each(plan.racks, (p, i) => rack(k, p, i)); each(plan.benches, p => seat(k, p)); each(plan.papers, (p, i) => paper(k, p, i));
       each(plan.bins, p => bin(k, p)); each(plan.boxes, (p, i) => cabinet(k, p, i)); each(plan.posts, (p, i) => post(k, p, i)); each(plan.meters, p => meter(k, p)); each(plan.pots, (p, i) => pot(k, p.x, p.z, 60 + i));
       beds.forEach((b, i) => b.x0 >= x0 && b.x0 < x1 && island(k, b, i, rows)); more?.(k, glow);
@@ -341,6 +349,7 @@ export const bank = q => {
 };
 export const ramp = q => { const { a, b, depth, crate, y1, C, g, f, set } = q; for (let d = 2; d < depth; d += 3.4) for (const t of [a + .3, b - .3]) crate(t, d, .5, .5, .03, y1, '#8d877c', undefined, 1 - d / depth * .6); for (const t of [a + .02, b - .02]) g.room([f.at(t, set - depth, .05), f.at(t, set, .05), f.at(t, set, .5), f.at(t, set - depth, .5)], C('#d9a92b', .8)); crate((a + b) / 2, 8.6, 1.9, 4.2, .35, 1.05, '#7f1f1c'); crate((a + b) / 2, 8.9, 1.6, 2.1, 1.05, 1.5, '#1d2226'); for (const e of [-.66, .66]) crate((a + b) / 2 + e, 6.46, .3, .05, .68, .84, '#fff3d0', undefined, 1.8); };
 export function shopfronts(name, ring, signs, { home, key, height = 24, axis = null, place = p => p, draw }) {
+  announce(key, signs, { size: 1024 });
   return {
     name, home, bare: true, open: true, height, error: [.1, .5, 2], outline: [ring.map(place)],
     build(k) {

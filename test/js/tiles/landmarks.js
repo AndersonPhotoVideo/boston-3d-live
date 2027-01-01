@@ -1,5 +1,7 @@
 import * as T from 'three';
-import { createHeroes,replaced } from '../aerial/index.js';
+import { createHeroes,replaced,HEROES } from '../aerial/index.js';
+import { announce } from '../aerial/cambridge-parts.js';
+import { sharedHelper } from './helper.js';
 import { mapData } from '../aerial/stitch.js';
 import { convert } from '../aerial/maps.js';
 import { landmarkSteps } from '../landmarks.js';
@@ -21,8 +23,12 @@ function release(group,privateMaterials=false) {
   for(const m of materials) {m.map?.dispose();m.dispose();}
 }
 
+function drop(e) {
+  if(e.job) {e.job.dead=true;e.job=null;}
+}
+
 function trim(e,all) {
-  if(all) e.settle?.();
+  if(all) {e.settle?.();drop(e);}
   if(e.settle) return;
   e.made.forEach((g,i)=>{
     if(g&&(all||i!==e.lod)) {
@@ -36,7 +42,10 @@ function trim(e,all) {
 export async function landmarks(city,light,mobile,post,renderer) {
   await loadSeams();
   const sets=[],classic=[],choices=new Map(),linking=new Map();
-  const seen=new WeakSet();
+  const seen=new WeakSet(),ids=new Map(HEROES.map((h,i)=>[h,i])),helper=sharedHelper(mobile,true);
+  let away=0;
+  announce.mobile=mobile;
+  const crew={up:helper.ready,room:()=>away<3,send(h,lod,home,done) {away++;helper.hero(ids.get(h),lod,home,cargo=>{away--;done(cargo);});}};
   function stage(group,holder=group) {
     const programs=new Set();
     for(const m of post.compile(group)) {
@@ -50,7 +59,7 @@ export async function landmarks(city,light,mobile,post,renderer) {
   }
   for(const {key,group,world} of city.districts) {
     const settle=settleOn(key);
-    const heroes=createHeroes(T,world,key,{mobile,streamed:true,materials:city.aerial,wire(g){settle(g);light.wire(g);}});
+    const heroes=createHeroes(T,world,key,{mobile,streamed:true,crew,materials:city.aerial,wire(g){settle(g);light.wire(g);}});
     group.add(heroes.group);
     group.updateMatrixWorld(true);
     const entries=[];
@@ -117,8 +126,10 @@ export async function landmarks(city,light,mobile,post,renderer) {
           trim(e,false);
           heroes.list.push(e);
         } else if(e.lod>=0) trim(e,true);
+        else drop(e);
       }
-      if(heroes.list.length&&heroes.update(camera,post.lines,false,!loading)) {
+      const done=heroes.work(loading?0:start+3);
+      if(heroes.list.length&&heroes.update(camera,post.lines,false,!loading)||done) {
         changed=true;
         for(const e of heroes.list) {
           const g=e.made[e.lod];

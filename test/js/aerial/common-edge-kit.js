@@ -1,3 +1,4 @@
+import { poolMaterial } from './park-parts.js';
 import { SURF, beam, rng } from './kit.js';
 import { units, plant } from './westend-parts.js';
 import { nightOnly } from './hub.js';
@@ -98,7 +99,7 @@ export function glows(k, list, r = 4.6) {
   disc.rotateX(-Math.PI / 2);
   list.forEach(([x, z], j) => { for (let i = 0; i < n; i++) { P.push(disc.attributes.position.getX(i) + x, .27, disc.attributes.position.getZ(i) + z); C.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); } for (const i of disc.index.array) I.push(i + j * n); });
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeBoundingSphere();
-  k.extras.push(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false }))); nightOnly(k);
+  k.extras.push(new T.Mesh(g, poolMaterial(T))); nightOnly(k);
 }
 
 const strap = (k, a, b, y0, y1, c, e = .02) => { const n = [-(b[1] - a[1]), b[0] - a[0]], l = Math.hypot(...n) || 1; for (const s of [1, -1]) { const o = [n[0] / l * s, n[1] / l * s]; quad(k, [[a[0] + o[0] * e, y0[0], a[1] + o[1] * e], [b[0] + o[0] * e, y0[1], b[1] + o[1] * e], [b[0] + o[0] * e, y1[1], b[1] + o[1] * e], [a[0] + o[0] * e, y1[0], a[1] + o[1] * e]], [tone(k, c)], [o[0], 0, o[1]], SURF.IRON); } };

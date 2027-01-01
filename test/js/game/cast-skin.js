@@ -111,7 +111,7 @@ export function* sculptSteps(T, parts, { cell = .03, paint, soft = .035 } = {}) 
   const far = (p, x, y, z) => { const ax = p.a[0], ay = p.a[1], az = p.a[2], s = p.s, ux = (p.c[0] - ax) / s[0], uy = (p.c[1] - ay) / s[1], uz = (p.c[2] - az) / s[2], dx = (x - ax) / s[0], dy = (y - ay) / s[1], dz = (z - az) / s[2], l = ux * ux + uy * uy + uz * uz, t = l > 1e-9 ? max(0, min(1, (dx * ux + dy * uy + dz * uz) / l)) : 0, qx = dx - ux * t, qy = dy - uy * t, qz = dz - uz * t, k0 = hypot(qx, qy, qz), r = p.r + (p.e - p.r) * t; if (s[0] === 1 && s[1] === 1 && s[2] === 1) return k0 - r; const g = hypot(qx / s[0], qy / s[1], qz / s[2]) / (k0 || 1); return (k0 - r) / (g || 1); };
   const smin = (a, b, k) => { const h = max(0, k - abs(a - b)) / k; return min(a, b) - h * h * k * .25; };
   const field = (x, y, z) => { let d = 9; for (const p of parts) d = p.k > 0 ? smin(d, far(p, x, y, z), p.k) : min(d, far(p, x, y, z)); return d; };
-  for (const p of parts) { const m = .07 + p.k, i0 = [0, 1, 2].map(i => max(0, floor((p.lo[i] - m - lo[i]) / cell))), i1 = [0, 1, 2].map(i => min(n[i] - 1, ceil((p.hi[i] + m - lo[i]) / cell)));
+  for (const p of parts) { yield; const m = .07 + p.k, i0 = [0, 1, 2].map(i => max(0, floor((p.lo[i] - m - lo[i]) / cell))), i1 = [0, 1, 2].map(i => min(n[i] - 1, ceil((p.hi[i] + m - lo[i]) / cell)));
     for (let k = i0[2]; k <= i1[2]; k++) for (let j = i0[1]; j <= i1[1]; j++) { let o = i0[0] + j * sy + k * sz; for (let i = i0[0]; i <= i1[0]; i++, o++) { const d = far(p, lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell); F[o] = p.k > 0 ? smin(F[o], d, p.k) : min(F[o], d); } } yield; }
   const at = new Int32Array(F.length).fill(-1), pos = [], idx = [], off = [0, sx, sy, sx + sy, sz, sx + sz, sy + sz, sx + sy + sz], EDGE = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
   for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
@@ -121,7 +121,7 @@ export function* sculptSteps(T, parts, { cell = .03, paint, soft = .035 } = {}) 
     at[o] = pos.length / 3; pos.push(lo[0] + (i + x / c) * cell, lo[1] + (j + y / c) * cell, lo[2] + (k + z / c) * cell);
   }
   const quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; f ? idx.push(a, b, c, a, c, d) : idx.push(a, c, b, a, d, c); };
-  for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) { const o = i + j * sy + k * sz, s = F[o] < 0; if (s !== F[o + sx] < 0) quad(at[o - sy - sz], at[o - sz], at[o], at[o - sy], s); if (s !== F[o + sy] < 0) quad(at[o - sx - sz], at[o - sx], at[o], at[o - sz], s); if (s !== F[o + sz] < 0) quad(at[o - sx - sy], at[o - sy], at[o], at[o - sx], s); }
+  for (let k = 1; k < n[2] - 1; k++, k % 12 || (yield)) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) { const o = i + j * sy + k * sz, s = F[o] < 0; if (s !== F[o + sx] < 0) quad(at[o - sy - sz], at[o - sz], at[o], at[o - sy], s); if (s !== F[o + sy] < 0) quad(at[o - sx - sz], at[o - sx], at[o], at[o - sz], s); if (s !== F[o + sz] < 0) quad(at[o - sx - sy], at[o - sy], at[o], at[o - sx], s); }
   const N = pos.length / 3, nor = new Float32Array(N * 3), col = new Float32Array(N * 3), bon = new Float32Array(N * 3), wei = new Float32Array(N * 2), uv = new Float32Array(N * 2).fill(WHITE[0]), C = new T.Color(), e = cell * .35, inks = parts.map(p => new T.Color(p.ink ?? 0xffffff)), W = new Float64Array(40);
   for (let v = 0; v < N; v++) {
     if (v % 160 === 0) yield;

@@ -1,5 +1,5 @@
 import { SURF, beam, rng, tidy } from './kit.js';
-import { frame, tone, quad, slab, atlas, sheet, swing } from './cambridge-parts.js';
+import { announce, frame, tone, quad, slab, atlas, sheet, swing } from './cambridge-parts.js';
 import { leafOut, globes } from './park-parts.js';
 import { Glasshouse } from './glasshouse.js';
 
@@ -14,6 +14,7 @@ export const placer = ([X, Z], turn) => { const c = Math.cos(turn), s = Math.sin
 export const locate = ([X, Z], turn) => { const c = Math.cos(turn), s = Math.sin(turn); return ([x, z]) => [(x - X) * c + (z - Z) * s, (z - Z) * c - (x - X) * s]; };
 
 export function corner({ name, home, key, signs, at = [0, 0], turn = 0, outline, solid = [], clear = false, height, draw, error = [.15, .8, 3], size = 1024, pool = 5, bulb = .12, near = 1.3 }) {
+  announce(key, signs, { size });
   const place = placer(at, turn), rings = solid.map(r => r.map(place));
   return {
     name, home, open: true, height, error, outline: outline.map(r => r.map(place)), walls: rings.map(r => [...r, r[0]]), ...(clear ? { wide: true, ghost: true } : { bare: true }),

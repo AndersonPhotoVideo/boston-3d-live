@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { lawnPaint,lawnShade,lawnUniforms,lawnCuts,lawnSampler,pitchAt } from './lawns.js';
 
+const SLICE=8;
 const YOUNG=.6,BIN=12,KINDS=8,WIDE=64,DEEP=32;
 const CARPET=[.0561,.1022,.0252];
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -114,7 +115,7 @@ export function createMeadow(world,road,lawns,mobile,light) {
   }
   function grow(bin,need) {
     if(bin.plain===undefined)bin.plain=open(bin);
-    for(;bin.tried<need&&spent<budget;bin.tried++) {
+    for(;bin.tried<need&&spent<budget&&performance.now()<until;bin.tried++) {
       const n=bin.tried,rand=random(Math.imul(bin.i,73856093)^Math.imul(bin.j,19349663)^Math.imul(n+1,83492791));
       rand();
       const x=bin.x+BIN*((bin.a+(n+1)*.7548776662)%1),z=bin.z+BIN*((bin.b+(n+1)*.5698402910)%1);
@@ -139,12 +140,12 @@ export function createMeadow(world,road,lawns,mobile,light) {
   }
   ring.sort((a,b)=>a.gap-b.gap);
   const last={x:Infinity,z:Infinity,fx:0,fz:0,version:-1,near:0};
-  let budget=0,busy=true,edge=FAR,clock=0;
+  let budget=0,until=0,busy=true,edge=FAR,clock=0;
   function gather(x,z,fx,fz,cos) {
     const ci=Math.floor(x/BIN),cj=Math.floor(z/BIN);
     const inside=Math.max(0,near.value*.72-2.2)**2;
     let n=0;
-    spent=0;budget=mobile?900:1100;busy=false;edge=FAR;
+    spent=0;budget=mobile?900:1100;until=performance.now()+SLICE;busy=false;edge=FAR;
     for(const q of ring) {
       const i=ci+q.i,j=cj+q.j,id=i*65536+j;
       let bin=bins.get(id);
@@ -157,7 +158,7 @@ export function createMeadow(world,road,lawns,mobile,light) {
         bins.set(id,bin={i,j,x:bx,z:bz,a:rand(),b:rand(),tile,plain:undefined,tried:0,seat:[],lay:[],color:[],rank:[],born:[]});
       }
       const dx=bx+BIN/2-x,dz=bz+BIN/2-z,gap=Math.max(0,Math.hypot(dx,dz)-BIN*.72),need=wish(gap);
-      if(bin.tried<need) {if(spent<budget)grow(bin,need);if(bin.tried<need)busy=true;}
+      if(bin.tried<need) {if(spent<budget&&performance.now()<until)grow(bin,need);if(bin.tried<need)busy=true;}
       if(gap>FAR||dx*fx+dz*fz<(gap+BIN*.72)*cos-BIN*1.1)continue;
       let m=0;
       while(m<bin.rank.length&&bin.rank[m]<need)m++;

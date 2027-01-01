@@ -83,6 +83,7 @@ export function create(G) {
   for (const e of ['quit', 'explore']) G.on(e, () => { for (const f of folk) if (f.actor) lower(f); });
 
   return {
+    spares: () => new G.T.Mesh(new G.T.BufferGeometry(), (sets ||= createSets(G)).material()),
     folk, CORNERS, LOOKS, lines: TALK, get live() { return live; }, speak, raise, lower,
     update(dt) {
       if ((beat -= dt) <= 0) { beat = .3; const play = (G.mods.ui?.screen || 'play') === 'play'; for (const f of folk) { const d = G.dist(f.at); if (!f.actor) { f.d = d; if (play && d < SPAWN && G.me.free && !G.me.inside && G.time > f.gone) raise(f); } else if (d > SPAWN + 14 && !(f.away && f.d < SPAWN)) { if (f.actor.down) f.gone = G.time + 90; lower(f); } } }

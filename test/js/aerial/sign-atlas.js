@@ -27,7 +27,7 @@ export function signAtlas(k, size, cells, { glow = .5, wide = size } = {}) {
       c.scale(half, half);
       for (const name of used) {
         const [x, y, w, h, draw] = cells[name];
-        c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); draw(c, w, h); c.restore();
+        k.paint(() => { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); draw(c, w, h); c.restore(); });
       }
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();

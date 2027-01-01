@@ -1,5 +1,5 @@
 import { SURF, beam, rng } from './kit.js';
-import { frame, tone, quad, slab, atlas, sheet, swing, streetStretch } from './cambridge-parts.js';
+import { announce, frame, tone, quad, slab, atlas, sheet, swing, streetStretch } from './cambridge-parts.js';
 import { Glasshouse } from './glasshouse.js';
 
 export const north = (x0, x1, z) => frame([x0, z], [x1, z]);
@@ -88,6 +88,7 @@ export function umbrella(k, x, z, colour, { r = 1.35, h = 2.5 } = {}) {
 
 const fuse = k => { const { body: a, metal: b } = k.batches, n = a.s.length; for (const key of ['p', 'n', 'u', 'c', 's']) for (const v of b[key]) a[key].push(v); for (const v of b.i) a.i.push(v + n); for (const key of ['p', 'n', 'u', 'c', 's', 'i']) b[key].length = 0; };
 export function district({ street, name, home, key, signs, x0, x1, height, outline, solid = outline, draw, error = [.15, .8, 3] }) {
+  announce(key, signs, { size: 1024 });
   const { axis, place } = street, more = (k, glow) => {
     const far = k.lod > 1, g = new Glasshouse(k, 1.3), S = far ? null : sheet(k.T), A = far ? null : atlas(k.T, key, signs, { size: 1024, scale: k.mobile ? 1 : 2 });
     if (S) S.on = (f, id, t, o, y, w, flip = false) => {

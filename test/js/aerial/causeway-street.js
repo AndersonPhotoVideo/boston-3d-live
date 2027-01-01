@@ -1,5 +1,5 @@
 import { tidy, beam, SURF, rng } from './kit.js';
-import { frame, slab, quad, tone, atlas, sheet, streetStretch, swing } from './cambridge-parts.js';
+import { announce, frame, slab, quad, tone, atlas, sheet, streetStretch, swing } from './cambridge-parts.js';
 import { shrub, globes } from './park-parts.js';
 import { Glasshouse } from './glasshouse.js';
 import { causeway, POSTS, BLOCKS } from './causeway-plan.js';
@@ -46,3 +46,4 @@ function half(name, from, to, s0, s1, draw, keys, extra = []) {
   };
 }
 export const causewayStreet = [half('Causeway Street west', 'west', {}, -10, 170, west, WEST, [NOTCH]), half('Causeway Street east', 'east', {}, 170, 495, east, EAST)];
+announce('causeway', SIGNS, { size: 1024 });

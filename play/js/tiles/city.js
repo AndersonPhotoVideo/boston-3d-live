@@ -155,6 +155,11 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
   for(const child of group.children) if(!child.userData.moves) {portion(child);still(child);}
   const mask=blocks.keys.reduce((m,k)=>m|1<<KEYS.indexOf(k),0);
   const orders=new Map();
+  function spares() {
+    const g=new T.Group(),bare=new T.BufferGeometry();
+    for(const m of new Set([...blocks.districts.flatMap(d=>d.B.spares()),...road.skins()])) g.add(new T.Mesh(bare,m));
+    return g;
+  }
   function leave() {
     for(const [mesh,order] of orders) mesh.renderOrder=order;
     orders.clear();
@@ -194,5 +199,5 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     grass.meadow.update(camera,above,(mobile?15:21)*(speed>9?.55:speed>3?.75:1));
     return changed||!!built||landmark;
   }
-  return {one:true,key,rooms:blocks.districts.map(({key,group,B})=>({key,group,buildings:B})),leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,wild,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
+  return {one:true,key,spares,rooms:blocks.districts.map(({key,group,B})=>({key,group,buildings:B})),leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,wild,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
 }

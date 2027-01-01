@@ -313,5 +313,5 @@ export async function streets(scene,light,mobile,manifest,renderer) {
     }
     return false;
   }
-  return {ground,plan,fill,update,stats,active,size,level,plants,files:manifest.files,nearWater,get pending(){return !!(queued||pending.size);},get version(){return loaded+freed;}};
+  return {ground,skins:()=>[...normal,...port].flat().map(o=>o.material),plan,fill,update,stats,active,size,level,plants,files:manifest.files,nearWater,get pending(){return !!(queued||pending.size);},get version(){return loaded+freed;}};
 }

@@ -14,6 +14,7 @@
 import { SURF, applySurface, microFinish } from '../surfaces.js';
 import { facadeMaterial } from './facade.js';
 import { spare } from '../squeeze.js';
+import { uncrate } from './shared.js';
 export { SURF };
 
 const GROUND = .15;   // pavement level in world.js
@@ -132,7 +133,7 @@ export class Kit {
     T3 = this.T = T; this.lod = lod; this.mobile = mobile; this.extras = [];
     this.batches = { body: new Batch(false), facade: new Batch(true), metal: new Batch(false) };
   }
-  get triangles() { let n = 0; for (const b of Object.values(this.batches)) n += b.i.length / 3; return n; }
+  get triangles() { if (this.ready) return this.ready.triangles; let n = 0; for (const b of Object.values(this.batches)) n += b.i.length / 3; return n; }
 
   // Flat polygon through 3D points [x,y,z]. Pass the outward direction n whenever you know it.
   poly(P, colour, finish = 0, n = null, metal = false) {
@@ -320,10 +321,11 @@ export class Kit {
     m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.computeBoundingSphere();
     this.extras.push(m);
   }
+  paint(job) { if (this.later) this.later.push(job); else job(); }
   sign(x, y, z, w, h, facing, draw, { glow = .35, px = 512 } = {}) {
     const cv = document.createElement('canvas');
     cv.width = px; cv.height = Math.max(16, Math.round(px * h / w));
-    draw(cv.getContext('2d'), cv.width, cv.height);
+    this.paint(() => draw(cv.getContext('2d'), cv.width, cv.height));
     const t = new T3.CanvasTexture(cv);
     t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 8; spare(t, this.mobile);
     const m = new T3.Mesh(new T3.PlaneGeometry(w, h), new T3.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: glow, roughness: .6, alphaTest: .4 }));
@@ -331,8 +333,8 @@ export class Kit {
     this.extras.push(m);
   }
   build(materials, group = new this.T.Group()) {
-    for (const [k, b] of Object.entries(this.batches)) if (b.i.length) {
-      const m = new this.T.Mesh(b.geometry(), materials[k]);
+    for (const [k, b] of Object.entries(this.batches)) if (this.ready ? this.ready.batches[k] : b.i.length) {
+      const m = new this.T.Mesh(this.ready ? uncrate(this.T, this.ready.batches[k]) : b.geometry(), materials[k]);
       m.castShadow = m.receiveShadow = true; m.name = 'aerial-' + k;
       group.add(m);
     }

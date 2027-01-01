@@ -12,8 +12,10 @@ export function where(x, z) {
   for (const name of STREETS) { let s = 0; LINES[name].forEach((b, i, l) => { if (!i) return; const a = l[i - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], t = Math.max(0, Math.min(L, (x - a[0]) * u[0] + (z - a[1]) * u[1])), d = Math.hypot(x - a[0] - u[0] * t, z - a[1] - u[1] * t); if (d < best[0]) best = [d, name, s + t]; s += L; }); }
   return best;
 }
-const inStrip = (x, z) => STRIPS.some(rows => {
-  if (x < Math.min(rows[0][0], rows.at(-1)[0]) - 4 || x > Math.max(rows[0][2], rows.at(-1)[2]) + 4) return false;
+const spans = STRIPS.map(rows => { const zs = rows.flatMap(r => [r[1], r[3]]); return [Math.min(rows[0][0], rows.at(-1)[0]) - 4, Math.max(rows[0][2], rows.at(-1)[2]) + 4, Math.min(...zs), Math.max(...zs)]; });
+const inStrip = (x, z) => STRIPS.some((rows, k) => {
+  const [x0, x1, z0, z1] = spans[k];
+  if (x < x0 || x > x1 || z < z0 || z > z1) return false;
   for (let i = 1; i < rows.length; i++) { const [a, b, c, d] = rows[i - 1], [e, f, g, h] = rows[i], side = (p, q, r, s) => (r - p) * (z - q) - (s - q) * (x - p) >= 0; if (side(a, b, e, f) && side(e, f, g, h) && side(g, h, c, d) && side(c, d, a, b)) return true; }
   return false;
 });
@@ -65,7 +67,7 @@ function statePavement(k) {
   const A = tone(k, '#8f4a3a'), edge = (s, o) => { let q = s; const l = LINES.beacon; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (q <= L || i === l.length - 1) { const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; return [a[0] + u[0] * q - u[1] * o, a[1] + u[1] * q + u[0] * o]; } q -= L; } };
   const K = [5.9, 5.9, 6.0, 6.1, 6.4, 6.8, 6.95, 7.1, 7.24, 7.45, 7.68, 7.9], kerb = s => { const t = Math.max(0, Math.min(10.99, (s - 661) / 6.6)), i = Math.floor(t); return -(K[i] + (K[i + 1] - K[i]) * (t - i)) - .06; }; for (let s = 664; s < 732; s += 3) { const [a, b, c, d] = [edge(s, kerb(s)), edge(s + 3, kerb(s + 3)), edge(s + 3, -10.3), edge(s, -10.3)]; quad(k, [a, b, c, d].map(p => [p[0], .035, p[1]]), [A], [0, 1, 0], SURF.PAVING); }
 }
-export const stateCut = (x, z) => { const [d, n, s] = where(x, z); return n === 'beacon' && s > 663.5 && s < 732.5 && d < 10.7 && d > 5 && z < -150 && (x - 20) * -63 - (z + 193) * 160 > 0; };
+export const stateCut = (x, z) => { if (x < 50 || x > 150 || z < -256 || z > -193) return false; const [d, n, s] = where(x, z); return n === 'beacon' && s > 663.5 && s < 732.5 && d < 10.7 && d > 5 && z < -150 && (x - 20) * -63 - (z + 193) * 160 > 0; };
 
 const glow = [];
 const collect = () => { if (!glow.length) { for (const p of items) if (p.kind === 'gas') glow.push([p.x, 3.14, p.z, '#ffcf87']); for (const [x, z] of STATION) glow.push([x, 3.05, z, '#ffe2ad']); for (const g of GATES) if (g[0] === 'main') glow.push([g[1], 4.02, g[2], '#ffd592', .31]); for (const f of fronts) if (!f.tower) { const h = frame(f.a, f.b); f.doors.forEach(([u, floor]) => { for (const e of f.i % 4 === 2 ? [1] : [-1, 1]) { const p = h.p(u + e * 1.04, .17); glow.push([p[0], floor - .15 + 2.07, p[1], '#ffcf87', .06]); } }); } } return glow; };
@@ -73,6 +75,7 @@ const STATION = [[232.6, -122.9], [241.8, -116.6], [247.2, -109.9], [256.2, -103
 function stationLamps(k) { for (const [x, z] of STATION) local(k, x, z, 0, () => { k.cyl(0, 0, .2, .1, 0, .5, IRON, { seg: 8, ...I }); k.cyl(0, 0, .06, .05, .5, 2.8, IRON, { seg: 8, ...I, cap: false }); k.cyl(0, 0, .05, .14, 2.8, 2.9, IRON, { seg: 8, ...I }); k.dome(0, 0, .2, 2.9, .3, '#efe7d2', { seg: 10, rings: 4, finish: SURF.PAINT }); }); }
 
 function shade(k, casts) {
+  if (k.ready) casts = k.ready.casts; else k.casts = casts;
   const build = k.build;
   k.build = (...a) => {
     const g = build.apply(k, a);

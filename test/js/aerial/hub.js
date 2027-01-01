@@ -42,7 +42,7 @@ export function lit(k, base, gain) {
 export function nightOnly(k) {
   const m = k.extras[k.extras.length - 1];
   if (!m) return;
-  m.visible = false;
+  m.visible = false; m.userData.night = true;
   lights.add(m);
   untilGone(lights, m, m.geometry);
   relight();

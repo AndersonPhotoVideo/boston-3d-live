@@ -1642,8 +1642,8 @@ export function* buildingSteps(THREE, world, opts = {}) {
   const sent = new Set(), helper = opts.helper, mine = new WeakSet();
   function ask(t) {
     const J = asking ||= { tile: t, lod: t.want, next: 0, job: helper.open(opts.district, t.want) };
-    const items = [], end = Math.min(t.list.length, J.next + 4);
-    while (J.next < end) items.push(brief(t.list[J.next++]));
+    const items = [], end = Math.min(t.list.length, J.next + 4), from = performance.now();
+    do items.push(brief(t.list[J.next++])); while (J.next < end && performance.now() - from < BUDGET);
     const last = J.next === t.list.length, towns = [...new Set([opts.district, ...items.map(i => i?.town).filter(Boolean)])];
     J.job.add(items, last, towns);
     if (!last) return true;
@@ -1774,5 +1774,5 @@ export function* buildingSteps(THREE, world, opts = {}) {
   }
   // Between builds, join one block of distant tiles per call to save draw calls.
   const settle = () => blocks?.join();
-  return { group, yards, tiles: all, whole: b => whole(b, opts.district), update, setReach, settle, obstacles, stats, materials: M, plan, dispose, brief, begin, bake, roleOf };
+  return { group, yards, tiles: all, whole: b => whole(b, opts.district), update, setReach, settle, obstacles, stats, materials: M, spares: () => Object.values(ROLES).map(f => f()).filter(Boolean), plan, dispose, brief, begin, bake, roleOf };
 }

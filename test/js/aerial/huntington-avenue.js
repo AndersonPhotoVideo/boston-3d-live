@@ -1,6 +1,6 @@
 import { rng } from './kit.js';
 import { bar as beam } from './west-parts.js';
-import { atlas, poster, sheet, streetStretch, swing, write } from './cambridge-parts.js';
+import { announce, atlas, poster, sheet, streetStretch, swing, write } from './cambridge-parts.js';
 import { Glasshouse } from './glasshouse.js';
 import { huntington } from './huntington-plan.js';
 import * as B from './huntington-buildings.js';
@@ -50,3 +50,4 @@ export const huntingtonAvenue = [
   part('Huntington Avenue, Northeastern', 528, 700),
   part('Huntington Avenue, Green Line portal', 700, 912, F => { portal(F); garden(F); adPanel(F); }),
 ];
+announce('huntington-avenue', SIGNS, { size: 1024, lit: .5 });

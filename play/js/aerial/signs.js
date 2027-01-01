@@ -47,7 +47,7 @@ function outer(a, b, ring) {
 function panel(k, at, facing, w, h, draw, { px = 512, glow = [.12, 1.1], double = false, alpha = .4, flat = false } = {}) {
   const T = k.T, cv = document.createElement('canvas');
   cv.width = px; cv.height = Math.max(16, Math.round(px * h / w));
-  draw(cv.getContext('2d'), cv.width, cv.height);
+  k.paint(() => draw(cv.getContext('2d'), cv.width, cv.height));
   const t = new T.CanvasTexture(cv);
   t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; spare(t, k.mobile);
   const m = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: .6, alphaTest: alpha, side: double ? T.DoubleSide : T.FrontSide });

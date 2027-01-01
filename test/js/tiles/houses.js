@@ -5,7 +5,7 @@ import { plainMaterial } from './plain.js';
 import { stoneTrim } from './stone-trim.js';
 import { createChinatown } from '../chinatown.js';
 import { buildingSteps } from '../buildings.js';
-import { createHelper } from './helper.js';
+import { createHelper, sharedHelper } from './helper.js';
 import { town,createMaterials } from '../aerial/index.js';
 import { MAPS,convert } from '../aerial/maps.js';
 import { settleOn,terrain } from '../terrain.js';
@@ -57,7 +57,7 @@ async function input(key) {
 
 export async function houses(scene,light,mobile,post,renderer) {
   const keys=await (await fetch('data/tiles/houses/index.json')).json();
-  const helpers=Array.from({length:mobile?1:2},()=>createHelper(mobile,true));
+  const helpers=Array.from({length:mobile?1:2},(_,i)=>i?createHelper(mobile,true):sharedHelper(mobile,true));
   const trimTile=stoneTrim(T,mobile,light);
   const plain=plainMaterial(T),aerial=createMaterials(T,mobile);
   const districts=[];

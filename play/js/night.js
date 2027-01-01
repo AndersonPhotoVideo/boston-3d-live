@@ -34,6 +34,7 @@ export function untilGone(list, item, source = item) {
   source.addEventListener('dispose', () => list.delete(item));
 }
 export function onTod(key, fn) {
+  if (key !== 'td-garden-lights') tod.watch?.();
   const id = scope ? scope.id + '/' + key : key;
   if (scope) (owners.get(scope) || owners.set(scope, new Set()).get(scope)).add(id);
   hooks.set(id, fn);
@@ -44,6 +45,7 @@ export function emit(cur) {
   for (const fn of hooks.values()) fn(cur);
 }
 export function addFlood(f) {
+  tod.watch?.();
   floods.push({ rgb: [1, .8, .55], i: 1, r: 40, ...f });
   tod.refloods?.();
 }

@@ -1,5 +1,5 @@
 import { tidy } from './kit.js';
-import { atlas, sheet, streetStretch } from './cambridge-parts.js';
+import { announce, atlas, sheet, streetStretch } from './cambridge-parts.js';
 import { globes } from './park-parts.js';
 import { Glasshouse } from './glasshouse.js';
 import { north, south } from './congress-plan.js';
@@ -26,3 +26,4 @@ function half(name, street, s0, s1, height, draw, keys, extra = []) {
 }
 const NORTH = ['beacon', 'n26', 'n40', 'stone', 'tower', 'exchange', 'twelve', 'n99', 'n121', 'n34', 'n30', 'n145', 'n159'], SOUTH = ['n211', 'high', 'n230', 'n234'];
 export const congressStreet = [half('Congress Street north', north, 0, 345, 156, northSide, NORTH), half('Congress Street south', south, 0, 200, 125, southSide, SOUTH)];
+announce('congress', SIGNS, { size: 1024 });
