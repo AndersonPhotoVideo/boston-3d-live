@@ -273,7 +273,7 @@ export function createHeroes(T, world, home, { mobile = false, streamed = false,
         e.holder.position.y = probes.children[0]?.geometry.attributes.position.getY(0) || 0;
         for (const p of probes.children) p.geometry.dispose();
       } else wire(e.made[lod]);
-      if (streamed && lod < 2) e.turf ??= harvest(e.made[lod], e.h.open);
+      if (streamed && lod < 2) e.turf ??= harvest(e.made[lod], e.h.open || e.half < 9);
       condense(e.made[lod]);
       if (streamed && !e.holder.parent) group.add(e.holder);
       e.holder.add(e.made[lod]);

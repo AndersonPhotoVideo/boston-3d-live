@@ -2,6 +2,7 @@
 import { stand } from '../aerial/decks.js';
 import { levels, surfaces } from '../aerial/flyovers.js';
 import { lawnCuts } from '../lawns.js';
+import { bandstandSolids } from '../aerial/bandstand.js';
 import { statueObstacles } from '../aerial/statues-west.js';
 import { collectFloods, setFloods } from '../night.js';
 import { district } from './world.js';
@@ -43,6 +44,7 @@ export function crossings(world,sky,player,bridges,height) {
     return best;
   };
   stand(world,'common',player,height);
+  for(const ring of bandstandSolids) world.addObstacle(ring);
   for(const k of ['beacon','kendall','backbay','eastcambridge','cambridgeport']) {
     bridges.solid({addObstacle(r){
       const ring=r.map(p=>convert(k,'common',...p));

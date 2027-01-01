@@ -1,4 +1,5 @@
 import { SURF, centre, inset, circle, rng, tidy } from './kit.js';
+import { bandstands } from './bandstand.js';
 import { grounded, edges, front, slab, pane, xyz, glazed, words, awning, doorway, railing } from './stuart-parts.js';
 
 const base = { home: 'common', wide: true, clear: true, error: [.06, .35, 1.4] };
@@ -159,4 +160,4 @@ const carousel = {
   },
 };
 
-export const commonPavilions = grounded([flour, ...bleachers, hut, ...headhouses, carousel]);
+export const commonPavilions = grounded([...bandstands, flour, ...bleachers, hut, ...headhouses, carousel]);

@@ -216,7 +216,7 @@ function sortPoints() {
 const below=(list,count,limit)=>{let a=0,b=count;while(a<b){const m=a+b>>1;if(list[m]<limit)a=m+1;else b=m;}return a;};
 
 let pitches;
-function pitchAt(x,z) {
+export function pitchAt(x,z) {
   if(!pitches) {
     pitches=new Map();
     for(const field of FIELDS) {
@@ -239,14 +239,41 @@ function pitchAt(x,z) {
   return 0;
 }
 
+export const lawnUniforms=()=>({lawnSky:SURF_U.uSkyGlow,lawnMineral:SURF_U.uMineral,lawnAO:SURF_U.uAO,lawnBounce:SURF_U.uIrradiance,
+  lawnBox:SURF_U.uAOBox,lawnNight:SURF_U.uNight,lawnGain:SURF_U.uLampGain,lawnFlat:SURF_U.uLampFlat});
+
+export const lawnPaint=shift=>`vec2 city=root.xz${shift?'+'+shift:''},drift=textureLod(lawnMineral,mat2(.0043,.0031,-.0031,.0043)*city,0.).rg-.5;
+      float broad=textureLod(lawnMineral,city*.036+.34+drift*.15,0.).r;
+      vec2 mineralAt=vec2(city.x*.793-city.y*.609,root.y+dot(city,vec2(.181,.247)));
+      float mottle=textureLod(lawnMineral,mat2(.21,-.16,.16,.21)*city+mineralAt*.064,0.).r-.5;
+      float dry=smoothstep(.56,.81,broad+.21*mottle);
+      vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(1.68,1.2,.76),dry)*(1.+.82*mottle);
+      vec2 mapAt=(city-lawnBox.xy)/lawnBox.zw,margin=min(mapAt,1.-mapAt)*lawnBox.zw;
+      float within=smoothstep(0.,5.,min(margin.x,margin.y));
+      vec2 occlusion=mix(vec2(1.,0.),textureLod(lawnAO,mapAt,0.).rg,within);
+      vec3 bounce=textureLod(lawnBounce,mapAt,0.).rgb;
+      vLawn=vec4(mix(vec3(1.),mix(bounce,vec3(dot(bounce,vec3(.21,.72,.07))),.25)*1.5,within),mix(.36,1.,occlusion.r));
+      vLawnLamp=occlusion.g;
+    `;
+
+export const lawnShade=(source,colour)=>'uniform float lawnSky,lawnNight,lawnGain,lawnFlat;varying vec4 vLawn;varying float vLawnLamp;\n'+source
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        ${colour}`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        float lamp=vLawnLamp*lawnNight;
+        totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.55,.62,.9)*lawnSky+vec3(1.,.68,.34)*lamp*1.55*lawnGain)+vec3(1.,.66,.32)*lamp*lawnFlat;`)
+      .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+        reflectedLight.indirectDiffuse*=vLawn.rgb*vLawn.a;
+        reflectedLight.indirectSpecular*=mix(.4,1.,vLawn.a);
+        reflectedLight.directDiffuse*=mix(.37,1.,vLawn.a);`);
+
 const FULL=.84;
 const SIZES={matrix:16,color:3,turf:4,bank:4};
 function grower(near,breeze,weeds,room) {
   const walker={value:new T.Vector2()},grown={value:0},spread={value:1},rim={value:200};
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{breeze,walker,grown,spread,rim,lawnSky:SURF_U.uSkyGlow,lawnMineral:SURF_U.uMineral,lawnAO:SURF_U.uAO,lawnBounce:SURF_U.uIrradiance,
-      lawnBox:SURF_U.uAOBox,lawnNight:SURF_U.uNight,lawnGain:SURF_U.uLampGain,lawnFlat:SURF_U.uLampFlat,lawnFelt:feltMap().map,lawnFeltGain:feltMap().gain});
+    Object.assign(shader.uniforms,{breeze,walker,grown,spread,rim,...lawnUniforms(),lawnFelt:feltMap().map,lawnFeltGain:feltMap().gain});
     shader.vertexShader=`uniform float breeze,grown,spread,rim;uniform vec2 walker;uniform sampler2D lawnMineral,lawnAO,lawnBounce;uniform vec4 lawnBox;
       attribute vec4 turf,limb;attribute vec4 bank;varying vec4 vLawn;varying float vLawnLamp;varying vec3 vFelt;
       `+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -279,29 +306,9 @@ function grower(near,breeze,weeds,room) {
       vColor.rgb=mix(vColor.rgb*mix(vec3(1.),vec3(1.75,1.12,1.5),floor(bank.w))*bank.z,vColor.rgb,flat_);`}
       float gust=sin(dot(root.xz,vec2(.83,1.5))-breeze*2.17)+.45*sin(dot(root.xz,vec2(-2.9,2.1))-breeze*3.6);
       ${weeds?'':'if(flat_<.5)'}transformed.xz+=vec2(1.,.45)*(transformed.y*transformed.y*1.35*gust);
-      vec2 city=root.xz${weeds?'':'+shift'},drift=textureLod(lawnMineral,mat2(.0043,.0031,-.0031,.0043)*city,0.).rg-.5;
-      float broad=textureLod(lawnMineral,city*.036+.34+drift*.15,0.).r;
-      vec2 mineralAt=vec2(city.x*.793-city.y*.609,root.y+dot(city,vec2(.181,.247)));
-      float mottle=textureLod(lawnMineral,mat2(.21,-.16,.16,.21)*city+mineralAt*.064,0.).r-.5;
-      float dry=smoothstep(.56,.81,broad+.21*mottle);
-      vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(1.68,1.2,.76),dry)*(1.+.82*mottle);
-      vec2 mapAt=(city-lawnBox.xy)/lawnBox.zw,margin=min(mapAt,1.-mapAt)*lawnBox.zw;
-      float within=smoothstep(0.,5.,min(margin.x,margin.y));
-      vec2 occlusion=mix(vec2(1.,0.),textureLod(lawnAO,mapAt,0.).rg,within);
-      vec3 bounce=textureLod(lawnBounce,mapAt,0.).rgb;
-      vLawn=vec4(mix(vec3(1.),mix(bounce,vec3(dot(bounce,vec3(.21,.72,.07))),.25)*1.5,within),mix(.36,1.,occlusion.r));
-      vLawnLamp=occlusion.g;
+      ${lawnPaint(weeds?'':'shift')}
     `);
-    shader.fragmentShader='uniform float lawnSky,lawnNight,lawnGain,lawnFlat;varying vec4 vLawn;varying float vLawnLamp;varying vec3 vFelt;uniform sampler2D lawnFelt;uniform vec3 lawnFeltGain;\n'+shader.fragmentShader
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        ${weeds?'':'if(vFelt.z>.5)diffuseColor.rgb*=texture2D(lawnFelt,vFelt.xy).rgb*lawnFeltGain;'}`)
-      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        float lamp=vLawnLamp*lawnNight;
-        totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.55,.62,.9)*lawnSky+vec3(1.,.68,.34)*lamp*1.55*lawnGain)+vec3(1.,.66,.32)*lamp*lawnFlat;`)
-      .replace('#include <aomap_fragment>',`#include <aomap_fragment>
-        reflectedLight.indirectDiffuse*=vLawn.rgb*vLawn.a;
-        reflectedLight.indirectSpecular*=mix(.4,1.,vLawn.a);
-        reflectedLight.directDiffuse*=mix(.37,1.,vLawn.a);`)
+    shader.fragmentShader='varying vec3 vFelt;uniform sampler2D lawnFelt;uniform vec3 lawnFeltGain;\n'+lawnShade(shader.fragmentShader,weeds?'':'if(vFelt.z>.5)diffuseColor.rgb*=texture2D(lawnFelt,vFelt.xy).rgb*lawnFeltGain;')
       .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;');
   };
   material.customProgramCacheKey=()=>'lawn-turf-'+near+(weeds?'-weeds':'');
@@ -359,6 +366,7 @@ export function plantLawns(world,mobile,stream) {
   const stale=(x,z,size)=>{
     for(const t of cache.values())if(!(t.i*2+9<x||t.j*2+9<z||t.i*2-7>x+size||t.j*2-7>z+size))t.stale=true;
     lastX=Infinity;
+    stream?.changed?.(x,z,size);
   };
   const heroes=stream?heroTurf(world,terrain('common'),stale):null;
   const spot={y:0,mown:false,tint:null};
@@ -586,7 +594,7 @@ export function plantLawns(world,mobile,stream) {
     }
     walker.value.set(x,z);
     floor=sample(x,z)??floor;
-    heroes?.update(x,z,far);
+    heroes?.update(x,z,stream.reach||far);
     const cx=Math.floor(x/2),cz=Math.floor(z/2);
     if(cutSeen!==lawnCuts.size) {
       cutSeen=lawnCuts.size;lastX=Infinity;
@@ -608,6 +616,6 @@ export function plantLawns(world,mobile,stream) {
   },{
     grass:(x,z)=>sample(x,z)!==undefined,
     invalidate:stale,
-    ground,heroes,cache
+    ground,heroes,cache,cut
   });
 }
