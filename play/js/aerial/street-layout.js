@@ -39,7 +39,7 @@ export function layout({ left = [], right = [], crossings = [], island = [], pla
   const open = (x, side, gap) => doors.every(([d, w, s = -1]) => s !== side || Math.abs(d - x) > w + gap);
   const tight = (x, side) => narrow.some(([a, b, s]) => s === side && x > a && x < b);
   for (const [line, s] of lines) {
-    const x0 = line[0][0] + 4, x1 = line[line.length - 1][0] - 4, count = Math.max(1, Math.round((x1 - x0) / lampEvery));
+    const x0 = line[0][0] + 4, x1 = line[line.length - 1][0] - 4, count = lampEvery && Math.max(1, Math.round((x1 - x0) / lampEvery));
     for (let i = 0; i < count; i++) for (let j = 0; j < 24; j++) {
       const x = x0 + (x1 - x0) * (i + (s < 0 ? .3 : .7)) / count + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * .7;
       if (x < x0 || x > x1 || tight(x, s)) continue;

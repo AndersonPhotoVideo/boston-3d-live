@@ -479,7 +479,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     knockDirty = true;
   }
   const pits = function* (trees, grass, grounds, mine) { const p = yield* pitSteps(THREE, BGU, world, { trees, grass, grounds, keep, elevation, inst, body: M.body, mine, owed: owed?.pits }); bandsFor = ''; stats.pits = p; return p; };
-  return { group, update, setReach, stats, signals, knock, pits, adopt, furniture: { hyd, bins, meters, signPosts, holes, drains, sigArm }, arms: signalArms };
+  return { group, update, setReach, stats, signals, knock, pits, adopt, skin: kit.mat, furniture: { hyd, bins, meters, signPosts, holes, drains, sigArm }, arms: signalArms };
 }
 
 export function lampOf(axis, t) {

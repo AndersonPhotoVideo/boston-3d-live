@@ -24,11 +24,12 @@ export function* trafficSteps(T, ctx) {
   };
   let clock = 0;
   const sim = createSim(graph, { ...size, spatial: !!ctx.lanes, kinds: KINDS, seed: 7719, collide: world.collide, height, hides, level: () => tod.cur?.cars ?? 1 });
-  const cars = yield* carSteps(T, { max: size.max, mobile });
+  const lot = ctx.parking, room = size.max + (lot?.room || 0), cars = yield* carSteps(T, { max: size.max, mobile, lot: lot?.room });
+  lot?.join(sim, size.max);
   onTod('traffic-' + key, cars.tod);
 
   // Is a car in the sun or in the shade of a house? Looked up twice a second and eased, car by car.
-  const lit = new Float32Array(size.max), aim = new Float32Array(size.max), due = new Float64Array(size.max), born = new Float64Array(size.max).fill(-1);
+  const lit = new Float32Array(room), aim = new Float32Array(room), due = new Float64Array(room), born = new Float64Array(room).fill(-1);
   function shaded(x, y, z) {
     const s = cars.sun, flat = Math.hypot(s.x, s.z) || 1, dx = s.x / flat, dz = s.z / flat, rise = s.y / flat;
     for (let d = 3; d < 90 && d * rise < 70; d += 5) { const b = world.buildingAt(x + dx * d, z + dz * d); if (b && b.h > y + d * rise) return true; }
@@ -51,6 +52,7 @@ export function* trafficSteps(T, ctx) {
   }
   let dt = 0;
   function sun(c) {
+    if (c.lot) return lot.lit(c, cars.sun, shaded);
     const i = c.id, fresh = born[i] !== c.born;
     if (fresh || clock > due[i]) { born[i] = c.born; due[i] = clock + .35 + i % 7 * .04; aim[i] = shaded(c.x, c.y, c.z) ? 0 : 1; if (fresh) lit[i] = aim[i]; }
     return lit[i] += (aim[i] - lit[i]) * Math.min(1, dt * 5);
@@ -63,12 +65,13 @@ export function* trafficSteps(T, ctx) {
     frustum.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     look.x = camera.position.x; look.z = camera.position.z; look.high = view.high;
     sim.step(step, view, look, ctx.others.people?.list);
-    cars.draw(sim.list, camera, frustum, clock, sun);
+    lot?.update(step, view);
+    cars.draw(sim.list, camera, frustum, clock, sun, lot?.cars);
   }
 
   // Cars are solid to whoever walks: pushed out to the side, but never into a wall.
   let drawn = () => true;
-  const solid = c => c.fade > .3 && (c.mode || drawn(c.x, c.z)), none = [], near = (x, z, far) => { let out = none; for (const k of sim.kin) if (k.on && Math.abs(k.x - x) + Math.abs(k.z - z) < far && k.solid()) out = [...out, k]; return out; };
+  const solid = c => c.fade > .3 && (c.mode || drawn(c.x, c.z)), none = [], near = (x, z, far) => { let out = none; for (const k of sim.kin) if (k.on && Math.abs(k.x - x) + Math.abs(k.z - z) < far && k.solid()) out = [...out, k]; for (const k of sim.lot) if (k.on && Math.abs(k.x - x) + Math.abs(k.z - z) < far) out = [...out, k]; return out; };
   const walk = world.moveWalker;
   world.moveWalker = (state, dx, dz, radius = .31) => {
     walk(state, dx, dz, radius);

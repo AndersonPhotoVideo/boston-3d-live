@@ -115,7 +115,7 @@ export function create(G) {
     const s = G.session, p = s?.parked, own = p && p.key === G.key && !ride.me.wrecked && !ride.me.countdown; if (own) { parkedBox.x = p.x; parkedBox.z = p.z; parkedBox.h = p.heading; parkedBox.hl = s.outline.hl; parkedBox.hw = s.outline.hw; if (!G.mods.ui) look('mine', p, gapTo(parkedBox, x, z) - .3); }
     if (own && G.city.one && G.mods.ui && yaw != null && s.nearParked(x, z, 5) && gapTo(parkedBox, x, z) < 1.4) return null;
     for (const c of cars.list) if (!c.driven && !c.wrecked && !(c.burn > 0) && !c.locked) look('actor', c, gapTo(c, x, z));
-    if (cars.sim) for (const c of cars.sim.list) if (c.v < 10) look('traffic', c, gapTo(c, x, z));
+    if (cars.sim) { for (const c of cars.sim.list) if (c.v < 10) look('traffic', c, gapTo(c, x, z)); for (const c of cars.sim.lot || []) if (c.on) look('traffic', c, gapTo(c, x, z)); }
     if (best && own && G.mods.ui && yaw != null && s.nearParked(x, z, 5) && gapTo(parkedBox, x, z) + away(p) - YOURS < best.rank + (target ? 0 : .3)) return null;
     return best;
   }
@@ -127,7 +127,7 @@ export function create(G) {
     try {
       if (G.me.car) G.host.setDrive(false);
       if (t.from === 'mine') { await G.host.enterDrive(); return true; }
-      const c = t.o, moving = hypot(c.vx || 0, c.vz || 0), occupied = t.from === 'traffic' || t.from === 'actor' && !c.left && c.job; let body = null, spec, rig = null;
+      const c = t.o, moving = hypot(c.vx || 0, c.vz || 0), occupied = t.from === 'traffic' && !c.lot && !c.empty || t.from === 'actor' && !c.left && c.job; let body = null, spec, rig = null;
       const x = c.x, z = c.z, h = c.h, id = t.from === 'actor' ? c.kindName : nameOf(c), hp = c.hp ?? 1;
       if (t.from === 'traffic') { const more = { tint: c.tint, spin: c.spin }; if (!cars.sim.take(c)) return false; body = cars.make(id, x, z, h, { ...more, driven: true }); dents.move(c, body); }
       else { c.siren?.(false); c.lights = false; c.job = ''; c.left = c.valet = false; c.driven = true; if (c.model) { rig = c.rig; } else body = c; }

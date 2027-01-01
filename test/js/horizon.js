@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { convert } from './aerial/maps.js';
 
 const BINS = 1024, TAU = Math.PI * 2, STEP = TAU / BINS, SHELLS = [16, 26, 40, 60, 90, 135, 200, 320], RANGE = 210, BEHIND = 2.5, CLOSE = 5, REACH = 130, S = SHELLS.length, TILE = 100;
 const COS = new Float64Array(BINS + 1), SIN = new Float64Array(BINS + 1);
@@ -69,6 +70,32 @@ function stands(c, b, joined) {
   return !joined || (v.held ??= !c.seam || c.seam.holds(v.e));
 }
 
+const screens = new WeakMap();
+function screen(item, height) {
+  const sides = [];
+  for (const [ring, tall] of item.e.h.screens) {
+    const pts = ring.map(p => convert(item.e.h.home, 'common', ...p));
+    let area = 0; pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; });
+    const way = area > 0 ? 1 : -1;
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .5) return;
+      let low = Infinity; for (let k = 0; k <= 4; k++) low = Math.min(low, height(a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4));
+      sides.push([...a, ...b, (b[1] - a[1]) / l * way, (a[0] - b[0]) / l * way, low + tall - .25]);
+    });
+  }
+  return sides;
+}
+function handmade(city) {
+  let used = 0;
+  for (const item of city.heroes?.choices?.values() || []) {
+    const e = item.e; if (!e.h.screens || e.lod < 0 || !e.made[e.lod] || !e.holder.visible) continue;
+    if (Math.abs(eye.x - item.x) > RANGE + e.half || Math.abs(eye.z - item.z) > RANGE + e.half) continue;
+    let sides = screens.get(item); if (!sides) screens.set(item, sides = screen(item, city.height));
+    for (const q of sides) if ((eye.x - q[0]) * q[4] + (eye.z - q[1]) * q[5] >= .3) { used++; raise(...q); }
+  }
+  return used;
+}
+
 export function look(camera, city, mates, mixed, open) {
   ready = false;
   if (!open || !horizon.on) return;
@@ -105,6 +132,7 @@ export function look(camera, city, mates, mixed, open) {
       }
     }
   }
+  if (city.one) used += handmade(city);
   horizon.used = used;
   for (let i = BINS; i < wall.length; i++) if (wall[i - BINS] > wall[i]) wall[i] = wall[i - BINS];
   ready = true;

@@ -6,14 +6,14 @@ const SIZE = 1024, PI = Math.PI;
 export const CELL = {
   wear: [0, 0, 512, 512], side: [512, 0, 256, 600], front: [768, 0, 256, 600], pay: [0, 512, 256, 384],
   face: [256, 512, 256, 192], sticker: [256, 704, 128, 176], park: [384, 704, 128, 128], coin: [384, 832, 64, 64], cards: [448, 832, 64, 64],
-  plate: [512, 600, 256, 256], card: [768, 600, 256, 256], solar: [512, 856, 128, 128], olive: [640, 856, 128, 128], film: [0, 896, 512, 128], dial: [768, 856, 128, 128], notice: [896, 856, 128, 128],
+  plate: [512, 600, 256, 256], card: [768, 600, 256, 256], solar: [512, 856, 128, 128], olive: [640, 856, 128, 128], film: [0, 896, 512, 128], dial: [768, 856, 128, 128], notice: [896, 856, 128, 128], lot: [512, 984, 256, 40], fee: [768, 984, 256, 40],
 };
 const DARK = { c: '#34373a', r: .5, m: .25 }, SILVER = { c: '#a9adb0', r: .36, m: .55 }, PIPE = { c: '#8d9193', r: .42, m: .7 }, STEEL = { c: '#b4b2ab', r: .3, m: .85 };
 const STONE = { c: '#87837a', r: .92, m: 0 }, IRON = { c: '#17181a', r: .42, m: .25, role: 4 }, CAP = { c: '#e9ae00', r: .4, m: .05, role: 1 }, NOSE = { c: '#9c9f9f', r: .45, m: .3 };
 const BLUE = { c: '#123c78', r: .36, m: .1 }, OLIVE = { c: '#3d4630', r: .55, m: .1 }, INK = { c: '#1d1f21', r: .46, m: .25 }, WHITE = { c: '#ffffff', r: .4, m: .05 }, SLOT = { c: '#050506', r: .8, m: 0 };
 const PLASTIC = { c: '#0b0c0e', r: .3, m: 0, role: 1 }, BOARD = { c: '#ffffff', r: .92, m: 0 };
 
-class Form {
+export class Form {
   constructor(T, kind = 0) { this.T = T; this.kind = kind; this.p = []; this.n = []; this.u = []; this.c = []; this.f = []; this.a = []; this.i = []; this.tones = new Map(); }
   tone(c) { if (!this.tones.has(c)) { const q = new this.T.Color(c); this.tones.set(c, [q.r, q.g, q.b]); } return this.tones.get(c); }
   v(p, n, paint, uv, shade = 1) {
@@ -64,7 +64,7 @@ class Form {
     return g;
   }
 }
-const cell = (name, a = 0, b = 0, c = 1, d = 1) => { const [x, y, w, h] = CELL[name]; return [[x + w * a, y + h * d], [x + w * c, y + h * d], [x + w * c, y + h * b], [x + w * a, y + h * b]]; };
+export const cell = (name, a = 0, b = 0, c = 1, d = 1) => { const [x, y, w, h] = CELL[name]; return [[x + w * a, y + h * d], [x + w * c, y + h * d], [x + w * c, y + h * b], [x + w * a, y + h * b]]; };
 function join(T, list) {
   const g = new T.BufferGeometry(), index = []; let base = 0;
   for (const k of list) { for (const i of k.index.array) index.push(i + base); base += k.attributes.position.count; }
@@ -308,6 +308,8 @@ function draw(size) {
   into('olive', (w, h) => { fill('#434d35', 0, 0, w, h); round('#d8dacb', 10, 20, w - 20, h - 40, 5); say('U.S. MAIL', w / 2, 46, 18, '#2f3826'); say('RELAY BOX', w / 2, 66, 14, '#2f3826'); say('CARRIER USE ONLY', w / 2, 86, 9.5, '#2f3826'); });
   into('dial', (w, h) => { fill('#1d1f21', 0, 0, w, h); g.fillStyle = '#8b8e8c'; g.beginPath(); g.arc(64, 84, 58, PI * 1.12, PI * 1.88); g.arc(64, 84, 26, PI * 1.88, PI * 1.12, true); g.fill(); say('CITY OF', 64, 36, 9, '#222'); say('BOSTON', 64, 48, 13, '#222'); for (const x of [18, 110]) { g.fillStyle = '#c9cac6'; g.beginPath(); g.arc(x, 70, 3, 0, 7); g.fill(); } g.fillStyle = '#9fa1a0'; g.beginPath(); g.arc(64, 88, 9, 0, 7); g.fill(); g.fillStyle = '#0a0a0b'; g.beginPath(); g.arc(64, 88, 4.5, 0, 7); g.fill(); });
   into('notice', (w, h) => { fill('#ecebe4', 0, 0, w, h); fill('#a92a2a', 0, 0, w, 50); say('2 HOUR', w / 2, 27, 30); say('8AM - 8PM', w / 2, 72, 21, '#26282a'); say('MON - SAT', w / 2, 102, 20, '#26282a'); });
+  into('lot', (w, h) => { fill('#1d5fa8', 0, 0, w, h); say('PUBLIC PARKING', w / 2, h / 2 + 1, 27); });
+  into('fee', (w, h) => { fill('#f1f1ec', 0, 0, w, h); say('PAY AT KIOSK', w / 2, h / 2 + 1, 28, '#1d5fa8'); });
   into('pay', (w, h) => {
     fill('#1b1d20', 0, 0, w, h); round('#0c0d0f', 8, 8, w - 16, h - 16, 8); fill('#a92a2a', 16, 18, w - 32, 30); say('PAY FOR PARKING HERE', w / 2, 34, 16.5); round('#33383a', 40, 60, w - 80, 74, 5); fill('#8fa08a', 48, 67, w - 96, 60); say('WELCOME', w / 2, 84, 20, '#20261e'); say('PRESS ANY KEY', w / 2, 108, 14, '#20261e');
     for (let i = 0; i < 12; i++) { const x = 34 + i % 3 * 32, y = 152 + (i / 3 | 0) * 27; round('#b9bcbd', x, y, 26, 21, 4); say('123456789*0#'[i], x + 13, y + 11, 14, '#1b1d20'); }

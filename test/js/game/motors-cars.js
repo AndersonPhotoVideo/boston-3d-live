@@ -105,7 +105,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
     fx.boom(x, y, z, power); sounds()?.play?.('boom', { at: G.there(x, z), vol: 1 }); prey.shake(clamp(1.3 - hypot(x - G.me.x, z - G.me.z) / 55, 0, 1));
     const R = 9 * power;
     for (const o of list) if (o !== except && !o.driven) blast(o, 'shove');
-    if (sim) for (const o of [...sim.list, ...next(x, z, R * 1.5)]) blast(o, 'knock');
+    if (sim) for (const o of [...sim.list, ...sim.lot, ...next(x, z, R * 1.5)]) blast(o, 'knock');
     function blast(o, how) {
       const dx = o.x - x, dz = o.z - z, d = hypot(dx, dz); if (d > R || d < .01) return; const k = (1 - d / R) * 11 * power / max(1, (o.mass || (o.hl > 4 ? 7000 : 1500)) / 1500);
       if (how === 'knock') o.knock(dx / d * k, dz / d * k, x, z); else { shove(o, dx / d * k, dz / d * k, x, z); damage(o, (1 - d / R) * .75, by); }
@@ -181,7 +181,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
       if (f < c.hl * .2 || f > bf || v - vo < .8 && f > c.hl + 3 || abs(at) > c.hw + ow + .45) return;
       best = o; bf = f; bl = at; bv = vo; out.wide = ow;
     };
-    if (sim) for (const o of sim.list) test(o, o.vx, o.vz);
+    if (sim) for (const o of [...sim.list, ...sim.lot]) test(o, o.vx, o.vz);
     for (const o of next(c.x, c.z, look * 1.5 + 8)) test(o, o.vx, o.vz);
     for (const o of list) if (o !== c && !o.driven && o !== skip) test(o, o.vx, o.vz);
     if (!skip || skip !== prey) { if (prey.car || c.job === 'follow' || c.job === 'park') test(prey, prey.vx, prey.vz); }
@@ -414,7 +414,7 @@ export function createCars(G, { floor, fx, bars, prey }) {
         for (let s = 0; s < n && !c.gone; s++) body(c, dt / n, on.gas, on.turn, on.hand);
         heal(c);
         c.mode = c.wrecked || c.v < .4 ? 2 : 0;
-        if (sim && hypot(c.vx, c.vz) + 1 > .3) for (const o of [...sim.list, ...next(c.x, c.z, 24)]) { const hit = bump(c, o, false); if (hit > 3) { damage(c, (hit - 3) * .006, 'traffic'); knockFx(c, hit); } }
+        if (sim && hypot(c.vx, c.vz) + 1 > .3) for (const o of [...sim.list, ...sim.lot, ...next(c.x, c.z, 24)]) { const hit = bump(c, o, false); if (hit > 3) { damage(c, (hit - 3) * .006, 'traffic'); knockFx(c, hit); } }
         if (c.v > 3.5 && d < 120 && !c.soft) { const folk = G.life?.people; if (folk) for (const a of folk.list) if (abs(a.x - c.x) + abs(a.z - c.z) < 6) { const dx = a.x - c.x, dz = a.z - c.z, s = sin(c.h), k = -cos(c.h); if (abs(dx * s + dz * k) < c.hl + .1 && abs(-dx * k + dz * s) < c.hw + .15) folk.shot?.(a, c.vx + dx * .5, c.vz + dz * .5, min(9, c.v * .7)); } }
       }
       for (let j = i - 1; j >= 0; j--) { const o = list[j]; if (o.driven) continue; const hit = bump(c, o, true); if (hit > 3) { damage(c, (hit - 3) * .007, o); damage(o, (hit - 3) * .007, c); knockFx(c, hit); } }

@@ -1,3 +1,5 @@
+import { sidney, erie } from './sidney-plan.js';
+import { osbornPlan } from './osborn-plan.js';
 import { convert } from './maps.js';
 import { cambridge } from './cambridge-plan.js';
 import { seaportStreet } from './seaport-street-plan.js';
@@ -15,6 +17,9 @@ import { bridge } from './boylston-bridge-plan.js';
 import { streets as commonEdges } from './common-edge-plan.js';
 
 const streets = [
+  ['kendall', osbornPlan],
+  ['cambridgeport', sidney],
+  ['cambridgeport', erie],
   ['beacon', cambridge],
   ['seaport', seaportStreet],
   ['seaport', summerStreet],

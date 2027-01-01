@@ -47,5 +47,8 @@
 {"id": "spot-low-garden", "title": "Low sun in the Public Garden", "note": "The pond and footbridge", "k": "backbay", "x": 765, "z": -252, "yaw": -2.409, "time": "low", "pitch": 0.03},
 {"id": "spot-panera", "title": "Broad Street corner", "note": "Brick corner shops by the Greenway", "k": "common", "x": 1130.2, "z": -171.0, "yaw": -2.583, "time": "day", "pitch": 0.08},
 {"id": "spot-market", "title": "Back of the Marketplace", "note": "Faneuil Hall Marketplace from the Greenway", "k": "common", "x": 997.6, "z": -555.1, "yaw": -1.047, "time": "day", "pitch": 0.05},
-{"id": "spot-garage", "title": "Dock Square garage", "note": "Clinton Street by Haymarket", "k": "common", "x": 893.4, "z": -575.6, "yaw": 0.3665, "time": "day", "pitch": 0.1}
+{"id": "spot-garage", "title": "Dock Square garage", "note": "Clinton Street by Haymarket", "k": "common", "x": 893.4, "z": -575.6, "yaw": 0.3665, "time": "day", "pitch": 0.1},
+{"id": "spot-osborn", "title": "Albany at Osborn", "note": "The reactor dome, brick chimney, mill and overhead wires", "k": "kendall", "x": -531.7, "z": 112.6, "yaw": -2.562, "time": "day", "pitch": -0.125},
+{"id": "spot-sidney", "title": "Sidney Street works", "note": "Blue and white works, sheds and brick mills in Cambridgeport", "k": "cambridgeport", "x": 183.7, "z": -42.6, "yaw": -1.222, "time": "day", "pitch": 0.06},
+{"id": "spot-lot", "title": "Sidney Street parking", "note": "Parked cars you can take, light poles and dumpsters", "k": "cambridgeport", "x": 143, "z": 14, "yaw": 1.396, "time": "day", "pitch": 0.02}
 ]

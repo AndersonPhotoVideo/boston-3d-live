@@ -1,6 +1,7 @@
 ﻿import * as T from 'three';
 import * as BGU from '../../vendor/BufferGeometryUtils.js';
 import { lampOf,createProps } from '../props.js';
+import { createParking,loadParking } from '../parking.js';
 import { lifeSteps } from '../life/index.js';
 import { pace } from '../steps.js';
 import { unpack } from './street.js';
@@ -116,7 +117,8 @@ function walks({info:{ways,nodes,stats},data},world,signals) {
 
 export async function streetLife(world,height,mobile,light) {
   const want=new URLSearchParams(location.search).get('life');
-  const [{info},furniture,cars,folk]=await Promise.all([read('furniture'),fetch('data/street-furniture.json').then(r=>r.ok?r.json():null).catch(()=>null),(!want||want==='traffic')&&read('lanes'),(!want||want==='people')&&read('walks')]);
+  const [{info},furniture,lots,cars,folk]=await Promise.all([read('furniture'),fetch('data/street-furniture.json').then(r=>r.ok?r.json():null).catch(()=>null),loadParking(),(!want||want==='traffic')&&read('lanes'),(!want||want==='people')&&read('walks')]);
+  if(lots) furniture.pay=[...furniture.pay,...lots.lots.flatMap(l=>l.pays)];
   const props=createProps(T,BGU,{pieces:[],junctions:[],addObstacle:world.addObstacle,pavementY:(x,z)=>world.pavementY(x,z)},{mobile,street:info,furniture,elevation:height,spatial:true});
   if(info.pits) await pace(props.pits([],null,[],()=>true));
   props.adopt(()=>true);
@@ -124,7 +126,8 @@ export async function streetLife(world,height,mobile,light) {
     const {J,list}=world.junctions[j],{pc,d,t}=list[i];
     return {J,piece:pc,d,t,lamp:clock=>lampOf(axis,clock+off)};
   });
-  const ctx={world,key:'common',height,mobile,props,lanes:cars&&lanes(cars,world,props.signals),walks:folk&&walks(folk,world,props.signals)};
+  const parking=lots&&createParking(T,lots,{mobile,height,skin:props.skin,addObstacle:world.addObstacle});
+  const ctx={world,parking,key:'common',height,mobile,props,lanes:cars&&lanes(cars,world,props.signals),walks:folk&&walks(folk,world,props.signals)};
   const life=await pace(lifeSteps(T,ctx),()=>18);
   world.group.add(props.group);
   light.wire(props.group);
@@ -133,5 +136,13 @@ export async function streetLife(world,height,mobile,light) {
     world.group.add(life.group);
     light.wire(life.group);
   }
-  return {life,props};
+  if(parking) {
+    world.group.add(parking.group);
+    light.wire(parking.group);
+    if(!life?.traffic) {
+      const step=props.update;
+      props.update=(clock,x,z,...more)=>{step(clock,x,z,...more);parking.scene(x,z);};
+    }
+  }
+  return {life,props,parking};
 }

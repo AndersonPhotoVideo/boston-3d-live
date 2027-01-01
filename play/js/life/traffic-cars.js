@@ -8,6 +8,7 @@
 import { PARS_V, PARS_F, SOFT, EDGE, AROUND } from '../contact.js';
 import { microFinish } from '../surfaces.js';
 import { sparse } from '../sight.js';
+import { farShell } from './traffic-far.js';
 
 // Half lengths, widths and axles in metres, as modelled (_tools/traffic_cars/cars.py).
 // base: wheelbase, nose: bumper to front axle, R/track: wheel radius and half track, H: height.
@@ -175,12 +176,13 @@ function carMaterial(T, shared, cabin, privacy) {
           hit = min(hit, boxAt(p, d, vec3(0., belt - .10, uCabin.y - .98), vec3(.70, .12, .16)));   // dashboard
           if (hit < near) { near = hit; c = seat; }
           // The driver: head and shoulders behind the wheel.
+          if (vState.w < .01 || vState.w > .05) {
           vec3 o = (p - vec3(-.37, belt + .20, uCabin.y - .10))/vec3(.085, .125, .10), e = d/vec3(.085, .125, .10);
           float a = dot(e, e), b = dot(o, e), disc = b*b - a*(dot(o, o) - 1.);
           if (disc > 0.) { float h = (-b - sqrt(disc))/a; if (h > 0. && h < near) { near = h; vec3 n = o + e*h; c = (n.y > .35 || n.z > .25 ? vec3(.018, .013, .010) : vec3(.15, .095, .07))*(.35 + horizon)*(.6 + .4*n.y); } }
           o = (p - vec3(-.37, belt - .12, uCabin.y - .08))/vec3(.23, .22, .13); e = d/vec3(.23, .22, .13);
           a = dot(e, e); b = dot(o, e); disc = b*b - a*(dot(o, o) - 1.);
-          if (disc > 0.) { float h = (-b - sqrt(disc))/a; if (h > 0. && h < near) c = vec3(.045, .052, .065)*(.35 + horizon)*(1. + .5*(o + e*h).y); }
+          if (disc > 0.) { float h = (-b - sqrt(disc))/a; if (h > 0. && h < near) c = vec3(.045, .052, .065)*(.35 + horizon)*(1. + .5*(o + e*h).y); } }
         }
         float tint = uPrivacy > .5 && p.z > uCabin.y + .25 ? .28 : .62;
         return c*tint;
@@ -219,6 +221,7 @@ function carMaterial(T, shared, cabin, privacy) {
         carGlow = vec3(1., .46, .05)*lit*(.9 + .6*uNight); }
       else if (vKind == TYRE) { c = vec3(.014); rough = .82; }
       else if (vKind == RIM) { c = vec3(.50, .51, .52); rough = .26; metal = .85; }
+      if (vState.w > .01 && vState.w < .05 && (vKind == HEAD || vKind == TAIL || vKind == DRL || vKind == AMBER)) carGlow *= .04;
       if (vKind == PAINT && vState.w > .05 && vState.w < .5) {
         float y = vLocal.y, z = vLocal.z, look = vState.w, body = smoothstep(1.35, 1.33, abs(z)), check = step(.5, fract(floor(z/.13)*.5 + floor((y - .70)/.09)*.5));
         if (look < .15) { if (y > .70 && y < .88) c = mix(vec3(.75), vec3(.010, .030, .16), body < .5 ? 1. : check); if (y > .60 && y < .635) c = vec3(.80, .46, .03); if (y < .56) c = vec3(.012, .022, .07); }
@@ -294,7 +297,7 @@ function groundMaterial(T, shared) {
         vec2 m = iC.yx + 1.3, lo = -m + min(slip.xy, 0.), hi = m + max(slip.xy, 0.);
         q = mix(lo, hi, c*.5 + .5); gl_Position = lay(at + r*q.x + f*q.y, normalize((modelMatrix*vec4(u, 0.)).xyz), .05); return;
       } else if (what == 1) { q = vec2(c.x*5., (c.y*.5 + .5)*19.); at += r*q.x + f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02; amount.w = (out1(1.) ? 1. : 0.) + (out1(2.) ? 2. : 0.); }
-      else if (what == 2) { q = vec2(c.x*2., (c.y*.5 + .5)*4.); at += r*q.x - f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02; }
+      else if (what == 2) { q = vec2(c.x*2., (c.y*.5 + .5)*4.); at += r*q.x - f*(iC.x - .2 + q.y) + u*.05; off = uNight < .02 || iD.w > 14.5; }
       else {
         bool head = what < 5; float side = what == 3 || what == 5 ? -1. : 1., size = head ? .62 : .42;
         at += r*side*iD.z + u*(head ? iD.x : iD.y) + f*(iC.x - .12)*(head ? 1. : -1.);
@@ -360,7 +363,8 @@ export async function stuntSUV(T,mobile) {
   return new T.Mesh(g,carMaterial(T,{uNight:{value:1}},mobile?null:b.cabin,1))
 }
 
-export function* carSteps(T, { max, mobile }) {
+export function* carSteps(T, { max: most, mobile, lot = 0 }) {
+  const max = most + lot;
   const meshes = yield load();
   yield;
   const group = new T.Group(), shared = { uNight: { value: 0 }, uSun: { value: new T.Vector3(-.6, .6, .3) } };
@@ -381,7 +385,7 @@ export function* carSteps(T, { max, mobile }) {
     return set;
   }
   // Level 0 near, 1 middle, 2 far. Phones never use the near bodies. There are few buses, so theirs stay at middle.
-  const plain = carMaterial(T, shared), shells = [[], [], []], wheels = [], coats = [[], []];
+  const plain = carMaterial(T, shared), shells = [[], [], [], []], wheels = [], coats = [[], []];
   for (let b = 0; b < BODIES.length; b++) {
     const name = BODIES[b].name, inside = carMaterial(T, shared, BODIES[b].cabin, name === 'van' ? 2 : name === 'suv' || name === 'pickup' ? 1 : 0);
     if (!mobile) { shells[0][b] = add(meshes[name + '_0'], max, inside, name + ' near'); yield; }
@@ -389,6 +393,7 @@ export function* carSteps(T, { max, mobile }) {
     yield;
     shells[2][b] = b === BUS && !mobile ? shells[1][b] : add(withWheels(meshes[name + '_2'], meshes.wheel_2, BODIES[b]), max, plain, name + ' far');
     yield;
+    if (lot && b !== BUS) { shells[3][b] = add(farShell(BODIES[b]), lot, plain, name + ' farthest'); yield; }
   }
   if (!mobile) wheels[0] = add(meshes.wheel_0, max * 4, plain, 'wheels near');
   wheels[1] = add(meshes.wheel_1, max * 4, plain, 'wheels middle');
@@ -406,8 +411,8 @@ export function* carSteps(T, { max, mobile }) {
   const pools = new T.Mesh(pool, spread); pools.name = 'Traffic: light on the road'; pools.frustumCulled = false; pools.renderOrder = .9; pools.receiveShadow = true; pools.matrixAutoUpdate = false; pools.visible = false;
   group.add(pools); group.add(ground);
 
-  const level = new Int8Array(max).fill(-1), since = new Float64Array(max).fill(-1), colour = new Float32Array(max * 3), ball = new T.Sphere();
-  const steps = mobile ? [0, 30] : [25, 72];
+  const none = [], level = new Int8Array(max).fill(-1), since = new Float64Array(max).fill(-1), colour = new Float32Array(max * 3), ball = new T.Sphere();
+  const steps = mobile ? [0, 30] : [25, 72], stand = mobile ? [0, 9, 26] : [10, 30, 95];
   // Into set s at its next place: axes r, u, b, place p, then paint and state.
   function put(s, rx, ry, rz, ux, uy, uz, bx, by, bz, x, y, z, i, fade, stop, l, r, type) {
     const a = s.a, o = s.n++ * STRIDE;
@@ -421,11 +426,11 @@ export function* carSteps(T, { max, mobile }) {
     const shade = c.paint ? 1 : .92 + (c.tint * 97 % 1) * .16;
     for (let i = 0; i < 3; i++) colour[c.id * 3 + i] = p[i] * shade;
   }
-  function draw(cars, camera, frustum, clock, sun) {
+  function draw(cars, camera, frustum, clock, sun, parked = none) {
     for (let i = 0; i < sets.length; i++) sets[i].n = 0;
     let shadows = 0; const eye = camera.position;
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i], id = c.id, k = KINDS[c.kind], b = BODIES[k.body];
+    for (let i = 0; i < cars.length + parked.length; i++) {
+      const c = cars[i] || parked[i - cars.length], id = c.id, k = KINDS[c.kind], b = BODIES[k.body];
       if (since[id] !== c.born) dress(c);
       // Ground frame: forward f (up or down the hill), right r, up u. c.y is the road under the front axle.
       const s = Math.sin(c.h), w = Math.cos(c.h), run = 1 / Math.hypot(1, c.pitch), fx = s * run, fy = c.pitch * run, fz = -w * run;
@@ -435,9 +440,9 @@ export function* carSteps(T, { max, mobile }) {
       let rx = w, ry = 0, rz = s, ux = -s * fy, uy = run, uz = w * fy;   // r x f, with r = (w, 0, s)
       if (tip) { const ct = Math.cos(tip), st = Math.sin(tip), a = ux, b = uy, d = uz; ux = a * ct - w * st; uy = b * ct; uz = d * ct - s * st; rx = w * ct + a * st; ry = b * st; rz = s * ct + d * st; }
       const d = Math.hypot(x - eye.x, y + 1 - eye.y, z - eye.z); let l = level[id];
-      l = level[id] = d < steps[0] - (l === 0 ? -2 : 0) ? 0 : d < steps[1] + (l === 1 || l === 0 ? 5 : 0) || c.torn && d < 110 ? 1 : 2;
+      l = level[id] = c.lot ? d < stand[0] + (l === 0) ? 0 : d < stand[1] + (l === 1 ? 2 : 0) ? 1 : d < stand[2] + (l === 2 ? 5 : 0) ? 2 : 3 : d < steps[0] - (l === 0 ? -2 : 0) ? 0 : d < steps[1] + (l === 1 || l === 0 ? 5 : 0) || c.torn && d < 110 ? 1 : 2;
       const on = (clock * 1.45 + id * .37) % 1 < .52, left = on && (c.hazard || c.blink < 0) ? 1 : 0, right = on && (c.hazard || c.blink > 0) ? 1 : 0;
-      const stop = c.brake ? 1 : 0, type = c.kind === TAXI ? 1 : c.kind === BUS ? 2 : c.livery || 0, tint = id * 3, fade = c.mode ? c.fade + 2 : c.fade;
+      const stop = c.brake ? 1 : 0, type = c.lot ? .02 : c.kind === TAXI ? 1 : c.kind === BUS ? 2 : c.livery || 0, tint = id * 3, fade = c.mode ? c.fade + 2 : c.fade;
       // The body leans and dips on its springs; the wheels stay on the road.
       const p = -c.dive, cp = Math.cos(p), sp = Math.sin(p), cq = Math.cos(c.roll), sq = Math.sin(c.roll);
       const Fx = fx * cp + ux * sp, Fy = fy * cp + uy * sp, Fz = fz * cp + uz * sp, Ux = ux * cp - fx * sp, Uy = uy * cp - fy * sp, Uz = uz * cp - fz * sp;
@@ -456,7 +461,7 @@ export function* carSteps(T, { max, mobile }) {
       }
       const o = shadows++ * 20;
       under[o] = c.x; under[o + 1] = tip || high ? c.floorY ?? y - high : y; under[o + 2] = z; under[o + 3] = fade; under[o + 4] = fx; under[o + 5] = fy; under[o + 6] = fz; under[o + 7] = sun(c);
-      under[o + 8] = k.hl; under[o + 9] = k.hw; under[o + 10] = k.H; under[o + 11] = stop; under[o + 12] = k.lamp[0]; under[o + 13] = k.lamp[1]; under[o + 14] = k.lamp[2]; under[o + 15] = c.torn ? c.torn.lamps : 0;
+      under[o + 8] = k.hl; under[o + 9] = k.hw; under[o + 10] = k.H; under[o + 11] = stop; under[o + 12] = k.lamp[0]; under[o + 13] = k.lamp[1]; under[o + 14] = k.lamp[2]; under[o + 15] = c.lot ? 15 : c.torn ? c.torn.lamps : 0;
       under[o + 16] = b.hl - b.nose; under[o + 17] = b.hl - b.nose - b.base; under[o + 18] = b.track; under[o + 19] = Math.max(0, high) + Math.abs(Math.sin(tip)) * k.hw;
     }
     for (let i = 0; i < sets.length; i++) { const s = sets[i]; s.g.instanceCount = s.n; if (s.n) send(s.buffer, s.n * STRIDE); }
