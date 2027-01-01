@@ -4,6 +4,7 @@ import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { MAPS, convert } from './maps.js';
 import { rng } from './kit.js';
 import { RAMP, toST } from '../zakim-ramp.js';
+import { roadDeck } from '../surfaces.js';
 import { built } from './flyovers.js';
 import { deck } from './decks.js';
 
@@ -160,7 +161,7 @@ export async function createHighways(T, scene, { mobile, wire }) {
   const data = await fetch('data/highways.json').then(r => { if (!r.ok) throw new Error('highways.json'); return r.json(); });
   const root = new T.Group();
   root.name = 'Highways';
-  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
+  const mat = roadDeck(T, new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 }), ASPHALT);
   const deckG = GB(T), markG = GB(T), pierG = GB(T);
   const asphalt = rgb(T, ASPHALT), girder = rgb(T, GIRDER), pier = rgb(T, PIER);
   const rand = rng(5291);

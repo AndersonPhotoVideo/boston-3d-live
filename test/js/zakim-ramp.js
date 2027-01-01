@@ -3,6 +3,7 @@ import { FLY } from './aerial/flyover-data.js';
 import { hole as opened } from './crest.js';
 import { MAPS } from './aerial/maps.js';
 import { LINING, lining, tunnelMaterial } from './aerial/tunnel-look.js';
+import { roadDeck } from './surfaces.js';
 
 // South approach of the Zakim Bridge and the north portal of the O'Neill Tunnel (I-93).
 //
@@ -204,7 +205,7 @@ export function zakimRamp(group, world) {
   if (through) solid.quad(at(portal + .6, t0, floor - .02), at(portal + .6, t1, floor - .02), at(portal - 16, t1, floor - .02), at(portal - 16, t0, floor - .02), UP, ASPHALT);
   if (through) solid.quad(at(p0, t0 + 1.2, roof), at(p0, t0 + 1.2, floor), at(p1, t0 + 1.2, floor), at(p1, t0 + 1.2, roof), EAST, CONCRETE);
 
-  const std = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
+  const std = roadDeck(T, new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 }), ASPHALT);
   const ramp = new T.Mesh(solid.geometry(), std);
   ramp.name = 'I-93 south ramp';
   ramp.castShadow = ramp.receiveShadow = true;

@@ -3,6 +3,7 @@
 import { bakeSteps, mineralTexture, microTexture } from './materials.js';
 import { finish } from './steps.js';
 import { stoneTexture, PATH_PARS, path } from './tiles/path-ground.js';
+import { roadTexture, ROAD_PARS, road } from './tiles/asphalt.js';
 import { UNPACK, UNPACK_PARS } from './pack.js';
 
 export const SURF = {
@@ -30,7 +31,7 @@ const RELIEF = knob('relief', 1, 0, 4);
 export const TUNING = {
   reliefBrick: knob('reliefBrick', RELIEF, 0, 4), reliefStone: knob('reliefStone', RELIEF, 0, 4),
   texScale: knob('texScale', 1, 0.5, 2), gleam: PHONE ? 0 : knob('gleam', 0, 0, 3),
-  edge: knob('edge', 1, 0, 3), crevice: knob('crevice', 1, 0, 3), pom: PHONE ? 0 : knob('pom', 1, 0, 3), grime: knob('grime', 1, 0, 3), micro: knob('micro', PHONE ? 0 : 1, 0, 3),
+  edge: knob('edge', 1, 0, 3), crevice: knob('crevice', 1, 0, 3), pom: PHONE ? 0 : knob('pom', 1, 0, 3), grime: knob('grime', 1, 0, 3), micro: knob('micro', PHONE ? 0 : 1, 0, 3), grit: knob('grit', 1, 0, 3),
 };
 
 const MICRO_ROWS = {
@@ -48,7 +49,7 @@ for (const [k, row] of Object.entries(MICRO_ROWS)) microRows.set(row, k * 8);
 export const SURF_U = {
   uMicro: { value: null }, uMicroRow: { value: microRows }, uPore: { value: 0 }, uFine: { value: TUNING.micro },
   uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null }, uShared: { value: null },
-  uMineral: { value: null }, uStones: { value: null }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uLate: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
+  uMineral: { value: null }, uStones: { value: null }, uRoad: { value: null }, uGrit: { value: TUNING.grit }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uLate: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
   uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
   uCarve: { value: [TUNING.edge, TUNING.crevice, TUNING.pom, TUNING.grime] },
@@ -653,7 +654,7 @@ const MICRO = (when, dry) => /* glsl */`
 
 const GROUND = /* glsl */`
     float crevice = 1.0;
-    vec2 q = k == 5 ? sCity : p;
+    vec2 q = k == 5 ? sCity : p, roadX = dFdx(p), roadY = dFdy(p);
     vec2 drift=texture2D(uMineral,mat2(.0043,.0031,-.0031,.0043)*q).rg-.5;
     vec2 wide = texture2D(uMineral, q*.036+.34+(k == 6 ? drift.xx * vec2(1.0, 0.6) : drift)*.15).rg;
     // ROOT CAUSE of the grainy white glare on wet roads: drift is built from the mineral texture's R and G channels, and
@@ -707,17 +708,7 @@ const GROUND = /* glsl */`
       sHeight = 0.0014 * mottle;
       sSlope = slope * 0.28 * (1.0 - smoothstep(0.0, 0.5, puddle));
       #ifdef BOSTON_ROAD
-        vec2 rx = dFdx(p) * 1.25, ry = dFdy(p) * 1.25;
-        float pickAt = textureGrad(uMineral, p * 0.061 + 0.23, rx * 0.0488, ry * 0.0488).r * 9.0, turnAt = floor(pickAt);
-        sSpot = vec4(fract(sin(vec2(5.3, 9.1) * turnAt) * 37.7), fract(sin(vec2(5.3, 9.1) * (turnAt + 1.0)) * 37.7));
-        sShift = pickAt - turnAt;
-        vec4 bit = sStones(p * 1.25, rx * 1.5, ry * 1.5);
-        float shownBit = (1.0 - smoothstep(0.0025, 0.011, footprint)) * (1.0 - 0.85 * puddle);
-        float risen = smoothstep(0.30, 0.58, bit.r + 0.3 * mottle);
-        vec3 mineralBit = mix(vec3(1.22, 1.2, 1.16), mix(vec3(1.75, 1.66, 1.5), vec3(1.5, 1.56, 1.66), step(0.5, fract(bit.g * 7.0))), smoothstep(0.55, 0.95, bit.g));
-        c *= mix(vec3(1.0), mix(vec3(0.74), mineralBit, risen), 0.85 * shownBit);
-        sSlope += (bit.ba - 0.5) * 1.1 * shownBit * (1.0 - 0.6 * smoothstep(0.0012, 0.004, footprint)) * (1.0 - smoothstep(0.0, 0.5, puddle));
-      #endif
+${road(PHONE)}      #endif
     }
     #if defined(BOSTON_KERB) && defined(USE_COLOR)
     if (k == 7) {
@@ -1237,6 +1228,7 @@ function init(THREE) {
   if (!SURF_U.uMineral.value) SURF_U.uMineral.value = mineralTexture(THREE);
   if (!SURF_U.uMicro.value) { const t = SURF_U.uMicro.value = microTexture(THREE); t.anisotropy = PHONE ? 2 : 8; SURF_U.uPore.value = t.userData.pore; }
   if (!SURF_U.uStones.value) SURF_U.uStones.value = stoneTexture(THREE, PHONE);
+  if (!SURF_U.uRoad.value) SURF_U.uRoad.value = roadTexture(THREE, PHONE);
   if (!SURF_U.uAOBox.value) SURF_U.uAOBox.value = new THREE.Vector4(0, 0, 1, 1);
   if (!SURF_U.uShared.value) SURF_U.uShared.value = new THREE.Matrix3();
 }
@@ -1257,7 +1249,7 @@ export function applySurface(THREE, mat, kind) {
     + (TUNING.pom > 0 && (attr || kind === SURF.PAVING) ? '#define BOSTON_POM\n' : '')
     + (TUNING.grime > 0 ? '#define BOSTON_GRIME ' + (PHONE ? 1 : 2) + '\n' : '')
     + (TUNING.micro > 0 ? '#define BOSTON_MICRO ' + (PHONE ? 1 : 2) + '\n' : '')
-    + (kind === SURF.GRANITE ? '#define BOSTON_KERB\n' : '') + (kind === SURF.GRAVEL ? '#define BOSTON_PATH\n' + PATH_PARS : '') + (kind === SURF.ASPHALT ? '#define BOSTON_ROAD\n' + PATH_PARS : '');
+    + (kind === SURF.GRANITE ? '#define BOSTON_KERB\n' : '') + (kind === SURF.GRAVEL ? '#define BOSTON_PATH\n' + PATH_PARS : '') + (kind === SURF.ASPHALT || kind === 'attr' ? '#define BOSTON_ROAD\n' + ROAD_PARS : '');
   mat.onBeforeCompile = sh => {
     const gleam = (gleamOn() ? '#define BOSTON_GLEAM\n' : '') + carve;
     Object.assign(sh.uniforms, SURF_U);
@@ -1291,7 +1283,7 @@ export function applySurface(THREE, mat, kind) {
       .replace('#include <aomap_fragment>', INDIRECT)
       .replace('#include <opaque_fragment>', PHONE ? '#include <opaque_fragment>' : SHEEN);
   };
-  mat.customProgramCacheKey = () => 'boston-surface-6-' + kind + (gleamOn() ? '-g' : '');
+  mat.customProgramCacheKey = () => 'boston-surface-7-' + kind + (gleamOn() ? '-g' : '');
   mat.needsUpdate = true;
   mat.unpacks = attr;
   return mat;
@@ -1351,6 +1343,41 @@ export function microFinish(THREE, mat, { scale = 2, slope = .1, tone = .06, rou
       .replace('#include <normal_fragment_maps>', FINISH_N);
   };
   mat.customProgramCacheKey = () => key + '|micro|' + where;
+  return mat;
+}
+
+export function roadDeck(THREE, mat, color) {
+  init(THREE);
+  const tone = { value: new THREE.Color(color) };
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uRoad: SURF_U.uRoad, uGrit: SURF_U.uGrit, uMineral: SURF_U.uMineral, uDeckTone: tone });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDeck;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDeck = vec3(position.x, normal.y, position.z);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDeck;\nuniform sampler2D uMineral;\nuniform vec3 uDeckTone;\n' + ROAD_PARS)
+      .replace('#include <color_fragment>', `vec2 p = vDeck.xz, roadX = dFdx(p), roadY = dFdy(p), sSlope = vec2(0.0);
+      float sRough = roughness;
+      #include <color_fragment>
+      #ifdef USE_COLOR
+        vec3 apart = abs(vColor.rgb - uDeckTone);
+      #else
+        vec3 apart = vec3(0.0);
+      #endif
+      if (vDeck.y > 0.7 && max(apart.r, max(apart.g, apart.b)) < 0.012) {
+        vec3 c = diffuseColor.rgb;
+        float puddle = 0.0, repair = 0.0, mottle = 0.0;
+        ${road(PHONE)}
+        diffuseColor.rgb = c;
+      }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + sRough - roughness, 0.045, 1.0);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+        float det = dot(px, r1);
+        vec3 lean = sign(det) * (dot(sSlope, roadX) * r1 + dot(sSlope, roadY) * r2);
+        normal = normalize(abs(det) * normal - lean + normal * 1e-12);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'boston-road-deck';
   return mat;
 }
 

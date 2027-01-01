@@ -1,6 +1,7 @@
 import { bandstandSolids } from './aerial/bandstand.js';
 import * as T from 'three';
 import {zakimRamp,prepareRamp} from './zakim-ramp.js';
+import {roadDeck} from './surfaces.js';
 export {prepareRamp};
 import {onTod} from './night.js';
 
@@ -44,12 +45,12 @@ export function zakim(group,world){
   const deck=14.5,granite=0xd7d6d0,iron=0x414b50,steel=0x77838a,cable=0xd8d6cb;
   const run=(a,b,width,thickness,color)=>beam(P(...a),P(...b),width,thickness,color);
   // Deck frames need a fixed local up, unlike inclined round stays.
-  const strip=(u,v,t,y,w,h,col)=>{
-    const m=new T.Mesh(new T.BoxGeometry(w,h,v-u),new T.MeshStandardMaterial({color:col,roughness:.77}));
+  const strip=(u,v,t,y,w,h,col,mat=new T.MeshStandardMaterial({color:col,roughness:.77}))=>{
+    const m=new T.Mesh(new T.BoxGeometry(w,h,v-u),mat);
     m.position.copy(P((u+v)*.5,t,y));m.rotation.y=.704;m.castShadow=m.receiveShadow=true;group.add(m);
   };
   strip(south,north,5,deck-1.06,183*.3048,2.12,steel);
-  strip(south,north,5,deck+.06,55.1,.14,0x44474a);
+  strip(south,north,5,deck+.06,55.1,.14,0x44474a,roadDeck(T,new T.MeshStandardMaterial({color:0x44474a,roughness:.77}),0x44474a));
   const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.704);
   const mark = (s,t,length,c) => add('beam',P(s,t,deck+.15),turn,new T.Vector3(.17,.025,length),c);
   for(const t of [-20,-2,2,20,24,31.4])mark((north+south)/2,t,north-south,Math.abs(t)===2?0xe6bd68:0xe1ddd0);
