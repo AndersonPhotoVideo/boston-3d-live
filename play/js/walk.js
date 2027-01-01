@@ -1072,7 +1072,8 @@ function update(dt,force=false,soft=false){
   dissolve.warmUp(post.compile,renderer.info.programs);
   }
   if(city.one){
-    city.grass(x,z,high,driving);
+    const shot=camera.position,apart=Math.hypot(shot.x-x,shot.z-z)>14;
+    city.grass(apart?shot.x:x,apart?shot.z:z,high,apart?null:driving);
     props.setReach(driving?(mobile?1.2:1.5):1);
     props.update(clock,x,z,refresh,high,camera,above);
   }

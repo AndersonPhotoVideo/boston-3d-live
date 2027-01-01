@@ -36,7 +36,7 @@ function gardenBeds(districts) {
         const [x,z]=convert(key,'common',p[0],p[2]),[x1,z1]=convert(key,'common',p[3],p[5]),[x2,z2]=convert(key,'common',p[9],p[11]);
         const u=x1-x,v=z1-z,s=x2-x,t=z2-z,det=u*t-v*s;
         if(Math.abs(det)<1e-5) continue;
-        const q={x,z,p,gaps,u:u/det,v:v/det,s:s/det,t:t/det,edge:.13/Math.hypot(u,v),inset:.2/Math.hypot(s,t)};
+        const q={x,z,p,gaps,u:u/det,v:v/det,s:s/det,t:t/det,edge:.02/Math.hypot(u,v),inset:.04/Math.hypot(s,t)};
         const a=Math.min(x,x1,x2,x1+s),b=Math.min(z,z1,z2,z1+t),c=Math.max(x,x1,x2,x1+s),d=Math.max(z,z1,z2,z1+t);
         bed.x=Math.min(bed.x,a);bed.z=Math.min(bed.z,b);right=Math.max(right,c);bottom=Math.max(bottom,d);
         for(let i=Math.floor(a/8);i<=Math.floor(c/8);i++)for(let j=Math.floor(b/8);j<=Math.floor(d/8);j++) {

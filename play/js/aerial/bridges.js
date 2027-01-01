@@ -11,7 +11,7 @@ import { Kit, createMaterials, SURF, circle } from './kit.js';
 import { SURF_U } from '../surfaces.js';
 import { onTod } from '../night.js';
 import { MAPS, convert, out, within } from './maps.js';
-import { LONG, HARV, axis, deck } from './decks.js';
+import { LONG, HARV, PARAPETS, axis, deck, edge } from './decks.js';
 import { surfaces } from './flyovers.js';
 
 const UP = .15;      // the kit stands everything on the pavement, this far up; heights here are above the street
@@ -185,21 +185,27 @@ export function createBridges(T, { mobile, light }) {
       Q.post(a, 0, 3, 31.6, -1, y(a) - 1, GRANITE, SURF.ASHLAR); nose(Q, a, 3, 15.7, 17.6, -1, y(a) + 1.3);
       A.ramps.forEach((R, side) => {
         for (let i = 1; i < R.length; i++) {
-          const p = R[i - 1], q = R[i], d = axis(p, q), Z = pen(body, d), l = d.L, g = p[2], w = q[2];
-          const o = i === 1 ? -1.3 : 0, low = side && i === R.length - 1;
-          Z.quad([o, -g, p[3] + o * .01], [o, g, p[3] + o * .01], [l, w, q[3]], [l, -w, q[3]], [0, 1, 0], ROAD, SURF.ASPHALT);
-          for (const k of [-1, 1]) {
-            if (q[3] < .05 && p[3] < .5) continue;
-            const f = low && k * d.v[1] < 0 ? .2 : 1, wide = g + (w - g) * f, rise = p[3] + (q[3] - p[3]) * f;
-            Z.bar([0, k * (g - .18), p[3] + .5], [l * f, k * (wide - .18), rise + .5], .36, 1, GRANITE, SURF.ASHLAR);
-            if (f < 1) body.poly([[l * f, k * wide], [l * f + 4.8, k * (wide + 2.4)], [l, k * w]].map(([s, t], j) => { const [e, n] = d.at(s, t); return [e, A.apron[j][2] - .15, n]; }), ROAD, SURF.ASPHALT, [0, 1, 0]);
-            const open = i < 3;                          // clear of the lanes of Storrow Drive
-            Z.quad([0, k * g, open ? p[3] - 1 : -.3], [l, k * w, open ? q[3] - 1 : -.3], [l, k * w, q[3]], [0, k * g, p[3]], [0, 0, k], open ? STEEL : GRANITE, open ? 0 : SURF.ASHLAR);
-          }
-          if (i < 3) Z.quad([0, -g, p[3] - 1], [0, g, p[3] - 1], [l, w, q[3] - 1], [l, -w, q[3] - 1], [0, -1, 0], '#2b2e2d');
-          if (i === 3) { Z.quad([0, -g, -.3], [0, g, -.3], [0, g, p[3]], [0, -g, p[3]], [-1, 0, 0], GRANITE, SURF.ASHLAR); }
+          const p = R[i - 1], q = R[i], d = axis(p, q), Z = pen(body, d), g = p[2], l = d.L, open = i < 3, lie = ([e, n, y], drop = 0) => [...d.to(e, n), y - drop];
+          const [a, b, c, e] = [edge(side, -1, i - 1), edge(side, 1, i - 1), edge(side, 1, i), edge(side, -1, i)].map(v => lie(v)), under = v => [v[0], v[1], v[2] - 1], foot = v => [v[0], v[1], -.3];
+          if (i === 1) { a[0] = b[0] = -1.3; a[2] = b[2] = p[3] - .013; }
+          Z.quad(a, b, c, e, [0, 1, 0], ROAD, SURF.ASPHALT);
+          for (const [k, v, w] of [[-1, a, e], [1, b, c]]) if (q[3] >= .05 || p[3] >= .5) Z.quad(open ? under(v) : foot(v), open ? under(w) : foot(w), w, v, [0, 0, k], open ? STEEL : GRANITE, open ? 0 : SURF.ASHLAR);
+          if (open) Z.quad(under(a), under(b), under(c), under(e), [0, -1, 0], '#2b2e2d');
+          if (i === 3) Z.quad([0, -g, -.3], [0, g, -.3], [0, g, p[3]], [0, -g, p[3]], [-1, 0, 0], GRANITE, SURF.ASHLAR);
         }
       });
+      for (const o of PARAPETS) {
+        const d = axis(...o.mid), Z = pen(body, d), lie = ([e, n, y], up) => [...d.to(e, n), y + up], [a0, b0, a1, b1] = [...o.out, ...o.back], g = Math.sign(d.to(...a0)[1]), top = o.mid[1][2] + 1.24;
+        Z.quad(lie(a0, 1), lie(a1, 1), lie(b1, 1), lie(b0, 1), [0, 1, 0], GRANITE, SURF.ASHLAR);
+        for (const [a, b, s] of [[a0, b0, g], [a1, b1, -g]]) Z.quad(lie(a, 0), lie(b, 0), lie(b, 1), lie(a, 1), [0, 0, s], GRANITE, SURF.ASHLAR);
+        if (!o.last) continue;
+        Z.post(d.L, 0, .78, .78, -.3, top, GRANITE, SURF.ASHLAR);
+        Z.post(d.L, 0, .98, .98, top, top + .16, GRANITE, SURF.GRANITE);
+        if (o.cut) {
+          const R = A.ramps[o.side], q = R.at(-1), Y = axis(R.at(-2), q), f = Y.to(...b0);
+          body.poly([f, [f[0] + 4.8, f[1] + o.k * 2.4], [Y.L, o.k * q[2]]].map(([x, t], j) => { const [e, n] = Y.at(x, t); return [e, A.apron[j][2] - .15, n]; }), ROAD, SURF.ASPHALT, [0, 1, 0]);
+        }
+      }
       for (let i = 1; i < A.track.length; i++) {          // the Red Line on its own steel viaduct into the station
         const d = axis(A.track[i - 1], A.track[i]), Z = pen(body, d), w = 2.75, H = 6.2;
         Z.quad([0, -w, H], [0, w, H], [d.L, w, H], [d.L, -w, H], [0, 1, 0], '#55504a', SURF.GRAVEL); Z.quad([0, -w, H - .9], [0, w, H - .9], [d.L, w, H - .9], [d.L, -w, H - .9], [0, -1, 0], '#2b2e2d');

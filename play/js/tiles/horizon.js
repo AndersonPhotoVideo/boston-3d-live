@@ -6,7 +6,7 @@ import { createBridges } from '../aerial/bridges.js';
 import { createFlyovers } from '../aerial/flyover-mesh.js';
 import { carry,deck,bridged } from '../aerial/decks.js';
 import { carried,replaced,surfaces,top } from '../aerial/flyovers.js';
-import { planOverpasses,buildOverpasses } from '../overpasses.js';
+import { planOverpasses,buildOverpasses,across } from '../overpasses.js';
 import { mapData } from '../aerial/stitch.js';
 import { convert,KEYS } from '../aerial/maps.js';
 import { zakim,prepareRamp } from '../river-parks.js';
@@ -22,8 +22,23 @@ const materials=()=>{
   return {road:applySurface(T,mat(0x4d4c4a,.9),SURF.ASPHALT),kerb:applySurface(T,mat(0x9a978f,.75),SURF.GRANITE),yellow:wetPaint(mat(0xd9a520,.7))};
 };
 
+function balustrades([x0,z0,x1,z1],deck) {
+  const list=[],n=12,length=Math.hypot(x1-x0,z1-z0),half=2.18,u=(x1-x0)/length,v=(z1-z0)/length;
+  const height=t=>deck(x0+(x1-x0)*Math.min(.999,Math.max(.001,t)),z0+(z1-z0)*Math.min(.999,Math.max(.001,t)));
+  for(const side of [-half,half]) for(let i=0;i<n;i++) {
+    const [[a,p],[b,q]]=[i/n,(i+1)/n].map(t=>[[x0+(x1-x0)*t-v*side,z0+(z1-z0)*t+u*side],height(t)]);
+    list.push({a,b,lo0:p-.4,lo1:q-.4,hi0:p+1.1,hi1:q+1.1,half:.06});
+  }
+  return list;
+}
+
+function plate(key,height,a,b) {
+  const end=p=>{const [x,z]=convert(key,'common',p.x,p.z);return {x,z,hwL:p.hwL,hwR:p.hwR,h:p.h+height(p.x,p.z)};},[p,q]=[end(a),end(b)];
+  return {key,a:p,b:q,ha:p.h,hb:q.h};
+}
+
 export async function elevated(scene,light,mobile,connected=false) {
-  const local=[],mats=materials();
+  const local=[],plates=[],mats=materials();
   const districts=['backbay','beacon','zakim','eastcambridge'];
   for(const key of districts) {
     const data=await mapData(key),group=localGroup(key),height=terrain(key);
@@ -33,6 +48,7 @@ export async function elevated(scene,light,mobile,connected=false) {
       if(i>=0) {
         const gardenBridge=data.roads.splice(i,1)[0][4];
         finish(waterfront(world,{gardenBridge,lamps:[],roads:[],river:[],water:[],parks:[],meta:{}},group));
+        world.guards=balustrades(gardenBridge,world.pavementY);
       }
     }
     if(key==='zakim') {
@@ -47,11 +63,22 @@ export async function elevated(scene,light,mobile,connected=false) {
       return owner===key||!districts.includes(owner);
     });
     world.overpass=plan;
-    const over=buildOverpasses(T,world,group,{mobile});
+    plates.push(...plan.ways.filter(w=>!w.absorbed).flatMap(w=>w.pts.slice(1).map((b,i)=>[w.pts[i],b])).filter(([a,b])=>a.h>.06||b.h>.06).map(s=>plate(key,height,...s)));
+    local.push({key,world,height,group});
+  }
+  for(const {key,world,height,group} of local) {
+    const beyond=(x,z,inset)=>{
+      const [e,s]=convert(key,'common',x,z),found=[];
+      for(const p of plates) if(p.key!==key&&Math.abs(p.a.x-e)<9&&Math.abs(p.a.z-s)<9) {
+        const h=across(p,e,s,inset);
+        if(h!==null) found.push(h-height(x,z));
+      }
+      return found;
+    };
+    const over=buildOverpasses(T,world,group,{mobile,beyond});
     if(over&&height!==flat) drape(over.group,height);
     light.wire(group);
     scene.add(group);
-    local.push({key,world,height});
   }
   function level(x,z,ground,ref,yaw) {
     const river=deck(x,z);
