@@ -1,6 +1,6 @@
-import { beam, rng } from './kit.js';
+import { SURF, rng } from './kit.js';
 import { write, poster } from './cambridge-parts.js';
-import { district, rect } from './west-parts.js';
+import { bar as beam, district, rect } from './west-parts.js';
 import { boylston, cobras } from './fenway-boylston-plan.js';
 import { NORTH_EAST, NORTH_WEST } from './fenway-boylston-north.js';
 import { SOUTH_EAST, SOUTH_WEST } from './fenway-boylston-south.js';
@@ -44,8 +44,8 @@ const SIGNS = [
 
 const POLE = '#a9a69d';
 function cobra({ k, s, glow }, p, i) {
-  const d = -p.s, h = 8.9; k.cyl(p.x, p.z, .17, .09, 0, h, POLE, { seg: 8, cap: false }); k.cyl(p.x, p.z, .24, .22, 0, .5, '#8f8c84', { seg: 8 });
-  const at = (o, y) => [p.x, y, p.z + d * o]; beam(k, at(0, h - .1), at(.9, h + .45), .09, '#9ba0a1'); beam(k, at(.9, h + .45), at(2.5, h + .55), .08, '#9ba0a1'); k.box(p.x, p.z + d * 2.85, .3, .8, h + .42, h + .6, '#8d9394'); k.box(p.x, p.z + d * 2.9, .24, .5, h + .36, h + .42, '#f3ead2'); glow.push([p.x, h + .36, p.z + d * 2.9, '#ffdba6']);
+  const d = -p.s, h = 8.9; k.cyl(p.x, p.z, .17, .09, 0, h, POLE, { seg: 8, cap: false, finish: SURF.IRON }); k.cyl(p.x, p.z, .24, .22, 0, .5, '#8f8c84', { seg: 8, finish: SURF.CONCRETE });
+  const at = (o, y) => [p.x, y, p.z + d * o]; beam(k, at(0, h - .1), at(.9, h + .45), .09, '#9ba0a1'); beam(k, at(.9, h + .45), at(2.5, h + .55), .08, '#9ba0a1'); k.box(p.x, p.z + d * 2.85, .3, .8, h + .42, h + .6, '#8d9394', { finish: SURF.IRON }); k.box(p.x, p.z + d * 2.9, .24, .5, h + .36, h + .42, '#f3ead2'); glow.push([p.x, h + .36, p.z + d * 2.9, '#ffdba6']);
   if (i % 2) return; const f = { u: [0, d], n: [-d, 0], at: (t, o, y) => [p.x - d * o, y, p.z + d * (.18 + t)] }; for (const y of [4.55, 6.6]) beam(k, at(0, y), at(1.02, y), .035, '#6d7273'); s.on(f, 'sox', .44, .01, 5.57, .88); s.on(f, 'sox', .44, -.01, 5.57, .88, true);
 }
 const draw = (list, x0, x1) => F => { for (const f of list) f(F); if (!F.far) cobras.forEach((p, i) => p.x >= x0 && p.x < x1 && cobra(F, p, i)); };

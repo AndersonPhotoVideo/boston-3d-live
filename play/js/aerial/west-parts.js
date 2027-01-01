@@ -1,4 +1,4 @@
-import { SURF, rng } from './kit.js';
+import { SURF, beam, rng } from './kit.js';
 import { frame, tone, quad, slab, atlas, sheet, swing, streetStretch } from './cambridge-parts.js';
 import { Glasshouse } from './glasshouse.js';
 
@@ -23,7 +23,7 @@ export function openings(k, f, { t0 = 0, t1 = f.L, y0, y1, cols, rows, wall, fin
       if (other === true) continue;
       if (typeof other === 'string') { quad(k, [P(a, out - .05, c), P(b, out - .05, c), P(b, out - .05, d), P(a, out - .05, d)], [tone(k, other)], n, finish); continue; }
       const o = near ? out - set : out - .015, w = Math.max(1, Math.round((b - a) / bay)), h = Math.max(1, Math.round((d - c) / tall));
-      k.wall(f.p(a, o), f.p(b, o), c, d, { wall: trim, glass, refl, bay: (b - a) / w, floor: (d - c) / h, win: [1 - .11 * w / (b - a), 1 - .11 * h / (d - c)], recess: near ? .03 : .14, bars: [0, 0], ...other }, 0, 3 + i + j * 5);
+      k.wall(f.p(a, o), f.p(b, o), c, d, { wall: trim, finish: SURF.PAINT, glass, refl, bay: (b - a) / w, floor: (d - c) / h, win: [1 - .11 * w / (b - a), 1 - .11 * h / (d - c)], recess: near ? .03 : .14, bars: [0, 0], ...other }, 0, 3 + i + j * 5);
       if (!near) continue;
       quad(k, [P(a, o, c), P(a, out, c), P(a, out, d), P(a, o, d)], [dark, side, side, dark], [f.u[0], 0, f.u[1]], finish);
       quad(k, [P(b, out, c), P(b, o, c), P(b, o, d), P(b, out, d)], [side, dark, dark, side], [-f.u[0], 0, -f.u[1]], finish);
@@ -39,33 +39,43 @@ export function openings(k, f, { t0 = 0, t1 = f.L, y0, y1, cols, rows, wall, fin
 
 export function lean(k, f, t0, t1, y0, y1, deep, way, colour, glass) {
   const a = way > 0 ? deep : .03, b = way > 0 ? .03 : deep, P = f.at, D = tone(k, colour, .8), E = tone(k, colour, 1.15), w = .1;
-  k.wall(f.p(t0, a), f.p(t1, b), y0, y1, { wall: colour, glass, refl: .5, bay: t1 - t0, floor: (y1 - y0) / 2, win: [1 - .2 / (t1 - t0), .9], recess: .03, bars: [0, 0] }, 0, Math.round(t0 * 3 + y0));
+  k.wall(f.p(t0, a), f.p(t1, b), y0, y1, { wall: colour, finish: SURF.PAINT, glass, refl: .5, bay: t1 - t0, floor: (y1 - y0) / 2, win: [1 - .2 / (t1 - t0), .9], recess: .03, bars: [0, 0] }, 0, Math.round(t0 * 3 + y0));
   if (k.lod) return;
   const t = way > 0 ? t0 : t1, s = way > 0 ? -1 : 1;
   quad(k, [P(t, 0, y0), P(t, deep, y0), P(t, deep, y1), P(t, 0, y1)], [D, E, E, D], [f.u[0] * s, 0, f.u[1] * s]);
   for (const [y, e] of [[y0, -1], [y1, 1]]) quad(k, [P(t0, 0, y), P(t0, a, y), P(t1, b, y), P(t1, 0, y)], [e < 0 ? tone(k, colour, .4) : E], [0, e, 0]);
-  slab(k, f, t - w / 2, t + w / 2, y0 - .06, y1 + .06, deep - .05, deep + .04, colour, { rear: true });
+  slab(k, f, t - w / 2, t + w / 2, y0 - .06, y1 + .06, deep - .05, deep + .04, colour, { rear: true, finish: SURF.PAINT });
 }
 
 export function rail(k, f, t0, t1, o, h = 1.05, { colour = '#25282a', y = 0, every = 1.6, bars = .14 } = {}) {
   if (k.lod > 1) return;
-  const g = frame(f.p(t0, o), f.p(t1, o)), box = (a, b, c, d, w) => slab(k, g, a, b, c, d, -w, w, colour, { rear: true });
+  const g = frame(f.p(t0, o), f.p(t1, o)), box = (a, b, c, d, w) => slab(k, g, a, b, c, d, -w, w, colour, { rear: true, finish: SURF.IRON });
   box(0, g.L, y + h - .05, y + h, .025); box(0, g.L, y + .1, y + .14, .02);
   const n = Math.max(1, Math.round(g.L / every));
   for (let i = 0; i <= n; i++) box(g.L * i / n - .03, g.L * i / n + .03, y, y + h + .04, .03);
   if (k.lod || !bars) return;
   const m = Math.round(g.L / (k.mobile ? bars * 1.8 : bars)), c = tone(k, colour), d = [g.n[0], 0, g.n[1]];
-  for (let i = 1; i < m; i++) for (const s of [1, -1]) { const t = g.L * i / m; quad(k, [g.at(t - .011, 0, y + .12), g.at(t + .011, 0, y + .12), g.at(t + .011, 0, y + h - .04), g.at(t - .011, 0, y + h - .04)], [c], d.map(v => v * s)); }
+  for (let i = 1; i < m; i++) for (const s of [1, -1]) { const t = g.L * i / m; quad(k, [g.at(t - .011, 0, y + .12), g.at(t + .011, 0, y + .12), g.at(t + .011, 0, y + h - .04), g.at(t - .011, 0, y + h - .04)], [c], d.map(v => v * s), SURF.IRON); }
 }
 
 export function steps(k, f, t0, t1, count, high, tread, colour = '#b3afa6') {
   for (let i = 0; i < count; i++) slab(k, f, t0, t1, 0, high * (count - i) / count, 0, tread * (i + 1), colour, { finish: SURF.GRANITE, lo: .8 });
 }
 
+export const bar = (k, a, b, w, colour, more) => beam(k, a, b, w, colour, { finish: SURF.IRON, ...more });
+export function doors(k, f, t, n, w, h, o, { y = 0, colour = '#2b3236', glass = '#3c5462' } = {}) {
+  const a = t - n * w / 2, b = t + n * w / 2, iron = { finish: SURF.IRON, bottom: false };
+  k.wall(f.p(a, o), f.p(b, o), y, y + h, { wall: colour, finish: SURF.IRON, glass, refl: .5, bay: w, floor: h, win: [.97, .97], recess: .02, bars: [0, 0] }, 0, 6);
+  if (k.lod) return;
+  for (let i = 0; i <= n; i++) slab(k, f, a + i * w - .05, a + i * w + .05, y, y + h, o, o + .08, colour, iron);
+  slab(k, f, a, b, y + h - .1, y + h, o, o + .08, colour, iron); slab(k, f, a, b, y, y + .22, o, o + .06, colour, iron);
+  for (let i = 0; i < n; i++) { const q = a + i * w + (i % 2 ? .15 : w - .15); slab(k, f, q - .018, q + .018, y + .8, y + 1.75, o + .1, o + .135, '#c3c7c8', { finish: SURF.BRASS, rear: true }); }
+}
+
 export const roofing = (k, ring, y, wall, { height = .9, floor = '#b4b3ae', finish = 0 } = {}) => k.roof(ring, y, { floor, wall, height, thick: .35, finish });
 
 export function storefront(k, f, t0, t1, y1, { glass = '#2c3a41', bar = '#2a2d2f', bay = 2.1 } = {}) {
-  k.wall(f.p(t0, -.1), f.p(t1, -.1), 0, y1, { wall: bar, glass, refl: .5, bay, floor: y1, win: [.94, .92], recess: .05, bars: [0, 1] }, 0, 5);
+  k.wall(f.p(t0, -.1), f.p(t1, -.1), 0, y1, { wall: bar, finish: SURF.IRON, glass, refl: .5, bay, floor: y1, win: [.94, .92], recess: .05, bars: [0, 1] }, 0, 5);
 }
 export function pier(k, f, t, w, y1, colour, { out = .06, y0 = 0, finish = 0, deep = .4, top = false } = {}) { slab(k, f, t - w / 2, t + w / 2, y0, y1, -deep, out, colour, { finish, top, bottom: y0 > .5, lo: .8 }); }
 export function belt(k, f, y, h, out, colour, { finish = 0, t0 = 0, t1 = f.L, deep = .02 } = {}) { slab(k, f, t0, t1, y, y + h, -deep, out, colour, { finish }); }
