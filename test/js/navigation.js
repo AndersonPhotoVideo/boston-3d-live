@@ -102,6 +102,7 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
     if(s.drive&&(e.code==='Space'||e.code==='ArrowUp'||e.code==='ArrowDown'||e.code==='ArrowLeft'||e.code==='ArrowRight'))e.preventDefault();
     if(e.repeat)return;
     held.add(e.code);
+    if(s.gunner)return;
     if(e.code==='KeyR'&&!s.drive)$('compass').click();
     if(e.code==='KeyO')view(!s.overview);
     if(e.code==='KeyF'){fly(!s.fly);grab();}
@@ -128,6 +129,7 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
   function step(dt,world){
     if(!dt||s.overview||s.drive){vx=vy=vz=turn=nod=0;return 0;}
     mouse();turnView(dt);
+    if(s.gunner){vx=vz=0;return 0;}
     if(s.fly)return soar(dt,world);
     up=down=0;
     const f=move.y+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');

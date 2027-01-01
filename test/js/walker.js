@@ -56,7 +56,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
   button.setAttribute('aria-pressed', third);
   button.onclick = e => { e.currentTarget.blur(); set(!third); };
   addEventListener('keydown', e => {
-    if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.altKey && !e.ctrlKey && !state.drive && !state.fly && !state.overview) set(!third);
+    if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.altKey && !e.ctrlKey && !state.drive && !state.gunner && !state.fly && !state.overview) set(!third);
   });
 
   let floor = 0;
@@ -102,7 +102,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
     act: null, get hero() { return own && a?.fig === D?.blank ? pilot : null; }, set hero(v) { pilot = v; }, hand() { return own?.bone(a, 'RightHand'); }, get grip() { return own?.head.grip; }, show(v) { forced = v; },
     get third() { return third; }, set, dress, get look() { return look; }, get body() { return a; }, get mix() { return mix; }, get lead() { return box; },
     update(dt, camera, y) {
-      const walking = !state.fly && !state.drive && !state.overview, on = (third || forced) && walking && (!document.body.classList.contains('armed') || !D || !!self.hero);
+      const walking = !state.fly && !state.drive && !state.overview && !state.gunner, on = (third || forced) && walking && (!document.body.classList.contains('armed') || !D || !!self.hero);
       if (on && !asked) load();
       const to = on && D ? 1 : 0; state.heft = to;
       mix = !walking ? 0 : reduced ? to : max(0, min(1, mix + (to ? 1 : -1) * dt * 3.2));

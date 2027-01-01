@@ -72,7 +72,7 @@ export function create(G) {
     update(dt) {
       const p = inside.on?.place || null;
       if (p !== last) { if (last) depart(last); last = p; if (p) arrive(p); }
-      if ((tick -= dt) <= 0) { tick = .12; if (p) offer(); else if (offered) { offered = ''; ui()?.prompt?.('place', null); } if (guns.now >= 0) saveClips(); }
+      if ((tick -= dt) <= 0) { tick = .12; if (p) offer(); else if (offered) { offered = ''; ui()?.prompt?.('place', null); } if (guns.now >= 0 && !G.state.gunner) saveClips(); }
       shops.tick(dt);
       closet.update(dt);
     },

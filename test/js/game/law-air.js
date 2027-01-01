@@ -1,23 +1,29 @@
 const { sin, cos, atan2, hypot, min, max, exp, random, PI } = Math;
 
+export function chopper(G, merge) {
+  const { T } = G;
+  const box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(1, 18, 12), tube = new T.CylinderGeometry(1, 1, 1, 10), g = new T.Group(); g.name = 'Air One'; g.rotation.order = 'YXZ';
+  const dark = '#1d2a44', pale = '#e9edf2', mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .1 });
+  const hull = new T.Mesh(merge([
+    { g: ball, size: [1.05, 1.05, 2.1], ink: dark }, { g: ball, at: [0, .12, -.75], size: [.92, .84, 1.35], ink: '#0b1118' }, { g: box, at: [0, -.15, .2], size: [2.14, .22, 2.6], ink: pale },
+    { g: tube, at: [0, .3, 3.6], turn: [PI / 2, 0, 0], size: [.22, 4.4, .22], ink: dark }, { g: box, at: [0, .95, 5.6], size: [.12, 1.5, .8], ink: pale }, { g: box, at: [0, .35, 5.2], size: [1.9, .08, .5], ink: dark },
+    { g: tube, at: [0, 1.25, .1], size: [.16, .7, .16], ink: '#2b2f36' }, { g: box, at: [0, .98, .5], size: [.9, .4, 1.6], ink: dark },
+    ...[-1, 1].flatMap(s => [{ g: tube, at: [s * .95, -1.35, -.1], turn: [PI / 2, 0, 0], size: [.07, 3.6, .07], ink: '#8a9098' }, { g: tube, at: [s * .8, -1.05, -.8], turn: [0, 0, s * .4], size: [.05, .8, .05], ink: '#8a9098' }, { g: tube, at: [s * .8, -1.05, .7], turn: [0, 0, s * .4], size: [.05, .8, .05], ink: '#8a9098' }]),
+    { g: tube, at: [0, -1.05, -1.3], size: [.3, .4, .3], ink: '#444b55' },
+  ]), mat);
+  const blade = new T.MeshBasicMaterial({ color: '#15181d', transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }), top = new T.Group(); for (let i = 0; i < 2; i++) { const b = new T.Mesh(new T.BoxGeometry(9.6, .04, .3), blade); b.rotation.y = i * PI / 2; top.add(b); } top.position.set(0, 1.62, .1);
+  const disc = new T.Mesh(new T.CircleGeometry(4.8, 28).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#2b3038', transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false })); disc.position.copy(top.position);
+  const tail = new T.Mesh(new T.CircleGeometry(.75, 16).rotateY(PI / 2), disc.material); tail.position.set(.2, .7, 5.7);
+  const blink = [-1, 1].map(s => { const m = new T.Mesh(new T.SphereGeometry(.13, 8, 6), new T.MeshBasicMaterial({ color: s < 0 ? '#ff2a1f' : '#2a6bff' })); m.position.set(s * 1.05, -.1, .2); return m; });
+  g.add(hull, top, disc, tail, ...blink); g.scale.setScalar(1.15); G.light.wire?.(g);
+  return { g, top, tail, blink, mat };
+}
+
 export function createAir(G, kit, law) {
   const { T, scene } = G; let rig = null, on = false, leaving = false, x = 0, z = 0, y = 60, vx = 0, vz = 0, bx = 0, bz = 0, fuel = 0, rest = 0, looked = 0, sees = false, noise = null, t = 0, wander = null, head = 0;
 
   function build() {
-    const box = new T.BoxGeometry(1, 1, 1), ball = new T.SphereGeometry(1, 18, 12), tube = new T.CylinderGeometry(1, 1, 1, 10), g = new T.Group(); g.name = 'Air One'; g.rotation.order = 'YXZ';
-    const dark = '#1d2a44', pale = '#e9edf2', mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .1 });
-    const hull = new T.Mesh(kit.merge([
-      { g: ball, size: [1.05, 1.05, 2.1], ink: dark }, { g: ball, at: [0, .12, -.75], size: [.92, .84, 1.35], ink: '#0b1118' }, { g: box, at: [0, -.15, .2], size: [2.14, .22, 2.6], ink: pale },
-      { g: tube, at: [0, .3, 3.6], turn: [PI / 2, 0, 0], size: [.22, 4.4, .22], ink: dark }, { g: box, at: [0, .95, 5.6], size: [.12, 1.5, .8], ink: pale }, { g: box, at: [0, .35, 5.2], size: [1.9, .08, .5], ink: dark },
-      { g: tube, at: [0, 1.25, .1], size: [.16, .7, .16], ink: '#2b2f36' }, { g: box, at: [0, .98, .5], size: [.9, .4, 1.6], ink: dark },
-      ...[-1, 1].flatMap(s => [{ g: tube, at: [s * .95, -1.35, -.1], turn: [PI / 2, 0, 0], size: [.07, 3.6, .07], ink: '#8a9098' }, { g: tube, at: [s * .8, -1.05, -.8], turn: [0, 0, s * .4], size: [.05, .8, .05], ink: '#8a9098' }, { g: tube, at: [s * .8, -1.05, .7], turn: [0, 0, s * .4], size: [.05, .8, .05], ink: '#8a9098' }]),
-      { g: tube, at: [0, -1.05, -1.3], size: [.3, .4, .3], ink: '#444b55' },
-    ]), mat);
-    const blade = new T.MeshBasicMaterial({ color: '#15181d', transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }), top = new T.Group(); for (let i = 0; i < 2; i++) { const b = new T.Mesh(new T.BoxGeometry(9.6, .04, .3), blade); b.rotation.y = i * PI / 2; top.add(b); } top.position.set(0, 1.62, .1);
-    const disc = new T.Mesh(new T.CircleGeometry(4.8, 28).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#2b3038', transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false })); disc.position.copy(top.position);
-    const tail = new T.Mesh(new T.CircleGeometry(.75, 16).rotateY(PI / 2), disc.material); tail.position.set(.2, .7, 5.7);
-    const blink = [-1, 1].map(s => { const m = new T.Mesh(new T.SphereGeometry(.13, 8, 6), new T.MeshBasicMaterial({ color: s < 0 ? '#ff2a1f' : '#2a6bff' })); m.position.set(s * 1.05, -.1, .2); return m; });
-    g.add(hull, top, disc, tail, ...blink); g.scale.setScalar(1.15); G.light.wire?.(g);
+    const { g, top, tail, blink } = chopper(G, kit.merge);
     const fade = document.createElement('canvas'); fade.width = 4; fade.height = 64; { const p = fade.getContext('2d'), f = p.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, '#fff'); f.addColorStop(.4, '#555'); f.addColorStop(1, '#0a0a0a'); p.fillStyle = f; p.fillRect(0, 0, 4, 64); }
     const glow = document.createElement('canvas'); glow.width = glow.height = 128; { const p = glow.getContext('2d'), f = p.createRadialGradient(64, 64, 0, 64, 64, 64); f.addColorStop(0, '#fff'); f.addColorStop(.62, '#c9c9c9'); f.addColorStop(.8, '#4a4a4a'); f.addColorStop(1, '#000'); p.fillStyle = f; p.fillRect(0, 0, 128, 128); }
     const beam = new T.Mesh(new T.CylinderGeometry(.09, 1, 1, 28, 1, true).translate(0, -.5, 0), new T.MeshBasicMaterial({ color: '#dfeaff', alphaMap: new T.CanvasTexture(fade), transparent: true, opacity: .2, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }));

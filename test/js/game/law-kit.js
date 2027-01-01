@@ -4,6 +4,15 @@ const { sin, cos, atan2, hypot, abs, min, max, random, PI } = Math;
 export const near = a => atan2(sin(a), cos(a));
 export { nearest };
 
+export function merge(T, parts) {
+  const pos = [], nor = [], col = [], c = new T.Color(), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
+  for (const { g, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1], ink = '#888' } of parts) {
+    const f = g.index ? g.toNonIndexed() : g.clone(); f.applyMatrix4(m.compose(new T.Vector3(...at), q.setFromEuler(e.set(...turn)), new T.Vector3(...size))); c.set(ink); const P = f.attributes.position, N = f.attributes.normal;
+    for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b); } f.dispose();
+  }
+  const out = new T.BufferGeometry(); out.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new T.Float32BufferAttribute(col, 3)); return out;
+}
+
 export function createKit(G) {
   const kit = {};
   kit.sight = (ax, az, bx, bz) => { const w = G.city.world, d = hypot(bx - ax, bz - az), n = Math.ceil(d / 2.4); for (let i = 1; i < n; i++) if (w.buildingAt(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; };
@@ -60,14 +69,7 @@ export function createKit(G) {
     return null;
   };
 
-  kit.merge = parts => {
-    const T = G.T, pos = [], nor = [], col = [], c = new T.Color(), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
-    for (const { g, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1], ink = '#888' } of parts) {
-      const f = g.index ? g.toNonIndexed() : g.clone(); f.applyMatrix4(m.compose(new T.Vector3(...at), q.setFromEuler(e.set(...turn)), new T.Vector3(...size))); c.set(ink); const P = f.attributes.position, N = f.attributes.normal;
-      for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b); } f.dispose();
-    }
-    const out = new T.BufferGeometry(); out.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new T.Float32BufferAttribute(col, 3)); return out;
-  };
+  kit.merge = parts => merge(G.T, parts);
   kit.push = max;
   return kit;
 }

@@ -997,7 +997,7 @@ function update(dt,force=false,soft=false){
   // Wall faces point outward and are culled from inside, so a camera inside a building sees windows, lintels
   // and jambs hanging in the air with no wall behind them. On foot, keep the camera out of every footprint.
   // (Flight is a free camera by design and stays unchecked.)
-  if(!state.drive&&!state.fly&&!state.overview&&!inside.on)world.ejectWalker(state);
+  if(!state.drive&&!state.gunner&&!state.fly&&!state.overview&&!inside.on)world.ejectWalker(state);
   inside.update(dt,moved);
   const {x,z,yaw,pitch,overview,orbit,tilt,zoom}=state;
   travel+=moved;
@@ -1021,7 +1021,7 @@ function update(dt,force=false,soft=false){
   const heading=Math.round(h*180/Math.PI-city.rotation);
   if(lastHeading!==heading){$('dial').style.transform='rotate('+(-heading)+'deg)';lastHeading=heading;}
   // Driving: load farther out, and centre the loading ahead of the car instead of around it.
-  const driving=state.drive&&session, fast=driving?Math.abs(session.car.vx):speed;
+  const driving=state.drive&&session, fast=state.gunner?state.gunner.v:driving?Math.abs(session.car.vx):speed;
   const racing=driving||state.fly&&speed>14;   // flying fast loads ahead like driving does
   if(!city.one){buildings.setReach(closeUp(racing));streets.setReach(driving?1.7:1);props.setReach(driving?(mobile?1.2:1.5):1);}
   // On foot or flying you may move sideways: look along the way you are really going.
@@ -1038,7 +1038,7 @@ function update(dt,force=false,soft=false){
   SURF_U.uWetness.value=$('wet').value/100*(state.fly||aloft||f>.01?1-.85*T.MathUtils.smoothstep(lift,8,45):1);
   if(!city.one)stitch.update(camera,post.lines,lift,state.fly||aloft||f>.01,world.group.getObjectByName('Distant Boston')?.userData.outer);
   small?.update(camera,city.one||state.fly||aloft||f>.01);
-  let changed=city.one&&city.update(camera,dt,x,z,yaw,fast);
+  let changed=city.one&&city.update(camera,dt,x,z,state.gunner?state.gunner.heading:yaw,fast);
   if(city.one)pending=changed||city.road.pending;
   else far.update(camera,lift,high,driving,treesTo(mobile,streets.reach,above,high)*.8);
   const toRiver=far.toRiver(x,z);

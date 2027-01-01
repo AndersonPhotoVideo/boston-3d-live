@@ -20,6 +20,8 @@ const STANCE = {
   aim(o) { R(o, 1, .02, .19, -.54, .4); L(o, 1, -.045, .165, -.47, .5); o.crouch = .04; o.rate = 14; },
 };
 
+function held(o, a) { const g = a.rim || 0; if (g < 0) { L(o, .95, .12, -.26, -.34, .6); R(o, .95, .12, -.26, -.34, .6); } else { L(o, 1, .13 + .04 * g, .02 - .17 * g, -.42 - .06 * g, .5 + .3 * g); R(o, 1, .13 + .04 * g, .02 - .17 * g, -.42 - .06 * g, .5 + .3 * g); } }
+
 export const ACTS = {
   idle(o, a, t) { STANCE[a.stance]?.(o, a.t); o.dx = .022 * sin(a.t * .55 + a.seed); o.look += .28 * sin(a.t * .37 + a.seed) * max(0, sin(a.t * .13 + a.seed * 3)); o.nod += .03 * sin(a.t * .8); },
   talk(o, a, t) {
@@ -69,9 +71,16 @@ export const ACTS = {
   hands(o, a, t) { L(o, 1, .30, .47, -.14, 1.2); R(o, 1, .30, .47, -.14, 1.2); o.dx = .01 * sin(a.t * 13); o.rate = 12; },
   ride(o, a, t) { a.sitTo = 1; const g = a.rein || 0; L(o, 1, .05, -.17 + .05 * g, -.31, .5); R(o, 1, .05, -.17 + .05 * g, -.31, .5); o.F[0] = -.29; o.F[3] = .29; o.F[1] = o.F[4] = .13; o.F[2] = o.F[5] = a.stirrup || .62; o.lean = a.rideLean || 0; if (a.sidearm) { R(o, 1, .02 + a.aimTurn * .28, .19 + a.shotKick * .09, -.54, .4); o.twist = a.aimTurn * .65; } },
   hamper(o, a, t) { a.sitTo = 1; const s = a.sway || 0, j = .012 * sin(t * 23); L(o, 1, .17, -.36 + j, -.20, .5); R(o, 1, .17, -.36 - j, -.20, .5); o.F[0] = .02; o.F[3] = -.02; o.F[1] = o.F[4] = .60; o.F[2] = .52 + j; o.F[5] = .52 - j; o.lean = -.16; o.chest = -.16 * s; o.look = .1 * s; o.nod = -.12; },
-  steer(o, a, t) { a.sitTo = 1; L(o, 1, .13, .02, -.42, .5); R(o, 1, .13, .02, -.42, .5); o.F[1] = o.F[4] = .55; o.F[2] = o.F[5] = .05; },
+  steer(o, a, t) { a.sitTo = 1; held(o, a); o.F[1] = o.F[4] = .55; o.F[2] = o.F[5] = .05; if (a.rim < 0) o.look = .12 * sin(a.t * .6); },
   push(o, a, t) { const h = a.haste || 0, w = a.load || 0; L(o, 1, .21, -.31 + .03 * h, -.40 - .05 * h, .75); R(o, 1, .21, -.31 + .03 * h, -.40 - .05 * h, .75); o.lean = .07 + .13 * h + .07 * w; o.crouch = .02 + .03 * w; o.nod = -.03 - .1 * h; o.rate = 14; },
   fetch(o, a, t) { const w = bell(a.reach ?? 9, 0, .1, .2, .5), i = .015 * sin(t * 2.3); L(o, 1, .16, -.16 + i, -.34 - .24 * w, .8); R(o, 1, .12, -.14 - i - .10 * w, -.36 - .30 * w, .8); o.lean = .12 + .2 * w; o.nod = -.3; o.crouch = .04 + .04 * w; o.rate = 26; },
+  offer(o, a, t) { const w = bell(t, 0, .35, 2.1, 2.6); held(o, a); R(o, 1, .12 - .30 * w, -.22 + .22 * w, -.34 - .14 * w, .7); o.chest = .46 * w; o.look = .55 * w; o.lean = .04 * w; o.rate = 12; return t < 2.6; },
+  accept(o, a, t) { const w = bell(t, 0, .3, .9, 1.5); held(o, a); R(o, 1, .17 + .14 * w, -.15 + .14 * w, -.48 + .10 * w, .7); o.chest = -.30 * w; o.look = -.6 * w; o.nod = -.1 * w; o.rate = 12; return t < 1.5; },
+  press(o, a, t) { const w = bell(t, .1, .35, .5, .9); held(o, a); L(o, 1, .14 + .05 * w, -.18 + .17 * w, -.32 - .24 * w, .5); o.lean = .16 * w; o.nod = -.2 * w; o.look = .2 * w; o.rate = 20; return t < .9; },
+  holler(o, a, t) { const w = bell(t, 0, .18, 1.9, 2.3), j = .03 * sin(t * 13) * w; held(o, a); L(o, 1, .14 + .16 * w, -.16 + .36 * w + j, -.42 + .10 * w, .9); o.chest = .25 * w; o.look = .6 * w; o.nod = .08 * w + j; o.lean = .05 * w; o.rate = 16; return t < 2.3; },
+  gab(o, a, t) { const w = bell(t, 0, .25, 1.5, 1.9), b = .035 * sin(t * 7.4) * w, H = a.who === 'mack' ? R : L; held(o, a); H(o, 1, .15 + .09 * w, -.18 + .17 * w + b, -.40 + .08 * w, .8); o.look = (a.who === 'mack' ? -.35 : .35) * w; o.nod = -.02 + .05 * sin(t * 5.1) * w; o.chest = (a.who === 'mack' ? -.1 : .1) * w; o.rate = 9; return t < 1.9; },
+  lost(o, a, t) { const w = bell(t, 0, .3, 1.7, 2.1); L(o, 1, .20, .00 - .04 * w, -.38, .5); R(o, 1, .20, .00 - .04 * w, -.38, .5); o.nod = -.34 * w; o.look = .1 * sin(t * 5) * w; o.rate = 12; return t < 2.1; },
+  mirror(o, a, t) { const w = bell(t, 0, .25, 1.4, 1.9); held(o, a); o.look = .62 * w; o.nod = .04 * w; o.lean = .05 * w; o.rate = 9; return t < 1.9; },
   stir(o, a, t) { STANCE.hip?.(o); R(o, 1, .1 + .09 * sin(t * 3), -.1, -.36 + .07 * cos(t * 3), 1); o.nod = -.2; },
   lean(o, a, t) { o.lean = -.09; STANCE.crossed(o); o.F[4] = .10; o.look = .25 * sin(a.t * .5 + a.seed); },
 };

@@ -76,7 +76,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
   function blast(x, z, R, power) {
     const s = S(), at = s?.active ? s.car : G.me, dx = at.x - x, dz = at.z - z, d = hypot(dx, dz); if (d > R) return; const k = 1 - d / R;
     if (s?.active) { const h = s.car.heading, w = 9 * k * power, nx = dx / (d || 1), nz = dz / (d || 1); s.car.vx += (nx * sin(h) - nz * cos(h)) * w; s.car.vy += (-nx * cos(h) - nz * sin(h)) * w; s.car.yawRate += (random() - .5) * 3 * k; const B = bodied(); if (B) { const jf = (nx * sin(h) - nz * cos(h)) * w * B.M, jl = (-nx * cos(h) - nz * sin(h)) * w * B.M; B.kick(jf, jl, 4.5 * k * power * B.M, 0, 0); B.wr += (random() - .5) * 2 * k; } else if (!L.air) { L.air = true; L.hop = false; L.vy = 5 * k; L.t = L.top = 0; L.x0 = s.car.x; L.z0 = s.car.z; } if (d > .5) hurt(k * .4); }
-    else G.emit('hurt', { by: 'boom', amount: Math.round(80 * k) });
+    else if (!G.state.gunner) G.emit('hurt', { by: 'boom', amount: Math.round(80 * k) });
   }
   function boost(on) { wish = !!on; if (!on) me.dry = false; if (!on) me.boosting = false; }
 
