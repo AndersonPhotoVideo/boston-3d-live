@@ -4,6 +4,8 @@ import { lampOf,createProps } from '../props.js';
 import { lifeSteps } from '../life/index.js';
 import { pace } from '../steps.js';
 import { unpack } from './street.js';
+import { clearWalks } from '../aerial/street-walks.js';
+import { streetSolids } from '../aerial/streets.js';
 
 async function read(name) {
   const raw=await unpack(name),n=new DataView(raw).getUint32(0,true),start=(n+7)&~3;
@@ -108,13 +110,14 @@ function walks({info:{ways,nodes,stats},data},world,signals) {
   }
   const graph={edges,nodes,live:edges,stats,near,SEG};
   ['X','Z','NX','NZ','LO','HI'].forEach((k,i)=>graph[k]=data.subarray(i*n,(i+1)*n));
+  clearWalks(graph,streetSolids);
   return graph;
 }
 
 export async function streetLife(world,height,mobile,light) {
   const want=new URLSearchParams(location.search).get('life');
-  const [{info},cars,folk]=await Promise.all([read('furniture'),(!want||want==='traffic')&&read('lanes'),(!want||want==='people')&&read('walks')]);
-  const props=createProps(T,BGU,{pieces:[],junctions:[],addObstacle:world.addObstacle},{mobile,street:info,elevation:height,spatial:true});
+  const [{info},furniture,cars,folk]=await Promise.all([read('furniture'),fetch('data/street-furniture.json').then(r=>r.ok?r.json():null).catch(()=>null),(!want||want==='traffic')&&read('lanes'),(!want||want==='people')&&read('walks')]);
+  const props=createProps(T,BGU,{pieces:[],junctions:[],addObstacle:world.addObstacle,pavementY:(x,z)=>world.pavementY(x,z)},{mobile,street:info,furniture,elevation:height,spatial:true});
   if(info.pits) await pace(props.pits([],null,[],()=>true));
   props.adopt(()=>true);
   props.signals=info.arms.map(([j,i,axis,off])=>{

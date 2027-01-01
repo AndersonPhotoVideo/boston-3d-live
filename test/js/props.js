@@ -7,6 +7,7 @@ import { finish } from './steps.js';
 import { soften, reach } from './dissolve.js';
 import { share } from './squeeze.js';
 import { swap } from './street-share.js';
+import { furnitureKit, extras, jets, HALF } from './street-furniture.js';
 
 export function createProps(THREE, BGU, world, opts = {}) { return finish(propsSteps(THREE, BGU, world, opts)); }
 // The same, a piece at a time (js/steps.js).
@@ -23,7 +24,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     const rd = world.nearestRoadPoint(x, z);
     return !rd || rd.dist > rd.width/2 + radius;
   }
-  const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
+  const V3 = THREE.Vector3, UP = new V3(0, 1, 0), AXIS = new V3(1, 0, 0);
   const norm = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
   const perp = d => [-d[1], d[0]];
   const obstacle = (x, z, h) => world.addObstacle && world.addObstacle([[x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z + h]]);
@@ -55,6 +56,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     for (let i = 0; i < list.length; i++) {
       const it = list[i], anchor = it.anchor || it;
       q.setFromAxisAngle(UP, it.rot || 0);
+      if (it.lean) q.multiply(tilt.setFromAxisAngle(AXIS, it.lean));
       if (opts.elevation && slope) {
         const { x, z } = it;
         normal.set(elevation(x-0.5, z) - elevation(x+0.5, z), 1, elevation(x, z-0.5) - elevation(x, z+0.5)).normalize();
@@ -323,32 +325,23 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     if (roll < 0.4) { const it = { x, z, rot: r() * 6.28 }; hyd.push(it); it.solid = obstacle(x, z, 0.2); }
     else if (roll < 0.72) { const it = { x, z, rot: rotTo(side) + (r() < 0.5 ? 0 : Math.PI) }; bins.push(it); it.solid = obstacle(x, z, 0.4); }
   }
-  const RED = [0.45, 0.03, 0.025], SILVER = [0.55, 0.55, 0.53];
-  inst(merge([
-    cyl(0.16, 0.16, 0.08, 0, 12, RED), cyl(0.11, 0.1, 0.5, 0.08, 12, RED), cyl(0.13, 0.13, 0.06, 0.55, 12, RED),
-    paint(new THREE.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.61, 0), SILVER),
-    paint(new THREE.CylinderGeometry(0.045, 0.045, 0.3, 8).rotateZ(Math.PI / 2).translate(0, 0.42, 0), SILVER),
-    paint(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 8).rotateX(Math.PI / 2).translate(0, 0.38, 0.12), SILVER),
-  ]), M.body, hyd);
-  const BBG = [0.08, 0.16, 0.12], PANEL = [0.03, 0.05, 0.09], BBT = [0.6, 0.6, 0.58];
-  inst(merge([
-    box(0.64, 1.2, 0.66, 0, 0.6, 0, BBG), box(0.66, 0.04, 0.68, 0, 1.22, 0, BBT),
-    paint(new THREE.BoxGeometry(0.6, 0.03, 0.6).rotateX(-0.35).translate(0, 1.32, 0), PANEL),
-    box(0.42, 0.2, 0.01, 0, 0.92, 0.335, [0.02, 0.02, 0.02]), box(0.5, 0.12, 0.01, 0, 0.35, 0.335, BBT),
-  ]), M.body, bins);
-
   const meters = [], spots = opts.meters || [];
   for (let i = 0; i < spots.length; i += 3) {
     if (i % 120 === 0) yield;
     const x = spots[i], z = spots[i + 1];
     if (clear(x, z, 0.2)) meters.push({ x, z, rot: spots[i + 2], solid: obstacle(x, z, 0.08) });
   }
-  const MET = [0.2, 0.21, 0.22], MHEAD = [0.32, 0.33, 0.34];
-  inst(merge([
-    cyl(0.035, 0.03, 1.17, -0.01, 6, MET), box(0.2, 0.32, 0.16, 0, 1.3, 0, MHEAD),
-    paint(new THREE.CylinderGeometry(0.1, 0.1, 0.16, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 1.46, 0), MHEAD),
-    box(0.13, 0.09, 0.01, 0, 1.36, 0.082, [0.05, 0.08, 0.06]),
-  ]), M.body, meters);
+  const kit = furnitureKit(THREE, mobile), more = extras(opts.furniture), stock = [], standing = [], bags = [], plain = [0, 0], iron = [6, 0];
+  const gather = () => {
+    for (const it of bins) it.cell ??= plain; for (const it of meters) it.cell ??= plain; for (const it of hyd) it.cell ??= iron;
+    for (const list of [stock, standing, bags]) list.length = 0;
+    stock.push(...bins, ...hyd, ...more.stock); standing.push(...hyd, ...more.stock.filter(it => it.cell[0] !== 4)); bags.push(...more.stock.filter(it => it.cell[0] === 4));
+  };
+  gather();
+  const close = (names, list, d) => inst(kit.mesh(names, false, list.length), kit.mat, list, false, d);
+  const mixed = inst(kit.mesh(['bin', 'hydrant', 'mail', 'relay', 'pay', 'bag', 'carton'], true, stock.length), kit.mat, stock, true, 110), posts = inst(kit.mesh(['meter'], true, meters.length), kit.mat, meters, true, 110);
+  mixed.mesh.customDepthMaterial = kit.shade; posts.fixed = 'meter';
+  mixed.near = mixed.from = close(['hydrant', 'mail', 'relay', 'pay', 'carton'], standing, 32); close(['bag'], bags, 32); posts.near = posts.from = close(['meter'], meters, 26);
 
   // ---------- manholes on centrelines, storm drains at kerbs ----------
   const holes = [], drains = [];
@@ -391,10 +384,13 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), drains, false, 62, 1, true);
 
   // ---------- break-away furniture: the car knocks meters, hydrants, bins and sign posts flying ----------
-  for (const b of batches) if (b.list === hyd || b.list === bins || b.list === meters || b.list === signPosts)
-    b.list.forEach((it, i) => { if (it.solid) it.solid.breakable = { item: it, batch: b, i }; });
+  const loosen = () => { for (const b of batches) if (b.near || b.list === signPosts)
+    b.list.forEach((it, i) => { if (it.solid) it.solid.breakable = { item: it, batch: b, i, ...b.near && kit.model(b.fixed || kit.nameOf(it), it.cell?.[1]) }; }); };
+  loosen();
+  const jet = jets(THREE, group);
   let knockDirty = false, lastDebrisT = 0;
   const spare = new THREE.Mesh(new THREE.BoxGeometry(.01, .01, .01), M.body); spare.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(72), 3)); spare.name = 'debris shader'; spare.visible = false; group.add(spare);
+  const spare2 = new THREE.Mesh(kit.model('bin').geometry, kit.mat); spare2.name = 'debris shader 2'; spare2.visible = false; group.add(spare2);
   const debris = [], dm = new THREE.Matrix4(), dq = new THREE.Quaternion(), dp = new V3(), ds = new V3();
   function knock(o, vx = 0, vz = 0) {
     const k = o.breakable; if (!k || k.item.knocked) return;
@@ -402,44 +398,62 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
     dm.fromArray(k.batch.transforms, k.i * 16); dm.decompose(dp, dq, ds);
     const sp = Math.hypot(vx, vz), keep = Math.min(1, 14 / Math.max(1, sp));
     for (const piece of k.pieces || [null]) {
-    const m = new THREE.Mesh(piece ? piece.geometry : k.batch.mesh.geometry, k.batch.mesh.material), ax = new V3(vz, 0, -vx).normalize();
+    const m = new THREE.Mesh(piece ? piece.geometry : k.geometry || k.batch.mesh.geometry, k.batch.mesh.material), ax = new V3(vz, 0, -vx).normalize();
     m.position.copy(dp);
     if (piece) {
       m.position.add(new V3(piece.at[0] * ds.x, 0, piece.at[1] * ds.z).applyQuaternion(dq));
       const along = new V3(piece.along[0], 0, piece.along[1]).applyQuaternion(dq); ax.copy(along.multiplyScalar(along.dot(ax) < 0 ? -1 : 1));
     }
+    if (k.flat) { const side = [new V3(1, 0, 0), new V3(0, 0, 1)].map(v => v.applyQuaternion(dq)).sort((a, b) => Math.abs(b.dot(ax)) - Math.abs(a.dot(ax)))[0]; ax.copy(side.multiplyScalar(Math.sign(side.dot(ax)) || 1)); }
     m.quaternion.copy(dq); m.scale.copy(ds); m.castShadow = true; m.frustumCulled = false;
     group.add(m);
-    debris.push({ m, y0: dp.y, vx: vx * 0.75 * keep + (Math.random() - 0.5), vz: vz * 0.75 * keep + (Math.random() - 0.5), vy: 2 + Math.min(5, sp * 0.25),
-      ax, w: 4 + Math.random() * 4, tip: 0, age: 0, rest: false });
+    debris.push({ m, vx: vx * 0.75 * keep + (Math.random() - 0.5), vz: vz * 0.75 * keep + (Math.random() - 0.5), vy: 2 + Math.min(5, sp * 0.25),
+      ax, w: 4 + Math.random() * 4, tip: 0, age: 0, rest: false, soft: k.soft });
+    if (k.soft) { const d = debris.at(-1); d.vy = 1 + Math.min(2.4, sp * .16); d.mid = k.lift * ds.y; d.centre = new V3(0, d.mid, 0); d.hold = dp.clone().setY(dp.y + d.mid); }
+    if (k.jet) jet.burst(dp.x, dp.y, dp.z);
     if (debris.length > 24) { const d = debris.shift(); group.remove(d.m); }
     }
   }
+  const under = (x, z) => elevation(x, z) + (world.pavementY?.(x, z) ?? SY);
+  const lowest = m => { const a = m.geometry.attributes.position, { x, y, z, w } = m.quaternion, e = 2 * (x * y + w * z) * m.scale.x, f = (1 - 2 * (x * x + z * z)) * m.scale.y, g = 2 * (y * z - w * x) * m.scale.z; let low = 0; for (let i = 0, n = a.count > 400 ? 2 : 1; i < a.count; i += n) low = Math.min(low, e * a.getX(i) + f * a.getY(i) + g * a.getZ(i)); return low; };
   function stepDebris() {
     const now = performance.now() / 1000, dt = Math.min(0.05, lastDebrisT ? now - lastDebrisT : 0); lastDebrisT = now;
+    jet.step(dt);
     for (let i = debris.length - 1; i >= 0; i--) {
       const d = debris[i]; d.age += dt;
       if (d.age > 25) { group.remove(d.m); debris.splice(i, 1); continue; }
       if (d.rest) continue;
+      if (d.soft) {
+        d.vy -= 9.8 * dt; d.hold.x += d.vx * dt; d.hold.z += d.vz * dt; d.hold.y += d.vy * dt;
+        const run = Math.hypot(d.vx, d.vz);
+        d.m.quaternion.premultiply(dq.setFromAxisAngle(d.ax, Math.min(9, run / Math.max(.12, d.mid)) * dt * .8));
+        const raise = dp.copy(d.centre).applyQuaternion(d.m.quaternion).y - lowest(d.m) + under(d.hold.x, d.hold.z);
+        if (d.hold.y <= raise) { d.hold.y = raise; d.vy = d.vy < -2.5 ? -d.vy * .14 : 0; const drag = Math.exp(-3.2 * dt); d.vx *= drag; d.vz *= drag; if (!d.vy && run < .15) d.rest = true; }
+        d.m.position.copy(d.centre).applyQuaternion(d.m.quaternion).negate().add(d.hold); d.m.updateMatrixWorld();
+        continue;
+      }
       d.vy -= 9.8 * dt; d.m.position.x += d.vx * dt; d.m.position.z += d.vz * dt; d.m.position.y += d.vy * dt;
       const turn = Math.min(Math.PI / 2 - d.tip, d.w * dt); d.tip += turn;
       d.m.quaternion.premultiply(dq.setFromAxisAngle(d.ax, turn));
-      if (d.m.position.y <= d.y0) {   // land, slide a little, then lie still on its side
-        d.m.position.y = d.y0; d.vy = Math.abs(d.vy) > 2 ? -d.vy * 0.25 : 0; d.vx *= 0.5; d.vz *= 0.5;
+      const floor = under(d.m.position.x, d.m.position.z) - lowest(d.m);
+      if (d.m.position.y <= floor) {
+        d.m.position.y = floor; d.vy = Math.abs(d.vy) > 2 ? -d.vy * 0.25 : 0; d.vx *= 0.5; d.vz *= 0.5;
         if (!d.vy && d.tip >= Math.PI / 2 - 0.01 && Math.hypot(d.vx, d.vz) < 0.4) d.rest = true;
       }
       d.m.updateMatrixWorld();
     }
   }
 
-  const stats = { signs: signPosts.length, names: names.length, signals: sigPole.length, heads: sigHead.length, hydrants: hyd.length, bins: bins.length, meters: meters.length, manholes: holes.length, drains: drains.length };
+  const stats = { signs: signPosts.length, names: names.length, signals: sigPole.length, heads: sigHead.length, hydrants: hyd.length, bins: bins.length, meters: meters.length, manholes: holes.length, drains: drains.length, extras: more.stock.length };
   update(0);
   // Every signalled arm of every junction, for js/life: lamp(clock) is 0 red, 1 amber, 2 green, the same as the lens shows.
   const signals = signalArms.map(s => ({ J: s.j.J, piece: s.e.pc, d: s.e.d, t: s.e.t, lamp: t => lampOf(s.axis, t + s.off) }));
   function adopt(mine) {
     if (!owed) return;
     const put = (list, more, half) => { swap(list, mine); for (const it of more) { if (half) it.solid = obstacle(it.x, it.z, half); list.push(it); } };
-    put(hyd, owed.hyd, .2); put(bins, owed.bins, .4); put(meters, owed.meters, .08);
+    for (const it of more.stock) it.solid = obstacle(it.x, it.z, HALF[kit.nameOf(it)] * (it.sx || 1));
+    for (let i = 0; i < more.face.length; i += 2) owed.meters[more.face[i]].rot = more.face[i + 1] / 1000;
+    put(hyd, more.hyd || owed.hyd, .2); put(bins, owed.bins, .4); put(meters, owed.meters, .08);
     put(holes, owed.holes); put(drains, owed.drains); put(signPosts, owed.signs, .12);
     if (signPosts.plates) signPosts.blades.splice(0, Infinity, ...signPosts.flatMap(signPosts.plates));
     for (const list of [sigPole, sigArm, sigHead, ...lensItems]) swap(list, mine);
@@ -448,6 +462,7 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
       const o = owed.arms.find(a => Math.hypot(a.J[0] - s.j.J[0], a.J[1] - s.j.J[1]) < 2.5 && a.d[0] * s.e.d[0] + a.d[1] * s.e.d[1] > .9);
       if (o) { s.was ??= [s.off, s.axis]; s.off = o.off; s.axis = o.axis; }
     }
+    gather();
     for (const b of batches) {
       if (b.pit) continue;
       const { mesh, list } = b;
@@ -457,8 +472,8 @@ export function* propsSteps(THREE, BGU, world, opts = {}) {
         if (mesh.geometry.attributes.cellOrigin) mesh.geometry.setAttribute('cellOrigin', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
         if (b.active) { mesh.instanceColor = null; mesh.setColorAt(0, new THREE.Color(0, 0, 0)); }
       }
-      if (list === hyd || list === bins || list === meters || list === signPosts) list.forEach((it, i) => { it.solid.breakable = { item: it, batch: b, i }; });
     }
+    loosen();
     knockDirty = true;
   }
   const pits = function* (trees, grass, grounds, mine) { const p = yield* pitSteps(THREE, BGU, world, { trees, grass, grounds, keep, elevation, inst, body: M.body, mine, owed: owed?.pits }); bandsFor = ''; stats.pits = p; return p; };

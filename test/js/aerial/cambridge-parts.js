@@ -4,6 +4,7 @@ import { onTod } from '../night.js';
 import { shrub, leafOut, globes } from './park-parts.js';
 import { Glasshouse } from './glasshouse.js';
 import { lawnCuts } from '../lawns.js';
+import { meterGeometry, CELL } from '../street-furniture.js';
 
 const shades = new Map();
 export const tone = (k, c, m = 1) => {
@@ -185,7 +186,20 @@ export function post(k, p, i) {
   const plate = (y, w, h, c, d) => { for (const s of [1, -1]) { const g = s > 0 ? f : frame(f.b, f.a); slab(k, g, .5 - w / 2, .5 + w / 2, y, y + h, .03, .04, c, { left: false, right: false }); if (d) { slab(k, g, .5 - w * .4, .5 + w * .4, y + h * .68, y + h * .9, .04, .043, d, { left: false, right: false, top: false, bottom: false }); for (const q of [.2, .38, .54]) slab(k, g, .5 - w * .32, .5 + w * .32, y + h * q, y + h * (q + .05), .04, .043, d, { left: false, right: false, top: false, bottom: false }); } } };
   if (i % 4 === 0) { plate(2.1, .46, .5, '#1f5aa8', '#f4f4f2'); plate(1.72, .3, .32, '#f3f2ee', '#2b6e44'); } else if (i % 4 === 1) { plate(2.12, .3, .46, '#f3f2ee', '#b3282b'); plate(1.68, .3, .4, '#f3f2ee', '#2b6e44'); } else if (i % 4 === 2) plate(2.06, .46, .6, '#f3f2ee', '#202224'); else plate(2.14, .3, .46, '#f3f2ee', '#2b6e44');
 }
-export function meter(k, p) { k.cyl(p.x, p.z, .032, .032, 0, 1.08, '#4b5053', { seg: 6, metal: true, cap: false }); k.cyl(p.x, p.z, .05, .1, 1.08, 1.17, '#3a3f42', { seg: 8 }); k.cyl(p.x, p.z, .1, .1, 1.17, 1.36, '#3a3f42', { seg: 8 }); k.dome(p.x, p.z, .1, 1.36, .1, '#59646a', { seg: 8, rings: 3 }); const f = face(p.x, p.z, -p.s); slab(k, f, .44, .56, 1.24, 1.36, .07, .105, '#a9c0c4'); }
+const LABEL = { face: '#9fb5a8', solar: '#14181d', sticker: '#c9c4b6', cards: '#d8d6cf', coin: '#8f9294', notice: '#b9473c', dial: '#dcdad2', plate: '#a9adb0' }, meters = [];
+function meterModel(k) {
+  const far = k.lod ? 1 : 0; if (meters[far]) return meters[far];
+  const g = meterGeometry(k.T, !!far), { position: P, normal: N, color: C, uv: U } = g.attributes, paint = [];
+  for (let i = 0; i < P.count; i++) {
+    const c = [C.getX(i), C.getY(i), C.getZ(i)], u = U.getX(i) * 1024, v = (1 - U.getY(i)) * 1024, name = c[0] > .9 && Object.keys(LABEL).find(n => { const [x, y, w, h] = CELL[n]; return u >= x - 1 && v >= y - 1 && u <= x + w + 1 && v <= y + h + 1; });
+    paint.push(name ? tone(k, LABEL[name]) : c);
+  }
+  return meters[far] = { P: P.array, N: N.array, paint, I: [...g.index.array] };
+}
+export function meter(k, p) {
+  const { P, N, paint, I } = meterModel(k), { n: [s, c] } = face(p.x, p.z, -p.s), g = k.batches.body, id = paint.map((q, i) => { const a = 3 * i; return g.v([p.x + P[a] * c + P[a + 2] * s, P[a + 1] + .15, p.z - P[a] * s + P[a + 2] * c], [N[a] * c + N[a + 2] * s, N[a + 1], -N[a] * s + N[a + 2] * c], P[a], P[a + 1], q, 0); });
+  for (let i = 0; i < I.length; i += 3) { const q = I[i] * 3; g.tri(id[I[i]], id[I[i + 1]], id[I[i + 2]], [N[q] * c + N[q + 2] * s, N[q + 1], -N[q] * s + N[q + 2] * c]); }
+}
 export function pot(k, x, z, seed, { r = .46, h = .62 } = {}) {
   const R = rng(seed); k.cyl(x, z, r * .74, r, 0, h, '#b5ada0', { seg: 12, cap: false, finish: SURF.CONCRETE }); k.cyl(x, z, r * 1.07, r * 1.07, h, h + .07, '#c3bbad', { seg: 12 }); ring(k, x, z, 0, r * .9, h + .075, '#47372b', 10, SURF.GRAVEL);
   shrub(k, x, z, r * .78, .52, '#5d7c42', { y: h + .05, seed, leaves: 12 }); const tint = ['#c8324b', '#f2efe4', '#d65d8d'][seed % 3];
