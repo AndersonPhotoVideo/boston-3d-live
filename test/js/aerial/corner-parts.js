@@ -20,6 +20,7 @@ export function corner({ name, home, key, signs, at = [0, 0], turn = 0, outline,
     build(k) {
       const far = k.lod > 1, g = new Glasshouse(k, near), S = far ? null : sheet(k.T), A = far ? null : atlas(k.T, key, signs, { size, scale: k.mobile ? 1 : 2 }), glow = [];
       if (S) {
+        S.rect = id => A.at[id];
         S.on = (f, id, t, o, y, w, flip = false) => S.tilt(f, id, t, o, y, w, 0, flip);
         S.tilt = (f, id, t, o, y, w, lean = 0, flip = false) => {
           const r = A.at[id], h = w / r[4], c = Math.cos(lean), s = Math.sin(lean), p = (i, j) => f.at(t + i * w / 2 * c - j * h / 2 * s, o, y + i * w / 2 * s + j * h / 2 * c), n = [f.n[0], 0, f.n[1]];
@@ -92,3 +93,10 @@ export function billboard(F, f, t0, t1, y0, y1, art, { o = 0, depth = 1, legs = 
 export const fill = (c, q, ...r) => { c.fillStyle = q; c.fillRect(...r); };
 export const text = (c, str, x, y, size, q, { font = 'Arial, sans-serif', weight = 700, max, edge = null, wide = 0, align = 'center', italic = '' } = {}) => { c.font = `${italic} ${weight} ${size}px ${font}`; c.textAlign = align; c.textBaseline = 'middle'; c.lineJoin = 'round'; if (edge) { c.strokeStyle = edge; c.lineWidth = wide; c.strokeText(str, x, y, max); } c.fillStyle = q; c.fillText(str, x, y, max); };
 export { SURF, beam, rng, frame, tone, quad, slab };
+
+export const bistro = (wood = '#6b4a32', top = '#d8cdb8') => q => {
+  const { a, b, depth, y1, crate, R, s, f, o } = q, L = b - a, m = (a + b) / 2, w = Math.min(7, L - 1.8), n = Math.floor(w / .36), hue = ['#e9e2d2', '#7c9a8b', '#b8643f', '#2f3b42', '#d6a54b'];
+  crate(m, depth - 1.8, w, .7, .03, 1.05, wood, top); crate(m + w * .2, depth - 1.8, w * .4, .62, 1.05, 1.42, '#e9dfc8'); for (const y of [1.5, 1.95]) { crate(m, depth - .22, w, .34, y, y + .05, '#4a3626'); for (let i = 0; i < n; i++) crate(m - w / 2 + .2 + i * .36, depth - .22, .14 + R() * .1, .2, y + .05, y + .2 + R() * .18, hue[R() * 5 | 0]); }
+  for (let t = a + 1.1; t < b - .8; t += 2.3) { crate(t, 1.1, .6, .6, .7, .75, '#b98b5b'); crate(t, 1.1, .07, .07, .03, .7, '#2b2a28'); for (const e of [-.56, .56]) { crate(t + e, 1.1, .36, .36, .42, .47, '#3c2f25'); crate(t + e * 1.28, 1.1, .05, .36, .47, .88, '#3c2f25'); } crate(t + .1, 1, .09, .09, .75, .86, '#eee8da'); }
+  for (let t = a + 1.1; t < b - .6; t += 1.7) { crate(t, depth * .5, .02, .02, 2.3, y1, '#222'); crate(t, depth * .5, .26, .26, 2.12, 2.3, '#ffe2b0', undefined, 2.2); } s.on(f, 'menu', m, o + .06, y1 - .95, Math.min(2.4, L * .4));
+};

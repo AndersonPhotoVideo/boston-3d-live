@@ -9,7 +9,7 @@ const SIGNS = [
   ['badge', 250, 250, (c, w) => {
     const r = w / 2; c.fillStyle = '#f6f6f2'; c.beginPath(); c.arc(r, r, r - 1, 0, 7); c.fill(); c.lineWidth = 7; for (const [q, d] of [['#e8559a', 12], ['#243a9c', 26]]) { c.strokeStyle = q; c.beginPath(); c.arc(r, r, r - d, 0, 7); c.stroke(); }
     const ring = (s, a0, a1, R, flip) => [...s].forEach((t, i) => { const a = a0 + (a1 - a0) * (i + .5) / s.length; c.save(); c.translate(r + Math.cos(a) * R, r + Math.sin(a) * R); c.rotate(a + (flip ? -Math.PI / 2 : Math.PI / 2)); text(c, t, 0, 0, 38, '#1d2f8f', { font: 'Georgia, serif', weight: 800 }); c.restore(); });
-    ring('DINER', -2.35, -.8, 78, false); ring('OPEN 24/7', 2.5, .64, 78, true);
+    ring('DINER', -2.55, -1.15, 78, false); ring('24/7', 1.75, .55, 78, true);
   }],
   ['banner', 420, 96, (c, w, h) => { fill(c, '#e94d93', 0, 0, w, h); text(c, 'South Street', w / 2, h * .54, 72, '#1c2b84', { font: '"Trebuchet MS", Arial, sans-serif', weight: 800, max: w - 24 }); }],
   ['menu', 300, 130, (c, w, h) => { const R = rng(5); fill(c, '#10131c', 0, 0, w, h); for (let q = 0; q < 3; q++) { fill(c, '#ef5f9d', 12 + q * 98, 10, 56, 9); for (let i = 0; i < 8; i++) { fill(c, '#e7ecf7', 12 + q * 98, 28 + i * 12, 30 + R() * 28, 4); fill(c, '#9fb6ff', 82 + q * 98, 28 + i * 12, 12, 4); } } }],
