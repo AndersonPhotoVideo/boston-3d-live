@@ -1,10 +1,11 @@
 import { SURF, PROFILE, tidy, inset } from './kit.js';
 import { front, slab, pane, face } from './theatres-parts.js';
-import { place, shop } from './avenue.js';
+import { place } from './avenue.js';
+import { shopOf, shopRow } from './shop-row.js';
 
 const row = (a, b, list, { from = .15, to = .15, ...o } = {}) => {
   const f = front(a, b), w = (f.L - from - to) / list.length;
-  return list.map(([name, col, ink, extra], i) => shop(name, f.at(from + i * w + .08), f.at(from + (i + 1) * w - .08), col, ink, { offset: .3, ...o, ...extra }));
+  return list.map(([name, col, ink, extra], i) => shopOf(name, f.at(from + i * w + .08), f.at(from + (i + 1) * w - .08), col, ink, { offset: .3, ...o, ...extra }));
 };
 const bank = [[-852.5, 100.5], [-851.3, 122.5], [-828.8, 120.6], [-831, 97.5], [-849, 97.4]];
 function hall(k) {
@@ -30,7 +31,7 @@ function hall(k) {
     }
   });
 }
-export const berkleeShops = [
+const shops = [
   place('130 Massachusetts Avenue', bank, 13.5, hall),
   ...row([-885.5, 105.6], [-890.8, 106], [['Bank of America', '#f4f3ef', '#b3202f']]),
   ...row([-890.8, 106], [-898.3, 106.5], [['TAQUERIA', '#b8482a', '#fff4d9']]),
@@ -54,3 +55,5 @@ export const berkleeShops = [
   ...row([-808.4, 274.5], [-838.9, 259.1], [['CAFE', '#4b3426', '#f3e2bd'], ['RECORDS', '#2d3550', '#efe3c4'], ['BERKLEE', '#8f2a26', '#fbeecb']], { from: 1, to: 1 }),
   ...row([-879, 106], [-885.5, 105.6], [['MALATANG', '#a3302a', '#fce3a4']])
 ];
+const near = shops.slice(1), side = h => { const x = h.outline[0][0][0], z = h.outline[0][0][1]; return z < 112 || x < -870 && z < 131 ? 'north' : x < -855 && z < 300 ? 'west' : 'east'; }, of = key => near.filter(h => side(h) === key);
+export const berkleeShops = [shops[0], ...shopRow('Berklee shops on Boylston Street', of('north')), ...shopRow('Berklee shops on Massachusetts Avenue, west', of('west')), ...shopRow('Berklee shops on Massachusetts Avenue, east', of('east'))];

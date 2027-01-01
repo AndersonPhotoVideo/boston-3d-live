@@ -102,4 +102,4 @@ export function district({ street, name, home, key, signs, x0, x1, height, outli
   const base = streetStretch(street, name, x0, x1, -90, 60, { home, more, height });
   return { ...base, bare: false, open: true, walls: solid.map(r => [...r, r[0]].map(place)), wide: true, ghost: true, height, error, outline: outline.map(r => r.map(place)), build(k, at, world) { if (k.lod < 2) return base.build(k, at, world); more(k, []); swing(k, axis); } };
 }
-export { rng };
+export { rng, fuse };

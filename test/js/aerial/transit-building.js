@@ -1,5 +1,8 @@
 import { SURF, inset } from './kit.js';
-import { front, xyz, slab, pane, beam, glazed } from './wall-parts.js';
+import { front, xyz, slab, beam, glazed } from './wall-parts.js';
+import { slab as solid, sheet } from './cambridge-parts.js';
+import { fuse } from './west-parts.js';
+import { openings as kitOpenings } from './west-parts.js';
 
 const RING = [[-819.6, 43.2], [-856.6, 31.2], [-858.5, 1.6], [-823.9, -.9], [-823.5, 3.9]];
 const SOUTH = front(RING[1], RING[0]), EAST = front(RING[0], RING[4]), WEST = front(RING[2], RING[1]), NORTH = front(RING[3], RING[2]);
@@ -7,20 +10,22 @@ const TOP = 32.1, LEAD = '#8d9395', LEAD2 = '#7b8081', SEAM = '#747a7c', TAN = '
 const A = SURF.ASHLAR;
 
 function lead(k, f, bays, { base = 8.6 } = {}) {
-  k.wall(f.a, f.b, 0, TOP, { wall: LEAD, blank: true });
-  for (const [c, w, n] of bays) {
-    for (let i = 0; i < 5; i++) {
-      const y = base + i * 3.45, step = w / n;
-      for (let j = 0; j < n; j++) glazed(k, f, c - w / 2 + step * (j + .5), y, step - .26, 2.15, { frame: FRAME, glass: BLUE, refl: .5, bars: [1, 0], d: .05, share: .92 });
-      if (k.lod < 2) slab(k, f, c - w / 2 - .1, c + w / 2 + .1, 0, .16, y - .12, y, SEAM, { metal: true, bottom: true });
-    }
-    if (w < 2) continue;
-    for (const e of [-1, 1]) glazed(k, f, c + e * w * .26, 26.1, w * .4, 4.3, { frame: FRAME, glass: BLUE, refl: .5, bars: [1, 2], d: .05, share: .94 });
-  }
+  const q = { ...f, at: (t, o, y) => xyz(f, t, o, y), p: (t, o = 0) => f.at(t, o) }, rows = Array.from({ length: 5 }, (_, i) => [base + i * 3.45, base + i * 3.45 + 2.15]), P = SURF.PAINT;
+  if (k.lod > 1) { k.wall(f.a, f.b, 0, TOP, { wall: LEAD, finish: P, blank: true }); for (const [c, w] of bays) for (const [a, b] of rows) glazed(k, f, c, a, w, b - a, { frame: FRAME, glass: BLUE, refl: .5, bars: [1, 0], d: .05, share: .92 }); return; }
+  const wide = bays.filter(b => b[1] > 2), part = (c, w) => [c - w / 2, c + w / 2], set = { wall: LEAD, finish: P, trim: '#3d4649', glass: '#3a6284', refl: .55, set: .36 };
+  kitOpenings(k, q, { ...set, y0: 8, y1: 25.3, cols: bays.map(b => part(b[0], b[1])), rows, bay: 1.6, tall: 2.2, sill: '#aab0b0' });
+  kitOpenings(k, q, { ...set, y0: 25.3, y1: TOP, cols: wide.flatMap(([c, w]) => [part(c - w * .26, w * .42), part(c + w * .26, w * .42)]), rows: [[26.1, 30.5]], bay: 1.3, tall: 1.5, sill: '#aab0b0' });
+  kitOpenings(k, q, { ...set, y0: 0, y1: 8, cols: wide.map(([c, w]) => part(c, w + .3)), rows: [[1.3, 6.5]], glass: '#2c3a42', refl: .4, set: .5, bay: 1.35, tall: 1.75, sill: '#9aa09f' });
+  const s = (t0, t1, y0, y1, o0, o1, c, finish = P) => solid(k, q, t0, t1, y0, y1, o0, o1, c, { finish });
+  s(0, f.L, 0, .95, 0, .24, '#85827b', SURF.CONCRETE); s(0, f.L, .95, 1.08, 0, .3, '#a19d94', SURF.LIMESTONE); s(0, f.L, 7.1, 7.5, 0, .3, '#a3a9a9'); s(0, f.L, 7.5, 7.75, 0, .52, '#b5baba'); s(0, f.L, 25.2, 25.5, 0, .2, '#a3a9a9'); s(-.1, f.L + .1, TOP - .5, TOP, 0, .34, '#a3a9a9'); s(-.1, f.L + .1, TOP - .12, TOP + .14, 0, .6, '#b5baba');
+  const edges = [0, ...bays.slice(0, -1).map((b, i) => (b[0] + b[1] / 2 + bays[i + 1][0] - bays[i + 1][1] / 2) / 2), f.L];
+  for (const t of edges) { const c = Math.min(f.L - .3, Math.max(.3, t)); s(c - .3, c + .3, 7.75, TOP - .5, 0, .2, '#969c9d'); s(c - .42, c + .42, 1.08, 7.1, 0, .22, TAN, A); }
   if (k.lod) return;
-  for (let y = 1.2; y < TOP - .3; y += 1.15) slab(k, f, .02, f.L - .02, 0, .03, y, y + .035, SEAM);
+  for (const [c, w, n] of bays) for (const [a, b] of rows) for (let j = 1; j < n; j++) { const t = c - w / 2 + w * j / n; s(t - .09, t + .09, a, b, -.36, -.06, '#5d676a'); }
+  for (let i = 0; i < 6; i++) { const y = 7.75 + i * 3.45; s(0, f.L, y - .03, y + .03, 0, .05, SEAM); } for (const [c, w] of wide) for (let j = 1; j < 3; j++) { const y = 1.3 + j * 1.75; s(c - w / 2 - .1, c + w / 2 + .1, y - .05, y + .05, -.5, -.3, '#3d4649', SURF.IRON); }
+  const vent = wide[wide.length - 1]; for (let y = 1.4; y < 6.4; y += .2) s(vent[0] - vent[1] / 2 - .1, vent[0] + vent[1] / 2 + .1, y, y + .07, -.4, -.14, '#7d8485', SURF.IRON);
 }
-function stone(k, f, n, inside, doorAt) {
+function stone(k, f, n, doorAt) {
   const step = (f.L - 1.6) / n;
   k.wall(f.a, f.b, 0, 28.4, { wall: TAN, finish: A, blank: true });
   k.wall(f.at(0, -.5), f.at(f.L, -.5), 28.4, TOP, { wall: LEAD, blank: true });
@@ -35,7 +40,6 @@ function stone(k, f, n, inside, doorAt) {
     for (let r = 0; r < 6; r++) { const y = 7.2 + r * 3.45; for (const e of [-1, 1]) glazed(k, f, c + e * (step - .9) * .25, y, (step - .9) * .46, 2.35, { frame: '#3c4448', glass: '#39556b', refl: .3, bars: [0, 1], d: .06 }); if (k.lod < 2) slab(k, f, c - step / 2 + .4, c + step / 2 - .4, 0, .1, y - .85, y - .05, '#a4946f', { finish: A, bottom: true }); }
   }
   if (k.lod > 1) return;
-  k.sign(...xyz(f, f.L / 2, .1, 2.45), f.L - 1, 4.7, f.n, inside(n), { px: 2048, glow: .85 });
   for (let i = 0; i <= n; i++) { const s = Math.min(f.L - .45, Math.max(.45, .8 + step * i)); slab(k, f, s - .42, s + .42, 0, .34, 0, 28.2, TAN, { finish: A }); slab(k, f, s - .5, s + .5, 0, .42, 27.2, 28.2, TRIM, { finish: A, bottom: true }); }
   slab(k, f, 0, f.L, 0, .5, 5.3, 5.9, TRIM, { finish: A, bottom: true }); slab(k, f, -.1, f.L + .1, 0, .7, 28.2, 28.7, TRIM, { finish: A, bottom: true });
 }
@@ -80,13 +84,21 @@ const station = n => (ctx, w, h) => {
 const label = (t, fg, bg) => (ctx, w, h) => { ctx.clearRect(0, 0, w, h); if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); } ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 ${h * .62}px Arial, sans-serif`; ctx.fillText(t, w / 2, h * .53, w * .92); };
 const tee = (ctx, w, h) => { ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(w / 2, h / 2, w * .49, 0, 7); ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = w * .05; ctx.stroke(); ctx.fillStyle = '#111'; ctx.fillRect(w * .2, h * .25, w * .6, h * .16); ctx.fillRect(w * .42, h * .25, w * .16, h * .56); };
 
+let painted = null;
+function pictures(k) {
+  if (painted) return painted; const T = k.T, W = k.mobile ? 1024 : 2048, q = W / 2048, rows = [['station', 2048, Math.round(2048 * 4.7 / (WEST.L - 1)), station(6)], ['shop', 2048, Math.round(2048 * 4.7 / (NORTH.L - 1)), shop(7)]], low = rows[0][2] + rows[1][2] + 8, H = low + 124, cv = document.createElement('canvas'), at = {}; cv.width = W; cv.height = Math.round(H * q); const c = cv.getContext('2d'); c.scale(q, q);
+  for (const [id, x, y, w, h, draw] of [[rows[0][0], 0, 0, 2048, rows[0][2], rows[0][3]], [rows[1][0], 0, rows[0][2] + 4, 2048, rows[1][2], rows[1][3]], ['hynes', 2, low, 1080, 65, label('HYNES CONVENTION CENTER', '#fff', '#2a7a4b')], ['tee', 1100, low, 120, 120, tee], ['maxx', 1240, low, 800, 114, label('T.J. MAXX', '#ffffff', '#b3202a')]]) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); draw(c, w, h); c.restore(); at[id] = [(x + 1) / 2048, 1 - (y + h - 1) / H, (x + w - 1) / 2048, 1 - (y + 1) / H]; }
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+  return painted = { at, material: new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .75, roughness: .6, alphaTest: .4 }) };
+}
+
 export const transitBuilding = [{
   name: '360 Newbury Street', home: 'backbay', outline: [RING], height: 34, wide: true, error: [.2, 1, 3.5],
   build(k) {
     const w = SOUTH.L, e = EAST.L;
     lead(k, SOUTH, [[3.4, 3.4, 2], [10.6, 6.4, 4], [18.8, 6.8, 4], [27, 6.6, 4], [34.6, 1.3, 1]]);
     lead(k, EAST, [[8.2, 6, 4], [15.8, 5.6, 4], [22.9, 5.2, 4], [29.6, 5, 4], [36, 3.6, 3]], { base: 11.2 - 2.6 });
-    stone(k, WEST, 6, station, 2); stone(k, NORTH, 7, shop, 3);
+    stone(k, WEST, 6, 2); stone(k, NORTH, 7, 3);
     k.wall(RING[4], RING[3], 0, TOP, { wall: LEAD, blank: true });
     k.roof(RING, TOP, { floor: '#6c6f70', wall: LEAD, height: 1.1, thick: .35 });
     k.prism(inset(RING, 7), TOP, TOP + 3.4, { wall: '#8d8674', blank: true }, '#6a6b69');
@@ -95,10 +107,8 @@ export const transitBuilding = [{
     if (k.lod > 1) return;
     slab(k, WEST, 8.7, 22.3, .5, 3.4, 4.75, 5.05, STEEL, { metal: true, bottom: true });
     for (const s of [9.2, 15.5, 21.8]) beam(k, xyz(WEST, s, 3.2, 5.05), xyz(WEST, s, .4, 7), .07, STEEL, { metal: true });
-    k.sign(...xyz(WEST, 16.6, 3.48, 4.9), 8.6, .52, WEST.n, label('HYNES CONVENTION CENTER', '#fff', '#2a7a4b'), { px: 1024, glow: .5 });
-    k.sign(...xyz(WEST, 10.9, 3.5, 5.75), 1.25, 1.25, WEST.n, tee, { px: 256, glow: .6 });
-    k.sign(...xyz(NORTH, 17.3, .62, 5.6), 7.4, 1.05, NORTH.n, label('T.J. MAXX', '#ffffff', '#b3202a'), { px: 512, glow: .6 });
-    pane(k, SOUTH, 1, 30, .2, 3.4, '#6d7274', { d: .08, metal: true });
-    if (!k.lod) for (let i = 0; i < 8; i++) slab(k, SOUTH, 1, 30, .08, .14, .4 + i * .38, .46 + i * .38, SEAM);
+    const S = sheet(k.T), A = pictures(k);
+    for (const [f, t, o, y, w, h, id] of [[WEST, WEST.L / 2, .1, 2.45, WEST.L - 1, 4.7, 'station'], [NORTH, NORTH.L / 2, .1, 2.45, NORTH.L - 1, 4.7, 'shop'], [WEST, 16.6, 3.48, 4.9, 8.6, .52, 'hynes'], [WEST, 10.9, 3.5, 5.75, 1.25, 1.25, 'tee'], [NORTH, 17.3, .62, 5.6, 7.4, 1.05, 'maxx']]) S.add([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => xyz(f, t + a * w / 2, o, y + b * h / 2)), [f.n[0], 0, f.n[1]], A.at[id]);
+    k.extras.push(S.mesh(A.material)); k.batches.metal.s = k.batches.metal.s.map(v => v || SURF.IRON); fuse(k);
   },
 }];

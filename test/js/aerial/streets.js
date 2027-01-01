@@ -8,6 +8,7 @@ import { huntington } from './huntington-plan.js';
 import { causeway } from './causeway-plan.js';
 import { north, south } from './congress-plan.js';
 import { westEnd, squareEnd, canalEnd } from './main-kendall-plan.js';
+import { bridge } from './boylston-bridge-plan.js';
 
 const streets = [
   ['beacon', cambridge],
@@ -20,6 +21,7 @@ const streets = [
   ['civic', north],
   ['civic', south],
   ...[westEnd, squareEnd, canalEnd].map(s => ['kendall', s]),
+  ['backbay', bridge],
 ];
 
 export const streetTrees = streets.flatMap(([home, s]) => s.trees.map(t => { const [x, z] = convert(home, 'common', t.x, t.z), [a, b] = convert(home, 'common', t.x + 1, t.z); return { ...t, x, z, rot: t.rot - Math.atan2(b - z, a - x) }; }));

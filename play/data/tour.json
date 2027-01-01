@@ -16,5 +16,7 @@
 {"id": "spot-brattle", "title": "Brattle Book Shop", "note": "The pencil sign and the outdoor book lot", "k": "civic", "x": -430.6, "z": 581.1, "yaw": 0.588, "time": "day", "pitch": 0.05},
 {"id": "spot-columbus", "title": "Shell on Columbus Avenue", "note": "The green pagoda gas station", "k": "northeastern", "x": 127.6, "z": -69.9, "yaw": 3.078, "time": "day", "pitch": 0.05},
 {"id": "spot-citysquare", "title": "Shell at City Square", "note": "Gas at the Charlestown end of the bridge", "k": "charlestown", "x": -426.1, "z": 419.2, "yaw": 0.236, "time": "day", "pitch": 0.05},
-{"id": "spot-zuzu", "title": "The Middle East and ZuZu", "note": "Central Square, Cambridge", "k": "cambridgeport", "x": 417.6, "z": -599.2, "yaw": 3.109, "time": "day", "pitch": 0.05}
+{"id": "spot-zuzu", "title": "The Middle East and ZuZu", "note": "Central Square, Cambridge", "k": "cambridgeport", "x": 417.6, "z": -599.2, "yaw": 3.109, "time": "day", "pitch": 0.05},
+{"id": "spot-berklee", "title": "Boylston at Mass Ave, by Berklee", "note": "The corner tower, the Hynes T stop and Berklee", "k": "backbay", "x": -839, "z": 92.7, "yaw": 4.747, "time": "day", "pitch": 0.05},
+{"id": "spot-pike", "title": "Over the Mass Pike", "note": "The bridge with the highway and rails below", "k": "backbay", "x": -800, "z": 70, "yaw": -0.611, "time": "day", "pitch": 0.0}
 ]
