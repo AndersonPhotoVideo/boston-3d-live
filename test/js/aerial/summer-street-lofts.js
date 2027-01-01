@@ -109,10 +109,20 @@ function piers(k, f, o, bays, y, low, plainly) {
     if (n >= 3) for (let v = .9; v < low - .2; v += n === 4 ? .52 : .8) slab(k, f, a - .02, b + .02, v, v + (n === 4 ? .15 : .36), -.1, .29, n === 5 ? '#d4cbba' : PALE, { finish: LIMESTONE });
   }
 }
-function ground(F, S, f, o) {
-  const { k } = F, W = f.L / o.bays;
+function squeeze(f, r, L) {
+  let a = 0, b = L;
+  for (const d of [1, 2.5, 4, 6.6]) for (let i = 0; i < r.length; i++) {
+    const [p, q] = [r[i], r[(i + 1) % r.length]].map(([x, z]) => [(x - f.a[0]) * f.u[0] + (z - f.a[1]) * f.u[1], (x - f.a[0]) * f.n[0] + (z - f.a[1]) * f.n[1] + d]);
+    if (p[1] * q[1] >= 0) continue;
+    const t = p[0] + (q[0] - p[0]) * p[1] / (p[1] - q[1]); if (t < L / 2) a = Math.max(a, t); else b = Math.min(b, t);
+  }
+  return [a, b];
+}
+function ground(F, S, f, o, fit) {
+  const { k } = F, W = f.L / o.bays, [lo, hi] = fit ? squeeze(f, o.ring, f.L) : [0, f.L];
+  if (lo > .3) slab(k, f, 0, lo + .1, 0, GLASS, -.6, 0, o.brick, { finish: BRICK }); if (hi < f.L - .3) slab(k, f, hi - .1, f.L, 0, GLASS, -.6, 0, o.brick, { finish: BRICK });
   o.units.forEach(([i0, i1, theme, { door } = {}], j) => {
-    const t0 = i0 * W + .3, t1 = i1 * W - .3, more = { y1: GLASS, set: -.5, depth: 6, plinth: .5, transom: 2.9, cols: Math.max(2, Math.round((t1 - t0) / 1.35)), bar: o.frame, theme, seed: o.seed * 7 + j, wall: '#d3c6ad', back: ['#a5705a', '#c9bda6', '#8f9a8c', '#b49a78'][(o.seed + j) % 4], floor: '#8a765f', doors: door === undefined ? [] : [(door + .5) * W] };
+    const t0 = Math.max(lo + .1, i0 * W + .3), t1 = Math.min(hi - .1, i1 * W - .3), more = { y1: GLASS, set: -.5, depth: 6, plinth: .5, transom: 2.9, cols: Math.max(2, Math.round((t1 - t0) / 1.35)), bar: o.frame, theme, seed: o.seed * 7 + j, wall: '#d3c6ad', back: ['#a5705a', '#c9bda6', '#8f9a8c', '#b49a78'][(o.seed + j) % 4], floor: '#8a765f', doors: door === undefined ? [] : [(door + .5) * W] };
     if (k.lod > 1) slab(k, f, t0, t1, 0, GLASS, -.6, -.5, '#4f5a5c', { top: false, left: false, right: false }); else open(F, f, t0, t1, more);
   });
   slab(k, f, 0, f.L, GLASS, BASE, -.62, .08, o.fascia || o.brick, { finish: o.fascia ? 0 : BRICK, lo: .9 });
@@ -153,16 +163,16 @@ const EXTRA = {
     for (const v of y) { slab(k, f, a - .2, b + .2, v, v + .06, .4, 1.3, '#8a7350', { rear: true }); if (!k.lod) for (const h of [.55, 1.05]) beam(k, f.at(a, 1.26, v + h), f.at(b, 1.26, v + h), .05, '#a8adae'); } S.on(f, 'schneider', (a + b) / 2, 1.32, 8.7, 6);
   },
 };
-const rings = BLOCKS.map(o => o.ring);
-export function loft(F, S, o) {
+const own = BLOCKS.map(o => o.ring);
+export function loft(F, S, o, rings = own) {
   const { k } = F, r = tidy(o.ring), side = r.reduce((s, p) => s + p[1], 0) < 0 ? 1 : -1, n = r.length, body = o.top - o.cornice[1];
-  const edge = r.map((p, i) => { const f = frame(p, r[(i + 1) % n]), m = f.p(f.L / 2, .7), shared = rings.some(q => q !== o.ring && inside(m, q)), mid = f.p(f.L / 2); return { f, shared, front: !shared && f.n[1] * side > .9 && Math.abs(mid[1]) < 19 && f.L > 7, curve: !shared && f.L < 7 && f.n[0] < -.1 && mid[0] < -10, second: !shared && Math.abs(f.n[0]) > .8 && f.L > 12 }; });
+  const edge = r.map((p, i) => { const f = frame(p, r[(i + 1) % n]), m = f.p(f.L / 2, .7), shared = rings.some(q => q !== o.ring && inside(m, q)), mid = f.p(f.L / 2); return { f, shared, front: !shared && f.n[1] * side > .9 && Math.abs(mid[1]) < 19 && f.L > 7, curve: !shared && f.L < 7 && (o.round || f.n[0] < -.1 && mid[0] < -10), second: !shared && Math.abs(f.n[0]) > .8 && f.L > 12 }; });
   const blankTop = { wall: o.brick, finish: BRICK, blank: true }, wind = { wall: o.brick, finish: BRICK, glass: o.glass, refl: .45, bay: 3.3, floor: 4, win: [.42, .54], recess: .25, bars: [1, 1] };
   let along = 0; k.prism(r, -.17, 0, '#7d766c', false);
   edge.forEach(({ f, shared, front, curve, second }, i) => {
     const before = edge[(i + n - 1) % n], after = edge[(i + 1) % n], e0 = before.shared ? 0 : 1, e1 = after.shared ? 0 : 1;
     if (shared) return k.wall(f.a, f.b, 0, o.top, blankTop);
-    if (front) { const y = upper(k, f, o, o.bays); if (k.lod < 2) piers(k, f, o, o.bays, y, BASE, false); ground(F, S, f, o); crown(k, f, o, y, e0, e1); if (k.lod < 2) { if (o.more) EXTRA[o.more](k, f, o, S); if (o.medal && !k.lod) { const p = f.at(f.L / 2, .14, y + .1); disc(k, ...p, .85, f.n, o.medal, { seg: 20, finish: LIMESTONE }); disc(k, ...f.at(f.L / 2, .2, y + .1), .55, f.n, o.brick, { seg: 16 }); } } return; }
+    if (front) { const y = upper(k, f, o, o.bays); if (k.lod < 2) piers(k, f, o, o.bays, y, BASE, false); ground(F, S, f, o, rings !== own); crown(k, f, o, y, e0, e1); if (k.lod < 2) { if (o.more) EXTRA[o.more](k, f, o, S); if (o.medal && !k.lod) { const p = f.at(f.L / 2, .14, y + .1); disc(k, ...p, .85, f.n, o.medal, { seg: 20, finish: LIMESTONE }); disc(k, ...f.at(f.L / 2, .2, y + .1), .55, f.n, o.brick, { seg: 16 }); } } return; }
     if (second) { const bays = Math.max(2, Math.round(f.L / 5.2)); k.wall(f.a, f.b, 0, BASE, { ...wind, bay: f.L / bays, floor: BASE, win: [.6, .56], bars: [3, 1], glass: '#39434a' }, 0, o.seed); const y = upper(k, f, { ...o, per: o.per === 1 ? 2 : o.per }, bays, true); if (k.lod < 2) piers(k, f, o, bays, y, .6, true); return crown(k, f, o, y, e0, e1); }
     if (curve) { k.wall(f.a, f.b, 0, GLASS, { wall: o.frame, glass: '#3f4b4d', refl: .5, bay: 1.9, floor: GLASS, win: [.86, .84], recess: .12, bars: [0, 1], fit: false }, along, o.seed); k.wall(f.a, f.b, GLASS, BASE, blankTop); k.wall(f.a, f.b, BASE, body, { ...wind, bay: 2.72, floor: 3.95, win: [.56, .64], fit: false }, along, o.seed); along += f.L; crown(k, f, o, body, .1, .1); if (k.lod < 2) for (const [y, h, d] of [[BASE - .18, .28, .3], [BASE + 7.65, .5, .24]]) slab(k, f, -.04, f.L + .04, y, y + h, 0, d, PALE, { finish: LIMESTONE }); return; }
     k.wall(f.a, f.b, 0, o.top, f.L > 5 ? { ...wind, floor: 4.1 } : blankTop, 0, o.seed);

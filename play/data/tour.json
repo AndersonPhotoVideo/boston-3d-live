@@ -31,5 +31,9 @@
 {"id": "spot-boylston", "title": "Boylston by the Common", "note": "Lamps, fences and new shopfronts", "k": "common", "x": -115.3, "z": 310.1, "yaw": 1.92, "time": "day", "pitch": 0.05},
 {"id": "spot-station", "title": "Boylston station", "note": "The Green Line entrances on the Common", "k": "common", "x": 60.5, "z": 323.7, "yaw": -0.03, "time": "day", "pitch": 0.05},
 {"id": "spot-tremont", "title": "Tremont Street", "note": "The shops facing the Common", "k": "common", "x": 199.6, "z": 1.9, "yaw": -2.66, "time": "day", "pitch": 0.05},
-{"id": "spot-orpheum", "title": "Orpheum Theatre", "note": "The marquee at the end of Hamilton Place", "k": "common", "x": 340.5, "z": -105.9, "yaw": 2.145, "time": "day", "pitch": 0.1}
+{"id": "spot-orpheum", "title": "Orpheum Theatre", "note": "The marquee at the end of Hamilton Place", "k": "common", "x": 340.5, "z": -105.9, "yaw": 2.145, "time": "day", "pitch": 0.1},
+{"id": "spot-busterminal", "title": "South Station bus terminal", "note": "Atlantic Avenue at Beach Street", "k": "chinatown", "x": 204.8, "z": -207.0, "yaw": 2.705, "time": "day", "pitch": 0.08},
+{"id": "spot-atlantic", "title": "Atlantic Avenue", "note": "The Plymouth Rock shops by South Station", "k": "chinatown", "x": 239.1, "z": -298.8, "yaw": -2.862, "time": "day", "pitch": 0.06},
+{"id": "spot-dewey", "title": "Dewey Square", "note": "Food trucks and tables by 175 Federal", "k": "chinatown", "x": 230.5, "z": -448.7, "yaw": 0.838, "time": "day", "pitch": 0.03},
+{"id": "spot-financial", "title": "One Financial Center", "note": "The glass atrium across from South Station", "k": "chinatown", "x": 251.4, "z": -464.3, "yaw": -2.478, "time": "day", "pitch": 0.1}
 ]

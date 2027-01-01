@@ -2,6 +2,7 @@ import { convert } from './maps.js';
 import { cambridge } from './cambridge-plan.js';
 import { seaportStreet } from './seaport-street-plan.js';
 import { summerStreet } from './summer-street-plan.js';
+import { atlantic } from './atlantic-plan.js';
 import { boylston } from './fenway-boylston-plan.js';
 import { hancockEnd, arlingtonEnd, parkEnd, theatreEnd } from './stuart-plan.js';
 import { huntington } from './huntington-plan.js';
@@ -15,6 +16,7 @@ const streets = [
   ['beacon', cambridge],
   ['seaport', seaportStreet],
   ['seaport', summerStreet],
+  ['chinatown', atlantic],
   ['fenway', boylston],
   ...[hancockEnd, arlingtonEnd, parkEnd, theatreEnd].map(s => ['common', s]),
   ['fenway', huntington],

@@ -1,0 +1,21 @@
+import { write, poster } from './cambridge-parts.js';
+
+const SANS = 'Arial, sans-serif', SERIF = 'Georgia, serif', wide = (text, colour, o = {}) => write(text, colour, { weight: 700, font: SANS, ...o });
+const block = (bg, draw) => (c, W, H) => { c.fillStyle = bg; c.fillRect(0, 0, W, H); draw(c, W, H); };
+const stack = (bg, ...rows) => block(bg, (c, W, H) => rows.forEach(([text, colour, size, y, o]) => write(text, colour, { weight: 800, size, y, ...o })(c, W, H)));
+const truck = (bg, low, name, sub, ink) => block(bg, (c, W, H) => {
+  c.fillStyle = low; c.fillRect(0, H * .66, W, H); c.fillStyle = ink + '33'; for (let i = 0; i < 15; i++) { const h = H * (.1 + (i * 37 % 23) / 90); c.fillRect(i * W / 15, H * .66 - h, W / 15 - 2, h); }
+  write(name, ink, { weight: 900, size: .34, y: .36 })(c, W, H); write(sub, ink, { weight: 700, size: .13, y: .8 })(c, W, H);
+});
+export const SIGNS = [
+  ['onefin', 620, 50, wide('ONE FINANCIAL CENTER', '#20393a', { weight: 600, spread: '6px' })], ['bofa', 420, 52, wide('BANK OF AMERICA', '#f4f5f6', { spread: '3px' })], ['icon', 560, 46, wide('INTERCONTINENTAL', '#f2eee2', { weight: 500, spread: '9px' })],
+  ['bus', 520, 54, wide('BUS TERMINAL', '#f3f4f2', { weight: 800, spread: '8px' })], ['plymouth', 360, 54, wide('Plymouth Rock', '#fbf7f2', { weight: 800 })], ['dunkin', 300, 64, wide("DUNKIN'", '#f26a21', { weight: 900 })], ['grill', 380, 52, write('The Beach Street Grill', '#efe2c0', { weight: 700, font: SERIF })],
+  ['b745', 70, 290, stack('#17191a', ['7', '#efe6cf', .2, .2], ['4', '#efe6cf', .2, .5], ['5', '#efe6cf', .2, .8])], ['bply', 200, 260, stack('#f3f4f2', ['Plymouth', '#b3202c', .13, .36], ['Rock', '#b3202c', .2, .6])], ['n745', 200, 58, write('745', '#efe6cf', { weight: 700, font: SERIF })], ['noodle', 320, 54, wide('LEATHER DISTRICT NOODLE', '#f3ead2', { weight: 700 })], ['trade', 340, 56, wide('TRADESMAN', '#f2ead8', { weight: 800, spread: '5px' })], ['firehouse', 340, 54, wide('PURCHASE STREET TAP', '#f4efe0', { weight: 800 })], ['russia', 440, 50, write('RUSSIA BUILDING', '#3a2f22', { weight: 700, font: SERIF, spread: '5px' })],
+  ['banner', 250, 250, stack('#1c4d86', ['BOSTON', '#ffffff', .2, .24], ['BY BUS', '#ffd35a', .2, .48], ['GATES UPSTAIRS', '#ffffff', .09, .74])],
+  ['t0', 420, 150, truck('#6a3f8f', '#39324a', 'DUMPLING DRAGON', 'STEAMED  ·  FRIED  ·  NOODLES', '#f6e6a8')], ['t1', 420, 150, truck('#d9482f', '#7c241b', 'HARBOR TACOS', 'FISH  ·  PORK  ·  VEGGIE', '#fff3dc')], ['t2', 420, 150, truck('#2f7f74', '#1c4b48', 'THE GRILLED CHEESE CART', 'SOUP  ·  SANDWICHES', '#fdf3d0')],
+  ['menu', 150, 150, block('#1f2321', (c, W, H) => { write('MENU', '#f2d28a', { weight: 800, size: .14, y: .12 })(c, W, H); for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#cfcdc2' : '#e4e1d4'; c.fillRect(14, 34 + i * 13, 66 + i * 17 % 30, 5); c.fillRect(W - 34, 34 + i * 13, 18, 5); } })],
+  ['ad0', 140, 260, stack('#0f2d57', ['BOSTON', '#ffffff', .1, .2], ['HARBOR', '#7fd0f2', .1, .34], ['ISLANDS', '#7fd0f2', .1, .46], ['FERRIES DAILY', '#ffd35a', .055, .8])], ['ad1', 140, 260, stack('#1f6b4b', ['THE', '#ffffff', .07, .2], ['GREENWAY', '#eaf3d2', .085, .33], ['MARKET', '#ffd35a', .1, .48], ['DEWEY SQUARE', '#ffffff', .05, .8])],
+  ['map', 140, 260, block('#eef0ea', (c, W, H) => { c.fillStyle = '#21374d'; c.fillRect(0, 0, W, 44); write('You are here', '#fff', { weight: 700, size: .07, y: .085 })(c, W, H); c.strokeStyle = '#9fb4a5'; c.lineWidth = 7; for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(8, 66 + i * 30); c.lineTo(W - 8, 92 + i * 26); c.stroke(); } c.strokeStyle = '#c0392b'; c.beginPath(); c.moveTo(34, 52); c.lineTo(84, H - 14); c.stroke(); })],
+  ['news', 260, 52, wide('NEWS  ·  COFFEE  ·  MAPS', '#f5efdc', { weight: 800 })], ['taxi', 90, 90, stack('#f3c21d', ['TAXI', '#161616', .34, .36], ['STAND', '#161616', .2, .7])], ['gway', 300, 120, block('#14693f', (c, W, H) => { c.strokeStyle = '#fff'; c.lineWidth = 4; c.strokeRect(5, 5, W - 10, H - 10); write('NORTH 93  ↑', '#fff', { weight: 700, font: SANS, size: .3, y: .32 })(c, W, H); write('Airport  Mass Pike  →', '#fff', { weight: 700, font: SANS, size: .2, y: .7 })(c, W, H); })],
+  ['p0', 84, 114, poster('#f0ead9', '#35618a', '#2d3b45', 15)], ['p1', 84, 114, poster('#e6ddcc', '#b5533c', '#20302c', 28)],
+];
