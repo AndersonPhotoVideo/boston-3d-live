@@ -9,6 +9,7 @@ import { huntington } from './huntington-plan.js';
 import { causeway } from './causeway-plan.js';
 import { north, south } from './congress-plan.js';
 import { westEnd, squareEnd, canalEnd } from './main-kendall-plan.js';
+import { commonNorth } from './common-north-plan.js';
 import { bridge } from './boylston-bridge-plan.js';
 import { streets as commonEdges } from './common-edge-plan.js';
 
@@ -24,6 +25,7 @@ const streets = [
   ['civic', north],
   ['civic', south],
   ...[westEnd, squareEnd, canalEnd].map(s => ['kendall', s]),
+  ['common', commonNorth],
   ['backbay', bridge],
   ...Object.values(commonEdges).map(s => ['common', s]),
 ];

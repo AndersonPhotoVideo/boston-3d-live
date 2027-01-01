@@ -35,5 +35,11 @@
 {"id": "spot-busterminal", "title": "South Station bus terminal", "note": "Atlantic Avenue at Beach Street", "k": "chinatown", "x": 204.8, "z": -207.0, "yaw": 2.705, "time": "day", "pitch": 0.08},
 {"id": "spot-atlantic", "title": "Atlantic Avenue", "note": "The Plymouth Rock shops by South Station", "k": "chinatown", "x": 239.1, "z": -298.8, "yaw": -2.862, "time": "day", "pitch": 0.06},
 {"id": "spot-dewey", "title": "Dewey Square", "note": "Food trucks and tables by 175 Federal", "k": "chinatown", "x": 230.5, "z": -448.7, "yaw": 0.838, "time": "day", "pitch": 0.03},
-{"id": "spot-financial", "title": "One Financial Center", "note": "The glass atrium across from South Station", "k": "chinatown", "x": 251.4, "z": -464.3, "yaw": -2.478, "time": "day", "pitch": 0.1}
+{"id": "spot-financial", "title": "One Financial Center", "note": "The glass atrium across from South Station", "k": "chinatown", "x": 251.4, "z": -464.3, "yaw": -2.478, "time": "day", "pitch": 0.1},
+{"id": "spot-beacon", "title": "Beacon Street", "note": "The shuttered houses facing the Garden", "k": "common", "x": -411.9, "z": -71.8, "yaw": 1.27, "time": "day", "pitch": 0.05},
+{"id": "spot-spruce", "title": "Beacon by the Common", "note": "The iron fence and gas lamps", "k": "common", "x": -223.5, "z": -108.3, "yaw": 1.28, "time": "day", "pitch": 0.05},
+{"id": "spot-statehouse", "title": "State House", "note": "The front wall and gates from the Common", "k": "common", "x": 56.2, "z": -192.6, "yaw": 1.2, "time": "day", "pitch": 0.08},
+{"id": "spot-park", "title": "Park Street", "note": "The walk down to the church", "k": "common", "x": 208.2, "z": -203.3, "yaw": 2.47, "time": "day", "pitch": 0.05},
+{"id": "spot-arlington", "title": "Arlington Street", "note": "Toward the Garden's main gate", "k": "common", "x": -537.9, "z": 132.5, "yaw": 2.79, "time": "day", "pitch": 0.05},
+{"id": "spot-charles", "title": "Charles Street crossing", "note": "Between the Garden and the Common", "k": "common", "x": -277.5, "z": 68.9, "yaw": 2.79, "time": "day", "pitch": 0.05}
 ]
