@@ -11,5 +11,10 @@
 {"id": "spot-causeway", "title": "Causeway Street", "note": "The Garden, North Station and the sports bars", "k": "zakim", "x": 60, "z": 407, "yaw": 0.96, "time": "day", "pitch": 0.05},
 {"id": "spot-congress", "title": "Congress Street", "note": "Granite banks down to Post Office Square", "k": "civic", "x": 5.1, "z": 101.8, "yaw": 2.971, "time": "day", "pitch": 0.05},
 {"id": "spot-ray", "title": "Ray at Downtown Crossing", "note": "Walk past and hear him out", "k": "civic", "x": -296.45, "z": 467.69, "yaw": -1.17, "time": "day", "pitch": 0.0},
-{"id": "spot-kendall", "title": "Main Street, Kendall Square", "note": "The station, the MIT Museum and the lab buildings", "k": "common", "x": -1681.2, "z": -786.4, "yaw": 4.817, "time": "day", "pitch": 0.05}
+{"id": "spot-kendall", "title": "Main Street, Kendall Square", "note": "The station, the MIT Museum and the lab buildings", "k": "common", "x": -1681.2, "z": -786.4, "yaw": 4.817, "time": "day", "pitch": 0.05},
+{"id": "spot-diner", "title": "South Street Diner", "note": "The giant coffee cup, open all night", "k": "chinatown", "x": 106.9, "z": -84.8, "yaw": -0.469, "time": "day", "pitch": 0.05},
+{"id": "spot-brattle", "title": "Brattle Book Shop", "note": "The pencil sign and the outdoor book lot", "k": "civic", "x": -430.6, "z": 581.1, "yaw": 0.588, "time": "day", "pitch": 0.05},
+{"id": "spot-columbus", "title": "Shell on Columbus Avenue", "note": "The green pagoda gas station", "k": "northeastern", "x": 127.6, "z": -69.9, "yaw": 3.078, "time": "day", "pitch": 0.05},
+{"id": "spot-citysquare", "title": "Shell at City Square", "note": "Gas at the Charlestown end of the bridge", "k": "charlestown", "x": -426.1, "z": 419.2, "yaw": 0.236, "time": "day", "pitch": 0.05},
+{"id": "spot-zuzu", "title": "The Middle East and ZuZu", "note": "Central Square, Cambridge", "k": "cambridgeport", "x": 417.6, "z": -599.2, "yaw": 3.109, "time": "day", "pitch": 0.05}
 ]
