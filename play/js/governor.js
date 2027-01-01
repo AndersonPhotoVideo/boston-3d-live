@@ -146,6 +146,6 @@ export function createGovernor({ post, light, renderer, camera, params, mobile, 
   return {
     wait, open, close,
     get size() { return post.scales ? size : 1; }, get capped() { return holding(mode()); }, get ease() { return ease(); }, get heat() { return heat; }, get weak() { return weak; }, get mode() { return mode(); }, get last() { return beats.at(-1) || null; },
-    get brief() { const m = mode(); return [post.scales ? size.toFixed(2) : 'full', m === 'auto' ? capped ? 'auto 30' : 'auto' : m, ease()]; },
+    get brief() { const m = mode(); return [post.scales ? size.toFixed(2) : 'full', m === 'auto' ? capped ? 'auto 30' : 'auto' : m, ease(), Math.round(beats.at(-1)?.script || 0), Math.round(beats.at(-1)?.full || 0), renderer.info.render.calls, Math.round(renderer.info.render.triangles / 1000)]; },
   };
 }

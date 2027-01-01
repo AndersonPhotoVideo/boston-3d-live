@@ -249,12 +249,12 @@ bool among(vec2 q){
 }`;
 // Trees: one upright card each, turned to the eye, with the street tree's own crown on it and a round crown's light.
 const TREE_V = VERT + `
-attribute vec2 at; attribute vec4 look; attribute float up;
+attribute vec2 at; attribute vec4 look; attribute float up, number;
 uniform float ownFrom2; uniform vec2 ownRange;
 ${AMONG}
 varying vec2 vAt; varying vec3 vWorld, vSide, vTint; varying float vSlot, vShare;
 void main(){
-  vec3 o = (modelMatrix * vec4(at.x / 6., up * 25.5, at.y / 6., 1.)).xyz; vec2 f = o.xz - cameraPosition.xz; float d = length(f), id = float(gl_InstanceID);
+  vec3 o = (modelMatrix * vec4(at.x / 6., up * 25.5, at.y / 6., 1.)).xyz; vec2 f = o.xz - cameraPosition.xz; float d = length(f), id = number;
   vec2 q = at / 6.;                                                        // a neighbour's tree on this district's ground counts as its own
   bool own = id >= ownRange.x && id < ownRange.y || among(q);
   if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
@@ -276,12 +276,12 @@ void main(){
   gl_FragColor = vec4(hazed(t.rgb / max(t.a, .05) * vTint * lightOn(n, vWorld) * (1.05 - .6 * uNight), vWorld), 1.);
 }`;
 const CARDS_V = VERT + CARD_V + `
-attribute vec2 at; attribute vec4 look; attribute float up;
+attribute vec2 at; attribute vec4 look; attribute float up, number;
 uniform float ownFrom2; uniform vec2 ownRange;
 ${AMONG}
 varying vec3 vWorld, vNormal0, vTint; varying float vShare;
 void main(){
-  vec3 o = (modelMatrix * vec4(at.x / 6., up * 25.5, at.y / 6., 1.)).xyz; float d = distance(o.xz, cameraPosition.xz), id = float(gl_InstanceID);
+  vec3 o = (modelMatrix * vec4(at.x / 6., up * 25.5, at.y / 6., 1.)).xyz; float d = distance(o.xz, cameraPosition.xz), id = number;
   bool own = id >= ownRange.x && id < ownRange.y || among(at / 6.);
   if (own && d < ownFrom2 || d > 3600.) { ${AWAY}; return; }
   float size = look.x * 2.55, a = fract(id * .618034) * 6.2831853, s = sin(a), c = cos(a), kind = floor(look.y * 255. + .5);
@@ -353,11 +353,26 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   const lampU = { ...u, ownRange: { value: new T.Vector2() } };
   const shader = (vertexShader, fragmentShader, more = {}, uniforms = u) => new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...more });
   const mirror = new T.Group();     // the same far shore for the reflection in the river (waterfront.js)
-  const parts = { walls: [], solids: [], blocks: [], flats: [], trees: null, lamps: null };
+  const parts = { walls: [], solids: [], blocks: [], flats: [], trees: [], lamps: null };
 
   // A phone gives its own copy of the numbers back once the graphics card has them.
   const freed = g => { if (mobile) for (const a of [...Object.values(g.attributes), g.index]) (a?.isInterleavedBufferAttribute ? a.data : a)?.onUpload(function () { this.array = null; }); return g; };
   const bounded = (g, [a0, b0, c0, d0, h, slide = 0]) => { const a = a0 + slide, b = b0 - slide, c = c0 + slide, d = d0 - slide; g.boundingSphere = new T.Sphere(new T.Vector3((a + c) / 2, h / 2, (b + d) / 2), Math.hypot(c - a, d - b, h) / 2 + 2); g.boundingBox = new T.Box3(new T.Vector3(a, 0, b), new T.Vector3(c, h, d)); return g; };
+  const inst = (a, size, unit = false) => new T.InstancedBufferAttribute(a, size, unit);
+  const pick = (a, size, list) => { const o = new a.constructor(list.length * size); for (let i = 0; i < list.length; i++) for (let j = 0, k = list[i] * size; j < size; j++) o[i * size + j] = a[k + j]; return o; };
+  function clumps(boxes, most) {
+    const done = [], n = boxes.length / 6, left = [Float64Array.from({ length: n }, (_, i) => i)];
+    while (left.length) {
+      const list = left.pop(), b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (const i of list) for (let j = 0; j < 3; j++) { b[j] = Math.min(b[j], boxes[i * 6 + j]); b[j + 3] = Math.max(b[j + 3], boxes[i * 6 + j + 3]); }
+      if (list.length <= most) { done.push({ list: Uint32Array.from(list).sort(), box: b }); continue; }
+      const axis = b[3] - b[0] > b[5] - b[2] ? 0 : 2, keys = list.map(i => Math.round((boxes[i * 6 + axis] + boxes[i * 6 + axis + 3]) * 8 + 262144) * 1048576 + i).sort(), half = keys.length >> 1;
+      for (let i = 0; i < keys.length; i++) keys[i] %= 1048576;
+      left.push(keys.slice(half), keys.slice(0, half));
+    }
+    return done;
+  }
+  const within = (g, [a, b, c, d, e, f]) => { g.boundingBox = new T.Box3(new T.Vector3(a, b, c), new T.Vector3(d, e, f)); g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere()); return g; };
   function add(list, g, m, order = 0) { g.boundingSphere ??= new T.Sphere(new T.Vector3(), 6e4); const o = new T.Mesh(freed(g), m); o.renderOrder = order; list?.push(o); root.add(o); return o; }
   const rest = () => new Promise(requestAnimationFrame);
 
@@ -367,17 +382,20 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(bytes).getUint32(0, true);
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n)));
     const part = (name, Kind) => { const [at, size] = head.parts[name]; return new Kind(bytes, 4 + n + at, size / Kind.BYTES_PER_ELEMENT); };
-    const inst = (a, size, unit = false) => new T.InstancedBufferAttribute(a, size, unit);
     const pos = part('wallPos', Int16Array), ys = part('wallY', Uint16Array), look = part('wallLook', Uint8Array);
     const wallM = shader(WALL, FACE);
     shade?.place(head.walls.map(w => w.slice(2)));
     if (shade) for (const [from, count, , , , , , slide = 0] of head.walls) for (let i = from; i < from + count; i++) shade.line(pos[i * 4] / 8 - slide, pos[i * 4 + 1] / 8 + slide, pos[i * 4 + 2] / 8 - slide, pos[i * 4 + 3] / 8 + slide, ys[i * 2 + 1] / 100);
     for (const [from, count, ...box] of head.walls) {
-      const to = from + count, g = new T.InstancedBufferGeometry(), mix = new T.InstancedInterleavedBuffer(look.slice(from * 16, to * 16), 16);
-      g.setAttribute('position', new T.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex(QUAD); g.instanceCount = count;
-      g.setAttribute('span', inst(pos.slice(from * 4, to * 4), 4)); g.setAttribute('rise', inst(ys.slice(from * 2, to * 2), 2));
-      ['look', 'cell', 'glaze', 'deep'].forEach((name, i) => g.setAttribute(name, new T.InterleavedBufferAttribute(mix, 4, i * 4, true)));
-      add(parts.walls, bounded(g, box), wallM).position.set(-(box[5] || 0), 0, box[5] || 0);
+      const to = from + count, P = pos.subarray(from * 4, to * 4), Y = ys.subarray(from * 2, to * 2), K = look.subarray(from * 16, to * 16), boxes = new Float32Array(count * 6);
+      for (let i = 0; i < count; i++) boxes.set([Math.min(P[i * 4], P[i * 4 + 2]) / 8, Y[i * 2] / 100, Math.min(P[i * 4 + 1], P[i * 4 + 3]) / 8, Math.max(P[i * 4], P[i * 4 + 2]) / 8, Y[i * 2 + 1] / 100, Math.max(P[i * 4 + 1], P[i * 4 + 3]) / 8], i * 6);
+      for (const { list, box: b } of clumps(boxes, 3000)) {
+        const g = new T.InstancedBufferGeometry(), mix = new T.InstancedInterleavedBuffer(pick(K, 16, list), 16);
+        g.setAttribute('position', new T.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex(QUAD); g.instanceCount = list.length;
+        g.setAttribute('span', inst(pick(P, 4, list), 4)); g.setAttribute('rise', inst(pick(Y, 2, list), 2));
+        ['look', 'cell', 'glaze', 'deep'].forEach((name, i) => g.setAttribute(name, new T.InterleavedBufferAttribute(mix, 4, i * 4, true)));
+        add(parts.walls, within(g, b), wallM).position.set(-(box[5] || 0), 0, box[5] || 0);
+      }
     }
     await rest();
     const tp = part('triPos', Int16Array), tl = part('triLook', Uint8Array), ti = part('triIndex', Uint16Array), solidM = shader(SOLID_V, SOLID_F, { side: T.DoubleSide });
@@ -386,17 +404,29 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
       for (let i = 0; i < verts; i++) for (let j = 0; j < 4; j++) { side[i * 4 + j] = turn[i * 8 + j]; look[i * 4 + j] = raw[i * 8 + 4 + j]; }
       const at = new T.BufferAttribute(tp.slice(base * 4, to * 4), 4);
       g.setAttribute('at', at); g.setAttribute('position', at); g.setAttribute('turn', new T.BufferAttribute(side, 4, true)); g.setAttribute('look', new T.BufferAttribute(look, 4, true));
-      g.setIndex(new T.BufferAttribute(ti.slice(from, from + count), 1));
+      const I = ti.subarray(from, from + count), boxes = new Float32Array(count * 2), P = at.array;
+      for (let i = 0; i < count; i += 3) {
+        const a = I[i] * 4, b = I[i + 1] * 4, c = I[i + 2] * 4;
+        boxes.set([Math.min(P[a], P[b], P[c]) / 8, Math.min(P[a + 1], P[b + 1], P[c + 1]) / 64, Math.min(P[a + 2], P[b + 2], P[c + 2]) / 8, Math.max(P[a], P[b], P[c]) / 8, Math.max(P[a + 1], P[b + 1], P[c + 1]) / 64, Math.max(P[a + 2], P[b + 2], P[c + 2]) / 8], i * 2);
+      }
+      const clump = clumps(boxes, 700), order = new Uint16Array(count), ends = new Uint32Array(clump.length + 1), bits = new Float32Array(clump.length * 6);
+      clump.forEach(({ list, box: b }, k) => { order.set(pick(I, 3, list), ends[k]); ends[k + 1] = ends[k] + list.length * 3; bits.set(b, k * 6); });
+      g.userData.bites = { n: clump.length, box: bits, at: ends, wide: false, most: 4, gap: 3000 };
+      g.setIndex(new T.BufferAttribute(order, 1));
       add(parts.solids, bounded(g, box), solidM).position.set(-(box[5] || 0), 0, box[5] || 0);
     }
     await rest();
     const op = part('outerPos', Int16Array), os = part('outerSize', Uint8Array), unit = new T.BoxGeometry().translate(0, .5, 0), blockM = shader(BLOCK, FACE);
     const faces = Array.from(unit.index.array).filter((v, i) => Math.floor(i / 6) !== 3);     // no floor
     for (const [from, count, ...box] of head.outer) {
-      const g = new T.InstancedBufferGeometry(); g.setIndex(faces); g.instanceCount = count;
-      g.setAttribute('position', unit.attributes.position.clone()); g.setAttribute('normal', unit.attributes.normal.clone());
-      g.setAttribute('at', inst(op.slice(from * 2, (from + count) * 2), 2)); g.setAttribute('size', inst(os.slice(from * 4, (from + count) * 4), 4, true));
-      add(parts.blocks, bounded(g, box), blockM);
+      const P = op.subarray(from * 2, (from + count) * 2), Z = os.subarray(from * 4, (from + count) * 4), boxes = new Float32Array(count * 6);
+      for (let i = 0; i < count; i++) { const r = Math.hypot(Z[i * 4], Z[i * 4 + 1]) / 2, x = P[i * 2], z = P[i * 2 + 1]; boxes.set([x - r, 0, z - r, x + r, Z[i * 4 + 2], z + r], i * 6); }
+      for (const { list, box: b } of clumps(boxes, 1200)) {
+        const g = new T.InstancedBufferGeometry(); g.setIndex(faces); g.instanceCount = list.length;
+        g.setAttribute('position', unit.attributes.position.clone()); g.setAttribute('normal', unit.attributes.normal.clone());
+        g.setAttribute('at', inst(pick(P, 2, list), 2)); g.setAttribute('size', inst(pick(Z, 4, list), 4, true));
+        add(parts.blocks, within(g, b), blockM);
+      }
     }
     if (shade) {
       for (const [, , base, verts, , , , , , slide = 0] of head.tris) for (let i = base; i < base + verts; i++) shade.spot(tp[i * 4] / 8 - slide, tp[i * 4 + 2] / 8 + slide, tp[i * 4 + 1] / 64);
@@ -406,7 +436,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
     near = part('reach', Uint8Array).slice(); open = { f: head.open, data: part('open', Uint8Array).slice() };
     ground(part);
     plants(part);
-    for (const o of [...parts.walls, ...parts.solids, parts.trees]) { const c = new T.Mesh(o.geometry, o.material); c.frustumCulled = o.frustumCulled; c.position.copy(o.position); mirror.add(c); }
+    for (const o of [...parts.walls, ...parts.solids, ...parts.trees]) { const c = new T.Mesh(o.geometry, o.material); c.frustumCulled = o.frustumCulled; c.position.copy(o.position); mirror.add(c); }
     const l = new T.Points(parts.lamps.geometry, parts.lamps.material); l.frustumCulled = false; mirror.add(l);
     state = 'ready';
     if (current) enter(current);
@@ -460,10 +490,15 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   }
   function plants(part) {
     if (!NEW_CITY) sidePicture();
-    const p = part('treePos', Int16Array), g = new T.InstancedBufferGeometry(); g.setIndex(QUAD); g.instanceCount = p.length / 2;
-    g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
-    g.setAttribute('at', new T.InstancedBufferAttribute(p.slice(), 2)); g.setAttribute('look', new T.InstancedBufferAttribute(part('treeLook', Uint8Array).slice(), 4, true)); g.setAttribute('up', new T.InstancedBufferAttribute(part('treeUp', Uint8Array).slice(), 1, true));
-    parts.trees = add(null, g, NEW_CITY ? shader(CARDS_V, CARDS_F, { side: T.DoubleSide }, { ...u, ...treeCards(T, renderer, mobile).uniforms }) : shader(TREE_V, TREE_F, { side: T.DoubleSide })); parts.trees.frustumCulled = false;
+    const p = part('treePos', Int16Array), look = part('treeLook', Uint8Array), up = part('treeUp', Uint8Array), n = p.length / 2, boxes = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { const x = p[i * 2] / 6, z = p[i * 2 + 1] / 6, y = up[i] / 10, k = look[i * 4] * .01; boxes.set([x - 12 * k, y, z - 12 * k, x + 12 * k, y + 20 * k, z + 12 * k], i * 6); }
+    const m = NEW_CITY ? shader(CARDS_V, CARDS_F, { side: T.DoubleSide }, { ...u, ...treeCards(T, renderer, mobile).uniforms }) : shader(TREE_V, TREE_F, { side: T.DoubleSide });
+    for (const { list, box } of clumps(boxes, 4000)) {
+      const g = new T.InstancedBufferGeometry(); g.setIndex(QUAD); g.instanceCount = list.length;
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+      g.setAttribute('at', inst(pick(p, 2, list), 2)); g.setAttribute('look', inst(pick(look, 4, list), 4, true)); g.setAttribute('up', inst(pick(up, 1, list), 1, true)); g.setAttribute('number', inst(Float32Array.from(list), 1));
+      add(parts.trees, within(g, box), m);
+    }
     const q = new T.BufferGeometry(), spots = new T.BufferAttribute(part('lampPos', Int16Array).slice(), 2); q.setAttribute('at', spots); q.setAttribute('position', spots); q.setAttribute('up', new T.BufferAttribute(part('lampUp', Uint8Array).slice(), 1, true)); q.boundingSphere = new T.Sphere(new T.Vector3(), 6e4);
     parts.lamps = new T.Points(q, shader(LAMP_V, LAMP_F, { blending: T.AdditiveBlending, transparent: true, depthWrite: false }, lampU)); parts.lamps.frustumCulled = false; root.add(parts.lamps);
   }

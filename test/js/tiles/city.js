@@ -4,6 +4,7 @@ import { streetSolids } from '../aerial/streets.js';
 import { terrain } from '../terrain.js';
 import { loadSeams } from '../seam.js';
 import { still } from '../still.js';
+import { portion } from '../sight.js';
 import { prepare } from '../dissolve.js';
 import { houses } from './houses.js';
 import { landmarks } from './landmarks.js';
@@ -151,7 +152,7 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     wild.follow(life);
     life.update=(dt,sight)=>{step(dt,sight);wild.update(dt,sight);};
   }
-  for(const child of group.children) if(!child.userData.moves) still(child);
+  for(const child of group.children) if(!child.userData.moves) {portion(child);still(child);}
   const mask=blocks.keys.reduce((m,k)=>m|1<<KEYS.indexOf(k),0);
   const orders=new Map();
   function leave() {
@@ -193,5 +194,5 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     grass.meadow.update(camera,above,(mobile?15:21)*(speed>9?.55:speed>3?.75:1));
     return changed||!!built||landmark;
   }
-  return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,wild,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
+  return {one:true,key,rooms:blocks.districts.map(({key,group,B})=>({key,group,buildings:B})),leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,wild,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};
 }

@@ -66,7 +66,7 @@
   };
   setInterval(() => {
     if (document.hidden) return; const row = look(); frames = 0; worst = 0; sweeps = 0; box.rows.push(row); if (box.rows.length > 150) box.rows.shift(); if (box.rows.length % 2 === 0) save();
-    if (line) line.textContent = `${row[1]} fps  worst ${row[2]} ms  size ${row[15] ?? '?'}  ${row[16] ?? ''}  eased ${row[17] ?? 0}  graphics ${row[3] + row[4] + row[5]} MB  top ${mb(mem.top)}  ${row[9]}  errors ${box.errors.reduce((n, e) => n + e[2], 0)}  crashes ${crashes.length}`;
+    if (line) line.textContent = `${row[1]} fps  worst ${row[2]} ms  size ${row[15] ?? '?'}  ${row[16] ?? ''}  eased ${row[17] ?? 0}  work ${row[18] ?? '?'}/${row[19] ?? '?'} ms  ${row[20] ?? '?'} draws ${row[21] ?? '?'}k  graphics ${row[3] + row[4] + row[5]} MB  top ${mb(mem.top)}  ${row[9]}  errors ${box.errors.reduce((n, e) => n + e[2], 0)}  crashes ${crashes.length}`;
   }, 1000);
 
   const page = (b, title) => {

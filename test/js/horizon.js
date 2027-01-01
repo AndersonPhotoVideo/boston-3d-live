@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 
-const BINS = 2048, TAU = Math.PI * 2, STEP = TAU / BINS, SHELLS = [16, 26, 40, 60, 90, 135, 200, 320], RANGE = 210, BEHIND = 2.5, CLOSE = 5, REACH = 130, S = SHELLS.length, TILE = 100;
+const BINS = 1024, TAU = Math.PI * 2, STEP = TAU / BINS, SHELLS = [16, 26, 40, 60, 90, 135, 200, 320], RANGE = 210, BEHIND = 2.5, CLOSE = 5, REACH = 130, S = SHELLS.length, TILE = 100;
 const COS = new Float64Array(BINS + 1), SIN = new Float64Array(BINS + 1);
 for (let i = 0; i <= BINS; i++) { COS[i] = Math.cos(i * STEP); SIN[i] = Math.sin(i * STEP); }
 const wall = new Float32Array(BINS * S), from = new Float32Array(BINS * S), upto = new Float32Array(BINS * S), low = new Float32Array(BINS * S);
@@ -66,7 +66,7 @@ function stands(c, b, joined) {
   const v = b.veil;
   if (!v || b.detached || b.look || b.sealed) return false;
   if (!(v.whole ??= v.row || c.buildings.whole(b))) return false;
-  return !joined || (v.held ??= c.seam.holds(v.e));
+  return !joined || (v.held ??= !c.seam || c.seam.holds(v.e));
 }
 
 export function look(camera, city, mates, mixed, open) {
@@ -77,7 +77,7 @@ export function look(camera, city, mates, mixed, open) {
   let used = 0;
   const joined = mates.length > 0;
   aim.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  for (const c of [city, ...mates]) {
+  for (const c of city.one ? city.rooms : [city, ...mates]) {
     const lead = c === city;
     if (!lead && mixed(c.key) < 1 || !c.buildings.group.visible) continue;
     const m = c.group.matrixWorld.elements, ca = m[0], cb = m[8], cc = m[2], cd = m[10], ox = m[12], oz = m[14], det = ca * cd - cb * cc;

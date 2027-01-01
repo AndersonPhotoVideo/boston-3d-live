@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import { finish } from './steps.js';
+import { portion } from './sight.js';
 
 const FINE = 32, MOST = 16383, BITE = 700, UV = 512, UV0 = 2048, NEED = ['position', 'normal', 'uv', 'color', 'surf'];
 
@@ -157,7 +158,7 @@ export function lighten(g) {
 export function* condenseSteps(root, fits = m => FITS.has(m.name)) {
   const list = [];
   root.traverse(m => { if (m.isMesh && !m.isInstancedMesh && !m.geometry.userData.pack && fits(m)) list.push(m); });
-  for (const m of list) { yield; if (!shrink(m)) slim(m.geometry); lighten(m.geometry); }
+  for (const m of list) { yield; if (!shrink(m, true)) { portion(m); slim(m.geometry); } lighten(m.geometry); }
 }
 export const condense = root => finish(condenseSteps(root));
 function slim(g) {

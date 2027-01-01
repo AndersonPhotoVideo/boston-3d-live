@@ -8,7 +8,8 @@ import { buildingSteps } from '../buildings.js';
 import { createHelper } from './helper.js';
 import { town,createMaterials } from '../aerial/index.js';
 import { MAPS,convert } from '../aerial/maps.js';
-import { settleOn } from '../terrain.js';
+import { settleOn,terrain } from '../terrain.js';
+import { veil } from '../horizon.js';
 import { borrow } from '../looks.js';
 import { pace } from '../steps.js';
 import { tick,warmUp,dissolving } from '../dissolve.js';
@@ -75,7 +76,7 @@ export async function houses(scene,light,mobile,post,renderer) {
       if(a) return {dist:a[0],width:a[1]};
     }};
     const settle=settleOn(key),wire=g=>light.wire(g);
-    const B=await pace(buildingSteps(T,{...world,addObstacle:null},{mobile,district:key,aerial,mid:mobile?210:700,helper:helpers[i%helpers.length],budgetMs:2,wire,instancedTrim:true,trimTile,onTile(g){settle(g);wire(g);}}));
+    const B=await pace(buildingSteps(T,{...world,addObstacle:null},{mobile,district:key,aerial,mid:mobile?210:700,helper:helpers[i%helpers.length],budgetMs:2,wire,veil(b,P){b.veil=veil(P,terrain(key));},instancedTrim:true,trimTile,onTile(g){settle(g);wire(g);}}));
     B.update(1e6,1e6,true);
     B.setReach(mobile?1.3:1.6);
     const byKey=new Map(B.tiles.map(t=>[t.tk,t]));

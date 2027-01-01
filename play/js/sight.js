@@ -28,6 +28,14 @@ export function bitten(geometry, size = BITE) {
   return { n, box, at, wide: I.BYTES_PER_ELEMENT === 4 };
 }
 export function bite(geometry, size) { geometry.userData.bites = bitten(geometry, size); }
+export function portion(root) {
+  root.traverse(o => {
+    const g = o.geometry;
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !g?.index?.array || g.index.count < 6000 || g.userData.bites || g.userData.pack || g.isInstancedBufferGeometry || [o.material].flat().some(m => m.transparent)) return;
+    const p = g.attributes.position;
+    if (p?.array && !p.isInterleavedBufferAttribute && p.itemSize === 3) { bite(g); if (g.userData.bites) g.userData.bites.index = g.index; }
+  });
+}
 export function rejoin(geometry, parts) {
   const all = parts.map(g => g.userData.bites);
   if (!all.every(Boolean)) return;
@@ -104,10 +112,10 @@ function seen(o) {
   for (let k = 0, i = 0; k < n; k++, i += 6) {
     const vis = !outside(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]) && !hidden(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4], f[i + 5]);
     if (!vis) { open = false; continue; }
-    if (open || count && (s.g.userData.singleRange || at[k] - runs[count - 1] <= 2100)) runs[count - 1] = at[k + 1]; else { runs[count++] = at[k]; runs[count++] = at[k + 1]; open = true; }
+    if (open || count && (s.g.userData.singleRange || at[k] - runs[count - 1] <= (s.g.userData.bites.gap ?? 2100))) runs[count - 1] = at[k + 1]; else { runs[count++] = at[k]; runs[count++] = at[k + 1]; open = true; }
   }
   if (!count) return false;
-  while (count > MOST * 2) {
+  while (count > (s.g.userData.bites.most || MOST) * 2) {
     let best = 2, gap = Infinity;
     for (let i = 2; i < count; i += 2) if (runs[i] - runs[i - 1] < gap) { gap = runs[i] - runs[i - 1]; best = i; }
     for (let i = best - 1; i < count - 2; i++) runs[i] = runs[i + 2];
