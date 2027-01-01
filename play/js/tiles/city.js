@@ -13,6 +13,7 @@ import { streetLife } from './life.js';
 import { crossings,lighting } from './levels.js';
 import { waterfront } from './shore.js';
 import { lawnCuts,lawnSampler,plantLawns } from '../lawns.js';
+import { createMeadow } from '../meadow.js';
 import { network } from './world.js';
 import { createEdges } from './edges.js';
 import { animals } from '../life/animals.js';
@@ -70,9 +71,9 @@ function lawns(world,road,blocks,mobile,light,edges) {
   const homes=new Map(blocks.districts.map(d=>[d.world,d.key]));
   const nearby=new Set(),size=road.size;
   const beds=gardenBeds(blocks.districts);
-  let field,version=-1,left,top,right,bottom;
+  let field,version=-1,left,top,right,bottom,meadow;
   const grass=plantLawns(world,mobile,{
-    time:light.time,wire:light.wire,
+    time:light.time,wire:light.wire,reach:mobile?95:135,changed:(...a)=>meadow?.stale(...a),
     height:(x,z)=>field?.height(x,z)??beds.height(x,z)??edges.turf(x,z),
     shore:(x,z)=>field.shore(x,z),
     cut(x,z) {
@@ -87,7 +88,8 @@ function lawns(world,road,blocks,mobile,light,edges) {
   road.plants.grass=grass.grass;
   lawnCuts.set('path edges',{world,inside:edges.bare});
   edges.onReady=(x,z,size)=>grass.invalidate(x,z,size);
-  return (x,z,high,driving)=>{
+  meadow=createMeadow(world,road,grass,mobile,light);
+  return Object.assign((x,z,high,driving)=>{
     if(high) {
       grass(x,z,high,driving);
       field=null;nearby.clear();version=-1;
@@ -117,7 +119,7 @@ function lawns(world,road,blocks,mobile,light,edges) {
     }
     beds.refresh(grass);
     grass(x,z,false,driving);
-  };
+  },{meadow,near:grass});
 }
 
 export async function createCity({light,mobile,post,renderer,far,bridges,player,floodlit,camera}) {
@@ -184,7 +186,9 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     far.update(camera,camera.position.y,false,true,treesTo(mobile,road.plants.reach,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)-1.7))*.8);
     far.uniforms.sea.value=0;
     far.uniforms.ownFrom.value=mobile?250:805;
-    edges.update(camera,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)));
+    const above=Math.max(0,camera.position.y-height(camera.position.x,camera.position.z));
+    edges.update(camera,above);
+    grass.meadow.update(camera,above,(mobile?15:21)*(speed>9?.55:speed>3?.75:1));
     return changed||!!built||landmark;
   }
   return {one:true,key,leave,ao:road.ground,buildings:blocks,heroes:sights,mirror,streets:road.plants,group,world,height,rotation:0,road,wild,blocks,sights,sky,enter,fill,update,floods,props,life,grass,edges};

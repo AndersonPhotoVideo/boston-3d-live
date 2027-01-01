@@ -1,3 +1,4 @@
+import { bandstandSolids } from './aerial/bandstand.js';
 import * as T from 'three';
 import {zakimRamp,prepareRamp} from './zakim-ramp.js';
 export {prepareRamp};
@@ -179,27 +180,8 @@ export function stateFront(group,x,y,z,solid){
   finish();
 }
 export function parkland(group,world,data,elevation){
-  const {add,beam,lathe,finish}=primitives(group);
-  const stone=0xd1bea0,trim=0xf0e2c4,copper=0x4f7469;
   const band=data.monuments['Parkman Bandstand'];
-  if(band){
-    const x=band[0]+.21,z=band[1]-3.96,y=elevation(x,z);
-    lathe('disk',x,y+.39,z,4.55,.79,stone);
-    lathe('disk',x,y+.91,z,4.28,.3,trim);
-    lathe('disk',x,y+5.71,z,5,.55,trim);
-    lathe('cone',x,y+6.88,z,5.34,1.94,copper);
-    lathe('disk',x,y+7.88,z,1.19,.49,stone);
-    lathe('top',x,y+8.1,z,1.22,.83,copper);
-    const ring=[];
-    for(let j=0;j<12;j++){
-      const a=j*Math.PI/6,px=x+3.94*Math.sin(a),pz=z+3.94*Math.cos(a);
-      ring.push([px,pz]);
-      lathe('cylinder',px,y+3.27,pz,.19,4.5,trim);
-      for(const h of [1.17,5.25])lathe('cylinder',px,y+h,pz,.29,.26,stone);
-    }
-    world.addObstacle(ring);
-  }
-  finish();
+  if(band) for(const ring of bandstandSolids) world.addObstacle(ring.map(([x,z])=>[x+band[0]+8.7,z+band[1]-121.1]));
   const dome=data.stateDome;
   if(dome){
     const x=dome[8][0]+4.15,z=dome[8][1]+6.19;
