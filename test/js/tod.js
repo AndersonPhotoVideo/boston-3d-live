@@ -50,7 +50,7 @@ const MODES = {
     fillSky: lin(0x4c64a8), fillGround: lin(0x1a1c2c), fillI0: 1.2, fillIk: .008,
     skyZenith: V(.0018, .005, .026), skyHorizon: V(.014, .026, .075), skyHaze: V(.05, .075, .17), skyGround: V(.006, .008, .015),
     skyTint: V(.035, .05, .095), skyBand: V(.075, .036, .026), cloudTint: V(.03, .04, .075), cloudAmt: .3, discTint: V(2.6, 2.9, 3.6),
-    starAmt: 1, glintTint: V(.14, .2, .36), waterLit: V(.035, .06, .1),
+    starAmt: 1, glintTint: V(.14, .2, .36), waterLit: V(.1, .2, .34),
     night: 1, dusk: 0, lampGain: 3.4, lampFlat: .32, skyGlow: .6, shopGain: 1, flood: 1, car: 1,
     haze: .0008, hazeCol: V(.012, .018, .04), hazeSlow: .12, sat: .88, glowAt: 1.1, glowGain: .035, wide: .16, wideAt: .85,
   },
@@ -59,7 +59,7 @@ const WEST = 160.37, MOON = 51.52, unlit = { sunI0: 0, sunIk: 0, fillIk: 0, disc
 const DUSK = {
   ...MODES.night, ...unlit, angle: 1, exposure: 138, wet: 60, fillSky: lin(0x6673ae), fillGround: lin(0x34303f), fillI0: 1.42,
   skyZenith: V(.008, .018, .085), skyHorizon: V(.1, .085, .17), skyHaze: V(.1, .085, .17), skyGround: V(.025, .025, .038), cloudTint: V(.17, .11, .17), cloudAmt: .45, starAmt: .25,
-  waterLit: V(.1, .1, .14), night: .8, dusk: .4, lampGain: 2.9, lampFlat: .22, skyGlow: .42, flood: .85, car: 1, haze: .0006, hazeCol: V(.1, .08, .12), hazeSlow: .2, sat: .91, glowAt: 1.5, glowGain: .031, wide: .11, wideAt: .9,
+  waterLit: V(.16, .2, .3), night: .8, dusk: .4, lampGain: 2.9, lampFlat: .22, skyGlow: .42, flood: .85, car: 1, haze: .0006, hazeCol: V(.1, .08, .12), hazeSlow: .2, sat: .91, glowAt: 1.5, glowGain: .031, wide: .11, wideAt: .9,
 };
 const DAWN = {
   ...DUSK, skyHorizon: V(.13, .11, .19), skyHaze: V(.13, .11, .19), skyZenith: V(.01, .026, .1), cloudTint: V(.2, .14, .2), fillSky: lin(0x7181b8), starAmt: .15,
