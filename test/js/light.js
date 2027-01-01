@@ -4,6 +4,7 @@ import * as T from 'three';
 import { rest, through } from './sight.js';
 import { createWet, WET_MIX, WET_PARS } from './wet.js';
 import { createBloom, BLOOM_PARS, BLOOM_MIX } from './bloom.js';
+import {createRush,rushPars,rushMix} from './rush.js';
 import { createEye } from './eye.js';
 import { SOFT, EDGE, softSun } from './contact.js';
 
@@ -369,7 +370,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
             uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1}, uSpan:{value:1}, uTaps:{value:4},
             ...(scales?{toneMappingExposure:{value:1}}:{}) };   // kept in step with the camera in render()
   const wet=!mobile&&hdr&&new URLSearchParams(location.search).get('wet')!=='off'?createWet(renderer,camera,u,DEPTH):null;
-  const bloom=hdr?createBloom(renderer,u,mobile):null, eye=hdr?createEye(renderer,u):null;
+  const bloom=hdr?createBloom(renderer,u,mobile):null, eye=hdr?createEye(renderer,u):null, rush=hdr&&new URLSearchParams(location.search).get('blur')!=='0'?createRush(u,mobile):null;
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthTest:false,depthWrite:false,
@@ -388,7 +389,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
       return clip.x*clip.y / (clip.y - d*(clip.y-clip.x));
     }
     vec3 rgb(vec2 q){return texture2D(tColor,bound(q)).rgb;}
-    float l(vec3 c){return dot(c,vec3(.299,.587,.114));}
+    float l(vec3 c){return dot(c,vec3(.299,.587,.114));}${rush?rushPars(mobile):''}
     void main(){
       float depth=z(p), ao=0.;
       if(depth<85.){
@@ -419,6 +420,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
         c=mix(c,aa,edge*diagonal*.41);
       }
       ${wet?WET_MIX:''}
+      ${rush?rushMix(mobile):''}
       c+=max(vec3(0.),(a+b+d+e)*.25-vec3(uGlowAt))*uGlowGain;
 ${bloom?BLOOM_MIX.slice(1):''}
       c*=1.-ao*.112;
@@ -563,7 +565,7 @@ ${bloom?BLOOM_MIX.slice(1):''}
     renderer.shadowMap.needsUpdate=shadows;
     return true;
   }
-  const api={after:null,wet,eye,resize,render,compile,built,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
+  const api={after:null,wet,eye,rush,resize,render,compile,built,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
     dispose(){wet?.dispose();target?.dispose();shown?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();last?.material.dispose();}};
   return api;
 }

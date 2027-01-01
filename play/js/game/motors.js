@@ -1,6 +1,7 @@
 import { gapTo } from '../life/traffic-crash.js';
 import { createFloor } from './motors-floor.js';
 import { createFx, createBars } from './motors-fx.js';
+import { createWreckage } from './wreckage.js';
 import { createCars } from './motors-cars.js';
 import { createRide } from './motors-ride.js';
 import { describe, streetSpec, known, catalogue, nameOf, paintOf, LOOKS } from './motors-bodies.js';
@@ -13,6 +14,7 @@ const GRIPES = ['Hey! I JUST got that inspected!', 'My coffee is in there, ya an
 
 export function create(G) {
   const floor = createFloor(G), fx = createFx(G), bars = createBars(G, fx), T = G.T;
+  const wreckage = fx.wreckage = G.params.has('nobits') ? null : createWreckage(G, { fx, floor });
   const prey = { x: 0, z: 0, h: 0, hl: .4, hw: .4, vx: 0, vz: 0, speed: 0, car: false, box: null, shake() {}, blast() {} };
   const parkedBox = { x: 0, z: 0, h: 0, hl: 2.3, hw: .95, vx: 0, vz: 0 };
   const cars = createCars(G, { floor, fx, bars, prey });
@@ -201,12 +203,12 @@ export function create(G) {
     if (clock > lookAt) { lookAt = clock + .15; const m = G.me; target = !m.car && !G.state.gunner && !m.inside && m.free && !taking && G.busy !== 'cut' ? reach(m.x, m.z, 3.6, m.yaw) : null; prompt(target); }
     point(dt);
     if (clock > padAt && G.mods.ui?.boost) { padAt = clock + .1; if (G.me.car !== padOn || G.me.car) { padOn = G.me.car; G.mods.ui.boost(padOn ? pad : null); } }
-    dents.update(dt); cars.draw(dt); fx.update(dt);
+    dents.update(dt); cars.draw(dt); wreckage?.update(dt); fx.update(dt);
   }
-  G.on('home', ({ move, turn }) => { cars.home(move, turn); fx.home(move); dents.home(move); floor.home(); ride.home(); target = null; lookAt = 0; });
+  G.on('home', ({ move, turn }) => { cars.home(move, turn); fx.home(move); wreckage?.home(move); dents.home(move); floor.home(); ride.home(); target = null; lookAt = 0; });
 
   return {
-    dents, update, spawn, steal, swap, cars: cars.list, ramp: floor.ramp, kinds: catalogue, describe,
+    dents, wreckage, update, spawn, steal, swap, cars: cars.list, ramp: floor.ramp, kinds: catalogue, describe,
     near: (r = 1.9) => reach(G.me.x, G.me.z, r), place: (lo, hi, ahead) => { const p = cars.place(lo, hi, null, ahead); return p && { spot: G.there(p.x, p.z), yaw: p.h }; },
     wreck: ride.wreck, repair: ride.repair, hurt: (n, by) => ride.hurt(n), boost: ride.boost, shake: ride.shake,
     boom: (spot, power = 1, by) => { const p = G.here(spot); cars.boom(p.x, p.z, floor.at(p.x, p.z), null, by, power); },

@@ -236,7 +236,8 @@ export function createDents(G, { fx, floor, visible, kinds, sims, mobile = G.mob
     if (e.kind === 'ground') return t; const broke = t.lamps, glass = { ...t.glass }; t.vx = e.vx ?? (w.c ? w.c.vx : 0); t.vz = e.vz ?? (w.c ? w.c.vz : 0); if (w.car && w.car.heading !== undefined) { t.vx = sin(w.car.heading) * w.car.vx; t.vz = -cos(w.car.heading) * w.car.vx; }
     const h = add(t, e); if (!h) { return all.has(w.key) ? t : null; } if (!all.has(w.key)) { all.set(w.key, t); if (t.street) t.c.torn = t; } if (!t.street) ask(t);
     const F = pose(t), p = v3.set(h.x, h.y, h.z).applyMatrix4(F), px = p.x, py = p.y, pz = p.z, y0 = floor(px, pz), n = min(1, e.dv / 18);
-    if (e.dv > 3) { for (let i = 0; i < 1 + n * 4; i++) fx.dust(px, y0, pz, .7 + n); } if (e.dv > 1.2) fx.sparks(px, py, pz, round(2 + n * 10));
+    if (fx.wreckage) { const f = F.elements; fx.wreckage.crash({ key: w.key, x: px, y: py, z: pz, nx: -(f[0] * e.nx + f[8] * e.nz), nz: -(f[2] * e.nx + f[10] * e.nz), vx: t.vx, vz: t.vz, dv: e.dv, paint: t.c ? t.c.fresh || w.art?.coat?.(t.c) || t.c.paint : t.list?.find(p => p.role === 'paint')?.o.material.color.toArray() }); }
+    if (e.dv > 3) { for (let i = 0; i < 1 + n * (fx.wreckage ? 1 : 4); i++) fx.dust(px, y0, pz, .7 + n); } if (e.dv > 1.2) fx.sparks(px, py, pz, round(2 + n * 10));
     let panes = 0; for (const k in glass) if (t.glass[k] > .7 && glass[k] < .7) { panes++; const b = t.box; p.set(k === 'L' ? -b.x : k === 'R' ? b.x : 0, b.belt + .2, k === 'f' ? b.glassF + .3 : k === 'r' ? b.glassR - .3 : 0).applyMatrix4(F); fx.glass(p.x, p.y, p.z, mobile ? 9 : 18, y0, true); } if (broke !== t.lamps) { fx.glass(px, py, pz, 6, y0, true); panes ||= 1; }
     if (panes) G.mods.sound?.play?.('glass', { at: G.there(px, pz), vol: .35 + .3 * n }); return t;
   }

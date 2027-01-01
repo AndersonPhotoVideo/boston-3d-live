@@ -413,6 +413,10 @@ export function* carSteps(T, { max: most, mobile, lot = 0 }) {
 
   const none = [], level = new Int8Array(max).fill(-1), since = new Float64Array(max).fill(-1), colour = new Float32Array(max * 3), ball = new T.Sphere();
   const steps = mobile ? [0, 30] : [25, 72], stand = mobile ? [0, 9, 26] : [10, 30, 95];
+  function coat(c) {
+    const list = KINDS[c.kind].body === 3 ? work : paints; if (c.paint || c.kind === TAXI || c.kind === BUS) return c.paint || (c.kind === TAXI ? taxi : bus);
+    let i = 0; while (i < list.length - 1 && list[i][0] < c.tint) i++; return list[i][1];
+  }
   // Into set s at its next place: axes r, u, b, place p, then paint and state.
   function put(s, rx, ry, rz, ux, uy, uz, bx, by, bz, x, y, z, i, fade, stop, l, r, type) {
     const a = s.a, o = s.n++ * STRIDE;
@@ -421,8 +425,7 @@ export function* carSteps(T, { max: most, mobile, lot = 0 }) {
   }
   function dress(c) {
     since[c.id] = c.born; level[c.id] = -1;
-    const k = KINDS[c.kind], list = k.body === 3 ? work : paints; let p = c.paint || (c.kind === TAXI ? taxi : c.kind === BUS ? bus : null);
-    if (!p) { let i = 0; while (i < list.length - 1 && list[i][0] < c.tint) i++; p = list[i][1]; }
+    const k = KINDS[c.kind], p = coat(c);
     const shade = c.paint ? 1 : .92 + (c.tint * 97 % 1) * .16;
     for (let i = 0; i < 3; i++) colour[c.id * 3 + i] = p[i] * shade;
   }
@@ -480,5 +483,5 @@ export function* carSteps(T, { max: most, mobile, lot = 0 }) {
   }
   const own = { mobile, raw: (l, b) => meshes[BODIES[b].name + '_' + l], add: (data, l, b, name) => { const s = add(data, 1, coats[l][b], name); s.mesh = group.children[group.children.length - 1]; s.g.name = 'dented'; return s; }, put,
     drop(s) { const i = sets.indexOf(s); if (i >= 0) sets.splice(i, 1); s.mesh.removeFromParent(); s.g.dispose(); }, coat: (l, b) => coats[l][b], colour, UNIT, STRIDE };
-  return { group, draw, tod, sets, own, sun: shared.uSun.value };
+  return { group, draw, tod, sets, own, coat, sun: shared.uSun.value };
 }

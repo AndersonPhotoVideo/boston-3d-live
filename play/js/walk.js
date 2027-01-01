@@ -1117,6 +1117,7 @@ function draw(){
   if(!inside.on)reflect(banks);
   look(camera,city,mates.map(m=>m.city),city.one?()=>1:mixOf,!inside.on&&camera.position.y>city.height(camera.position.x,camera.position.z)+.4);
   post.wet?.aim(inside.on?0:T.MathUtils.smoothstep(tod.night,.35,.95));
+  if(post.rush){post.rush.on=!reduced&&game?.store?.ui?.blur!==false;post.rush.aim(camera,state.drive&&!inside.on&&!game?.held&&session?.active?session:null,city.life?.traffic?.sim?.list);}
   post.render();
 }
 const gov=createGovernor({post,light,renderer,camera,params,mobile,saved:()=>game?.store?.ui,busy:()=>!!(next&&!next.city&&!next.failed||releasing||game?.paused||game?.busy==='cut'||game?.mods?.story?.kit?.cut?.on),loading:()=>!!pending});
