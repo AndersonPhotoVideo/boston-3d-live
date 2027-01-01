@@ -1,7 +1,7 @@
 import { convert, KEYS, MAPS, within } from '../aerial/maps.js';
 
 const MODULES = ['sky', 'sound', 'ui', 'cast', 'motors', 'garage', 'law', 'places', 'story', 'hustle', 'chaos', 'talk', 'corner-folk'];
-import { BLANK, SAVE as SLOT, TEST } from '../tour.js';
+import { BLANK, FRIENDS, SAVE as SLOT, TEST } from '../tour.js';
 
 export async function createGame(host) {
   const { T, scene, camera, renderer, state, mobile, light } = host, params = new URLSearchParams(location.search);
@@ -89,6 +89,7 @@ export async function createGame(host) {
     let kit = null; try { kit = await load(name); mods[name] = await kit.create(G); } catch (e) { if (!kit) lost.push(name); console.error('game module ' + name, e); }
   }
   if (TEST && !BLANK && !lost.length && !only) try { (await load('stocked')).stock(G); } catch (e) { console.error('stocked', e); }
+  if (FRIENDS && !lost.length && !only) try { (await load('friends')).welcome(G); } catch (e) { console.error('friends', e); }
   if (!lost.length || !window.startAgain?.()) window.startedWell?.();
   sense(0); emit('ready', G);
   return Object.assign(G, { update });

@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="walk.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script>
+  if (new URLSearchParams(location.search).has('friends')) document.querySelector('[rel=manifest]').href='friends.webmanifest'
   // Preserve the simulator's existing camera links and screenshot scripts.
   if (new URLSearchParams(location.search).has('shot')) location.replace('drive.html'+location.search)
   else if ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) && !new URLSearchParams(location.search).has('app')) location.replace('./?app=1'+location.search.replace('?','&')+location.hash)

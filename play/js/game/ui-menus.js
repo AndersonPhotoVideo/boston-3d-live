@@ -33,7 +33,7 @@ export function createMenus(G, ui, { restore }) {
     const old = cfg.started; title?.remove();
     title = make('div', '', `<div class="pub"><div class="iron"></div><div class="sign">${HAND}<h1>Masshole</h1><p>A Boston driving comedy</p></div></div><div class="stopsign"><header>Outbound<em>to trouble</em></header></div><p class="credit">Map data © OpenStreetMap contributors</p>`); title.id = 'g-title';
     line(title.querySelector('.stopsign'), [
-      old ? ['Continue', G.mods.story?.live ? `Back into ${G.mods.story.live.title}` : `${ui.dollars(G.cash)} and a bad attitude`, () => start(true), true] : ['Play', 'Forty bucks, no car, no parking', () => start(false), true],
+      old ? ['Continue', G.mods.story?.live ? `Back into ${G.mods.story.live.title}` : `${ui.dollars(G.cash)} and a bad attitude`, () => start(true), true] : ['Play', G.store.friends ? `${ui.dollars(G.cash)}, a very fast car, no parking` : 'Forty bucks, no car, no parking', () => start(false), true],
       ['Just explore', 'Only the city, no game', explore],
       ...(old ? [['New game', 'Forget everything you did', fresh]] : []),
       ...(G.mods.hustle?.titles?.() || []),
