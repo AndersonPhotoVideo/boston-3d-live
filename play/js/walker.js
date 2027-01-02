@@ -99,7 +99,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
   }
 
   const self = {
-    act: null, get hero() { return own && a?.fig === D?.blank ? pilot : null; }, set hero(v) { pilot = v; }, hand() { return own?.bone(a, 'RightHand'); }, get grip() { return own?.head.grip; }, show(v) { forced = v; },
+    act: null, get hero() { return own && a?.fig === D?.blank ? pilot : null; }, set hero(v) { pilot = v; }, hand() { return own?.bone(a, 'RightHand'); }, bone(n) { return own && a?.fig === D?.blank ? own.bone(a, n) : null; }, get grip() { return own?.head.grip; }, can(n) { return !!own && a?.fig === D?.blank && !!own.moves?.has(n); }, show(v) { forced = v; },
     get third() { return third; }, set, dress, get look() { return look; }, get body() { return a; }, get mix() { return mix; }, get lead() { return box; },
     update(dt, camera, y) {
       const walking = !state.fly && !state.drive && !state.overview && !state.gunner, on = (third || forced) && walking && (!document.body.classList.contains('armed') || !D || !!self.hero);

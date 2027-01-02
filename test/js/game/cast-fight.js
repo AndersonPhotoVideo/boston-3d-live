@@ -46,6 +46,7 @@ export function createFight(G, people, beasts, env) {
     end(why = 'end') { this.release(); minds.delete(this); const a = this.a; if (a.mind === this) a.mind = null; a.steer_ = null; a.hostile = false; if (!a.down) a.play('idle'); if (this.gun && a.prop === 'gun') a.hold(a.def.hold || ''); }
     hit(by) { this.calm = 0; this.state = 'reel'; this.t = 0; this.release(); }
     up() { this.state = 'close'; this.t = 0; this.a.play('guard'); }
+    hold(secs) { this.state = 'reel'; this.t = .35 - secs; this.dodged = false; this.calm = 0; this.release(); }
     step(dt) {
       const a = this.a, m = G.me, s = a.steer_; this.t += dt; s[0] = s[1] = 0; if (a.down || a.freed) { this.release(); return; } if (a.body) return;
       const dx = m.x - a.x, dz = m.z - a.z, d = hypot(dx, dz) || 1e-3, ux = dx / d, uz = dz / d, facing = atan2(dx, -dz), car = m.car, reach = (car ? 1.9 : 1.02) + a.size * .1; s[2] = facing;
@@ -55,15 +56,15 @@ export function createFight(G, people, beasts, env) {
       for (const o of minds) if (o !== this && !o.a.body) { const ex = a.x - o.a.x, ez = a.z - o.a.z, e = hypot(ex, ez); if (e < 1.5 && e > .01) go(ex / e, ez / e, (1.5 - e) * 1.6); }
       if (this.state === 'reel') { if (!a.act && this.t > .35) { this.state = 'close'; this.t = 0; this.wait = .25 + random() * .5; if (a.base !== 'guard') a.play('guard'); } return; }
       if (this.gun && d > 2.4) return this.shootout(dt, d, ux, uz, go, round, s);
-      if (this.state === 'strike') { if (a.act) { if (this.t < .24) go(ux, uz, 1.8); if (!this.landed && this.t > this.at) { this.landed = true; if (d < reach + .42 && abs(near(facing - a.h)) < .8) { hurt(a, this.power * (car ? .5 : 1), ux, uz); sound('punch', a.spot); pow(m.x - ux * .25, m.y + 1.4, m.z - uz * .25, .7); } else sound('whoosh', a.spot, { vol: .5 }); } } else { this.state = 'close'; this.wait = .7 + random() * 1.1; this.release(); this.back = .5; } return; }
-      if (this.state === 'wind') { go(ux, uz, d > reach ? 1.5 : 0); if (this.t > .46) { this.state = 'strike'; this.t = 0; this.landed = false; const k = this.a.prop === 'bat' ? ['swing', .42] : random() < .5 ? ['punch', .23] : random() < .5 ? ['jab', .16] : ['hook', .38]; this.at = k[1]; a.play(k[0]); a.base = 'guard'; } return; }
+      if (this.state === 'strike') { if (a.act) { if (this.t < .24) go(ux, uz, 1.8); if (!this.landed && this.t > this.at) { this.landed = true; if (this.dodged || api.safe) { sound('whoosh', a.spot, { vol: .6 }); if (this.dodged) { this.hold(1.1); return; } } else if (d < reach + .42 && abs(near(facing - a.h)) < .8) { hurt(a, this.power * (car ? .5 : 1), ux, uz); sound('punch', a.spot); pow(m.x - ux * .25, m.y + 1.4, m.z - uz * .25, .7); } else sound('whoosh', a.spot, { vol: .5 }); } } else { this.state = 'close'; this.wait = .7 + random() * 1.1; this.release(); this.back = .5; } return; }
+      if (this.state === 'wind') { go(ux, uz, d > reach ? 1.5 : 0); if (this.t > .46) { this.state = 'strike'; this.t = 0; this.landed = false; this.at = this.blow[1]; a.play(this.blow[0]); a.base = 'guard'; } return; }
       this.wait -= dt; if (this.back > 0) { this.back -= dt; go(-ux, -uz, 1.6); round(.6); return; }
       const ring = this.token ? reach : 2.7 + (a.seed % 1) * 1.2;
       if (a.base !== 'guard' && d < 7) a.play('guard'); else if (d > 9 && a.base === 'guard') a.play('idle');
       if (d > ring + .25) { const v = d > 7 ? 4.3 : d > 3.6 ? 3 : 1.7; let x = ux, z = uz; if (d > 6 && a.v < v * .35 && this.t > 1) { this.dodge = .8; this.t = 0; } if (this.dodge > 0) { this.dodge -= dt; const c = cos(1.2 * this.side), n = sin(1.2 * this.side); x = ux * c - uz * n; z = ux * n + uz * c; } go(x, z, v); if (d > 5) s[2] = null; } else if (d < ring - .35) go(-ux, -uz, 1.4);
       if (d < 5) round(this.token ? .35 : .85);
       if (this.wait <= 0 && !this.token && d < 6 && tokens < 2) { this.token = true; tokens++; }
-      if (this.token && this.wait <= 0 && d < reach + .35) { this.state = 'wind'; this.t = 0; a.play('windup'); }
+      if (this.token && this.wait <= 0 && d < reach + .35) { this.state = 'wind'; this.t = 0; a.play('windup'); this.blow = a.prop === 'bat' ? ['swing', .42] : random() < .5 ? ['punch', .23] : random() < .5 ? ['jab', .16] : ['hook', .38]; this.dodged = !car && !!api.onWind?.(this, this.blow[0], .46 + this.blow[1]); }
       if (this.token && this.wait < -5) { this.release(); this.wait = 1; }
     }
     shootout(dt, d, ux, uz, go, round, s) {
@@ -87,7 +88,7 @@ export function createFight(G, people, beasts, env) {
   function splash(c, o, floor) { const B = [0x5b3418, 0x7a4a24, 0x3e220f]; burst(c.x, c.y, c.z, 14, B, { speed: 2.8, size: .026, life: .5 }); group.remove(c.o); sound('splash', G.there(c.x, c.z)); if (!o) return; const l = hypot(c.vx, c.vz) || 1; if (o.hurtBy && o.kind === 'person') { o.hurtBy(12, c.vx / l, c.vz / l, { by: 'you' }); if (!o.down && !o.body) o.play('hot'); } else wallop(o, 10, c.vx / l, c.vz / l, { push: 2.6 }); }
 
   const api = {
-    group, minds, burst, pow, vape, drop, toss, wallop, victims, sight, shake: 0, shakeSide: 0, hurt, sound,
+    group, minds, burst, pow, vape, drop, toss, wallop, victims, sight, shake: 0, shakeSide: 0, safe: false, onWind: null, hurt, sound,
     brawl(a, o = {}) { a.mind?.end?.(); return a.beast ? a.fight(o) : new Mind(a, o); },
     calm() { for (const m of [...minds]) m.end(); },
     get enemies() { return [...minds].filter(m => !m.a.down).map(m => m.a); },

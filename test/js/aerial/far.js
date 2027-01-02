@@ -173,7 +173,7 @@ vec3 face(){
     }
     c = mix(c, glass, pane);
     if (uNight > 0.) c += litWindows(q, px) * uNight * pane * (1. + .35 * much);
-    float high = smoothstep(farOwn * 1.7, farOwn * 2.6, distance(vWorld.xz, farFrom.xz));
+    float high = ${NEW_CITY ? 'smoothstep(farOwn * 1.7, farOwn * 2.6, distance(vWorld.xz, farFrom.xz))' : '0.'};
     if (high > 0. && vMake.y > 55.) {
       float from = vMake.y - vAt.y, middle = abs(vAt.y - vMake.y * mix(.42, .6, hash1(vec2(vMisc.x, 6.1)))), soft = max(fine, .3);
       float crown = smoothstep(1. - soft, 1. + soft, from) * (1. - smoothstep(6. - soft, 6. + soft, from)), plant = 1. - smoothstep(2. - soft, 2. + soft, middle);

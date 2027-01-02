@@ -155,7 +155,7 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
     else if(s.burst)[vx,vz]=s.burst(dt);
     else if(s.heft){pace.vx=vx;pace.vz=vz;haste(pace,wx,wz,dt,s.face,s.haul);if(s.haul)s.aim=go?speed*Math.hypot(f,r):0;vx=pace.vx;vz=pace.vz;}
     else{vx+=(wx-vx)*k;vz+=(wz-vz)*k;}
-    s.going=s.push?s.aimed:s.burst?Math.atan2(vx,-vz):s.square?s.yaw:go?Math.atan2(wx,-wz):null;
+    s.going=s.push?s.aimed:s.burst?s.burst.face??Math.atan2(vx,-vz):s.square?s.yaw:go?Math.atan2(wx,-wz):null;
     if(Math.abs(vx)+Math.abs(vz)<.001)return 0;
     const x=s.x,z=s.z;
     world.moveWalker(s,vx*dt,vz*dt);

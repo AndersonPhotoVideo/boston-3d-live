@@ -6,15 +6,15 @@ const PARTS = [['belly', 0, 1, .165], ['chest', 1, 2, .160], ['head', 3, 4, .112
 
 export function createHull(people) {
   const P = PARTS.map(([part, , , r]) => ({ part, r, a: [0, 0, 0], b: [0, 0, 0] })), out = { part: '', t: 0, x: 0, y: 0, z: 0 };
-  function joint(o, a, k, b, up = 0) {
-    const d = people.D.data, J = a.B.J, i = k + b * 8, x = J[b * 3], y = J[b * 3 + 1] + up, z = J[b * 3 + 2], qx = d[i], qy = d[i + 1], qz = d[i + 2], qw = d[i + 3], tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x), s = a.size;
+  function joint(o, a, k, b, up = 0, d = people.D.data) {
+    const J = a.B.J, i = k + b * 8, x = J[b * 3], y = J[b * 3 + 1] + up, z = J[b * 3 + 2], qx = d[i], qy = d[i + 1], qz = d[i + 2], qw = d[i + 3], tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x), s = a.size;
     o[0] = a.x + (x + qw * tx + qy * tz - qz * ty + d[i + 4]) * s; o[1] = a.y + (y + qw * ty + qz * tx - qx * tz + d[i + 5]) * s; o[2] = a.z + (z + qw * tz + qx * ty - qy * tx + d[i + 6]) * s;
   }
-  function wrap(a) {
-    if (!people.D || !(a.row >= 0) || !a.B?.J) return null;
+  function wrap(a, to = P, d = people.D?.data) {
+    if (!d || !(a.row >= 0) || !a.B?.J) return null;
     const k = a.row * ROW + AT, wide = a.def?.hull || 1;
-    PARTS.forEach(([part, i, j, r], n) => { const p = P[n], body = n < 2; joint(p.a, a, k, i, part === 'head' ? .04 : 0); joint(p.b, a, k, j, part === 'head' ? .11 : part === 'chest' ? .04 : 0); p.r = r * a.size * (body ? wide : 1); });
-    return P;
+    PARTS.forEach(([part, i, j, r], n) => { const p = to[n], body = n < 2; joint(p.a, a, k, i, part === 'head' ? .04 : 0, d); joint(p.b, a, k, j, part === 'head' ? .11 : part === 'chest' ? .04 : 0, d); p.part = part; p.r = r * a.size * (body ? wide : 1); });
+    return to;
   }
   function ray(a, ox, oy, oz, dx, dy, dz, pad = 0) {
     const parts = wrap(a); if (!parts) return null; let best = 1e9, who = null;

@@ -181,6 +181,13 @@ function substep(T, a, B, s, dt, env) {
       }
     }
   }
+  if (env.bodies?.length) for (let i = 0; i < 5; i++) {
+    const b = POINTS[i], r = WIDE[i] * s, x = P[b * 3], y = P[b * 3 + 1], z = P[b * 3 + 2];
+    for (const o of env.bodies) {
+      const ux = o.b[0] - o.a[0], uy = o.b[1] - o.a[1], uz = o.b[2] - o.a[2], e = ux * ux + uy * uy + uz * uz || 1e-9, t = sat(((x - o.a[0]) * ux + (y - o.a[1]) * uy + (z - o.a[2]) * uz) / e), nx = x - o.a[0] - ux * t, ny = y - o.a[1] - uy * t, nz = z - o.a[2] - uz * t, l = hypot(nx, ny, nz), deep = r + o.r - l;
+      if (deep <= 0 || l < 1e-5) continue; c[0] = x - T.p[0]; c[1] = y - T.p[1]; c[2] = z - T.p[2]; touch(T, B, s, nx / l, ny / l, nz / l, deep, 0, 0, .3, .1);
+    }
+  }
   if (on) {
     const k = exp(-1.6 * dt); w[0] *= k; w[1] *= exp(-3 * dt); w[2] *= k; V[0] *= exp(-.5 * dt); V[2] *= exp(-.5 * dt);
     spin(v, R[0], R[1], R[2], R[3], 0, 1, 0); T.flatness = 1 - abs(v[1]); if (hypot(V[0], V[2]) < 2.5 && T.flatness > .6) { w[0] *= exp(-3 * dt); w[2] *= exp(-3 * dt); }   // the last roll dies away

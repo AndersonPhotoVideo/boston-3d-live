@@ -7,6 +7,7 @@ import { LOOKS, dressing } from './cast-looks.js';
 import { still, live } from './cast-face.js';
 import { loadMoves, moving } from './cast-moves.js';
 import { leadFigures, LEADS } from '../life/lead-figures.js';
+import { createJolt, local, fling, knockdown } from './jolt.js';
 import { createLead } from '../life/lead-rig.js';
 
 const HELD = { guard: 'fists', windup: 'fists', jab: 'fists', punch: 'fists', hook: 'fists', shoot: 'gun', aim: 'gun', phone: 'phone', text: 'phone', drink: 'beer', puff: 'vape' };
@@ -81,12 +82,12 @@ export function createPeople(G, { env }) {
       const l = hypot(dx, dz) || 1, fx = dx / l, fz = dz / l; if (!this.warm) { feet(this, this.B, (x, z) => this.ground(x, z)); this.warm = true; }
       this.stopWay(false); this.actDone?.(false); this.actDone = null; this.act = null; this.body = launch(this, this.B, { vx: fx * push, vz: fz * push, fx, fz, off, side, light }); this.body.hard = false; this.lie = 0; this.fall = 1; this.r = .6; return true;
     }
-    hurtBy(n, dx = 0, dz = 0, { push = 0, by = 'you', floor = false, side = 1 } = {}) {
+    hurtBy(n, dx = 0, dz = 0, { push = 0, by = 'you', floor = false, side = 1, part = '', hand = 0, lift = 0, toss = null } = {}) {
       if (this.freed || this.down) return false; if (this.tough) n = 0;
-      this.hp = max(0, this.hp - n); this.hitSide = side; const out = this.hp <= 0 && !this.tough; G.emit('struck', { actor: this, amount: n, by, down: out });
+      this.hp = max(0, this.hp - n); this.hitSide = side; if (part && !this.body) (this.jolt ||= createJolt()).hit({ part, hand, lift, force: .45 + n / 38, ...local(this.h, dx, dz) }); const drop = () => { if (part && by === 'you' && this.body) fling(this.body, dx, dz, toss || knockdown({ part, hand, lift, push })); }; const out = this.hp <= 0 && !this.tough; G.emit('struck', { actor: this, amount: n, by, down: out });
       this.mind?.hit?.(by, n);
-      if (out) { this.down = true; this.knock(dx, dz, max(push, 3.6)); if (this.body) this.body.hold = 1e9; const f = this.on; f?.(this); G.emit('down', { actor: this, by, spot: this.spot }); }
-      else if (floor || push > 5) this.knock(dx, dz, push); else if (!this.body) { this.vx += dx * push * .5; this.vz += dz * push * .5; this.play('hurt'); }
+      if (out) { this.down = true; this.knock(dx, dz, max(push, 3.6)); drop(); if (this.body) this.body.hold = 1e9; const f = this.on; f?.(this); G.emit('down', { actor: this, by, spot: this.spot }); }
+      else if (floor || push > 5) { this.knock(dx, dz, push); drop(); } else if (!this.body) { this.vx += dx * push * .5; this.vz += dz * push * .5; this.play('hurt'); }
       return true;
     }
     revive(hp = this.most) { this.hp = hp; this.down = false; if (this.body) this.body.hold = .1; return this; }
@@ -183,7 +184,7 @@ export function createPeople(G, { env }) {
       if (!a.body) {
         if (!a.mount_) { const g = a.ground(a.x, a.z); a.y = a.warm ? a.y + (g - a.y) * (1 - exp(-dt * 12)) : g; }
         const F = a.floorAt ||= (x, z) => a.ground(x, z); if (!a.warm) { a.warm = true; a.v = 0; feet(a, a.B, F); a.still = 1; a.held = 1; }
-        if (!a.mount_) step(a, a.B, dt, a.mx || 0, a.mz || 0, F); act(a, dt); moving(a, dt);
+        if (!a.mount_) step(a, a.B, dt, a.mx || 0, a.mz || 0, F); act(a, dt); a.jolt?.step(dt); moving(a, dt);
       }
       a.d2 = (a.x - cam.x) ** 2 + (a.z - cam.z) ** 2 + (a.y + 1 - cam.y) ** 2; if (!a.hidden && !(a.mount_ && !a.mount_.k.mesh) && a.indoors === !!G.me.inside && a.d2 < 260 * 260) order.push(a);
     }
@@ -209,6 +210,7 @@ export function createPeople(G, { env }) {
       const w = at(b, b), e = at(b - 1, b - 1), l = hypot(w[0] - e[0], w[1] - e[1], w[2] - e[2]) || 1; for (let i = 0; i < 3; i++) data[o + b * 8 + 4 + i] -= (w[i] - e[i]) / l * k; }
   }
   function drawPose(a, data, o) {
+    const shock = a.jolt?.on && a.sit < .5 ? a.jolt : null; shock?.put(a, 1); const apart = a.yields && a.sit < .5; if (apart) self_.guard.lean(a, 1);
     const q = a.o.F, c = cos(a.h), s = sin(a.h), x = a.x, y = a.y, z = a.z, k = (a.sit > .5 ? 1 : 1 - min(1, a.gv * 1.2)) * (1 - (a.move?.k || 0));
     a.F_ ||= [0, 0, 0, 0, 0, 0]; const bx = a.fx.slice(), bz = a.fz.slice(), by = a.fy.slice();
     for (let i = 0; i < 6; i++) a.F_[i] = q[i] * (a.sit > .5 ? 1 : k);
@@ -217,13 +219,15 @@ export function createPeople(G, { env }) {
     pose(a, a.B, data, o); a.x = x; a.z = z; a.y = y;
     if (a.sit < .5) for (let i = 0; i < 2; i++) { a.fx[i] = bx[i]; a.fz[i] = bz[i]; a.fy[i] = by[i]; }
     const mx = (c * a.ox + s * a.oz) * k, mz = (s * a.ox - c * a.oz) * k; for (let b = 0; b < 19; b++) { data[o + b * 8 + 4] += mx / a.size; data[o + b * 8 + 5] += (a.sit < .5 ? a.oup || 0 : 0) / a.size; data[o + b * 8 + 6] += mz / a.size; }
+    shock?.put(a, -1); if (apart) self_.guard.lean(a, -1);
   }
   G.on('home', ({ move, turn }) => {
     for (const a of all) { [a.x, a.z] = move(a.x, a.z); a.h = ang(a.h + turn); a.vx = a.vz = 0; if (a.body) { release(a.body); a.body = null; a.fall = a.high = 0; } a.warm = false; }
   });
-  return {
+  const self_ = {
     all, ready, get D() { return D; }, get W() { return W; }, get fitzy() { return rigs.fitzy; }, get rigs() { return rigs; }, rig(who) { rigged(who); return coming[who]; }, update, clearTo: (a, x, z) => clearTo(a, x, z), slide, seen, wish, Actor,
     spawn(who, opts = {}) { const a = new Actor(who, opts); all.push(a); if (D) dress(a); else ready(); return a; },
     hit(x, z, r) { for (const a of all) if (a.solid && !a.body && !a.hidden && !a.mount_ && a.indoors === !!G.me.inside) { const q = r + a.r; if ((a.x - x) ** 2 + (a.z - z) ** 2 < q * q) return a; } return null; },
   };
+  return self_;
 }

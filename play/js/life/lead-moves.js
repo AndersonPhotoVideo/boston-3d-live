@@ -18,7 +18,7 @@ export function createMoves(head, N, at, up) {
     for (let i = 0; i < N; i++) { const m = w * (mask ? mask[i] : 1); if (m <= 0) continue; const k = i * 4, s = o[k] * b[k] + o[k + 1] * b[k + 1] + o[k + 2] * b[k + 2] + o[k + 3] * b[k + 3] < 0 ? -m : m; let l = 0; for (let e = k; e < k + 4; e++) { o[e] = o[e] * (1 - m) + b[e] * s; l += o[e] * o[e]; } l = 1 / Math.sqrt(l || 1); for (let e = k; e < k + 4; e++) o[e] *= l; }
     if (!mask) for (let e = N * 4; e < L; e++) o[e] = o[e] * (1 - w) + b[e] * w; return o;
   }
-  const pace = n => (C[n].pace || 1) * C[n].secs, has = n => !!C[n];
+  const once = n => ONCE[n] || (C[n]?.go ? [.07, .17] : null), pace = n => (C[n].pace || 1) * C[n].secs, has = n => !!C[n];
   function ring(o, list, v, ph) { let sum = 0; for (const [n, w] of list) { if (w < .002 || !has(n)) continue; read(a2, n, ph * C[n].secs, true); sum += w; if (sum === w) o.set(a2); else mix(o, a2, w / sum); } return o; }
 
   function begin(seed = 0) {
@@ -52,12 +52,12 @@ export function createMoves(head, N, at, up) {
         S.load = c.reload > 0 ? 1 : 0; go('ld', S.load, 14); if (S.ld > .01) { if (c.reload > 0) S.lt = c.reload; mix(o, read(a1, 'reload', (S.lt || 0) * C.reload.secs, false), S.ld, UPPER); }
         if (c.guard && has('guard')) go('gd', 1, 12); else go('gd', 0, 8); if (S.gd > .01) mix(o, read(a1, 'guard', S.t, true), S.gd * (1 - on), null), on > .01 && mix(o, read(a1, 'guard', S.t, true), S.gd * on, UPPER);
         const want = c.play || '', key = want ? want + '#' + (c.id || 0) : ''; if (key !== S.name) { S.from.set(S.fresh ? o : S.last); S.fade = S.fresh ? 1 : 0; S.name = key; S.at = 0; S.what = want; }
-        const [fi, fo] = ONCE[S.what] || [.18, .22], loop = S.what && !ONCE[S.what]; if (S.what && has(S.what)) { S.at += dt; const T_ = c.at ?? S.at; read(a0, S.what, T_, loop); const stay = loop && S.v > .5; if (S.armed < .5 && HURT.has(S.what)) mix(a0, o, 1, ARMS); mix(o, a0, 1, stay ? UPPER : null); }
+        const [fi, fo] = once(S.what) || [.18, .22], loop = S.what && !once(S.what); if (S.what && has(S.what)) { S.at += dt; const T_ = c.at ?? S.at; read(a0, S.what, T_, loop); const stay = loop && S.v > .5; if (S.armed < .5 && HURT.has(S.what)) mix(a0, o, 1, ARMS); mix(o, a0, 1, stay ? UPPER : null); }
         if (S.fade < 1) { S.fade = min(1, S.fade + dt / (S.what ? fi : .2)); const w = 1 - ease(S.fade); mix(o, S.from, w); }
-        S.last.set(o); S.fresh = false; const cl = C[S.what]?.curl || (S.aim > .5 || S.armed > .5 ? [.5, .95, .5] : S.gd > .5 ? [1.12, 1.12, 1] : v > 2.4 ? [.85, .85, 1] : [.38, .38, 1]); for (let i = 0; i < 3; i++) S.curl[i] += (cl[i] - S.curl[i]) * (1 - exp(-dt * 16));
-        go('pitch', (c.pitch || 0) * S.aim * (S.what && ONCE[S.what] ? .3 : 1), 22); return o;
+        S.last.set(o); S.fresh = false; const cl = C[S.what]?.curl || (S.aim > .5 || S.armed > .5 ? [.5, .95, .5] : S.gd > .5 ? [1.12, 1.12, 1] : v > 2.4 ? [.85, .85, 1] : head.rest || [.38, .38, 1]); for (let i = 0; i < 3; i++) S.curl[i] += (cl[i] - S.curl[i]) * (1 - exp(-dt * 16));
+        go('pitch', (c.pitch || 0) * S.aim * (S.what && once(S.what) ? .3 : 1), 22); return o;
       },
-      done(name) { return !ONCE[name] || S.what !== name || S.at >= C[name].secs - (ONCE[name][1] * .4); }, secs: n => C[n]?.secs || 0, has,
+      done(name) { return !once(name) || S.what !== name || S.at >= C[name].secs - (once(name)[1] * .4); }, secs: n => C[n]?.secs || 0, has,
     };
   }
   return { begin, has, C };
