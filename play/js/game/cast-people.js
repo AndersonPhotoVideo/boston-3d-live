@@ -7,6 +7,7 @@ import { LOOKS, OVER, dressing } from './cast-looks.js';
 import { still, live } from './cast-face.js';
 import { loadMoves, moving } from './cast-moves.js';
 import { leadFigures, LEADS } from '../life/lead-figures.js';
+import { COATS } from '../life/lead-coat.js';
 import { createJolt, local, fling, knockdown } from './jolt.js';
 import { createLead } from '../life/lead-rig.js';
 
@@ -16,9 +17,10 @@ const { sin, cos, min, max, abs, hypot, atan2, exp, PI } = Math;
 export function createPeople(G, { env }) {
   const { T, scene, mobile } = G, rows = mobile ? [6, 16, 16] : [14, 16, 16], all = [], used = [0, 0, 0], wear = new Map(), order = [];
   let D = null, asked = null, W = null, ids = 0, own = null; const rigs = {}, coming = {}, RIGS = { mack: 'm1' };
+  const coated = (who, w) => !!COATS[who]?.[w];
   function rigged(who) {
     if (!D || !(who in RIGS) || who in rigs) return; rigs[who] = null;
-    coming[who] = createLead(T, D, who, { mobile, fig: LOOKS[who]?.fig || RIGS[who] }).then(async f => { D.group.add(f.group); faceLight(f.group); G.light.wire?.(f.group); for (const t of f.textures) G.renderer.initTexture(t); await G.renderer.compileAsync(f.group, G.camera, scene); rigs[who] = f; }).catch(e => console.warn(who, e));
+    coming[who] = createLead(T, D, who, { mobile, fig: LOOKS[who]?.fig || RIGS[who] }).then(async f => { f.fresh = async list => { for (const m of list) { faceLight(m); G.light.wire?.(m); await G.renderer.compileAsync(m, G.camera, scene); } }; D.group.add(f.group); faceLight(f.group); G.light.wire?.(f.group); for (const t of f.textures) G.renderer.initTexture(t); await G.renderer.compileAsync(f.group, G.camera, scene); rigs[who] = f; }).catch(e => console.warn(who, e));
   }
 
   function ready() {
@@ -32,7 +34,7 @@ export function createPeople(G, { env }) {
   }
   function dress(a) {
     const L = a.def, fig = max(0, D.meta.figures.findIndex(f => f.name === L.fig)), F = D.meta.figures[fig];
-    a.own = LEADS[L.key] ?? (a.who === 'mack' && L.fig === 'm1' && !L.wear ? LEADS.mack : undefined); a.fine = a.own !== undefined || a.who === 'mack' && L.fig === 'm1'; a.fig = fig; a.F = F; a.B = D.bodies[fig]; a.top = L.top || 0; a.low = L.low || 0; a.hair = L.hair || 0; a.warm = false; W.want(a.def, a.prop); a.rig = L.key in RIGS || a.who in RIGS && (!L.wear || OVER.has(L.wear)) ? L.key in RIGS ? L.key : a.who : ''; rigged(a.rig);
+    a.own = LEADS[L.key] ?? (a.who === 'mack' && L.fig === 'm1' && (!L.wear || coated(a.who, L.wear)) ? LEADS.mack : undefined); a.fine = a.own !== undefined || a.who === 'mack' && L.fig === 'm1'; a.fig = fig; a.F = F; a.B = D.bodies[fig]; a.top = L.top || 0; a.low = L.low || 0; a.hair = L.hair || 0; a.warm = false; W.want(a.def, a.prop); a.rig = L.key in RIGS || a.who in RIGS && (!L.wear || OVER.has(L.wear) || coated(a.who, L.wear)) ? L.key in RIGS ? L.key : a.who : ''; rigged(a.rig); if (a.rig && coated(a.who, L.wear)) coming[a.rig]?.then(() => rigs[a.rig]?.want(L.wear));
   }
   const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
   const probe = { x: 0, z: 0 };

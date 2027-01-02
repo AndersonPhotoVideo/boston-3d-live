@@ -4,6 +4,7 @@ import { HEAD_TEXELS, STREET, ROOM } from './people-draw.js';
 import { aim } from './people-motion.js';
 import { createMoves, SAME } from './lead-moves.js';
 import { createNanaKit } from './nana-kit.js';
+import { COATS, loadCoat, coatShape, bareShape, coatMaterial, createTails } from './lead-coat.js';
 
 const BASE = new URL('../../assets/people/', import.meta.url).href, kept = {};
 const { sin, cos, min, max, abs, hypot, sqrt, exp, atan2, PI } = Math, TAU = PI * 2;
@@ -55,8 +56,8 @@ function dress(T, m, hair, parts, tint) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, own);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPWorld; varying float vNeck; varying vec3 vRest;' + (parts ? ' attribute float part; flat varying float vPart; uniform float uHat;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>' + (parts ? '\nif (part > 2.5 && uHat > .5) { vec3 c = vec3(0., 1.655, .012); transformed = c + (transformed - c) * mix(1., .84, smoothstep(1.655, 1.72, position.y)); }' : '')).replace('#include <project_vertex>', '#include <project_vertex>\nvPWorld = (modelMatrix * vec4(transformed, 1.)).xyz; vNeck = position.y - 1.40; vRest = position;' + (parts ? ' vPart = part;' : ''));
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPWorld; varying float vNeck; varying vec3 vRest; uniform vec4 uVest; vec3 pVest(vec3 c, float l) { float up = clamp((vRest.y - uVest.y) / (uVest.z - uVest.y), 0., 1.), gap = vRest.z < -.015 ? 1. : abs(vRest.x) - .02 - .05 * up, arm = uVest.w - .02 * sin(up * 3.1416) - abs(vRest.x), hem = vRest.y - uVest.x - .02, d = min(min(gap, arm), hem), on = smoothstep(0., .003, d), rim = smoothstep(.009, .012, min(gap, arm)) * smoothstep(.028, .031, hem); return mix(c, mix(vec3(.075, .006, .009), vec3(.42, .016, .025), rim) * (.72 + 9. * l), on); } uniform sampler2D uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain, uRoom;' + (parts ? ' flat varying float vPart; uniform vec4 uTop, uLow, uHair; vec3 pInk(vec3 c, vec4 k) { float l = dot(c, vec3(.2126, .7152, .0722)); return k.rgb * k.rgb * clamp(pow(l / max(k.a, .0005) + .02, mix(.45, .75, smoothstep(.01, .12, k.a))), .12, 2.2); }' : ''))
-      .replace('#include <map_fragment>', '#include <map_fragment>' + (parts ? '\nif (vPart > .5 && vPart < 1.5) { float vestLight = min(.03, dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))); if (uTop.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uTop); if (uVest.w > .01) diffuseColor.rgb = pVest(diffuseColor.rgb, vestLight); } if (vPart > 1.5 && vPart < 2.5 && uLow.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uLow); if (vPart > 2.5 && vPart < 3.5 && uHair.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uHair);' :''))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPWorld; varying float vNeck; varying vec3 vRest; uniform vec4 uVest; vec3 pVest(vec3 c, float l) { float up = clamp((vRest.y - uVest.y) / (uVest.z - uVest.y), 0., 1.), gap = vRest.z < -.015 ? 1. : abs(vRest.x) - .02 - .05 * up, arm = uVest.w - .02 * sin(up * 3.1416) - abs(vRest.x), hem = vRest.y - uVest.x - .02, d = min(min(gap, arm), hem), on = smoothstep(0., .003, d), rim = smoothstep(.009, .012, min(gap, arm)) * smoothstep(.028, .031, hem); return mix(c, mix(vec3(.075, .006, .009), vec3(.42, .016, .025), rim) * (.72 + 9. * l), on); } uniform sampler2D uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain, uRoom;' + (parts ? ' flat varying float vPart; uniform vec4 uTop, uLow, uHair; uniform float uShoe; vec3 pInk(vec3 c, vec4 k) { float l = dot(c, vec3(.2126, .7152, .0722)); return k.rgb * k.rgb * clamp(pow(l / max(k.a, .0005) + .02, mix(.45, .75, smoothstep(.01, .12, k.a))), .12, 2.2); }' : ''))
+      .replace('#include <map_fragment>', '#include <map_fragment>' + (parts ? '\nif (vPart > .5 && vPart < 1.5) { float vestLight = min(.03, dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))); if (uTop.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uTop); if (uVest.w > .01) diffuseColor.rgb = pVest(diffuseColor.rgb, vestLight); } if (vPart > 1.5 && vPart < 2.5 && uLow.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uLow); if (vPart > 2.5 && vPart < 3.5 && uHair.a > .0005) diffuseColor.rgb = pInk(diffuseColor.rgb, uHair); if (uShoe > .5 && vPart < .5 && vRest.y < .17) diffuseColor.rgb *= vec3(.034, .030, .029);' :''))
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.specularColor *= ${hair ? '.12' : 'mix(.1, .3, smoothstep(-.02, .03, vNeck))'};`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= smoothstep(0., .16, dot(nonPerturbedNormal, directLight.direction));'))
       .replace('#include <lights_fragment_end>', STREET + '\ntotalEmissiveRadiance += diffuseColor.rgb * uRoom * (.75 + .25 * inverseTransformDirection(normal, viewMatrix).y);');
@@ -69,7 +70,7 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
   const tex = (im, space) => { const t = new T.Texture(im); t.flipY = false; t.colorSpace = space; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return share(t); };
   const extra = head.extra || [], X = extra.length, whose = i => i < N ? i : extra[i - N].own;
   const map = head.map ||= tex(colour, T.SRGBColorSpace), bump = head.bump ||= tex(normal, T.NoColorSpace);
-  const inks = () => { const tint = { uTop: { value: new T.Vector4() }, uLow: { value: new T.Vector4() }, uHair: { value: new T.Vector4() }, uHat: { value: 0 }, uVest: { value: new T.Vector4() } }, skin = new T.MeshStandardMaterial({ map, normalMap: bump, normalScale: new T.Vector2(1, -1), roughness: 1, metalness: 0, envMapIntensity: .3 }), locks = new T.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .3, side: T.DoubleSide });
+  const inks = () => { const tint = { uTop: { value: new T.Vector4() }, uLow: { value: new T.Vector4() }, uHair: { value: new T.Vector4() }, uHat: { value: 0 }, uShoe: { value: 0 }, uVest: { value: new T.Vector4() } }, skin = new T.MeshStandardMaterial({ map, normalMap: bump, normalScale: new T.Vector2(1, -1), roughness: 1, metalness: 0, envMapIntensity: .3 }), locks = new T.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: .3, side: T.DoubleSide });
   if (head.meshes[1]?.tint) locks.vertexColors = true; else locks.map = map;
   dress(T, skin, false, !!head.parts, tint); dress(T, locks, true, !!head.parts, tint); return { skin, locks, tint }; };
   const shapes = head.shapes ||= head.meshes.map(m => {
@@ -244,19 +245,36 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
       helpers();
       for (let i = 0; i < X; i++) { const b = S.bones[N + i]; b.position.set(XP[i * 3], XP[i * 3 + 1], XP[i * 3 + 2]); b.quaternion.set(XR[i * 4], XR[i * 4 + 1], XR[i * 4 + 2], XR[i * 4 + 3]); }
     }
+    suit(S, a, dt);
     S.kit?.(kept_ && !a.body && !a.down && !a.mount_ && !(a.sit > .3), dt);
     const turn = [0, sin(-a.h / 2), 0, cos(a.h / 2)];
     for (let b = 0; b < 19; b++) { const i = at[BACK[b]], k = o + b * 8; q0.set(fit.subarray(i * 4, i * 4 + 4)); q0[0] *= -1; q0[1] *= -1; q0[2] *= -1; mul(q1, 0, WR, i * 4, q0, 0); mul(r4, 0, turn, 0, q1, 0); const p = [0, 0, 0]; spin(p, 0, turn, 0, WP[i * 3], WP[i * 3 + 1], WP[i * 3 + 2]); spin(v3, 0, r4, 0, J[b * 3], J[b * 3 + 1], J[b * 3 + 2]); for (let e = 0; e < 4; e++) data[k + e] = r4[e]; for (let e = 0; e < 3; e++) data[k + 4 + e] = p[e] - v3[e]; }
   }
 
   const group = new T.Group(), all = []; group.name = who;
+  const suits = COATS[who] || {}, sewn = {}, hipQ = new T.Quaternion(), legQ = [new T.Quaternion(), new T.Quaternion()], hipP = new T.Vector3();
+  function want(wear) {
+    const n = suits[wear]; if (!n || n in sewn) return sewn[n] || null; sewn[n] = null;
+    return loadCoat(who, n, kind).then(async C => { const made = all.map(S => coatOn(S, n, C)); await self.fresh?.(made); sewn[n] = C; }).catch(e => { console.warn(e); delete suits[wear]; self.torn?.(); });
+  }
+  function coatOn(S, n, C) {
+    if (S.coats?.[n]) return S.coats[n].mesh; const g = S.group, tails = createTails(T, C, head.bones[at.Hips].at); for (const b of tails.bones) g.add(b);
+    const m = new T.SkinnedMesh(coatShape(T, C, [...names, ...extra.map(x => x.name)]), coatMaterial(T, dress, S.tint)); m.name = who + ' ' + n; m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.visible = false; m.bind(new T.Skeleton([...S.bones, ...tails.bones], [...inverse, ...tails.inverse]), new T.Matrix4()); g.add(m); (S.coats ||= {})[n] = { mesh: m, tails }; return m;
+  }
+  function suit(S, a, dt) {
+    const n = suits[(a.dye || a.def)?.wear], C = n && (n in sewn ? sewn[n] : (want((a.dye || a.def).wear), null)), on = C ? n : '';
+    if (on !== (S.suit || '')) { if (S.suit) S.coats[S.suit].mesh.visible = false; S.suit = on; const body = S.group.children.find(c => c.name === who + ' body'); body.geometry = on ? bareShape(T, shapes[0], head.meshes[0], Object.fromEntries(head.bones.map(b => [b.name, b.at]))) : shapes[0]; if (on) { coatOn(S, n, C); S.coats[n].mesh.visible = true; } }
+    S.tint.uShoe.value = on ? 1 : 0; if (!on) return; S.tint.uHat.value = 1; const q = (o, i) => o.set(XD[i * 4], XD[i * 4 + 1], XD[i * 4 + 2], XD[i * 4 + 3]);
+    S.coats[n].tails.move(q(hipQ, at.Hips), hipP.set(WP[at.Hips * 3], WP[at.Hips * 3 + 1], WP[at.Hips * 3 + 2]), [q(legQ[0], at.LeftUpLeg), q(legQ[1], at.RightUpLeg)], abs(a.v || 0), dt);
+  }
   function make() {
     const { skin, locks, tint } = inks(), g = new T.Group(), bones = [...names, ...extra.map(x => x.name)].map(n => { const b = new T.Bone(); b.name = n; g.add(b); return b; }), skeleton = new T.Skeleton(bones, inverse);
     for (const [i, s] of shapes.entries()) { const m = new T.SkinnedMesh(s, i ? locks : skin); m.name = who + (i ? ' hair' : ' body'); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.bind(skeleton, new T.Matrix4()); g.add(m); }
     g.visible = false; group.add(g); const S = { group: g, tint, dye: '', bones, who: null, k: 0, ph: 0, t: 0, grip: [0, 0], aim: 0, call: 0, chin: 0, open: 0, arm: [0, 0], push: [new Float64Array(6), new Float64Array(6)], fresh: true, used: false }; g.userData.rig = S; if (head.holds) S.kit = createNanaKit(T, bones, at, g); all.push(S); return S;
   }
   for (let i = 0; i < (head.parts ? most : 1); i++) make();
-  return {
+  const self = {
+    fresh: null, torn: null, want, wears: wear => wear in suits,
     group, textures: [map, bump], kind, names, all, moves, head, bone: (a, n) => { const S = all.find(q => q.who === a); return S && S.bones[at[n]]; },
     add(a, data, o, dt) {
       let S = all.find(q => q.who === a) || all.find(q => !q.used && (!q.who || q.who.freed || !q.group.visible)); if (!S) { if (all.length >= most) return false; S = make(); S.group.traverse(q => { if (q.isSkinnedMesh) q.material = all[0].group.children.find(c => c.name === q.name).material; }); }
@@ -264,4 +282,5 @@ export async function createLead(T, D, who, { mobile, most = 2, fig = 'm5' } = {
     },
     flush() { for (const S of all) { if (!S.used) S.group.visible = false; S.used = false; } },
   };
+  return self;
 }

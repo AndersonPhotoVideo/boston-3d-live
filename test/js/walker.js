@@ -8,7 +8,7 @@ const near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math
 const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
 const CHEST = BONES.indexOf('chest'), FIGURE = 'm1', EYE = 1.76, BOX = new URLSearchParams(location.search).get('lead') === 'box';
 
-export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }) {
+export function createWalker(T, { scene, state, mobile, getCity, reduced, wire, link }) {
   const button = document.getElementById('viewBtn');
   let third = BOX || (localStorage.getItem('boston.third2') || (/[?&]game=off/.test(location.search) || navigator.webdriver && !/[?&]game=/.test(location.search) ? 'off' : 'on')) === 'on', mix = 0, reach = 0, side = 0, D = null, asked = false, a = null, F = null, home = null, look = null, hat = null, belt = null, box = null, tailor = null, W = null;
 
@@ -31,7 +31,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       D.group.name = 'Walker';
       D.group.visible = false;
       scene.add(D.group);
-      own = box ? null : await createLead(T, D, 'mack', { mobile, most: 1, fig: FIGURE }).catch(e => (console.warn(e), null)); if (own) { D.group.add(own.group); wire?.(own.group); dress(look); }
+      own = box ? null : await createLead(T, D, 'mack', { mobile, most: 1, fig: FIGURE }).catch(e => (console.warn(e), null)); if (own) { D.group.add(own.group); wire?.(own.group); own.fresh = async list => { for (const m of list) { wire?.(m); await link?.(m); } }; own.torn = () => dress(look); dress(look); }
       home = null; if (look) dress(look);
     } catch (e) { asked = false; console.warn(e); }
   }
@@ -40,9 +40,9 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
     W?.want(look);
   }
   function dress(l) {
-    look = l; if (l?.wear && !asked) load(); if (!D || box) return; if (l?.wear) fit();
+    look = l; if (l?.wear && !asked) load(); if (!D || box) return; if (l?.wear) own?.wears(l.wear) ? own.want(l.wear) : fit();
     const fig = max(0, D.meta.figures.findIndex(f => f.name === (l?.fig || FIGURE)));
-    F = D.meta.figures[fig]; a.fig = own && F.name === FIGURE && (!l?.wear || l.wear === 'nanamask' || l.wear === 'volunteer') ? D.blank : fig; a.B = D.bodies[fig]; home = null;
+    F = D.meta.figures[fig]; a.fig = own && F.name === FIGURE && (!l?.wear || l.wear === 'nanamask' || l.wear === 'volunteer' || own.wears(l.wear)) ? D.blank : fig; a.B = D.bodies[fig]; home = null;
     if (hat) { hat.removeFromParent(); hat.geometry.dispose(); hat = null; }
     if (l?.hat) { hat = gear(T, l.hat); hat.frustumCulled = false; D.group.add(hat); }
     if (belt) { belt.removeFromParent(); belt.geometry.dispose(); belt = null; }
@@ -95,7 +95,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
     d[0] = a.x; d[1] = a.y; d[2] = a.z; d[3] = a.size; d[4] = a.fig; d[5] = look?.top || 0; d[6] = look?.low || 0; d[7] = look?.hair || 0;
     d[8] = 1; d[9] = d[5] ? F.lum[0] : 0; d[10] = d[6] ? F.lum[1] : 0; d[11] = d[7] ? F.lum[2] : 0; if (hat) wear(hat, a, d, HEAD_TEXELS * 4, F.joints); if (belt) wear(belt, a, d, HEAD_TEXELS * 4, F.joints, CHEST);
     d[12] = F.joints[39]; d[13] = F.joints[41] - .06; d[14] = F.joints[51]; d[15] = 0; d[KID.vest] = look?.wear === 'volunteer' ? F.joints[16] : 0; footing(a, d, 0, F.joints, ground, true, a.fig === D.blank ? .02 : 0, world.lawn);
-    D.flush([1, 0, 0]); if (W) { if (look?.wear) W.show(look, null, 0); W.flush(); }
+    D.flush([1, 0, 0]); if (W) { if (look?.wear && !(a.fig === D.blank && own.wears(look.wear))) W.show(look, null, 0); W.flush(); }
   }
 
   const self = {
@@ -107,7 +107,7 @@ export function createWalker(T, { scene, state, mobile, getCity, reduced, wire }
       const to = on && D ? 1 : 0; state.heft = to;
       mix = !walking ? 0 : reduced ? to : max(0, min(1, mix + (to ? 1 : -1) * dt * 3.2));
       if (!D) return;
-      W?.clear(); const sewn = !!(W && look?.wear && !W.waiting); for (const g of [hat, belt]) if (g) g.visible = !sewn;
+      W?.clear(); const coat = a?.fig === D.blank && !!own?.wears(look?.wear), sewn = coat || !!(W && look?.wear && !W.waiting); for (const g of [hat, belt]) if (g) g.visible = !sewn;
       if (!mix) { if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); } D.group.visible = false; home = null; state.haul = undefined; return; }
       const city = getCity(), world = city.world, k = mix * mix * (3 - 2 * mix);
       floor = y; const shot = self.hero?.cam; y += state.hop || 0;

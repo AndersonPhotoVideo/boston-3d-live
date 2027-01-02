@@ -1204,7 +1204,7 @@ const inside=createInside(T,{scene,state,camera,renderer,mobile,getCity:()=>city
   light:{sun:scene.children.find(o=>o.isDirectionalLight&&o.name!=='Distant shadows'),fill:scene.children.find(o=>o.isHemisphereLight)},
   onEnter:p=>{$('district').textContent=p.label;$('street').textContent=p.street;},
   onLeave:()=>{tod.apply();light.position(state.x,0,state.z,false,true);eye=city.height(state.x,state.z)+city.world.pavementY(state.x,state.z);$('district').textContent=places[active][0];$('street').textContent=places[active][1];if(location.hash.startsWith('#inside-'))history.replaceState(null,'','#'+active);}});
-const walker=createWalker(T,{scene,state,mobile,getCity:()=>inside.on?inside.stage:city,reduced,wire:o=>light.wire(o)});
+const walker=createWalker(T,{scene,state,mobile,getCity:()=>inside.on?inside.stage:city,reduced,wire:o=>light.wire(o),link:compiled});
 const guns=createGuns(T,{scene,camera,state,wire:g=>light.wire(g),getCity:()=>city,reduced});
 const hero=createHero({state,walker,guns});walker.hero=hero;guns.hero(hero,walker);const nearer=createNear({scene,camera,state,walker});
 const doorstep=place=>{const d=place.origin||Object.values(place.doors)[0],away=([,p])=>Math.hypot(p[3]-d.x,p[4]-d.z);return Object.entries(places).filter(([,p])=>p[2]===(place.origin?.home||place.home)).sort((a,b)=>away(a)-away(b))[0][0];};
