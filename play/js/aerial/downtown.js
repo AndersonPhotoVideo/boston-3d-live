@@ -243,10 +243,10 @@ export const street = {
   build(k) {
     const R = rng(7), T = k.T;
     // lamps on both kerbs, staggered
-    for (const [li, line] of LINES.entries()) for (const side of [-1, 1]) for (const b of beads(line, 26, side * 7.7, side < 0 ? 6 : 19)) lamp(k, b.x, b.z, Math.atan2(b.u[1], b.u[0]) + Math.PI / 2, k.lod === 0);
+    for (const [li, line] of LINES.entries()) for (const side of [-1, 1]) for (const b of beads(line, 26, side * 7.7, side < 0 ? line === WINTER ? 32 : 6 : 19)) lamp(k, b.x, b.z, Math.atan2(b.u[1], b.u[0]) + Math.PI / 2, k.lod === 0);
     if (k.lod > 0) { this.signs(k, true); return; }
     // bollards in short rows beside the lamps, where the street opens at each side street
-    for (const line of LINES) for (const side of [-1, 1]) for (const b of beads(line, 7.5, side * 8.15, 2.2 + side)) k.cyl(b.x, b.z, .1, .1, 0, .85, '#2b2d30', { seg: 8, metal: true });
+    for (const line of LINES) for (const side of [-1, 1]) for (const b of beads(line, 7.5, side * 8.15, 2.2 + side + (line === WINTER ? 7.5 : 0))) k.cyl(b.x, b.z, .1, .1, 0, .85, '#2b2d30', { seg: 8, metal: true });
     // kiosks (a booth with a flat roof and a lit panel), planters, litter bins
     const place = (line, f, off) => { const b = beads(line, 1, off, f)[0]; return b || { x: line[0][0], z: line[0][1], u: [1, 0] }; };
     const spots = [[0, 62, 5.2], [0, 128, -5.4], [0, 188, 5.0], [0, 252, -5.2], [1, 40, 4.6], [1, 78, -4.8]];

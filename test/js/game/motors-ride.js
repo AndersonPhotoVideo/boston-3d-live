@@ -1,5 +1,6 @@
 import { overlap, touch, ram, aim } from '../life/traffic-crash.js';
 import { wrap } from './motors-road.js';
+import { fitHitstop } from './hitstop.js';
 
 const { sin, cos, hypot, abs, max, min, exp, sign, random, PI } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -7,7 +8,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export function createRide(G, { floor, fx, cars, prey, hot }) {
   const { T, camera } = G, L = floor.make(), touchy = matchMedia('(pointer:coarse)').matches;
   const me = { damage: 0, tank: 1, boosting: false, wrecked: false, countdown: 0, thrust: 13, drain: .3, refill: .045, toughness: 1, assist: 1, invincible: false };
-  const pre = { vx: 0, vy: 0, yaw: 0 }, hook = { fov: 0 };
+  const pre = { vx: 0, vy: 0, yaw: 0, wx: 0, wz: 0 }, hook = { fov: 0 }, stop = G.params.get('hitstop') === '0' ? null : fitHitstop(G); G.hitstop = stop; let struck = 0;
   let shake = 0, wish = false, clock = 0, crashAt = -9, puff = 0, flame = 0, stuck = 0, roadAt = 0, road = null, roadH = 0, hits = [], flip = 0, shakeT = 0, kick = 0, lastBlow = 0, plowAt = 0;
   const trick = { drift: null, near: new Map(), wrong: null, combo: 0 };
   const S = () => G.session, sound = () => G.mods.sound;
@@ -15,7 +16,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
   hook.floor = floor.at; hook.steady = () => G.busy === 'race';
   hook.contact = hit => {
     const c = S().car; if (hit.kind === 'ground' && hit.dv > 2.4) { const s = sin(c.heading), k = -cos(c.heading), f = -hit.z * .6; fx.sparks(c.x + s * f - k * hit.x * .7, L.y + .1, c.z + k * f + s * hit.x * .7, min(12, 3 + hit.dv * 1.5 | 0)); sound()?.play?.('crash', { vol: min(.4, hit.dv * .05), rate: .7 }); }
-    hit.car = hot.proxy() || hit.car; G.emit('impact', hit);
+    if (hit.kind !== 'ground') struck = max(struck, hit.dv); hit.car = hot.proxy() || hit.car; G.emit('impact', hit);
   };
   let pill = false, grind = 0;
   function follow(B, dt) {
@@ -45,7 +46,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
     if (l.t > .45) me.tank = min(1, me.tank + l.t * .18);
   }
 
-  hook.seat = () => { L.live = false; crashAt = -9; stuck = 0; trick.drift = trick.wrong = null; trick.near.clear(); if (me.wrecked) repair(); pre.vx = pre.vy = 0; hot.seated?.(); };
+  hook.seat = () => { L.live = false; crashAt = -9; stuck = 0; trick.drift = trick.wrong = null; trick.near.clear(); if (me.wrecked) repair(); pre.vx = pre.vy = pre.wx = pre.wz = 0; struck = 0; hot.seated?.(); };
   hook.impact = force => { lastBlow = max(lastBlow, force); };
 
   function crash(force) {
@@ -114,14 +115,19 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
     const b = floor.blocks(c.x, c.z, c.heading, s.outline.hl, L.y);
     if (b) { c.x += b.nx * b.depth; c.z += b.nz * b.depth; const h = c.heading, v = (c.vx * sin(h) - c.vy * cos(h)) * b.nx + (-c.vx * cos(h) - c.vy * sin(h)) * b.nz; if (v < 0) { const j = -1.3 * v; c.vx += (b.nx * sin(h) - b.nz * cos(h)) * j; c.vy += (-b.nx * cos(h) - b.nz * sin(h)) * j; lastBlow = max(lastBlow, -v); } }
     const jolt = lastBlow; lastBlow = 0; if (jolt > 2.5 && clock - crashAt > .3) crash(jolt); else if (jolt > 1.2) shake = max(shake, .1);
+    if (stop && max(jolt, struck) > 2.5 && G.busy !== 'cut') slam(c); struck = 0;
 
     if (G.busy !== 'cut') {
       nitro(dt, c); help(dt, c, inp); tricks(dt, c, inp);
     }
     if (me.damage > .4 && !me.wrecked) { puff += dt * (me.damage > .8 ? 11 : 5); while (puff > 1) { puff--; engineAt(c); fx.smoke(P.x, P.y, P.z, me.damage > .8 ? .9 : .25, .9, c.vx * sin(c.heading) * .5, -c.vx * cos(c.heading) * .5); } }
     if (me.damage > .84 && !me.wrecked && random() < dt * 22 * me.damage) { engineAt(c); fx.fire(P.x, P.y, P.z, .9); }
-    pre.vx = c.vx; pre.vy = c.vy; pre.yaw = c.yawRate;
+    pre.vx = c.vx; pre.vy = c.vy; pre.yaw = c.yawRate; const s0 = sin(c.heading), k0 = cos(c.heading); pre.wx = s0 * c.vx - k0 * c.vy; pre.wz = -k0 * c.vx - s0 * c.vy;
   };
+  function slam(c) {
+    const s = sin(c.heading), k = cos(c.heading), dx = s * c.vx - k * c.vy - pre.wx, dz = -k * c.vx - s * c.vy - pre.wz, n = hypot(dx, dz);
+    if (n > 2.5) stop.hit(n, clock, (k * dz - s * dx) / n, (k * dx + s * dz) / n);
+  }
   const P = new T.Vector3();
   function engineAt(c) { const o = S().outline, q = o.hl - .5; P.set(c.x + sin(c.heading) * q, L.y + min(1.3, (o.top || 1.3) * .62), c.z - cos(c.heading) * q); }
 
@@ -194,6 +200,7 @@ export function createRide(G, { floor, fx, cars, prey, hot }) {
     if (shake > .004) { const k = shake * shake * calm * .55 + shake * .06 * calm, t = shakeT; camera.position.x += sin(t * 1.3) * k * .5; camera.position.y += sin(t * 1.9 + 1) * k * .6; camera.position.z += sin(t * 1.6 + 2) * k * .5; camera.rotateZ(sin(t * 1.1 + .5) * k * .1); }
     shake = max(0, shake - dt * (me.boosting ? 1.2 : 1.7));
     if (S().camMode === 0 && !G.reduced && abs(c.vx) > 4) camera.rotateZ(clamp(c.yawRate * c.vx * .0016, -.045, .045));
+    stop?.view(S().camMode === 0);
   };
 
   function idle(dt) {

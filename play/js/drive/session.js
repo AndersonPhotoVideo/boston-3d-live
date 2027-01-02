@@ -10,7 +10,9 @@ import { carRadio } from '../radio.js';
 import { convert, crossing, link, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
 import { createSmoke } from './smoke.js';
+import { createMarks } from './marks.js';
 import { follow } from './follow.js';
+import { createChase } from './chase.js';
 
 
 const $ = id => document.getElementById(id);
@@ -188,6 +190,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   }
   use(await make(getState().seat?.spec ?? findVehicle(new URLSearchParams(location.search).get('car'))));
   const smoke = createSmoke(scene, { lite: !!globalThis.boston?.mobile });
+  const marks = createMarks(scene, { lite: !!globalThis.boston?.mobile, getCity, floor: (x, z) => hook?.floor ? hook.floor(x, z, visualY) : ground(x, z) });
 
   let active = false, camMode = 0, shot = null, visualY = 0;
   let parked = null;
@@ -280,7 +283,8 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   }
   const phone = () => !!hook && !!globalThis.boston?.mobile;
   const lifted = () => !!hook && (camera.aspect < 1 || phone());
-  const camAim = new THREE.Vector3(NaN, NaN, NaN), lookAim = camAim.clone();
+  const camAim = new THREE.Vector3(NaN, NaN, NaN), lookAim = camAim.clone(), seen = new THREE.Vector3();
+  const cine = still || new URLSearchParams(location.search).get('cine') === '0' ? null : createChase({ ground, solid: (x, z) => getCity().world.buildingAt(x, z) });
   function chase(at, was, x, y, z, rate, dt) {
     at.set(follow(at.x, was.x, x, rate, dt), follow(at.y, was.y, y, rate, dt), follow(at.z, was.z, z, rate, dt));
     was.set(x, y, z);
@@ -298,8 +302,9 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     const lookA = (frame ? frame.look : 5) * (tall ? 1.5 : 1);
     const lx = car.x + fx * lookA, lz = car.z + fz * lookA;
     chase(camLook, lookAim, lx + fx * lead / 8, visualY + (frame ? frame.lookY : (ride && ride.tuning.lookY) || 1.2), lz + fz * lead / 8, 8, dt);
-    camera.position.copy(camPos);
-    camera.lookAt(camLook);
+    camera.position.copy(camPos); seen.copy(camLook);
+    cine?.place(camera.position, seen, dt, car, visualY, size?.height || 1.5, camera.aspect, loose || Math.abs(input.look) > .02);
+    camera.lookAt(seen);
     applyFov(58 + spd * (calm ? 3 : 10) + (hook?.fov || 0) * (calm ? 0.35 : 1), chaseNear(dt));
   }
   let roomy = 0;
@@ -354,7 +359,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     applyFov(frame ? 38 : 50, 0.08);
   }
   function snapChase() {
-    visualY = bodily?.live ? bodily.level : ground(car.x, car.z); viewH = car.heading; camAim.setScalar(NaN); lookAim.setScalar(NaN);
+    visualY = bodily?.live ? bodily.level : ground(car.x, car.z); viewH = car.heading; camAim.setScalar(NaN); lookAim.setScalar(NaN); cine?.reset();
     const th = car.heading, fx = Math.sin(th), fz = -Math.cos(th);
     const tall = lifted(), dist0 = (frame ? frame.dist : (ride && ride.tuning.chase) || 5.6) * (tall ? 1.25 : 1);
     const side = frame && !tall ? dist0 * frame.side : 0;
@@ -693,6 +698,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   }
   function exit() {
     active = false; smoke.clear();
+    marks.end();
     radioPower(false);
     // The car stays where it stopped, engine off, solid to walk into.
     unpark();
@@ -763,6 +769,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
       const th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
       smoke.update(dt || 0.016, [wheels[2].spin, wheels[3].spin], [car.tw[2], car.tw[3]], car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn, camera.position);
     }
+    marks.update(dt || 0.016, rig);
     updateCamera(dt || 0.016);
     hook?.view?.(dt);
     updateAudio();

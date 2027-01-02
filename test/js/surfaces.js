@@ -30,7 +30,7 @@ const PHONE = typeof matchMedia === 'undefined' ? false : QUERY.get('q') === 'lo
 const RELIEF = knob('relief', 1, 0, 4);
 export const TUNING = {
   reliefBrick: knob('reliefBrick', RELIEF, 0, 4), reliefStone: knob('reliefStone', RELIEF, 0, 4),
-  texScale: knob('texScale', 1, 0.5, 2), gleam: PHONE ? 0 : knob('gleam', 0, 0, 3),
+  texScale: knob('texScale', 1, 0.5, 2), brickScale: knob('brickScale', 2, 0.5, 3), brickFar: knob('brickFar', 1, 0, 3), gleam: PHONE ? 0 : knob('gleam', 0, 0, 3),
   edge: knob('edge', 1, 0, 3), crevice: knob('crevice', 1, 0, 3), pom: PHONE ? 0 : knob('pom', 1, 0, 3), grime: knob('grime', 1, 0, 3), micro: knob('micro', PHONE ? 0 : 1, 0, 3), grit: knob('grit', 1, 0, 3),
 };
 
@@ -45,13 +45,14 @@ const MICRO_ROWS = {
 };
 const microRows = new Float32Array(33 * 8);
 for (const [k, row] of Object.entries(MICRO_ROWS)) microRows.set(row, k * 8);
+for (const k of [1, 13]) microRows[k * 8 + 2] /= Math.max(1, TUNING.brickScale) ** 1.5;
 
 export const SURF_U = {
   uMicro: { value: null }, uMicroRow: { value: microRows }, uPore: { value: 0 }, uFine: { value: TUNING.micro },
   uProbes: { value: null }, uAO: { value: null }, uAOBox: { value: null }, uIrradiance: { value: null }, uShared: { value: null },
   uMineral: { value: null }, uStones: { value: null }, uRoad: { value: null }, uGrit: { value: TUNING.grit }, uNight: { value: 0 }, uLampGain: { value: 1 }, uLampFlat: { value: 0 }, uShopGain: { value: 1 }, uSkyGlow: { value: 0 }, uLate: { value: 0 }, uBump: { value: 1.12 }, uWetness: { value: 0.5 },
   uReliefBrick: { value: TUNING.reliefBrick }, uReliefStone: { value: TUNING.reliefStone },
-  uTexScale: { value: TUNING.texScale }, uGleam: { value: TUNING.gleam },
+  uTexScale: { value: TUNING.texScale }, uBrickScale: { value: TUNING.brickScale }, uBrickFar: { value: TUNING.brickFar }, uGleam: { value: TUNING.gleam },
   uCarve: { value: [TUNING.edge, TUNING.crevice, TUNING.pom, TUNING.grime] },
 };
 
@@ -67,7 +68,7 @@ uniform highp sampler3D uProbes;
 #endif
 uniform vec4 uAOBox;
 uniform mat3 uShared;
-uniform float uNight, uLate, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale;
+uniform float uNight, uLate, uLampGain, uLampFlat, uShopGain, uSkyGlow, uBump, uWetness, uReliefBrick, uReliefStone, uTexScale, uBrickScale, uBrickFar;
 
 uniform float uCarve[4];
 #ifdef BOSTON_MICRO
@@ -384,6 +385,7 @@ const COMMON = /* glsl */`
 `;
 
 const WALL = /* glsl */`
+    float veer = 0., rested = 0.;
     if (k == 1 || k == 13) {
       // Weathered clay loses the orange cast, with broad changes in firing
       // and exposure that survive the loss of individual courses.
@@ -393,31 +395,46 @@ const WALL = /* glsl */`
       // Fired clay, chipped edges, pale lime mortar with dark recessed beds.
       vec2 warp = 0.003 * (mineral.rg - 0.5) + 0.002 * (vein - 0.5);
       // texScale grows the whole brick pattern (units, joints, repair campaigns) about the origin.
-      vec2 bp = p / uTexScale, bfw = fw / uTexScale;
-      vec4 b = sBond(bp + warp, bfw, vec2(0.2032, 0.0677), 0.0095, 0.5, k == 13);
+      float grow = uTexScale * uBrickScale, aged = min(uBrickFar, 1.), lime = (.0095 + .0035 * (uBrickScale - 1.)) / uBrickScale;
+      vec2 bp = p / grow, bfw = fw / grow;
+      vec4 b = sBond(bp + warp / uBrickScale, bfw, vec2(0.2032, 0.0677), lime, 0.5, k == 13);
+      float calm = smoothstep(.3, .9, max(bfw.x / .2032, bfw.y / .0677)), keen = 1. - .68 * aged * calm, tone = keen * (1. - .5 * clamp(uBrickScale - 1., 0., 1.) * (1. - smoothstep(4., 14., length(vViewPosition)))), burnt = step(.925, b.y), thin = bfw.y + .0015;
+      float bed = clamp((.5 * (thin + lime) - .0677 * min(b.z, 1. - b.z)) / thin, 0., min(1., lime / thin));
+      b.x = mix(bed + lime / .2032 * (1. - bed), b.x, keen);
+      b.y = mix(.5, b.y, tone);
       vec3 clay = c * mix(vec3(0.64, 0.54, 0.55), vec3(1.27, 1.4, 1.53), b.y);
-      clay *= 1.0 - 0.28 * step(0.925, b.y);
-      clay *= 0.92 + 0.16 * mineral.r + 0.42 * grain;
+      clay *= 1.0 - 0.28 * mix(.075, burnt, tone);
+      clay *= 0.92 + 0.16 * mineral.r + 0.42 * grain * tone;
       vec3 mortar = vec3(0.275, 0.232, 0.192) * (0.82 + 0.30 * vein.y);
       // Repairs stop on actual courses. Adjacent bricks share a campaign
       // of replacement but retain their own fired colour.
       float row=floor(bp.y/.0677);
       vec2 block=vec2(floor(bp.x/.2032+.5*mod(row,2.)),row);
-      float repairZone=sHash(floor((block+vec2(1.,3.))/vec2(5.,7.)));
-      float repoint=smoothstep(.77,.97,repairZone+.1*(b.y-.5));
+      float repairZone=sHash(floor((block+vec2(1.,3.))/(vec2(5.,7.)/uBrickScale)));
+      float repoint=mix(.13,smoothstep(.77,.97,repairZone+.1*(b.y-.5)),keen);
       clay*=mix(vec3(1.),vec3(1.17,1.33,1.28),repoint);
       mortar=mix(mortar,vec3(.39,.349,.302),repoint);
       vec3 units = mix(clay, mortar, b.x) * (1.0 - 0.16 * b.x);
       c = mix(mix(c*.96,vec3(.268,.25,.238),.17),units,b.w);
-      sHeight = uTexScale * b.w * (0.0009 * b.y - (0.0042-.0021*repoint)*b.x);
+      veer = .176 * aged;
+      rested = .6 * aged * calm;
+      float swell = 0.;
+      if (uBrickFar * calm > 0.) {
+        float fired = texture2D(uMineral, p * vec2(.0144, .044) + vec2(.0048 * p.y, 0.) + vec2(.1, .16) * (age - .5) + vec2(.012, .024) * mottle).r;
+        float kiln = smoothstep(.34, .66, fired) - .5;
+        swell = uBrickFar * calm * (1. - smoothstep(.22, .5, min(fw.x, fw.y)));
+        c *= max(vec3(.3), 1. + swell * .22 * kiln * vec3(.66, .89, .94));
+        swell *= fired - .5;
+      }
+      sHeight = uTexScale * b.w * keen * (0.0009 * b.y - (0.0042-.0021*repoint)*b.x);
       sSlope = slope * .15;
-      sRough = .74 + (.15*b.x + .12*(b.y-.5))*b.w + .2*grain;
+      sRough = .74 + (.15*b.x + .12*(b.y-.5))*b.w + .2*grain + .15*swell;
       // Deeper relief also deepens the shadowed bed joints, in proportion.
       sRelief = uReliefBrick;
       sContact *= 1.-min(.6,.21*uReliefBrick)*b.x*b.w;
       #ifdef BOSTON_CREVICE
-        vec2 pit = sCrevice(b.w, .0095, .006, bfw, .035);
-        c *= pit.y * (1. - pit.x * (.07 + .34 * smoothstep(.2, .0, b.z)));
+        vec2 pit = sCrevice(b.w, lime, .006 / uBrickScale, bfw, .035 / uBrickScale);
+        c *= pit.y * (1. - pit.x * (.07 + .34 * smoothstep(.2 / uBrickScale, .0, b.z)));
         sContact *= 1. - .08 * pit.x;
       #endif
     }
@@ -576,9 +593,9 @@ const WALL = /* glsl */`
     }
     if (k != 11 && k != 12 && k<19) {
       // Runoff and uneven evaporation near the foundation.
-      float runoff = texture2D(uMineral, p * vec2(0.46, 0.033)).r;
+      float runoff = texture2D(uMineral, p * vec2(0.46, 0.033) + vec2(0., veer * p.x)).r;
       float damp = 1.0 - smoothstep(0.07, 0.63 + runoff * 0.92, vSWorld.y - 0.15);
-      float streaks = smoothstep(0.55, 0.85, runoff + mottle * 0.3);
+      float streaks = mix(smoothstep(0.55, 0.85, runoff + mottle * 0.3), .37, rested);
       #ifdef BOSTON_TRIM
         if(vWeather.w>.01&&vWeather.w<.8){
           float edge=vWeather.x*2., drop=vWeather.y*4., cornice=vWeather.z*4.;

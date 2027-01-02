@@ -220,6 +220,8 @@ export function* drawSteps(T, mobile, own) {
   }
   const { meta } = shared, rows = own || shared.rows, total = rows[0] + rows[1] + rows[2], tex = texture(T), A = { ...shared, rows, total, data: new Float32Array(ROW * total) }, group = new T.Group();
   A.pose = tex(A.data, WIDTH, total, T.RGBAFormat, T.FloatType, 'RGBA32F');
+  const first = [0, rows[0], rows[0] + rows[1]], sent = [...rows];
+  A.pose.onUpdate = () => { for (let l = 0; l < 3; l++) sent[l] = A.geos[l].instanceCount; };
   A.mat = material(T, A, mobile, !!own);
   A.geos = rows.map((n, l) => {
     const g = new T.InstancedBufferGeometry(), first = rows.slice(0, l).reduce((a, b) => a + b, 0), count = Math.max(...meta.figures.map(f => f.lods[l][1]));
@@ -228,9 +230,9 @@ export function* drawSteps(T, mobile, own) {
   A.shade = shade(T, A, total);
   A.geos.forEach((g, l) => { if (!A.rows[l]) return; const m = sparse(new T.Mesh(g, A.mat)); m.receiveShadow = true; m.renderOrder = 2; m.name = 'People ' + l; group.add(m); });
   const s = new T.Mesh(A.shade.geometry, A.shade.material); s.frustumCulled = false; s.receiveShadow = true; s.renderOrder = 1; s.name = 'People shade'; group.add(s);
-  return { group, ...A, first: [0, A.rows[0], A.rows[0] + A.rows[1]],
+  return { group, ...A, first,
     // n[l]: how many rows of each level are in use this frame
-    flush(n) { for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; } A.pose.needsUpdate = true; A.shade.geometry.instanceCount = A.total; },
+    flush(n) { let top = 0; for (let l = 0; l < 3; l++) { A.geos[l].instanceCount = n[l]; if (n[l] + sent[l]) top = first[l] + Math.max(n[l], sent[l]); } if (top) { A.pose.image.height = top; A.pose.needsUpdate = true; } A.shade.geometry.instanceCount = A.total; },
     dispose() { A.pose.dispose(); } };
 }
 export function footing(a, d, o, J, floorAt, due, wide = 0, lawn) {

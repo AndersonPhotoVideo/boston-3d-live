@@ -9,6 +9,7 @@ import { RAMP, toST } from '../zakim-ramp.js';
 import { LINING, lining, tunnelMaterial, setHour } from './tunnel-look.js';
 
 const UP = .15, FILL = 3.4, ROAD = '#4b4b4d', STONE = '#aaa69b', SLABS = '#8f8b82', GREEN = '#728a7c', RUST = '#6a493a', UNDER = '#3b3a38', WALL = '#93877a', PIER = '#a5a196', PAINT = '#c9c7bf', YELLOW = '#c79a35', JOINT = '#2d2d2f', POLE = '#7d8587', FRAME = '#5f8a63', CUT = '#98948a', BALLAST = '#6b645b', RAILS = '#8d8a86';
+const FEET = { 'circle-exit': [2.39, 2.31, 14, .04, -.035] };
 
 export function createFlyovers(T, { mobile, light }) {
   const root = new T.Group(), M = createMaterials(T, mobile), cells = new Map(), near = [], glow = { value: 0 }, lamps = [];
@@ -50,6 +51,7 @@ export function createFlyovers(T, { mobile, light }) {
   const spine = (e, s) => reckon(LINES[e < -500 ? s > 1000 ? 3 : e < -1800 ? 6 : 0 : e > 1300 ? 7 : s < -1950 && e < -60 ? 4 : s < -1650 ? 1 : s < -780 && e > 850 ? 5 : 2], e, s);
   const corner = (S, p, t, up, a, b, more) => { const q = side(p, t, p.y + up); return { at: [q[0], q[2], q[1]], a, b, u: p.u, l: p.l, r: p.r, dm: mouth(S, p.a), ...more }; };
 
+  const lie = (S, d, p) => { const a = spot(S, d - 12).y - p.y, b = spot(S, d + 12).y - p.y; return [...p.u, (b - a) / 24, (a + b) / 288]; };
   for (const S of STRANDS) {
     if (S.kind === 'ghost') continue;
     const rise = /^(back|purchase|atlantic|callahan-|sumner-)/.test(S.name) ? 0 : .004, far = p => p.e < -500 ? spine(p.e, p.s).a : p.a;
@@ -91,11 +93,12 @@ export function createFlyovers(T, { mobile, light }) {
     }
     if (S.kind) continue;
     for (const [d0, d1] of S.lit) if (S.p[0].e > -500) for (const k of [-.45, .45]) for (let d = d0 + 1; d + 2.4 < d1; d += 3) { const a = spot(S, d), b = spot(S, d + 2.4), end = (p, j) => corner(S, p, k * (j < 0 ? p.l : p.r) + j * .12, LID - .06 - p.y, p.a, 0); bright(LINING.LAMP, [end(a, -1), end(a, 1), end(b, 1), end(b, -1)]); }
-    line(0, S.L, p => -p.l + .95, .07, S.way === 2 ? PAINT : YELLOW, .022, true); line(0, S.L, p => p.r - .95, .07, PAINT, .022, true);
+    const foot = FEET[S.name], meet = (p, own, k) => { const f = foot ? Math.min(1, Math.max(0, p.a - 1.5) / (foot[2] - 1.5)) : 1; return own + (foot ? (foot[k] + foot[k + 3] * Math.min(1.5, p.a) - own) * (1 - f * f * (3 - 2 * f)) : 0); }, fresh = (to, from, d) => foot && d < foot[2] ? '#' + new T.Color(from).lerp(new T.Color(to), d / foot[2]).getHexString() : to;
+    for (const [d0, d1] of foot ? [...[0, 2, 4, 6, 8, 10, 12].map(d => [d, d + 2]), [14, S.L]] : [[0, S.L]]) { line(d0, d1, p => -meet(p, p.l - .95, 0), .07, S.way === 2 ? PAINT : fresh(YELLOW, '#dcae48', d0), .022, true); line(d0, d1, p => meet(p, p.r - .95, 1), .07, fresh(PAINT, '#e6e5df', d0), .022, true); }
     if (S.median) for (const k of [-1, 1]) line(12, S.L - 8, () => k * .75, .06, YELLOW, .022);
     const across = S.way === 2 ? [-1, 1].flatMap(k => Array.from({ length: S.lanes / 2 - 1 }, (_, j) => k * (j + 1) * 2 / S.lanes)) : Array.from({ length: S.lanes - 1 }, (_, j) => (j + 1) * 2 / S.lanes - 1);
     for (const k of across) for (let d = 4; d + 3 < S.L; d += 12) line(d, d + 3, p => k * (k < 0 ? p.l : p.r), .06, PAINT, .022, true);
-    for (let d = 16, n = 0; d < S.L - 6; d += 42, n++) { const p = spot(S, d), t = p.r - .2; if (p.y > .4 && S.kind !== 'rail' && alone(S, p, p.r - .9)) lamps.push({ p: side(p, t), on: side(p, t - 4), head: side(p, t - 2.4), y: p.y }); }
+    for (let d = 16, n = 0; d < S.L - 6; d += 42, n++) { const p = spot(S, d), t = p.r - .2; if (p.y > .4 && S.kind !== 'rail' && alone(S, p, p.r - .9)) lamps.push({ p: side(p, t), on: side(p, t - 4), head: side(p, t - 2.4), y: p.y, lie: FEET[S.name] ? lie(S, d, p) : [0, 0, 0, 0] }); }
   }
 
   for (const r of FLY.rails) {
@@ -259,8 +262,9 @@ export function createFlyovers(T, { mobile, light }) {
   const headMat = new T.MeshBasicMaterial({ color: 0xb9bcb8 }), heads = new T.InstancedMesh(new T.BoxGeometry(.7, .14, .34), headMat, Math.max(1, lamps.length)), M4 = new T.Matrix4();
   lamps.forEach((l, i) => heads.setMatrixAt(i, M4.makeTranslation(l.head[0], l.y + 9.45, l.head[1]))); heads.computeBoundingSphere(); root.add(heads);
   const add = { blending: T.AdditiveBlending, transparent: true, depthWrite: false, uniforms: { glow, pixels: { value: 900 } } };
-  const pools = new T.InstancedMesh(new T.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), new T.ShaderMaterial({ ...add, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
-    vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
+  const disc = new T.PlaneGeometry(24, 24, 4, 4).rotateX(-Math.PI / 2); disc.setAttribute('lie', new T.InstancedBufferAttribute(new Float32Array(lamps.length ? lamps.flatMap(l => l.lie) : 4), 4));
+  const pools = new T.InstancedMesh(disc, new T.ShaderMaterial({ ...add, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
+    vertexShader: 'attribute vec4 lie; varying vec2 q; void main(){ q = uv * 2. - 1.; float d = dot(position.xz, lie.xy); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position + vec3(0., d * lie.z + d * d * lie.w, 0.), 1.); }',
     fragmentShader: 'varying vec2 q; uniform float glow; void main(){ float r = length(q), k = max(0., 1. - r); gl_FragColor = vec4(vec3(1., .68, .38) * (.2 * glow * k * k * (3. - 2. * k)), 1.); }' }), Math.max(1, lamps.length));
   lamps.forEach((l, i) => pools.setMatrixAt(i, M4.makeTranslation(l.on[0], l.y + .12, l.on[1]))); pools.computeBoundingSphere(); pools.renderOrder = 2;
   const points = new T.BufferGeometry(); points.setAttribute('position', new T.Float32BufferAttribute(lamps.flatMap(l => [l.head[0], l.y + 9.35, l.head[1]]), 3)); points.computeBoundingSphere();

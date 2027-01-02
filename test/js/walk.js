@@ -1126,10 +1126,11 @@ function frame(now){
   const began=performance.now();
   if(ready&&gov.wait(now))return;
   window.blackbox?.drew(now);
-  const dt=Math.min(.055,(now-last)/1000);
+  const real=(now-last)/1000, stop=game?.hitstop, dt=Math.min(.055,stop?stop.pass(real):real);
   last=now;
   if(!ready||document.hidden)return;
   gov.open(now);
+  if(stop?.still){draw();gov.close();busy=performance.now()-began;window.blackbox?.spent(busy);return;}
   clock+=dt;
   skylight.choose(tod.imaged);skylight.within(!!inside.on);skylight.update(tod.easing);if(skylight.settle(dt))tod.apply();
   if(!game?.paused){tod.update(dt,!!inside.on);update(dt);}else tod.adjust(dt,!!inside.on);

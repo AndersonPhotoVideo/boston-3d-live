@@ -92,8 +92,8 @@ vec3 finish(int k){
   if (k == 1) {
     float age = texture2D(uMineral, vGrain * .0073 + vec2(.31, .79)).r;
     c = mix(c, vec3(dot(c, vec3(.25, .65, .10))), .3 + age * .27) * mix(vec3(.73, .79, .87), vec3(1.17, 1.23, 1.31), age);
-    vec2 b = vAt / vec2(.2032, .0677); float row = floor(b.y); b.x += .5 * mod(row, 2.);
-    vec2 w = fwidth(vAt / vec2(.2032, .0677)), j = smoothstep(vec2(.47, .42) - w * .5, vec2(.47, .42) + w * .5, abs(fract(b) - .5));
+    vec2 b = vAt / (${SURF_U.uBrickScale.value.toFixed(4)} * vec2(.2032, .0677)); float row = floor(b.y); b.x += .5 * mod(row, 2.);
+    vec2 w = fwidth(vAt / (${SURF_U.uBrickScale.value.toFixed(4)} * vec2(.2032, .0677))), j = smoothstep(.5 - vec2(.03, .08) / ${SURF_U.uBrickScale.value.toFixed(4)} - w * .5, .5 - vec2(.03, .08) / ${SURF_U.uBrickScale.value.toFixed(4)} + w * .5, abs(fract(b) - .5));
     float show = 1. - smoothstep(.35, .9, max(w.x, w.y)), tone = hash1(vec2(floor(b.x), row));
     c = mix(mix(c * .96, vec3(.268, .25, .238), .17), mix(c * mix(vec3(.64, .54, .55), vec3(1.27, 1.4, 1.53), tone), vec3(.26, .22, .18), max(j.x, j.y)), show);
   } else if (k == 2) {
@@ -344,7 +344,7 @@ export function createFar(T, scene, { mobile, light, post, renderer }) {
   // Floodlit by night wherever you see them from (walk.js floodlit() lights them in their own district).
   const FLOODS = [['backbay', 184, 20, 76, 62, [1, .8, .5], 20], ['backbay', 183, 205, 171, 105, [.5, .68, 1], 10], ['backbay', -462, 196, 213, 105, [1, .84, .58], 10], ['backbay', 331, 130, 156, 80, [.5, .65, 1], 7],
     ['zakim', -73, 70, -86, 130, [.12, .4, 1], 22], ['zakim', 73, 64, 86, 130, [.12, .4, 1], 22],
-    ['common', 136.9, 26, -312.4, 95, [1, .78, .42], 24]];
+    ['common', 136.9, 26, -312.4, 95, [1, .78, .42], 24], ['common', 285.3, 46, -147.4, 30, [1, .88, .68], 6]];
   const u = { ...light.uniforms, uMineral: SURF_U.uMineral, uNight: SURF_U.uNight, uLate: SURF_U.uLate, uSkyGlow: SURF_U.uSkyGlow, uHaze: post.uniforms.uHaze, uHazeCol: post.uniforms.uHazeCol, uHazeSlow: post.uniforms.uHazeSlow,
     sunCol: { value: new T.Vector3() }, hemiSky: { value: new T.Vector3() }, hemiGround: { value: new T.Vector3() }, farLimit: { value: 2250 }, farHaze: { value: 1 / 9000 },
     farFlood: { value: flood }, farFloodCol: { value: floodCol }, show: { value: Array.from({ length: 32 }, () => new T.Vector4()) }, ownFrom: { value: 400 }, ownFrom2: { value: 450 }, lampFrom: { value: 120 },

@@ -50,5 +50,15 @@
 {"id": "spot-garage", "title": "Dock Square garage", "note": "Clinton Street by Haymarket", "k": "common", "x": 893.4, "z": -575.6, "yaw": 0.3665, "time": "day", "pitch": 0.1},
 {"id": "spot-osborn", "title": "Albany at Osborn", "note": "The reactor dome, brick chimney, mill and overhead wires", "k": "kendall", "x": -531.7, "z": 112.6, "yaw": -2.562, "time": "day", "pitch": -0.125},
 {"id": "spot-sidney", "title": "Sidney Street works", "note": "Blue and white works, sheds and brick mills in Cambridgeport", "k": "cambridgeport", "x": 183.7, "z": -42.6, "yaw": -1.222, "time": "day", "pitch": 0.06},
-{"id": "spot-lot", "title": "Sidney Street parking", "note": "Parked cars you can take, light poles and dumpsters", "k": "cambridgeport", "x": 143, "z": 14, "yaw": 1.396, "time": "day", "pitch": 0.02}
+{"id": "spot-lot", "title": "Sidney Street parking", "note": "Parked cars you can take, light poles and dumpsters", "k": "cambridgeport", "x": 143, "z": 14, "yaw": 1.396, "time": "day", "pitch": 0.02},
+{"id": "spot-nashua", "title": "Nashua Street", "note": "The brick jail, its flags and fence, and the park across the road", "k": "zakim", "x": -325, "z": 105, "yaw": 2.618, "time": "day", "pitch": 0.06},
+{"id": "spot-jail", "title": "Jail entrance", "note": "Stone columns, steps and the sheriff's sign up close", "k": "zakim", "x": -289.6, "z": 125.5, "yaw": 2.1118, "time": "day", "pitch": 0.18},
+{"id": "spot-leverett", "title": "Leverett Circle", "note": "Science Park station, the police building and the pool club", "k": "zakim", "x": -409.1, "z": 196.9, "yaw": -1.4835, "time": "day", "pitch": 0.05},
+{"id": "spot-westend", "title": "West End towers", "note": "Painted walls with blue balconies, sills and a planted wall", "k": "zakim", "x": -467, "z": 350, "yaw": -3.002, "time": "day", "pitch": 0.25},
+{"id": "spot-science", "title": "Museum of Science", "note": "The dam, the old lock houses and the museum's stone and glass", "k": "eastcambridge", "x": 579.2, "z": 342.1, "yaw": -0.48, "time": "day", "pitch": 0.03},
+{"id": "spot-ramp", "title": "Charles Street ramp", "note": "Granite curb, street trees, grasses and black lamps", "k": "beacon", "x": -203.3, "z": -578.6, "yaw": -2.9531, "time": "day", "pitch": 0.02},
+{"id": "spot-eye", "title": "Mass Eye and Ear", "note": "The hospital tower and the long brick block beside it", "k": "beacon", "x": -277.5, "z": -502.3, "yaw": 1.6895, "time": "day", "pitch": 0.17},
+{"id": "spot-mgh", "title": "Mass General entrance", "note": "Stone base, front steps and balcony", "k": "beacon", "x": -169.7, "z": -567.7, "yaw": 1.9548, "time": "day", "pitch": 0.3},
+{"id": "spot-parkst", "title": "Park Street Church", "note": "Brick you can see, the white steeple and the curved porches", "k": "common", "x": 275, "z": -128, "yaw": -0.1745, "time": "day", "pitch": 0.25},
+{"id": "spot-plaza", "title": "Park Street plaza", "note": "The paved corner with the station houses and food carts", "k": "common", "x": 271, "z": -121, "yaw": -1.7104, "time": "day", "pitch": 0.02}
 ]

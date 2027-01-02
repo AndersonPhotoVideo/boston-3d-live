@@ -10,11 +10,15 @@ import { boylston } from './fenway-boylston-plan.js';
 import { hancockEnd, arlingtonEnd, parkEnd, theatreEnd } from './stuart-plan.js';
 import { huntington } from './huntington-plan.js';
 import { causeway } from './causeway-plan.js';
+import { leverett } from './leverett-plan.js';
 import { north, south } from './congress-plan.js';
 import { westEnd, squareEnd, canalEnd } from './main-kendall-plan.js';
 import { commonNorth } from './common-north-plan.js';
 import { bridge } from './boylston-bridge-plan.js';
 import { streets as commonEdges } from './common-edge-plan.js';
+import { nashua } from './nashua-plan.js';
+import { charlesStreet } from './charles-street-plan.js';
+import { parkCorner } from './park-corner-plaza-plan.js';
 
 const streets = [
   ['kendall', osbornPlan],
@@ -29,6 +33,10 @@ const streets = [
   ...[hancockEnd, arlingtonEnd, parkEnd, theatreEnd].map(s => ['common', s]),
   ['fenway', huntington],
   ['zakim', causeway],
+  ['zakim', leverett],
+  ['zakim', nashua],
+  ['beacon', charlesStreet],
+  ['common', parkCorner],
   ['civic', north],
   ['civic', south],
   ...[westEnd, squareEnd, canalEnd].map(s => ['kendall', s]),

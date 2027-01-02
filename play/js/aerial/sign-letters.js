@@ -16,9 +16,10 @@ const FONT = {
 };
 const soft = (P, n) => { if (!n) return P; const Q = []; P.forEach((p, i) => { const a = P[i - 1], b = P[i + 1]; if (!p[2] || !a || !b) { Q.push(p); return; } for (let j = 0; j <= n; j++) { const e = j / n, l = .5, A = [p[0] + (a[0] - p[0]) * l, p[1] + (a[1] - p[1]) * l], B = [p[0] + (b[0] - p[0]) * l, p[1] + (b[1] - p[1]) * l], u = (1 - e) ** 2, v = 2 * e * (1 - e), w = e * e; const q = [A[0] * u + p[0] * v + B[0] * w, A[1] * u + p[1] * v + B[1] * w], z = Q[Q.length - 1]; if (!z || Math.hypot(z[0] - q[0], z[1] - q[1]) > 1e-3) Q.push(q); } }); return Q; };
 
-export function ribbon({ k, s }, f, P, wide, o0, o1, tile, side = '#c9c9c4', { shut = false, sides = k.lod < 1, back = null } = {}) {
+export function ribbon({ k, s }, f, P, wide, o0, o1, tile, side = '#c9c9c4', { shut = false, sides = k.lod < 1, back = null, trim = null } = {}) {
   const w = i => (Array.isArray(wide) ? wide[i] : wide) / 2, n = P.length, L = [], R = [], face = [f.n[0], 0, f.n[1]], dir = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
   P.forEach((p, i) => { const a = i ? dir(P[i - 1], p) : shut ? dir(P[n - 2], p) : null, b = i < n - 1 ? dir(p, P[i + 1]) : shut ? dir(p, P[1]) : null, d = a && b ? [a[0] + b[0], a[1] + b[1]] : a || b, l = Math.hypot(...d) || 1, m = [-d[1] / l, d[0] / l], r = a && b ? Math.max(.45, Math.abs(-a[1] * m[0] + a[0] * m[1])) : 1, h = w(i) / r; L.push([p[0] + m[0] * h, p[1] + m[1] * h]); R.push([p[0] - m[0] * h, p[1] - m[1] * h]); });
+  if (trim) for (const q of [...L, ...R]) q[1] = Math.max(trim[0], Math.min(trim[1], q[1]));
   const S = tone(k, side), D = tone(k, side, .7), r = s?.rect(tile), FLAT = { white: '#eeeee8', green: '#00754a', red: '#c8322b', gold: '#d9ab45' };
   for (let i = 0; i + 1 < n; i++) {
     const Z = [R[i], R[i + 1], L[i + 1], L[i]].map(q => f.at(q[0], o1, q[1])); s ? s.add(Z, face, r) : quad(k, Z, [tone(k, FLAT[tile] || side)], face); if (back) quad(k, [L[i], L[i + 1], R[i + 1], R[i]].map(q => f.at(q[0], o0, q[1])), [tone(k, back)], face.map(v => -v));
@@ -27,9 +28,9 @@ export function ribbon({ k, s }, f, P, wide, o0, o1, tile, side = '#c9c9c4', { s
   if (sides && !shut) for (const [i, j, g] of [[0, 1, -1], [n - 1, n - 2, -1]]) { const d = dir(P[i], P[j]), u = d[0] * g, v = d[1] * g; quad(k, [f.at(L[i][0], o0, L[i][1]), f.at(R[i][0], o0, R[i][1]), f.at(R[i][0], o1, R[i][1]), f.at(L[i][0], o1, L[i][1])], [D, D, S, S], [f.u[0] * u, v, f.u[1] * u]); }
 }
 export const measure = (str, h, { gap = .15, squeeze = 1, space = .42 } = {}) => [...str].reduce((a, q) => a + (q === ' ' ? space : FONT[q][0] + gap) * h * squeeze, 0) - gap * h * squeeze;
-export function letters(F, f, str, mid, y, h, { o0 = .02, o1 = .09, tile = 'white', side, weight = .18, gap = .15, squeeze = 1, space = .42, back = null, curve = F.k.lod ? 1 : F.k.mobile ? 2 : 4 } = {}) {
+export function letters(F, f, str, mid, y, h, { o0 = .02, o1 = .09, tile = 'white', side, weight = .18, gap = .15, squeeze = 1, space = .42, back = null, trim = false, curve = F.k.lod ? 1 : F.k.mobile ? 2 : 4 } = {}) {
   const w = weight * h; let t = mid - measure(str, h, { gap, squeeze, space }) / 2;
-  for (const q of str) { if (q === ' ') { t += space * h * squeeze; continue; } const [W, ...S] = FONT[q], x = W * h * squeeze; S.forEach((P, j) => { const shut = q === 'O' || q === 'Q' && !j; ribbon(F, f, soft(shut ? [...P.slice(0, -1), P[0]] : P, curve).map(p => [t + w / 2 + p[0] * (x - w), y - h / 2 + w / 2 + p[1] * (h - w)]), w, o0, o1 + j * .002, tile, side, { back, shut: false }); }); t += x + gap * h * squeeze; }
+  for (const q of str) { if (q === ' ') { t += space * h * squeeze; continue; } const [W, ...S] = FONT[q], x = W * h * squeeze; S.forEach((P, j) => { const shut = q === 'O' || q === 'Q' && !j; ribbon(F, f, soft(shut ? [...P.slice(0, -1), P[0]] : P, curve).map(p => [t + w / 2 + p[0] * (x - w), y - h / 2 + w / 2 + p[1] * (h - w)]), w, o0, o1 + j * .002, tile, side, { back, shut: false, trim: trim && !'QJ&'.includes(q) ? [y - h / 2, y + h / 2] : null }); }); t += x + gap * h * squeeze; }
 }
 export function dial(F, f, t, y, r, o1, tile, { n = F.k.lod ? 14 : 26 } = {}) { const P = ellipse(t, y, r, r, n), c = F.s.rect(tile); for (let i = 1; i + 1 < n; i += 2) F.s.add([P[0], P[i], P[i + 1], P[Math.min(n - 1, i + 2)]].map(q => f.at(q[0], o1, q[1])), [f.n[0], 0, f.n[1]], c); }
 
