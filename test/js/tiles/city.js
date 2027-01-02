@@ -157,7 +157,7 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
   const orders=new Map();
   function spares() {
     const g=new T.Group(),bare=new T.BufferGeometry();
-    for(const m of new Set([...blocks.districts.flatMap(d=>d.B.spares()),...road.skins()])) g.add(new T.Mesh(bare,m));
+    for(const m of new Set([...blocks.districts.flatMap(d=>d.B.spares()),...road.skins(),...mirror.spares()])) g.add(new T.Mesh(bare,m));
     return g;
   }
   function leave() {

@@ -141,10 +141,10 @@ export function createMirror({renderer,light,camera,mobile,far,pieces,nearWater}
   }
   function compile() {
     fit(camera.aspect||1);
-    if(far.mirror.parent!==stage) stage.add(far.mirror);
+    const drawn=[sky,page,...far.mirror.children.filter(o=>!o.isGroup)];
     const was=renderer.getRenderTarget();
     renderer.setRenderTarget(target);
-    try {return renderer.compile(stage,beyond);} finally {renderer.setRenderTarget(was);}
+    try {return renderer.compile({traverse:f=>drawn.forEach(f),traverseVisible() {}},beyond,stage);} finally {renderer.setRenderTarget(was);}
   }
   function dispose() {
     if(calm&&u.mirrorMap.value===calm.texture) {u.mirrorMap.value=u.mirrorDepth.value=null;u.hasMirror.value=false;}

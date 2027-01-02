@@ -95,7 +95,7 @@ export function createSkirts(road,top=.17,step=12) {
       shown.push(mesh);
     }
   }
-  return {update,dispose() {clear();for(const m of paints.values()) m.dispose();}};
+  return {update,paint,dispose() {clear();for(const m of paints.values()) m.dispose();}};
 }
 
 const FLAT='uniform vec4 box; vec4 down(vec2 at){return vec4((at-box.xy)*box.zw*2.-1.,0.,1.);}';

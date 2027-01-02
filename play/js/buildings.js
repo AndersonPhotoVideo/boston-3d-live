@@ -1694,7 +1694,7 @@ export function* buildingSteps(THREE, world, opts = {}) {
     else if (T.next < T.tile.list.length) { emit(T.tile.list[T.next++], T.lod, T); pack(T, T.next === T.tile.list.length); }
     return T.loose?.length > 0 || T.parts.length > 0 || T.next < T.tile.list.length;
   }
-  function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0, ox = x, oz = z) {
+  function update(x, z, force = false, overview = false, height = 0, soft = false, rush = 0, ox = x, oz = z, landed = false) {
     if (!settled) { groundParts(tiles, opts.district); finishCrossings(world); lightenStreets(world); settled = true; }
     const late = Math.min(120, Math.max(0, rush - 15)*4), wx = x - ox, wz = z - oz, going = Math.hypot(wx, wz) > 5;
     queue.length = 0;
@@ -1703,7 +1703,8 @@ export function* buildingSteps(THREE, world, opts = {}) {
       const far = Math.max(overview ? FLIGHT : MID, t.reach);
       const back = going && ((t.i + .5) * TILE - ox) * wx + ((t.j + .5) * TILE - oz) * wz < -.5 * Math.hypot(wx, wz) * Math.hypot((t.i + .5) * TILE - ox, (t.j + .5) * TILE - oz), close = back ? NEAR * .75 : NEAR;
       let want = d < close ? 0 : d < far ? 1 : 2;
-      if (t.lod === 0 && want === 1 && d < close + HOLD) want = 0;
+      t.kept = (landed || t.kept || t.lod === 0) && d < close + HOLD;
+      if (t.kept && want === 1) want = 0;
       if (t.lod === 1 && want === 2 && d < far + 20) want = 1;
       t.want = want;
       t.dist = d + (t.lod === 1 && want === 0 ? late : 0);

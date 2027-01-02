@@ -97,8 +97,9 @@ export function prepare(...roots) { for (const r of roots) r.traverse(m => { if 
 export function warmUp(compile, programs) {
   const [m, mat] = queue.shift() || [];
   if (mat) {
-    const inst = kind(m), known = new Set(programs), one = inst ? new THREE.InstancedMesh(m.geometry, standIn(mat), 1) : new THREE.Mesh(m.geometry, standIn(mat));
+    const inst = kind(m), known = new Set(programs), both = [standIn(mat), mat], one = inst ? new THREE.InstancedMesh(m.geometry, both, 1) : new THREE.Mesh(m.geometry, both);
     if (inst && m.instanceColor) one.instanceColor = m.instanceColor;
+    one.castShadow = m.castShadow; one.customDepthMaterial = m.customDepthMaterial;
     compile(one);
     linking.push([mat, inst, programs.filter(p => !known.has(p))]);
   }

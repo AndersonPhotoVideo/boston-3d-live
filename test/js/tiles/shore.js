@@ -138,6 +138,7 @@ export function waterfront(world,shore,road,blocks,sights,renderer,camera,light,
       mirror.refresh(near||camera.position.y>=40||!mobile&&reach<450,lively);
     },
     compile:mirror.compile,
+    spares:()=>road.skins().filter(m=>m.uniforms?.river).map(skirts.paint),
     get target() {return mirror.target;},
     get level() {return mirror.level;},
     dispose() {bed?.removeFromParent();bed?.material.dispose();skirts.dispose();edge.dispose();mirror.dispose();}

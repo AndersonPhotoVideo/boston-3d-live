@@ -542,6 +542,19 @@ ${bloom?BLOOM_MIX.slice(1):''}
     }
     api.after?.();
   }
+  const caster=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}), turned=[T.BackSide,T.FrontSide,T.DoubleSide], lamps={traverseVisible:f=>scene.traverseVisible(f)}, cast=new Set();
+  function shadows(object) {
+    renderer.compile({traverseVisible(){},traverse:f=>object.traverse(o=>{
+      if(!o.isMesh||!o.castShadow) return;
+      for(const m of [o.material].flat()) {
+        const material=o.customDepthMaterial||caster, side=m.shadowSide??turned[m.side], {map,alphaMap,alphaTest}=m;
+        const kind=[material.id,side,!!map,!!alphaMap,alphaTest>0,!!o.isInstancedMesh,!!o.instanceColor,!!o.isSkinnedMesh,o.geometry.morphAttributes.position?.length].join();
+        if(cast.has(kind)) continue;
+        cast.add(kind);
+        f(Object.create(o,{material:{value:Object.assign(material,{side,map,alphaMap,alphaTest})}}));
+      }
+    })},camera,lamps);
+  }
   // The shader programs `object` needs, made the way render() will use them: drawn into the HDR target when there is one,
   // lit by the scene's lights. Returns the materials (renderer.compile); their programs finish linking in the background.
   const built=[], noted=new WeakMap();
@@ -549,7 +562,7 @@ ${bloom?BLOOM_MIX.slice(1):''}
     if(object.isObject3D) object.traverse(o=>{for(const m of Array.isArray(o.material)?o.material:[o.material]) {const k=o.isInstancedMesh?2:1;if(m?.isMeshStandardMaterial&&o.geometry&&!((noted.get(m)||0)&k)) {noted.set(m,noted.get(m)|k);built.push({m:new WeakRef(m),o:new WeakRef(o),many:k===2,tint:!!o.instanceColor,parts:Object.entries(o.geometry.attributes).map(([n,a])=>[n,a.itemSize])});}}});
     const was=renderer.getRenderTarget();
     if(target) renderer.setRenderTarget(target);
-    try { return renderer.compile(object,camera,scene); } finally { renderer.setRenderTarget(was); }
+    try { if(target&&object.isObject3D) shadows(object); return renderer.compile(object,camera,scene); } finally { renderer.setRenderTarget(was); }
   }
   // Draws the scene once from `view` into a tiny target of the same kind, shadows left as they are: the buffers and textures
   // of whatever is visible go up to the graphics card now, not on the frame that first shows them (walk.js hides the rest).

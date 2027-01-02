@@ -228,8 +228,10 @@ async function enterDrive(){
   try{
     await game?.mods?.motors?.lend?.();
     if(!session){
-      const mod=await import('./drive/session.js');
-      session=await mod.attach({scene,camera,renderer,getCity:()=>city,getState:()=>state,getMates:()=>mates});
+      const mod=await import('./drive/session.js'), had=new Set(scene.children);
+      const fresh=await mod.attach({scene,camera,renderer,getCity:()=>city,getState:()=>state,getMates:()=>mates});
+      for(const o of scene.children.filter(o=>!had.has(o)))await compiled(o);
+      session=fresh;
     }
     session.enter();
     state.drive=true;
@@ -753,7 +755,7 @@ function covered(key,p){
   return within(MAPS[key],x,z,-10)?{key,x,z,turn:MAPS[key].angle-MAPS[city.key].angle}:null;
 }
 function stride(dt){
-  const {x,z}=player(), moved=Math.hypot(x-lastX,z-lastZ);
+  const {x,z}=player(), step=Math.hypot(x-lastX,z-lastZ), moved=city.one&&step>40?0:step;
   if(dt>0)speed+=(Math.min(moved/dt,200)-speed)*Math.min(1,dt*3);
   facing=moved>.02&&!state.drive?Math.atan2(x-lastX,lastZ-z):state.drive&&session?session.car.heading:state.yaw;
   lastX=x;lastZ=z;
@@ -1263,8 +1265,8 @@ async function carry(spot,yaw){
 async function warmUp(){
   while(!ready)await tick();
   const settled=patience(20000), shines=o=>{let n=false;o.traverseVisible(q=>{n||=!!q.isLight;});return n;};
-  const link=async o=>{
-    post.compile(o);await tick();
+  const link=async(o,compile=post.compile)=>{
+    compile(o);await tick();
     for(const p of [...renderer.info.programs]){
       if(p.kept)continue;
       if(p.isReady()===false)await settled(()=>p.isReady()!==false);
@@ -1277,6 +1279,7 @@ async function warmUp(){
   const towns=new Set([city,next?.city,...mates.map(m=>m.city)].map(c=>c?.group));
   for(const o of [...scene.children])if(!towns.has(o)&&!o.userData.district&&!shines(o))await link(o);
   for(const o of [city.spares?.(),game.mods['corner-folk']?.spares?.()])if(o){light.wire(o);await link(o);}
+  if(city.one)await link(null,city.mirror.compile);
   const {sample}=await import('./drive/session.js');
   for(const id of [null,'interceptor','hub-cycle']){
     if(state.drive)return;

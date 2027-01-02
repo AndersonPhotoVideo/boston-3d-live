@@ -104,6 +104,7 @@ export async function houses(scene,light,mobile,post,renderer) {
   function update({x,z,yaw,speed},dt) {
     const lead=Math.min(140,Math.max(0,speed)*(mobile?2.5:4));
     let pending=0;
+    const landed=!(Math.hypot(x-lastX,z-lastZ)<40);
     const moved=(x-lastX)**2+(z-lastZ)**2>9||Math.abs(lead-lastLead)>3||lead*Math.abs(yaw-lastYaw)>3;
     if(moved) {lastX=x;lastZ=z;lastYaw=yaw;lastLead=lead;}
     for(const d of districts) {
@@ -123,7 +124,7 @@ export async function houses(scene,light,mobile,post,renderer) {
           t.plain=null;
         }
       }
-      d.pending=B.update(a,b,false,false,0,true,speed,u,v);
+      d.pending=B.update(a,b,false,false,0,true,speed,u,v,landed);
       pending+=d.pending;
     }
     warmUp(post.compile,renderer.info.programs);
@@ -132,6 +133,7 @@ export async function houses(scene,light,mobile,post,renderer) {
   }
   async function fill(state,all=false) {
     const end=performance.now()+30000;
+    lastX=Infinity;
     while(update(state,1)) {
       if(!all&&districts.every(({B})=>B.tiles.every(t=>t.dist>95||t.lod===t.want))) break;
       if(performance.now()>end) throw Error('Building warmup timed out');
