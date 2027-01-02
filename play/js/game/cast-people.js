@@ -16,7 +16,7 @@ const { sin, cos, min, max, abs, hypot, atan2, exp, PI } = Math;
 
 export function createPeople(G, { env }) {
   const { T, scene, mobile } = G, rows = mobile ? [6, 16, 16] : [14, 16, 16], all = [], used = [0, 0, 0], wear = new Map(), order = [];
-  let D = null, asked = null, W = null, ids = 0, own = null; const rigs = {}, coming = {}, RIGS = { mack: 'm1' };
+  let D = null, asked = null, W = null, ids = 0, own = null; const shown = [], rigs = {}, coming = {}, RIGS = { mack: 'm1' };
   const coated = (who, w) => !!COATS[who]?.[w];
   function rigged(who) {
     if (!D || !(who in RIGS) || who in rigs) return; rigs[who] = null;
@@ -141,7 +141,8 @@ export function createPeople(G, { env }) {
     if (want === null && (go || v > .3)) want = go ? atan2(wx, -wz) : atan2(a.vx, -a.vz);
     if (want === null && a.faceTo) { if (a.faceTo === 'you') want = atan2(G.me.x - a.x, -(G.me.z - a.z)); else if (a.faceTo.h !== undefined) want = a.faceTo.h; else { const p = a.faceTo.x !== undefined && a.faceTo.k ? G.here(a.faceTo) : a.faceTo; want = atan2(p.x - a.x, -(p.z - a.z)); } }
     steer(a, want === null || v < .1 && !a.mind && abs(ang(want - a.h)) < .1 ? a.h : want, dt, a.mind ? 1.6 : go ? .9 : .5);
-    a.v = hypot(a.x - ox, a.z - oz) / (dt || 1); a.mx = (a.x - ox) / (dt || 1); a.mz = (a.z - oz) / (dt || 1);
+    const k = min(1, dt * 20), t = dt || 1; a.pushX = (a.pushX || 0) + ((a.shoveX || 0) / t - (a.pushX || 0)) * k; a.pushZ = (a.pushZ || 0) + ((a.shoveZ || 0) / t - (a.pushZ || 0)) * k; a.shoveX = a.shoveZ = 0;
+    a.mx = (a.x - ox) / t + a.pushX; a.mz = (a.z - oz) / t + a.pushZ; a.v = hypot(a.mx, a.mz);
   }
   const eye = new T.Vector3(), seenAt = (x, z) => { eye.set(x, G.camera.position.y, z).sub(G.camera.position); const d = hypot(eye.x, eye.z); if (d > 120) return false; const e = G.camera.matrixWorld.elements; return (eye.x * -e[8] + eye.z * -e[10]) > -.2 * d; }, seen = a => seenAt(a.x, a.z);
 
@@ -179,7 +180,7 @@ export function createPeople(G, { env }) {
 
   function update(dt) {
     if (!all.length && !D) return; if (!D) { ready(); return; }
-    used.fill(0); W.clear(); order.length = 0; const cam = G.camera.position, data = D.data, first = D.first;
+    used.fill(0); W.clear(); order.length = shown.length = 0; const cam = G.camera.position, data = D.data, first = D.first;
     for (const a of [...all]) {
       if (a.down && !a.body && a.B) a.knock(sin(a.h), -cos(a.h), .8);
       if (a.body) { bodily(a, dt); if (a.move) a.move.k = 0; } else if (!a.mount_) walk(a, dt);
@@ -193,8 +194,12 @@ export function createPeople(G, { env }) {
     listen(dt); { const me = G.host.walker?.body; if (me) live(me, me.face_ ||= still(), dt, who === 'mack' && !speaker, null, G.mods.sound?.mouth?.()); } order.sort((a, b) => a.d2 - b.d2); const n0 = mobile ? 81 : 260, n1 = mobile ? 700 : 2200;
     for (const a of order) {
       let l = a.d2 < n0 ? 0 : a.d2 < n1 ? 1 : 2; while (l < 3 && used[l] >= rows[l]) l++; if (l > 2) continue;
-      const row = first[l] + used[l]++, o = row * ROW, F = a.F; a.row = row;
+      const row = first[l] + used[l]++, o = row * ROW, F = a.F; a.row = row; shown.push(a);
       if (a.body) write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); else drawPose(a, data, o + HEAD_TEXELS * 4);
+    }
+    self_.guard?.settle(dt, redraw);
+    for (const a of shown) {
+      const row = a.row, o = row * ROW, F = a.F;
       if (a.placement) a.placement(data, o + HEAD_TEXELS * 4);
       data[o + KID.at] = a.def.kid || 0; data[o + KID.y] = F.joints[13]; data[o + KID.vest] = a.def.wear === 'volunteer' || a.def.wear === 'fitzyVolunteer' ? F.joints[16] : 0;
       const neo = !!a.rig && !!rigs[a.rig] && a.fade > .3 && rigs[a.rig].add(a, data, o + HEAD_TEXELS * 4, dt);
@@ -212,6 +217,7 @@ export function createPeople(G, { env }) {
     const J = a.B.J, k = W.measure(a.fig).tuck; for (const b of [7, 10]) { const at = (n, j) => { const i = o + n * 8, qx = data[i], qy = data[i + 1], qz = data[i + 2], qw = data[i + 3], x = J[j * 3], y = J[j * 3 + 1], z = J[j * 3 + 2], tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x); return [x + qw * tx + qy * tz - qz * ty + data[i + 4], y + qw * ty + qz * tx - qx * tz + data[i + 5], z + qw * tz + qx * ty - qy * tx + data[i + 6]]; };
       const w = at(b, b), e = at(b - 1, b - 1), l = hypot(w[0] - e[0], w[1] - e[1], w[2] - e[2]) || 1; for (let i = 0; i < 3; i++) data[o + b * 8 + 4 + i] -= (w[i] - e[i]) / l * k; }
   }
+  function redraw(a) { const t = a.dt; a.dt = 0; drawPose(a, D.data, a.row * ROW + HEAD_TEXELS * 4); a.dt = t; }
   function drawPose(a, data, o) {
     const shock = a.jolt?.on && a.sit < .5 ? a.jolt : null; shock?.put(a, 1); const apart = a.yields && a.sit < .5; if (apart) self_.guard.lean(a, 1);
     const q = a.o.F, c = cos(a.h), s = sin(a.h), x = a.x, y = a.y, z = a.z, k = (a.sit > .5 ? 1 : 1 - min(1, a.gv * 1.2)) * (1 - (a.move?.k || 0));

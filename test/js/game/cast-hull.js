@@ -2,7 +2,7 @@ import { HEAD_TEXELS } from '../life/people-draw.js';
 
 const { hypot, max, min, sqrt } = Math;
 const ROW = 168, AT = HEAD_TEXELS * 4;
-const PARTS = [['belly', 0, 1, .165], ['chest', 1, 2, .160], ['head', 3, 4, .112], ['armL', 5, 6, .062], ['armL', 6, 7, .050], ['armR', 8, 9, .062], ['armR', 9, 10, .050], ['legL', 11, 12, .088], ['legL', 12, 13, .064], ['legR', 15, 16, .088], ['legR', 16, 17, .064]];
+const PARTS = [['belly', 0, 1, .165], ['chest', 1, 2, .160], ['head', 3, 4, .112], ['armL', 5, 6, .062], ['armL', 6, 7, .050], ['armR', 8, 9, .062], ['armR', 9, 10, .050], ['legL', 11, 12, .088], ['legL', 12, 13, .064], ['legR', 15, 16, .088], ['legR', 16, 17, .064], ['chest', 5, 8, .085]];
 
 export function createHull(people) {
   const P = PARTS.map(([part, , , r]) => ({ part, r, a: [0, 0, 0], b: [0, 0, 0] })), out = { part: '', t: 0, x: 0, y: 0, z: 0 };
@@ -13,7 +13,7 @@ export function createHull(people) {
   function wrap(a, to = P, d = people.D?.data) {
     if (!d || !(a.row >= 0) || !a.B?.J) return null;
     const k = a.row * ROW + AT, wide = a.def?.hull || 1;
-    PARTS.forEach(([part, i, j, r], n) => { const p = to[n], body = n < 2; joint(p.a, a, k, i, part === 'head' ? .04 : 0, d); joint(p.b, a, k, j, part === 'head' ? .11 : part === 'chest' ? .04 : 0, d); p.part = part; p.r = r * a.size * (body ? wide : 1); });
+    PARTS.forEach(([part, i, j, r], n) => { const p = to[n], body = n < 2; joint(p.a, a, k, i, part === 'head' ? .04 : 0, d); joint(p.b, a, k, j, part === 'head' ? .11 : n === 1 ? .04 : 0, d); p.part = part; p.r = r * a.size * (body ? wide : 1); });
     return to;
   }
   function ray(a, ox, oy, oz, dx, dy, dz, pad = 0) {
