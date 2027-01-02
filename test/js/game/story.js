@@ -27,6 +27,7 @@ import { ONE } from './story-one.js';
 import { TWO } from './story-two.js';
 import { THREE } from './story-three.js';
 import { FOUR } from './story-four.js';
+import { jurassic } from './side-museum.js';
 import { HEISTS } from './story-heists.js';
 import { JOB, STAGE, RIDE } from '../tour.js';
 import { GREEN } from './story-green.js';
@@ -37,7 +38,7 @@ const MEDAL = ['', 'bronze', 'silver', 'gold'], hue = { fitzy: '#53c178', dot: '
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function create(G) {
-  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,G.city.one?pin10:classicPier,G.city.one?pin11:classic11,G.city.one?pin12:classicPaint,G.city.one?pin13:classicWedding,pin14,G.city.one?pin15:classicManor,pin16,pin17,G.city.one?pin18:classicShell], book = new Map(list.map(m => [m.id, m]));
+  const kit = createKit(G), list = [...ONE, ...TWO, ...THREE, ...FOUR, ...HEISTS, ...GREEN, ...NORTHEND,pin1,pin2,pin3,pin4,pin5,pin6,pin7,pin8,pin9,G.city.one?pin10:classicPier,G.city.one?pin11:classic11,G.city.one?pin12:classicPaint,G.city.one?pin13:classicWedding,pin14,G.city.one?pin15:classicManor,pin16,pin17,G.city.one?pin18:classicShell,...(G.city.one?[jurassic]:[])], book = new Map(list.map(m => [m.id, m]));
   const save = G.keep('story', { done: {}, best: {}, flags: {}, last: '', over: false, calls: {} });
   const plain = (o, deep = 0) => {
     if (o === null || typeof o === 'string' || typeof o === 'boolean' || Number.isFinite(o)) return o;
@@ -55,7 +56,7 @@ export function create(G) {
   let current = null, marks = new Map(), stale = true, idle = 0, nag = 90, calling = false, started = false, freeAt = 0;
 
   const open = m => !save.done[m.id] && (m.after || []).every(id => save.done[id]);
-  const next = () => list.filter(open);
+  const next = () => list.filter(open), main = () => next().filter(m => !m.side);
   const spotOf = m => { const p = m.at; return typeof p === 'function' ? p(kit) : p; };
 
   function board() {
@@ -124,7 +125,7 @@ export function create(G) {
     return passed;
   }
   function point() {
-    if (current || G.busy) return; const near = next().sort((a, b) => G.dist(spotOf(a)) - G.dist(spotOf(b)))[0]; if (!near || G.dist(spotOf(near)) < 25) return;
+    if (current || G.busy) return; const near = main().sort((a, b) => G.dist(spotOf(a)) - G.dist(spotOf(b)))[0]; if (!near || G.dist(spotOf(near)) < 25) return;
     G.mods.ui?.map?.route?.(spotOf(near)); kit.toast('Next job: ' + near.title + '. Follow the line.', { icon: 'flag', ms: 4200 });
   }
 
@@ -139,7 +140,7 @@ export function create(G) {
     return ui.ask(why, [{ label: 'Try again', sub: 'From the last checkpoint', icon: 'reload' }, { label: 'Give up', sub: pick(FAILS), icon: 'close' }], { tone: 'fail', who });
   }
 
-  const floorPay = () => Math.round((500 + 120 * Object.keys(save.done).length ** 1.6) / 100) * 100;
+  const floorPay = () => Math.round((500 + 120 * Object.keys(save.done).filter(id => !book.get(id)?.side).length ** 1.6) / 100) * 100;
   async function won(M, m) {
     const p = M.par || [240, 420], c = M.clean || [6, 16], st = m.style ? clamp(m.style.score, 0, 1) : 1;
     const medal = m.time <= p[0] && m.hits <= c[0] && st >= .66 && !m.tries ? 3 : m.time <= p[1] && m.hits <= c[1] && st >= .33 ? 2 : 1, old = save.best[M.id], first = !save.done[M.id];
@@ -175,7 +176,7 @@ export function create(G) {
 
   function wonder(dt) {
     if (current || G.busy || !started || calling) { idle = 0; return; }
-    idle += dt; if (idle < nag) return; idle = 0; nag = 150 + Math.random() * 90; const m = next()[0];
+    idle += dt; if (idle < nag) return; idle = 0; nag = 150 + Math.random() * 90; const m = main()[0];
     const l = m ? pick(NAGS[m.by] || NAGS.fitzy) : pick(FINDS); kit.line(l[0], l[1].replace('%', m?.title || 'nothing'), { soft: true });
   }
 
@@ -209,7 +210,7 @@ export function create(G) {
   G.on('wreck', e => { if (current && !kit.cut.on && (!e || e.mine !== false && !e.car)) kit.fail(pick(['You broke it. The car, and also the plan.', 'That car is now modern art.'])); });
 
   return { floorPay,
-    start, resume, get live() { return save.live && book.has(save.live.id) ? { ...save.live, title: book.get(save.live.id).title } : null; }, ask, book, list, save, kit, next, get current() { return current && { id: current.id, stage: current.stage, title: current.M.title, hint: kit.hint, time: current.time, hits: current.hits }; },
+    start, resume, get live() { return save.live && book.has(save.live.id) ? { ...save.live, title: book.get(save.live.id).title } : null; }, ask, book, list, save, kit, next, main, get current() { return current && { id: current.id, stage: current.stage, title: current.M.title, hint: kit.hint, time: current.time, hits: current.hits }; },
     get medals() { return Object.values(save.best).reduce((n, b) => n + (b.medal === 3), 0); }, retry() { if (current) kit.fail('Take two.'); }, abort() { if (current) kit.quit(); }, call: ring, app, refresh() { stale = true; },
     begin() { started = true; stale = true; },
     update(dt) {

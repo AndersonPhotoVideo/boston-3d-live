@@ -8,7 +8,7 @@ import { PARS_V, PARS_F, settling } from '../contact.js';
 import { sparse } from '../sight.js';
 
 export const HEAD_TEXELS = 4, WIDTH = HEAD_TEXELS + BONES.length * 2, ROW = WIDTH * 4;
-export const JAW = { turn: .15, up: .03, back: .01, at: HEAD_TEXELS * 4 + 39 };
+export const JAW = { turn: .15, up: .03, back: .01, at: HEAD_TEXELS * 4 + 39 }, KID = { at: HEAD_TEXELS * 4 + 47, y: HEAD_TEXELS * 4 + 55, vest: HEAD_TEXELS * 4 + 63 };
 export const ROWS = { desktop: [22, 84, 210], phone: [8, 24, 58] };
 const DIR = new URL('../../assets/people/', import.meta.url).href;
 let shared = null;
@@ -63,12 +63,13 @@ void person() {
     mat2 q = mat2(cos(k), sin(k), -sin(k), cos(k)); vec2 c = vec2(m.y + ${JAW.up}, ${JAW.back}); p.yz = c + q * (p.yz - c); n.yz = q * n.yz;
   }
   float w0 = float(b.w & 255u) / 255., w1 = float(b.w >> 8) / 255.;
+  float kid = texelFetch(pPose, ivec2(${HEAD_TEXELS + 11}, r), 0).w; vec3 big = kid > 0. ? p + kid * (p - vec3(0., texelFetch(pPose, ivec2(${HEAD_TEXELS + 13}, r), 0).w, 0.)) : p;
   pPos = vec3(0.); pNor = vec3(0.);
   for (int i = 0; i < 3; i++) {
     float w = i == 0 ? w0 : i == 1 ? w1 : max(0., 1. - w0 - w1); if (w < .004) continue;
-    int k = ${HEAD_TEXELS} + int(b.z >> uint(5 * i) & 31u) * 2;
+    int j = int(b.z >> uint(5 * i) & 31u), k = ${HEAD_TEXELS} + j * 2;
     vec4 q = texelFetch(pPose, ivec2(k, r), 0); vec3 m = texelFetch(pPose, ivec2(k + 1, r), 0).xyz;
-    pPos += w * (m + pSpin(q, p)); pNor += w * pSpin(q, n);
+    pPos += w * (m + pSpin(q, j == 4 ? big : p)); pNor += w * pSpin(q, n);
   }
   pPos = pPos * h0.w + h0.xyz; pNor = normalize(pNor);
   vPWorld = pPos; vTop = pInk(h1.y); vTop.a = h2.y; vLow = pInk(h1.z); vLow.a = h2.z; vHair = pInk(h1.w); vHair.a = h2.w; vKind = vec2(float(lod), h2.x);

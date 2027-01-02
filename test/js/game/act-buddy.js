@@ -35,7 +35,7 @@ export function buddy(m,a,{carry='',gun=true}={}) {
     if(a.freed||m.cut.on)return
     if(dragging){drag(G,a,dt);return}
     if(a.down)return
-    if(G.me.car){a.hidden=true;return}
+    if(G.me.car||a.away){a.hidden=true;return}
     if(a.hidden){a.hidden=false;a.place(m.behind(1.4,1))}
     quiet+=dt
     if((next-=dt)>0)return

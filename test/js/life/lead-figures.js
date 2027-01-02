@@ -25,7 +25,7 @@ async function read(mobile) {
 const VERT = `
 uniform highp sampler2D pPose; uniform vec4 uMouth, uOwn; uniform float uNeck;
 attribute float row; attribute vec4 oct, bone, wt;
-varying vec2 vPUv; varying vec3 vPWorld; varying float vNeck, vKind_; flat varying vec4 vTop, vLow, vHair;
+varying vec2 vPUv; varying vec3 vPWorld; varying vec4 vVest; varying float vNeck, vKind_; flat varying vec4 vTop, vLow, vHair;
 vec3 pPos, pNor;
 vec3 pSpin(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec4 pInk(float c) { return vec4(floor(c / 65536.), mod(floor(c / 256.), 256.), mod(c, 256.), 0.) / 255.; }
@@ -34,6 +34,7 @@ void lead() {
   vec3 p = position * 2.4 - vec3(1.2, .2, 1.2); vNeck = p.y - uNeck; vec2 o = oct.xy / 127.5 - 1.;
   vec3 n = vec3(o, 1. - abs(o.x) - abs(o.y)); if (n.z < 0.) n.xy = (1. - abs(n.yx)) * vec2(n.x < 0. ? -1. : 1., n.y < 0. ? -1. : 1.); n = normalize(n);
   float kind = mod(oct.z, 8.), open = texelFetch(pPose, ivec2(${HEAD_TEXELS + 9}, r), 0).w; vKind_ = kind; bool own = kind < 2.5 || abs(kind - 5.) < .5; vPUv = own ? uv * uOwn.zw + uOwn.xy : uv;
+  vVest = vec4(p, texelFetch(pPose, ivec2(${HEAD_TEXELS + 15}, r), 0).w > .5 ? 0. : 9.); for (int i = 0; i < 4; i++) if (bone[i] > 4.5 && bone[i] < 10.5) vVest.w += wt[i];
   if (open > .001 && oct.z > 7.5) {
     float u = min(1., abs(p.x - uMouth.x) / uMouth.z), s = max(0., uMouth.y - p.y);
     float k = -${JAW.turn} * open * max(sqrt(1. - u * u), smoothstep(0., .03, s)) * (1. - smoothstep(.055, .10, s)) * (1. - smoothstep(.035, .11, p.z - uMouth.w));
@@ -44,15 +45,20 @@ void lead() {
   pPos = pPos * h0.w + h0.xyz; pNor = normalize(pNor); vPWorld = pPos; vTop = pInk(h1.y); vTop.a = h2.y; vLow = pInk(h1.z); vLow.a = h2.z; vHair = pInk(h1.w); vHair.a = h2.w;
 }`;
 const FRAG = `
-uniform sampler2D pColour, pMask, pNormal, uMap, uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain, uRoom;
-varying vec2 vPUv; varying vec3 vPWorld; varying float vNeck, vKind_; flat varying vec4 vTop, vLow, vHair;
+uniform sampler2D pColour, pMask, pNormal, uMap, uAO, uIrradiance; uniform vec4 uAOBox; uniform vec4 uVest; uniform float uNight, uLampGain, uRoom;
+varying vec2 vPUv; varying vec3 vPWorld; varying vec4 vVest; varying float vNeck, vKind_; flat varying vec4 vTop, vLow, vHair;
 float pCloth, pGloss;
 float pFold(float l, float own) { return clamp(pow(l / max(own, .0005) + .02, mix(.45, .75, smoothstep(.01, .12, own))), .12, 2.2); }
+vec3 pVest(vec3 c, float l) {
+  float up = clamp((vVest.y - uVest.y) / (uVest.z - uVest.y), 0., 1.), gap = vVest.z > .015 ? 1. : abs(vVest.x) - .02 - .05 * up, arm = min((.52 - vVest.w) * .12, uVest.w - abs(vVest.x)), hem = vVest.y - uVest.x - .02, d = min(min(gap, arm), hem);
+  float on = smoothstep(0., .003, d), rim = smoothstep(.009, .012, min(gap, arm)) * smoothstep(.028, .031, hem);
+  return mix(c, mix(vec3(.075, .006, .009), vec3(.42, .016, .025), rim) * (.72 + 9. * l), on);
+}
 vec3 pLin(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }`;
 
 function material(T, D, h, cast) {
   const m = new T.MeshStandardMaterial({ roughness: 1, metalness: 0 }), f = D.meta.figures.findIndex(q => q.name === h.fig), F = D.meta.figures[f];
-  const own = { pPose: { value: D.pose }, pColour: { value: D.colour }, pMask: { value: D.mask }, pNormal: { value: D.normal }, uMap: { value: picture }, uMouth: { value: new T.Vector4(...F.mouth) }, uNeck: { value: F.joints[10] }, uOwn: { value: new T.Vector4(h.atlas[0], 0, h.atlas[1], 1) }, uRoom: ROOM };
+  const own = { pPose: { value: D.pose }, pColour: { value: D.colour }, pMask: { value: D.mask }, pNormal: { value: D.normal }, uMap: { value: picture }, uMouth: { value: new T.Vector4(...F.mouth) }, uNeck: { value: F.joints[10] }, uVest: { value: new T.Vector4(F.joints[34], F.joints[4], F.joints[16], Math.abs(F.joints[15]) + .012) }, uOwn: { value: new T.Vector4(h.atlas[0], 0, h.atlas[1], 1) }, uRoom: ROOM };
   for (const k of ['uAO', 'uIrradiance', 'uAOBox', 'uNight', 'uLampGain']) own[k] = SURF_U[k];
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, own);
@@ -60,7 +66,7 @@ function material(T, D, h, cast) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG)
       .replace('#include <map_fragment>', `
         float kind = floor(vKind_ + .5); bool pOwn = kind < 2.5 || kind == 5.; vec2 e0 = dFdx(vPUv), e1 = dFdy(vPUv); vec3 pC; pCloth = pOwn && kind != 2. ? 1. : 0.; pGloss = kind == 3. ? .55 : 1.;
-        if (pOwn) { pC = pLin(textureGrad(uMap, vPUv, e0, e1).rgb); float l = dot(pC, vec3(.2126, .7152, .0722)); if (kind == 0. && vTop.a > .0005) pC = vTop.rgb * vTop.rgb * pFold(l, vTop.a); if (kind == 1. && vLow.a > .0005) pC = vLow.rgb * vLow.rgb * pFold(l, vLow.a); }
+        if (pOwn) { pC = pLin(textureGrad(uMap, vPUv, e0, e1).rgb); float l = dot(pC, vec3(.2126, .7152, .0722)); if (kind == 0. && vTop.a > .0005) pC = vTop.rgb * vTop.rgb * pFold(l, vTop.a); if (kind != 1. && kind != 2. && vVest.w < 1.5) pC = pVest(pC, min(l, .03)); if (kind == 1. && vLow.a > .0005) pC = vLow.rgb * vLow.rgb * pFold(l, vLow.a); }
         else { pC = pLin(textureGrad(pColour, vPUv, e0, e1).rgb); vec4 pM = textureGrad(pMask, vPUv, e0, e1); if (vHair.a > .0005 && vNeck < 0.) { pM.r = max(pM.r, pM.b); pM.b = 0.; } pM.rg *= 1. - smoothstep(.055, .07, vNeck); float l = dot(pC, vec3(.2126, .7152, .0722));
           if (kind == 3.) pC = mix(pC, vLow.rgb * vLow.rgb * pFold(l, vLow.a), pM.g * step(.0005, vLow.a)); if (kind == 4.) pC = mix(pC, vHair.rgb * vHair.rgb * pFold(l, vHair.a), pM.b * step(.0005, vHair.a)); pCloth = max(pM.g * step(kind, 3.5), pM.b); }
         diffuseColor.rgb = pC;`)

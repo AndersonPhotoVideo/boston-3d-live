@@ -64,7 +64,7 @@ export function createFight(G, people, beasts, env) {
       if (d > ring + .25) { const v = d > 7 ? 4.3 : d > 3.6 ? 3 : 1.7; let x = ux, z = uz; if (d > 6 && a.v < v * .35 && this.t > 1) { this.dodge = .8; this.t = 0; } if (this.dodge > 0) { this.dodge -= dt; const c = cos(1.2 * this.side), n = sin(1.2 * this.side); x = ux * c - uz * n; z = ux * n + uz * c; } go(x, z, v); if (d > 5) s[2] = null; } else if (d < ring - .35) go(-ux, -uz, 1.4);
       if (d < 5) round(this.token ? .35 : .85);
       if (this.wait <= 0 && !this.token && d < 6 && tokens < 2) { this.token = true; tokens++; }
-      if (this.token && this.wait <= 0 && d < reach + .35) { this.state = 'wind'; this.t = 0; a.play('windup'); this.blow = a.prop === 'bat' ? ['swing', .42] : random() < .5 ? ['punch', .23] : random() < .5 ? ['jab', .16] : ['hook', .38]; this.dodged = !car && !!api.onWind?.(this, this.blow[0], .46 + this.blow[1]); }
+      if (this.token && this.wait <= 0 && d < reach + .35) { this.state = 'wind'; this.t = 0; a.play('windup'); this.blow = a.prop === 'bat' || a.prop === 'mop' ? ['swing', .42] : random() < .5 ? ['punch', .23] : random() < .5 ? ['jab', .16] : ['hook', .38]; this.dodged = !car && !!api.onWind?.(this, this.blow[0], .46 + this.blow[1]); }
       if (this.token && this.wait < -5) { this.release(); this.wait = 1; }
     }
     shootout(dt, d, ux, uz, go, round, s) {

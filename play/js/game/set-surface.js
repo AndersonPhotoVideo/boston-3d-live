@@ -131,6 +131,11 @@ export function studio(m,a){
         rough=.29+.14*board
         h=.071*bevel+.021*mottling+.004*f
       }
+      if(type==='carpet'){
+        const X=u*16,Y=v*32,a=table[(X|0)+40*(Y|0)],b=table[((u*64)|0)+70*((v*64)|0)]
+        tone=.62+.30*mottling+f*.42+(a>.66?.24:a<.2?-.2:0)*(b>.3?1:.25)
+        grey=a<.2?9:0;rough=.97;h=f*.5+mottling*.2
+      }
       if(type==='eggshell'){tone=.945+.072*mottling+f*.015;h*=.13}
       if(shop){
         rough=.28+.28*mottling

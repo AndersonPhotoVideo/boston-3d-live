@@ -31,7 +31,8 @@ void skinned() { vec3 P = position, N = normal, B = bone; vec2 W = wt;
     else q.y += .0085 * face.z + .0052 * face.w * -wt.x;
     P = c + q; }
   int r = int(row); vec4 h0 = texelFetch(pPose, ivec2(0, r), 0); pPos = pNor = vec3(0.); vHead = 0.;
-  for (int i = 0; i < 3; i++) { float w = i == 0 ? W.x : i == 1 ? W.y : 1. - W.x - W.y; if (w < .004) continue; if (int(B[i]) == 4) vHead += w; int k = ${HEAD_TEXELS} + int(B[i]) * 2; vec4 q = texelFetch(pPose, ivec2(k, r), 0); pPos += w * (texelFetch(pPose, ivec2(k + 1, r), 0).xyz + pSpin(q, P)); pNor += w * pSpin(q, N); }
+  float kid = texelFetch(pPose, ivec2(${HEAD_TEXELS + 11}, r), 0).w; vec3 big = kid > 0. ? P + kid * (P - vec3(0., texelFetch(pPose, ivec2(${HEAD_TEXELS + 13}, r), 0).w, 0.)) : P;
+  for (int i = 0; i < 3; i++) { float w = i == 0 ? W.x : i == 1 ? W.y : 1. - W.x - W.y; if (w < .004) continue; if (int(B[i]) == 4) vHead += w; int k = ${HEAD_TEXELS} + int(B[i]) * 2; vec4 q = texelFetch(pPose, ivec2(k, r), 0); pPos += w * (texelFetch(pPose, ivec2(k + 1, r), 0).xyz + pSpin(q, int(B[i]) == 4 ? big : P)); pNor += w * pSpin(q, N); }
   pPos = pPos * h0.w + h0.xyz; pNor = normalize(pNor); vPWorld = pPos; }`)
       .replace('#include <beginnormal_vertex>', 'skinned(); vec3 objectNormal = pNor;').replace('#include <begin_vertex>', 'vec3 transformed = pPos;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uAO, uIrradiance; uniform vec4 uAOBox; uniform float uNight, uLampGain, uRoom, uFace;\nvarying vec3 vPWorld; varying float vHead;')

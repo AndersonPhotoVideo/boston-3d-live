@@ -1,9 +1,9 @@
-import { drawSteps, HEAD_TEXELS, ROW, JAW } from '../life/people-draw.js';
+import { drawSteps, HEAD_TEXELS, ROW, JAW, KID } from '../life/people-draw.js';
 import { faceLight } from './cast-skin.js';
 import { feet, step, pose, ang, haste, steer } from '../life/people-motion.js';
 import { launch, fall, write, getUp, shove, release, AIR, LIE, RISE, DONE } from '../life/people-fall.js';
 import { ACTS, LOOPS, blank, reset } from './cast-acts.js';
-import { LOOKS, dressing } from './cast-looks.js';
+import { LOOKS, OVER, dressing } from './cast-looks.js';
 import { still, live } from './cast-face.js';
 import { loadMoves, moving } from './cast-moves.js';
 import { leadFigures, LEADS } from '../life/lead-figures.js';
@@ -32,7 +32,7 @@ export function createPeople(G, { env }) {
   }
   function dress(a) {
     const L = a.def, fig = max(0, D.meta.figures.findIndex(f => f.name === L.fig)), F = D.meta.figures[fig];
-    a.own = LEADS[L.key] ?? (a.who === 'mack' && L.fig === 'm1' && !L.wear ? LEADS.mack : undefined); a.fine = a.own !== undefined || a.who === 'mack' && L.fig === 'm1'; a.fig = fig; a.F = F; a.B = D.bodies[fig]; a.top = L.top || 0; a.low = L.low || 0; a.hair = L.hair || 0; a.warm = false; W.want(a.def, a.prop); a.rig = L.key in RIGS || a.who in RIGS && !L.wear ? L.key in RIGS ? L.key : a.who : ''; rigged(a.rig);
+    a.own = LEADS[L.key] ?? (a.who === 'mack' && L.fig === 'm1' && !L.wear ? LEADS.mack : undefined); a.fine = a.own !== undefined || a.who === 'mack' && L.fig === 'm1'; a.fig = fig; a.F = F; a.B = D.bodies[fig]; a.top = L.top || 0; a.low = L.low || 0; a.hair = L.hair || 0; a.warm = false; W.want(a.def, a.prop); a.rig = L.key in RIGS || a.who in RIGS && (!L.wear || OVER.has(L.wear)) ? L.key in RIGS ? L.key : a.who : ''; rigged(a.rig);
   }
   const arm = () => ({ k: 0, x: .1, y: -.1, z: -.2, out: .5 });
   const probe = { x: 0, z: 0 };
@@ -52,7 +52,7 @@ export function createPeople(G, { env }) {
     get yaw() { return this.h; }
     get speed() { return this.v; }
     get busy() { return !!this.way || !!this.act; }
-    get height() { return (this.F?.height || 1.75) * this.size; }
+    get height() { const F = this.F, tall = F?.height || 1.75; return (tall + (this.def.kid && F ? this.def.kid * (tall - F.joints[13]) : 0)) * this.size; }
     ground(x, z) { return this.floor ? this.floor(x, z) : this.indoors && G.host.inside.on ? G.host.inside.stage.world.pavementY(x, z) : G.ground(x, z); }
     place(spot, yaw = 0) {
       const p = G.here(spot); this.x = p.x; this.z = p.z; this.h = ang(yaw + p.turn); this.y = this.ground(p.x, p.z); this.v = this.gv = this.vx = this.vz = 0; this.warm = false; this.stopWay(false); if (this.body) { release(this.body); this.body = null; this.high = this.fall = 0; } return this;
@@ -194,12 +194,13 @@ export function createPeople(G, { env }) {
       const row = first[l] + used[l]++, o = row * ROW, F = a.F; a.row = row;
       if (a.body) write(a.body, a, a.B, data, o + HEAD_TEXELS * 4); else drawPose(a, data, o + HEAD_TEXELS * 4);
       if (a.placement) a.placement(data, o + HEAD_TEXELS * 4);
+      data[o + KID.at] = a.def.kid || 0; data[o + KID.y] = F.joints[13]; data[o + KID.vest] = a.def.wear === 'volunteer' || a.def.wear === 'fitzyVolunteer' ? F.joints[16] : 0;
       const neo = !!a.rig && !!rigs[a.rig] && a.fade > .3 && rigs[a.rig].add(a, data, o + HEAD_TEXELS * 4, dt);
       data[o] = a.x; data[o + 1] = a.y; data[o + 2] = a.z; data[o + 3] = a.size; data[o + 4] = neo || own && a.own !== undefined && own.add(a.own, row) ? D.blank : a.fig; data[o + 5] = a.top; data[o + 6] = a.low; data[o + 7] = a.hair;
       data[o + 8] = a.fade; data[o + 9] = a.top ? F.lum[0] : 0; data[o + 10] = a.low ? F.lum[1] : 0; data[o + 11] = a.hair ? F.lum[2] : 0; data[o + 12] = F.joints[39]; data[o + 13] = F.joints[41] - .06; data[o + 14] = F.joints[51]; data[o + 15] = a.fall;
       const near = a.d2 < (mobile ? 196 : 400); if (near) live(a, a.face_, dt, a === speaker || a.mouthing || !who && a.base === 'talk' && !a.act, focus(a, dt), a === speaker ? G.mods.sound?.mouth?.() : null);
       data[o + JAW.at] = near ? a.face_.open : 0;
-      if (neo) W.hold(a.def, a.prop === 'bag' ? '' : a.prop || HELD[a.act || a.base], row);
+      if (neo) W.hold(a.def, a.prop === 'bag' ? '' : a.prop || HELD[a.act || a.base], row), OVER.has(a.def.wear) && W.show(a.def, '', row);
       else if (a.fade > .3) { W.show(a.def, a.prop || HELD[a.act || a.base], row, a.face_); if (!a.prop && HELD[a.act || a.base] === 'fists') tuck(a, data, o + HEAD_TEXELS * 4); };
     }
     for (let l = 0; l < 3; l++) for (let r = first[l] + used[l]; r < first[l] + rows[l]; r++) data[r * ROW + 3] = 0;

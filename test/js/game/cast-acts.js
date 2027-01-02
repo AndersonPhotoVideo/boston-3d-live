@@ -82,7 +82,12 @@ export const ACTS = {
   lost(o, a, t) { const w = bell(t, 0, .3, 1.7, 2.1); L(o, 1, .20, .00 - .04 * w, -.38, .5); R(o, 1, .20, .00 - .04 * w, -.38, .5); o.nod = -.34 * w; o.look = .1 * sin(t * 5) * w; o.rate = 12; return t < 2.1; },
   mirror(o, a, t) { const w = bell(t, 0, .25, 1.4, 1.9); held(o, a); o.look = .62 * w; o.nod = .04 * w; o.lean = .05 * w; o.rate = 9; return t < 1.9; },
   stir(o, a, t) { STANCE.hip?.(o); R(o, 1, .1 + .09 * sin(t * 3), -.1, -.36 + .07 * cos(t * 3), 1); o.nod = -.2; },
+  tote(o, a) { const h = a.haste || 0, j = .01 * sin(a.t * 7); L(o, 1, .25, -.33 + j, -.47, .7); R(o, 1, .25, -.33 - j, -.47, .7); o.lean = -.05 + .05 * h; o.crouch = .05; o.nod = -.06; o.rate = 16; },
+  despair(o, a) { a.sitTo = 1; held(o, a); o.F[1] = o.F[4] = .55; o.F[2] = o.F[5] = .05; o.lean = .52; o.nod = -.5; o.rate = 7; },
+  lick(o, a, t) { const w = bell(t, 0, .5, 2.3, 2.9), u = smooth((t - .6) / 1.6); L(o, w, .24, -.16 + .1 * u, -.40, .8); R(o, w, .24, -.16 + .1 * u, -.40, .8); o.lean = (.40 - .16 * u) * w; o.nod = mix(-.42, .46, u) * w; o.crouch = .46 - .1 * u * w; o.rate = 12; return t < 3.3; },
+  headlock(o, a) { const s = .012 * sin(a.t * 9); R(o, 1, -.06, .0 + s, -.40, 1.1); L(o, 1, .05, .07 + s, -.34, 1.2); o.lean = .04; o.dx = .03 * sin(a.t * 3.1); o.rate = 14; },
+  choked(o, a) { const s = .02 * sin(a.t * 11); L(o, 1, .09, -.01 + s, -.17, 1.3); R(o, 1, .09, .0 - s, -.17, 1.3); o.crouch = .13; o.lean = -.10; o.nod = .12 + .06 * sin(a.t * 7); o.dx = .03 * sin(a.t * 3.1); o.look = .18 * sin(a.t * 4.3); o.rate = 14; },
   lean(o, a, t) { o.lean = -.09; STANCE.crossed(o); o.F[4] = .10; o.look = .25 * sin(a.t * .5 + a.seed); },
 };
-export const LOOPS = new Set(['idle', 'stir', 'talk', 'argue', 'text', 'drunk', 'phone', 'sit', 'dance', 'floss', 'cower', 'hands', 'ride', 'steer', 'lean', 'aim', 'guard', 'windup', 'push', 'hamper', 'fetch']);
+export const LOOPS = new Set(['idle', 'stir', 'talk', 'argue', 'text', 'drunk', 'phone', 'sit', 'dance', 'floss', 'cower', 'hands', 'ride', 'steer', 'lean', 'aim', 'guard', 'windup', 'push', 'hamper', 'fetch', 'despair', 'tote', 'headlock', 'choked']);
 export { mix, sat, smooth, bell };

@@ -40,7 +40,7 @@ export function create(G) {
     else { holds.delete(name); if (!holds.size && mineToFree) { mineToFree = false; G.pause(false); } }
   }
   const layers = [];
-  const letGo = () => { dispatchEvent(new Event('blur')); if (document.pointerLockElement) document.exitPointerLock(); };
+  let freed = -1e9; const letGo = () => { dispatchEvent(new Event('blur')); if (document.pointerLockElement) { freed = performance.now(); document.exitPointerLock(); } };
   ui.layer = (el, { name = 'sheet', close = null, pause = true, back = false } = {}) => {
     const l = { el, name, close, pause, back, was: document.activeElement }; layers.push(l); letGo(); root.append(el); el.classList.add('layer'); html.classList.add('menu'); if (pause) hold(name, true);
     if (!touch) requestAnimationFrame(() => (el.querySelector('[data-first]') || el.querySelector('button:not([disabled])'))?.focus({ preventScroll: true }));
@@ -259,7 +259,7 @@ export function create(G) {
   }, true);
   addEventListener('keyup', e => { if (held && e.code === 'KeyH') { held = false; honk(false); } if (e.code === 'ShiftLeft') boost?.run?.(false); }, true);
   addEventListener('blur', () => { honk(false); running = false; $('g-run').setAttribute('aria-pressed', false); });
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && ui.screen === 'play' && !layers.length && !ui.quiet && !G.state.drive && !G.host.guns?.busy && document.hasFocus()) ui.menus.pause(); });
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && performance.now() - freed > 400 && ui.screen === 'play' && !layers.length && !ui.quiet && !G.state.drive && !G.host.guns?.busy && document.hasFocus()) ui.menus.pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && ui.screen === 'play' && !layers.length && !ui.quiet) ui.menus.pause(); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#steerPad,#pedals,#stick,#look,canvas')) wake(); }, true);
   function quietDrive(dt) {
