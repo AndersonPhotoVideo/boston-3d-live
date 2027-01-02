@@ -52,7 +52,7 @@ export function* peopleSteps(T, ctx) {
       does: GO, e: null, was: null, old: null, dir: 1, s: 0, next: null, nextDir: 1, lane: .12 + rand() * .62, want: (F.slow ? .98 : 1.3) + (rand() - .5) * .34, jog: false, go: false, ask: 0, waited: 0, jam: 0,
       x: 0, y: 0, z: 0, h: 0, v: 0, gv: 0, wh: 0, sideV: 0, px: 0, pz: 0, mate: null, gap: .6, calm: false, talk: 0, post: false, homeX: 0, homeZ: 0, homeH: 0,
       ph: rand(), still: 0, held: 0, steps: 0, fx: [0, 0], fz: [0, 0], fh: [0, 0], fy: [0, 0], nx: [0, 0], nz: [0, 0], nh: [0, 0], ny: [0, 0], up: [0, 0],
-      warm: false, seen: false, row: -1, d2: 1e9, t: rand() * 50, seed: rand() * 6.28, lean: (F.slow ? .05 : 0) + (rand() - .5) * .03, crouch: 0, look: 0, lookTo: 0, lookIn: rand() * 4, nod: 0, chest: 0,
+      warm: false, seen: false, row: -1, d2: 1e9, t: rand() * 50, seed: rand() * 6.28, lean: (F.slow ? .05 : 0) + (rand() - .5) * .03, crouch: 0, look: 0, lookTo: 0, lookIn: rand() * 4, tell: 0, nod: 0, chest: 0,
       swing: (F.slow ? .55 : .75) + rand() * .5, bend: rand() * .2, wide: rand() * .03,
       stride: (F.slow ? .84 : .93) + rand() * .14, foot: (F.slow ? 1.15 : .85) + rand() * .35, toe: .03 + rand() * .16, sway: (F.slow ? 1 : .7) + rand() * .6,   // everyone's own walk: length and width of step, toes out, roll of the hips
       sit: 0, seat: .45, fall: 0, limp: rand(), high: 0, body: null, wary: 0, fear: 0, flinch: 0, hurt: 0, armL: arm(), armR: arm(), left: rand() < .4,
@@ -255,6 +255,11 @@ export function* peopleSteps(T, ctx) {
     }
     locate(a.e, a.dir, a.s, a.lane); const u = lead ? max(at[6], min(at[7], at[8] + a.gap)) : at[8];
     a.x = at[0] + at[4] * u; a.z = at[1] + at[5] * u; a.h = Math.atan2(at[2], -at[3]); a.wh = a.sideV = a.jam = 0;
+  }
+  function tell(a, dt) {
+    a.tell -= dt; a.v = max(0, a.v - 2.6 * dt); a.sideV = a.jam = 0; const off = !a.tel && me.x < 1e8 && a.v < .5 ? ang(Math.atan2(me.x - a.x, -(me.z - a.z)) - a.h) : 0;
+    a.wh += ((abs(off) < .05 ? 0 : max(-2.4, min(2.4, off * 3))) - a.wh) * min(1, dt * 8); a.h = ang(a.h + a.wh * dt); a.x += sin(a.h) * a.v * dt; a.z -= cos(a.h) * a.v * dt;
+    if (!a.tel) { a.lookTo = -max(-1, min(1, off)); a.lookIn = .4; }
   }
   function stand(a, dt) {                      // at a post: shift about a little
     a.v = 0; const off = ang(a.homeH + sin(a.t * .13 + a.seed) * .22 - a.h); a.wh = abs(off) < .04 ? 0 : max(-1.5, min(1.5, off * 2)); a.h = ang(a.h + a.wh * dt);
@@ -485,7 +490,7 @@ export function* peopleSteps(T, ctx) {
       }
       if (a.fear > 0) { a.fear -= dt; if (a.fear <= 0 && a.post && a.does === GO) { a.does = BACK; a.hold = a.waited = 0; } } if (a.flinch > 0) a.flinch -= dt; if (a.hurt > 0) a.hurt = max(0, a.hurt - dt * .04);
       if (a.does === DOWN) { down(a, dt); if (!a.seen || a.d2 > see * see) continue; } else
-      if (a.does === GO) { walk(a, dt, a.d2 < 3600); a.y += (floorAt(a.x, a.z) - a.y) * min(1, dt * 9); if (a.crouch) a.crouch *= 1 - min(1, dt * 4); } else if (a.does === POST) stand(a, dt); else react(a, dt);
+      if (a.does === GO) { if (a.tell > 0 && a.e.kind !== CROSS && !(a.fear > 0)) tell(a, dt); else walk(a, dt, a.d2 < 3600); a.y += (floorAt(a.x, a.z) - a.y) * min(1, dt * 9); if (a.crouch) a.crouch *= 1 - min(1, dt * 4); } else if (a.does === POST) a.tell > 0 && !a.sit ? tell(a, dt) : stand(a, dt); else react(a, dt);
       if (!a.seen && a.d2 > 900) { a.warm = false; a.t += dt; continue; }
       if (!a.warm) { a.warm = true; feet(a, a.B, floorAt); a.still = a.held = a.v < .1 ? 1 : 0; }
       if (a.does !== DOWN) step(a, a.B, dt, (a.x - a.px) / dt, (a.z - a.pz) / dt, floorAt);

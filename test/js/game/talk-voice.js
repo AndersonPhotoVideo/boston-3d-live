@@ -1,10 +1,10 @@
 import { PACKS } from './talk-lines.js';
-import { MORE } from './talk-clips.js';
+import { NAMES } from './talk-cast.js';
 
-const FOLDER = new URL('../../assets/game/talk/', import.meta.url), KEEP = 10;
+const FOLDER = new URL('../../assets/game/talk/', import.meta.url), KEEP = 10, LONG = 4500;
 
 export function createVoice(G, cfg) {
-  const names = [...PACKS, ...MORE], packs = names.map(() => null), coming = new Set(), ready = new Map(), live = new Set();
+  const names = NAMES, packs = names.map(() => null), coming = new Set(), ready = new Map(), size = new Map(), live = new Set();
   let own = null, room = null, asked = false;
 
   function wake() {
@@ -32,7 +32,8 @@ export function createVoice(G, cfg) {
     if (b) { ready.delete(key); ready.set(key, b); return b; }
     const d = desk(), raw = packs[clip[0]]; if (!raw) need(clip); if (!d || !raw) return null;
     b = d.ctx.decodeAudioData(raw.slice(clip[1], clip[1] + clip[2])).catch(() => null);
-    ready.set(key, b); if (ready.size > KEEP) ready.delete(ready.keys().next().value);
+    ready.set(key, b); size.set(key, clip[3]);
+    for (let held = [...size.values()].reduce((s, v) => s + v, 0); ready.size > KEEP || ready.size > 2 && held > LONG;) { const old = ready.keys().next().value; held -= size.get(old); ready.delete(old); size.delete(old); }
     return b;
   }
 
