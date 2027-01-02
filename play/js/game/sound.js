@@ -1,6 +1,7 @@
 import { TRACKS, band } from './sound-music.js';
 import { createShelf } from './sound-voice.js';
 import { createCity } from './sound-city.js';
+import { speaker } from '../speaker.js';
 
 const { sin, cos, min, max, hypot, random, PI } = Math;
 const ROBOT = true, PATIENCE = 1.5, LOUD = 1.2;
@@ -15,21 +16,14 @@ export function create(G) {
   let ctx = null, master, fx, tune, hiss, muffled = false, wanted = null, playing = null, talking = 0, line = null;
   const loops = new Set(), shelf = createShelf(G, () => ctx), city = createCity(G, { cfg, state: () => ({ on: cfg.on, talking: talking > 0, aired, muffled }) });
 
-  let heard = -1, stuck = 0, retry = 0, revived = 0;
+  let revived = 0;
   function lose() {
-    const old = ctx; for (const l of loops) l.lose(); try { playing?.stop(); } catch {} playing = null; line = null; talking = 0; city.reset(); ctx = null; heard = -1; stuck = 0; revived++; if (old.state !== 'closed') old.close().catch(() => {});
-  }
-  function guard(dt) {
-    if (!ctx || document.hidden) return; if (ctx.currentTime !== heard) { heard = ctx.currentTime; stuck = 0; return; }
-    stuck += dt; if ((retry -= dt) > 0 || ctx.state === 'closed') return; retry = 1; ctx.resume().catch(() => {});
+    for (const l of loops) l.lose(); try { playing?.stop(); } catch {} playing = null; line = null; talking = 0; city.reset(); ctx = null; revived++;
   }
   function wake() {
-    if (ctx && (ctx.state === 'closed' || stuck > 3 && ctx.currentTime === heard)) lose();
-    if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; }
-    const A = window.AudioContext || window.webkitAudioContext; if (!A || navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
+    const live = speaker.open(); if (live === ctx) return ctx; if (ctx) lose(); if (!live) return null;
     try {
-      if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch {}
-      ctx = new A({ latencyHint: 'interactive' });
+      ctx = live;
       const squash = ctx.createDynamicsCompressor(); squash.threshold.value = -16; squash.ratio.value = 5; squash.attack.value = .004; squash.release.value = .16;
       master = ctx.createGain(); fx = ctx.createGain(); tune = ctx.createGain(); fx.connect(master); tune.connect(master); master.connect(squash); squash.connect(ctx.destination);
       hiss = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = random() * 2 - 1;
@@ -39,7 +33,7 @@ export function create(G) {
   }
   for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, wake, true);
   for (const t of ['pageshow', 'focus']) addEventListener(t, () => { if (ctx && !document.hidden) wake(); });
-  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) { ctx.suspend(); window.speechSynthesis?.cancel(); } else ctx.resume().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) window.speechSynthesis?.cancel(); });
 
   function apply(now = false) {
     if (!cfg.speech || !cfg.on) hush();
@@ -172,7 +166,7 @@ export function create(G) {
   G.on('pause', on => { for (const l of loops) l.tune(); if (on) synth?.pause?.(); else synth?.resume?.(); if (line?.buf) { if (on) cut(line); else if (!line.src) roll(line); } if (G.me.car) { G.session?.hush?.(on); if (!on && playing && !aired) G.session?.tunes?.(false); } });
   let beat = 0;
   function update(dt) {
-    guard(dt); city.update(dt);
+    speaker.check(); city.update(dt); if (!cfg.on && G.me.car && G.session?.hushed === false) G.session.hush(true);
     if (line?.secs && !line.buf && (line.wait += dt) > PATIENCE) robot(line.text, line.who);
     if (talking > 0 && !line?.on) { talking -= dt; if (talking <= 0) { talking = 0; apply(); } }
     if (!ctx || (beat -= dt) > 0) return; beat = .07; for (const l of loops) { l.start(); l.tune(); }

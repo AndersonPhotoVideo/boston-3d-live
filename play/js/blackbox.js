@@ -5,7 +5,7 @@
   const before = read(NOW, null), crashes = read(OLD, []), fell = !!before && !before.closed && !before.hidden && before.rows?.length > 2;
   if (fell) { before.beat = read(BEAT, null); crashes.unshift(before); crashes.length = Math.min(crashes.length, 3); keep(OLD, crashes); }
 
-  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap(), small = new WeakSet(), did = { link: 0, tex: 0, buf: 0, script: 0, mb: 0, build: 0, read: 0, send: 0, draws: 0, hole: 0, task: 0 };
+  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap(), small = new WeakSet(), did = { link: 0, tex: 0, buf: 0, script: 0, mb: 0, build: 0, read: 0, send: 0, draws: 0, hole: 0, task: 0, sound: 0 };
   const names = new WeakMap(), shown = new WeakSet(), firsts = [], ACTS = ['jump', 'street tiles', 'buildings', 'landmarks', 'outlines', 'helpers', 'downloads', 'sound'], SLOT = Object.fromEntries(ACTS.map((k, i) => [k, i])), actAt = new Float64Array(ACTS.length).fill(-1e9), at = { brush: 0, task: 0 }, freezes = new Map();
   let sent = 0, program = null, fresh = false, prior = null, novel = false, turn = 0, holeAt = '', asked = '', task = '', taskName = '';
   const doing = (name, on) => { const i = SLOT[name]; if (i === undefined) return; actAt[i] = on ? Infinity : performance.now(); if (on) start('a ' + name); };
@@ -76,8 +76,15 @@
   const landed = () => { start('a download'); doing('downloads'); }, follow = r => { r?.then?.(landed, landed); return r; };
   if (load) window.fetch = function (...a) { return follow(load.apply(window, a)); };
   for (const n of ['arrayBuffer', 'json', 'text', 'blob']) { const o = window.Response?.prototype[n]; if (o) Response.prototype[n] = function () { doing('downloads'); return follow(o.call(this)); }; }
-  const Sound = window.BaseAudioContext?.prototype, unpack = Sound?.decodeAudioData; if (unpack) Sound.decodeAudioData = function (...a) { doing('sound'); return unpack.apply(this, a); };
-  for (const n of ['resume', 'suspend']) { const o = window.AudioContext?.prototype[n]; if (o) AudioContext.prototype[n] = function () { doing('sound'); return o.call(this); }; }
+  const noises = new Map(); let noise = '';
+  const noisy = (name, was, t) => { const ms = performance.now() - t, sum = noises.get(name) || [0, 0, 0]; doing('sound'); if (ms > did.sound) noise = was ? name + ', it was ' + was : name; did.sound += ms; sum[0]++; sum[1] += ms; sum[2] = Math.max(sum[2], ms); noises.set(name, sum); box.noise = [...noises].map(([k, v]) => `${k} ${v[0]} (${Math.round(v[1])} ms, longest ${Math.round(v[2])})`).join(' | '); };
+  const listen = (o, calls, was = () => '') => { for (const [n, name] of calls) { const f = o?.[n]; if (f) o[n] = function (...a) { const t = performance.now(), before = was(this); try { return f.apply(this, a); } finally { noisy(name, before, t); } }; } };
+  listen(window.BaseAudioContext?.prototype, [['decodeAudioData', 'unpack a sound']]);
+  listen(window.AudioContext?.prototype, [['resume', 'sound on'], ['suspend', 'sound off'], ['close', 'close the sound']], c => c.state);
+  listen(window.HTMLMediaElement?.prototype, [['play', 'radio play'], ['pause', 'radio pause'], ['load', 'radio load']]);
+  for (const [k, name] of [['muted', 'radio mute'], ['src', 'radio station']]) { const P = window.HTMLMediaElement?.prototype, d = P && Object.getOwnPropertyDescriptor(P, k); if (d?.set) Object.defineProperty(P, k, { ...d, set(v) { const t = performance.now(); d.set.call(this, v); noisy(name, '', t); } }); }
+  listen(window.SpeechSynthesis?.prototype, [['speak', 'robot voice'], ['cancel', 'robot voice stop']]);
+  const Ear = window.AudioContext; if (Ear) window.AudioContext = class AudioContext extends Ear { constructor(...a) { const t = performance.now(); super(...a); noisy('new sound', '', t); } };
   const beat = () => { const t = performance.now(); shut(t); stall = Math.max(stall, t - pulse); pulse = t; if (t - beaten > 450 && !document.hidden) { beaten = t; keep(BEAT, [clock(), step, mb(mem.buf + mem.tex + mem.rb), cleaned, mb(sent)]); } };
   setInterval(beat, 100);
   const save = () => { wrote = performance.now(); soon = 0; keep(NOW, box); };
@@ -97,6 +104,7 @@
     if (did.build > half) return did.link ? 'a new shader' : `waiting for a shader asked for earlier (${asked})`;
     if (did.read > half) return 'waiting to read back from the graphics chip';
     if (did.send > half) return 'sending pictures or shapes to the graphics chip';
+    if (did.sound > half) return `waiting for the phone's sound (${noise})`;
     if (did.hole > half) return 'stopped while drawing, ' + holeAt;
     if (did.script > half) return "the game's own work";
     if (did.task > half) return 'work between frames that began with ' + taskName;
@@ -111,7 +119,7 @@
   };
   const froze = (gap, all) => {
     const t = performance.now(), r = Math.round; shut(t);
-    const page = Math.max(stall, t - pulse), grew = mb(all - did.mb), reason = why(gap, page), total = Math.min(gap, did.script + (did.task > 120 ? Math.min(did.task, page) : 0)), chip = Math.min(total, Math.max(did.build + did.read + did.send, did.hole > 100 ? did.hole : 0));
+    const page = Math.max(stall, t - pulse), grew = mb(all - did.mb), reason = why(gap, page), total = Math.min(gap, did.script + (did.task > 120 ? Math.min(did.task, page) : 0)), chip = Math.min(total, Math.max(did.build + did.read + did.send, did.hole > 100 && did.sound < did.hole / 2 ? did.hole : 0));
     add(reason, 1, gap);
     const now = ACTS.filter((_, i) => actAt[i] > drawn - 60), old = ACTS.filter((_, i) => actAt[i] <= drawn - 60 && actAt[i] > drawn - 1500);
     return [`froze ${r(gap)} ms`, `page stuck ${r(page)}`, `game ${r(did.script)}`, '= ' + reason, `ours ${r(total - chip)} graphics ${r(chip)} ${page > gap / 2 && reason === LOST ? 'unseen' : 'phone'} ${r(gap - total)}`, now.length && 'during ' + now.join(', '), old.length && 'just after ' + old.join(', '), did.link && `shaders ${did.link}`, did.tex && `pictures ${did.tex}`, did.buf && `meshes ${did.buf}`, grew && `${grew > 0 ? '+' : ''}${grew} MB`, step].filter(Boolean).join('  ');
@@ -119,7 +127,7 @@
   let drawn = 0; let stuck = '', stuckAt = -1e9; const drew = t => {
     const gap = drawn ? t - drawn : 0, all = mem.buf + mem.tex + mem.rb; if (gap && !document.hidden) worst = Math.max(worst, gap);
     if (gap > 300 && !document.hidden) { stuck = froze(gap, all); stuckAt = t; mark(stuck); frozen = box.notes.at(-1); if (t - cleanedAt < gap + 200) frozen[1] = swept(frozen[1]); }
-    drawn = t; frames++; did.link = did.tex = did.buf = did.script = did.build = did.read = did.send = did.draws = did.hole = did.task = stall = turn = 0; did.mb = all;
+    drawn = t; frames++; did.link = did.tex = did.buf = did.script = did.build = did.read = did.send = did.draws = did.hole = did.task = did.sound = stall = turn = 0; did.mb = all;
   }, spent = ms => { did.script = ms; gapTo(performance.now()); };
   requestAnimationFrame(tick);
 
@@ -134,7 +142,7 @@
 
   const page = (b, title) => {
     const n = b.rows.length, rows = [...b.far || [], ...b.rows.filter((_, i) => i >= n - 40 || (n - i) % 10 === 0)];
-    return [title, ...(b.beat ? [`LAST BEAT ${b.beat[0]} s | graphics ${b.beat[2]} | full clean-ups ${b.beat[3]} | sent ${b.beat[4]} MB since the last row | ${b.beat[1]}`] : []), `started ${b.at}  ran ${b.rows.at(-1)?.[0] ?? 0} s  build ${b.build || '?'}  most graphics ${b.top || '?'}`, `FREEZES over 0.3 s  ${b.froze || 'none'}`, 'LAST THINGS (s, what, graphics MB)', ...b.notes.slice(-34).map(x => x.join(' | ')), 'ERRORS', ...(b.errors.length ? b.errors.map(e => `${e[0]} | ${e[1]}${e[2] > 1 ? ' x' + e[2] : ''}`) : ['none']), 's|fps|worst ms|mesh MB|texture MB|screen MB|meshes|textures|shaders|where|how|mission|full clean-ups|game clock|canvas MB|picture size|pace|easing 0-5|script ms|frame ms|draws|k triangles|sent MB', ...rows.map(r => r.join('|'))].join('\n');
+    return [title, ...(b.beat ? [`LAST BEAT ${b.beat[0]} s | graphics ${b.beat[2]} | full clean-ups ${b.beat[3]} | sent ${b.beat[4]} MB since the last row | ${b.beat[1]}`] : []), `started ${b.at}  ran ${b.rows.at(-1)?.[0] ?? 0} s  build ${b.build || '?'}  most graphics ${b.top || '?'}`, `FREEZES over 0.3 s  ${b.froze || 'none'}`, `SOUND CALLS  ${b.noise || 'none'}`, 'LAST THINGS (s, what, graphics MB)', ...b.notes.slice(-34).map(x => x.join(' | ')), 'ERRORS', ...(b.errors.length ? b.errors.map(e => `${e[0]} | ${e[1]}${e[2] > 1 ? ' x' + e[2] : ''}`) : ['none']), 's|fps|worst ms|mesh MB|texture MB|screen MB|meshes|textures|shaders|where|how|mission|full clean-ups|game clock|canvas MB|picture size|pace|easing 0-5|script ms|frame ms|draws|k triangles|sent MB', ...rows.map(r => r.join('|'))].join('\n');
   };
   const report = () => [`MASSHOLE PHONE REPORT  ${new Date().toISOString().slice(0, 19)}`, navigator.userAgent, `screen ${screen.width}x${screen.height} @${devicePixelRatio}  window ${innerWidth}x${innerHeight}  home screen ${!!navigator.standalone}  cores ${navigator.hardwareConcurrency || '?'}  crashes kept ${crashes.length}`, ...crashes.slice(0, 2).map((c, i) => page(c, i ? '=== CRASH BEFORE THAT' : '=== LAST CRASH')), ...(crashes.length ? ['=== RIGHT NOW', `FREEZES over 0.3 s  ${box.froze || 'none'}`, ...box.notes.filter(n => n[1].startsWith('froze')).slice(-10).map(n => n.join(' | '))] : [page(box, '=== RIGHT NOW')])].join('\n');
   const copy = async () => {

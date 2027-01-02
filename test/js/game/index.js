@@ -14,7 +14,7 @@ export async function createGame(host) {
     if (BLANK) return;
     try { localStorage.setItem(SLOT, JSON.stringify(store)); } catch {}
   }
-  function keep(name, first = {}) { store[name] = Object.assign({}, first, store[name]); return store[name]; }
+  function keep(name, first = {}) { const had = store[name]; return store[name] = had && typeof had === 'object' ? Object.assign(had, { ...first, ...had }) : { ...first }; }
 
   const on = (name, fn) => { (heard.get(name) || heard.set(name, new Set()).get(name)).add(fn); return () => heard.get(name).delete(fn); };
   const emit = (name, data) => { for (const fn of [...(heard.get(name) || [])]) try { fn(data); } catch (e) { console.error('game', name, e); } };

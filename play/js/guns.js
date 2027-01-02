@@ -2,6 +2,7 @@
 // Hold the mouse button, Space or the Fire button to shoot. Whoever is hit is knocked over by the same falls as a car's blow
 // (js/life/people-fall.js) and gets up again; there is no blood. A shot ends at the first person, car, wall or the ground.
 import { loadHands } from './hands.js';
+import { speaker } from './speaker.js';
 
 const BACK = [.012, .030, .085], HOLD = [[0, -.185, -.031], [0, -.098, -.026]];
 // rate: shots a second; auto: keeps firing while held; spread in radians; push: how hard people are knocked (m/s); kick: how far the view jumps
@@ -40,9 +41,8 @@ export function createGuns(T, { scene, camera, state, wire, getCity, reduced }) 
   // The sound of a shot: a crack of noise over a short falling thump.
   let ctx = null, noise = null;
   function wake() {
-    if (ctx) return ctx.state !== 'running' && ctx.resume().catch(() => {});
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-    ctx = new A(); noise = ctx.createBuffer(1, ctx.sampleRate * .6, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const live = speaker.open(); if (!live || live === ctx) return;
+    ctx = live; noise = ctx.createBuffer(1, ctx.sampleRate * .6, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   function play(dur, from, to, gain, low = 0) {
     if (!ctx) return; const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();

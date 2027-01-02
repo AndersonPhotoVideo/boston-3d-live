@@ -7,6 +7,7 @@ import { createVehicle } from './vehicle.js';
 import { real } from './body.js';
 import { findVehicle } from '../vehicles/index.js';
 import { carRadio } from '../radio.js';
+import { speaker } from '../speaker.js';
 import { convert, crossing, link, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
 import { createSmoke } from './smoke.js';
@@ -522,15 +523,15 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   function audioUnlock() {
     if (!active) return;
     try {
-      if (audio.started && (audio.ctx.state === 'closed' || audio.stuck > 180 && audio.ctx.currentTime === audio.heard)) {
-        if (audio.ctx.state !== 'closed') audio.ctx.close().catch(() => {});
-        audio.started = false; audio.v8 = audio.engine = null; audio.stuck = 0; if (rig) rig.engine = null;
+      const ctx = speaker.open();
+      if (!ctx) return;
+      if (audio.started && audio.ctx !== ctx) {
+        audio.started = false; audio.v8 = audio.engine = null; if (rig) rig.engine = null;
       }
       if (!audio.started) {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
         audio.ctx = ctx;
         audio.master = ctx.createGain();
-        audio.master.gain.value = 0.45;
+        audio.master.gain.value = audio.hushed ? 0 : 0.45;
         audio.master.connect(ctx.destination);
         audio.engineGain = ctx.createGain();
         audio.engineGain.gain.value = 0;
@@ -556,9 +557,11 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
         noise.start();
         audio.started = true;
       }
-      audio.hushed = false;
-      if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
     } catch (e) { /* no audio device */ }
+  }
+  function quiet(on) {
+    audio.hushed = on;
+    if (audio.started) audio.master.gain.setTargetAtTime(on ? 0 : 0.45, audio.ctx.currentTime, 0.02);
   }
   function voice() {
     if (!audio.ctx) return;
@@ -620,10 +623,11 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     src.connect(lp); lp.connect(slap); slap.connect(out); src.start(t);
   }
   function updateAudio() {
-    if (!audio.started || !active) return;
+    if (!active) return;
+    if (speaker.ctx && speaker.ctx !== audio.ctx) audioUnlock();
+    if (!audio.started) return;
+    speaker.check();
     const ctx = audio.ctx;
-    if (ctx.currentTime !== audio.heard) { audio.heard = ctx.currentTime; audio.stuck = 0; }
-    else if (!audio.hushed && !document.hidden && (audio.stuck = (audio.stuck || 0) + 1) % 60 === 0 && ctx.state !== 'closed') ctx.resume().catch(() => {});
     const own = audio.engine;
     if (own) audio.engine.update(car.rpm * (typeof spec?.voice === 'number' ? spec.voice : 1), input.throttle, clamp(car.rpm / V.redline, 0, 1), car.shiftT > 0);
     let f = Math.max(24, car.rpm / 60 * 3 * 2);
@@ -693,7 +697,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     snapChase();
     glideFrom(0);
     paintHud(true);
-    audioUnlock(); voice();
+    audioUnlock(); quiet(false); voice();
     radioPower(true);
   }
   function exit() {
@@ -803,7 +807,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     return { rig: old, at: from };
   }
   return {
-    tunes: radioPower, hush(on) { audio.hushed = on; radioPower(!on); if (audio.ctx) on ? audio.ctx.suspend() : audio.ctx.resume(); },
+    tunes: radioPower, hush(on) { quiet(on); radioPower(!on); }, get hushed() { return !!audio.hushed; },
     enter, exit, adopt, step, idle, swap, drop, stand, unpark, disown() { if (parked) parked.dead = true; }, ground, snapChase, resetRoad,
     get hook() { return hook; }, set hook(h) { hook = h; },
     get rig() { return rig; }, get outline() { return outline; }, get active() { return active; }, get camMode() { return camMode; },
