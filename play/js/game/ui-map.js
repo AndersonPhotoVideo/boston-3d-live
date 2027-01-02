@@ -40,7 +40,7 @@ export function createMap(G, ui) {
     for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
     const arms = new Uint32Array(m * 2), fill = deg.slice();
     for (let i = 0; i < m; i++) { arms[fill[A[i]]++] = i; arms[fill[B[i]]++] = i; }
-    const cells = new Map(), cellOf = (x, y) => { const k = x * 4096 + y; let c = cells.get(k); if (!c) cells.set(k, c = { edges: [], p: null }); return c; };
+    const cells = new Map(), cellOf = (x, y) => { const k = x * 4096 + y; let c = cells.get(k); if (!c) cells.set(k, c = { edges: [] }); return c; };
     for (let i = 0; i < m; i++) {
       const a = A[i], b = B[i];
       for (let x = floor(min(E[a], E[b]) / CELL); x <= floor(max(E[a], E[b]) / CELL); x++) for (let y = floor(min(S[a], S[b]) / CELL); y <= floor(max(S[a], S[b]) / CELL); y++) cellOf(x, y).edges.push(i);
@@ -61,10 +61,23 @@ export function createMap(G, ui) {
     }
     places.sort((a, b) => a.tier - b.tier); stale = true;
   }
-  function lines(c) {
-    if (c.p) return c.p;
-    const p = c.p = [new Path2D(), new Path2D(), new Path2D()], { A, B, E, S, kind } = data;
-    for (const i of c.edges) { p[kind[i]].moveTo(E[A[i]], S[A[i]]); p[kind[i]].lineTo(E[B[i]], S[B[i]]); }
+  let drawn = { key: '', p: null };
+  function trails(x0, y0, x1, y1) {
+    const X0 = floor(x0 / CELL), X1 = floor(x1 / CELL), Y0 = floor(y0 / CELL), Y1 = floor(y1 / CELL), key = [X0, X1, Y0, Y1].join();
+    if (drawn.key === key) return drawn.p;
+    const { A, B, E, S, kind, deg, arms, m } = data, todo = new Uint8Array(m), times = new Uint8Array(m), list = [], p = [[], [], []];
+    for (let x = X0; x <= X1; x++) for (let y = Y0; y <= Y1; y++) for (const i of data.cells.get(x * 4096 + y)?.edges || []) if (!times[i]++) list.push(i);
+    const along = (n, k, line) => { for (let j = deg[n]; j < deg[n + 1]; j++) { const i = arms[j]; if (!todo[i] || kind[i] !== k) continue; todo[i] = 0; n = A[i] === n ? B[i] : A[i]; line.push(n); j = deg[n] - 1; } return line; };
+    for (let layer = 1, left = list; left.length; left = left.filter(i => times[i] > layer), layer++) {
+      const now = [null, null, null];
+      for (const i of left) todo[i] = 1;
+      for (const i of left) if (todo[i]) {
+        todo[i] = 0; const k = kind[i], line = [...along(A[i], k, [A[i]]).reverse(), ...along(B[i], k, [B[i]])];
+        now[k] ||= new Path2D(); line.forEach((n, q) => now[k][q ? 'lineTo' : 'moveTo'](E[n], S[n]));
+      }
+      now.forEach((path, k) => path && p[k].push(path));
+    }
+    drawn = { key, p };
     return p;
   }
   function paper(g, x0, y0, x1, y1, z, fine) {
@@ -74,13 +87,12 @@ export function createMap(G, ui) {
     g.fillStyle = WATER; for (const s of data.water) if (seen(s)) g.fill(s.p);
     g.fillStyle = LAND; for (const s of data.isles) if (seen(s)) g.fill(s.p);
     g.strokeStyle = '#c9c5b6'; g.lineWidth = max(7, 1 / z); if (fine > 1 || z < .2) { g.stroke(data.far[0]); g.lineWidth = max(14, 1.6 / z); g.stroke(data.far[1]); }
-    const list = [];
-    for (let x = floor(x0 / CELL); x <= floor(x1 / CELL); x++) for (let y = floor(y0 / CELL); y <= floor(y1 / CELL); y++) { const c = data.cells.get(x * 4096 + y); if (c) list.push(lines(c)); }
+    const p = trails(x0, y0, x1, y1);
     const widths = [max(3.2, .8 / z), max(9, 1.2 / z), max(15, 2.4 / z)], rim = max(3, 1.4 / z);
-    if (z > .22) { g.strokeStyle = KERB; for (const k of [1, 2]) { g.lineWidth = widths[k] + rim; for (const p of list) g.stroke(p[k]); } }
-    if (z > .3) { g.strokeStyle = ALLEY; g.lineWidth = widths[0]; for (const p of list) g.stroke(p[0]); }
-    g.strokeStyle = STREET; g.lineWidth = widths[1]; for (const p of list) g.stroke(p[1]);
-    g.strokeStyle = MAIN; g.lineWidth = widths[2]; for (const p of list) g.stroke(p[2]);
+    if (z > .22) { g.strokeStyle = KERB; for (const k of [1, 2]) { g.lineWidth = widths[k] + rim; for (const path of p[k]) g.stroke(path); } }
+    if (z > .3) { g.strokeStyle = ALLEY; g.lineWidth = widths[0]; for (const path of p[0]) g.stroke(path); }
+    g.strokeStyle = STREET; g.lineWidth = widths[1]; for (const path of p[1]) g.stroke(path);
+    g.strokeStyle = MAIN; g.lineWidth = widths[2]; for (const path of p[2]) g.stroke(path);
   }
   const tile = { canvas: document.createElement('canvas'), e: 1e9, s: 1e9 };
   tile.canvas.width = tile.canvas.height = TILE;

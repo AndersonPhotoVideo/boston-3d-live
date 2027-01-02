@@ -1,8 +1,9 @@
 import { Texture, Source, RGBAFormat, UnsignedByteType, NearestFilter, LinearFilter, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x5_Format, RGBA_BPTC_Format, SRGBColorSpace } from '../vendor/three.module.min.js';
 
 const FORMAT = { a4: RGBA_ASTC_4x4_Format, a5: RGBA_ASTC_5x5_Format, b7: RGBA_BPTC_Format }, LEAST = 128 * 128, REST = 1500, OFTEN = 4, PATIENCE = 400;
-const hooks = new WeakMap(), thrift = new WeakSet(), single = new WeakSet(), tokens = new WeakMap(), times = new WeakMap(), jobs = new Map(), waiting = new Map(), known = new WeakMap(), made = new Map();
-const tally = { on: '', pressed: 0, shared: 0, refused: 0, back: 0, from: 0, to: 0, freed: 0, longest: 0 };
+const hooks = new WeakMap(), thrift = new WeakSet(), single = new WeakSet(), tokens = new WeakMap(), times = new WeakMap(), jobs = new Map(), waiting = new Map(), known = new WeakMap(), made = new Map(), packs = new WeakMap(), again = new WeakSet();
+const left = new FinalizationRegistry(stands => { for (const t of stands.values()) t.dispose(); });
+const tally = { on: '', pressed: 0, shared: 0, refused: 0, back: 0, from: 0, to: 0, freed: 0, longest: 0, sent: 0, lost: 0 };
 let worker = null, card = null, kinds = null, busy = null, serial = 0, timer = 0;
 
 const still = p => p instanceof HTMLCanvasElement || p instanceof ImageBitmap || p instanceof HTMLImageElement;
@@ -13,7 +14,10 @@ function fits(t) {
     && still(p) && p.width * p.height >= LEAST && Math.max(p.width, p.height) <= card.capabilities.maxTextureSize && (kinds[0] !== 'b7' || p.width % 4 === 0 && p.height % 4 === 0) && (times.get(t) || 0) < OFTEN;
 }
 const setting = t => [t.flipY, t.colorSpace, mapped(t), t.premultiplyAlpha].join();
-const sampler = t => [t.wrapS, t.wrapT, t.magFilter, t.minFilter, t.anisotropy, t.unpackAlignment, t.colorSpace, t.format].join();
+const EDGES = ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'unpackAlignment', 'colorSpace', 'format'];
+const stamp = (t, got) => [got.hash, got.w, got.h, ...EDGES.map(k => k === 'format' ? FORMAT[got.kind] : t[k])].join('|');
+const onCard = t => t && card.properties.get(t).__webglTexture ? t : null;
+const ready = (t, got) => !!got.levels[0].data || !!onCard(made.get(stamp(t, got))?.deref());
 
 function empty(p) {
   if (!p) return;
@@ -33,10 +37,11 @@ export function discard(o) {
     if (own.length) m.dispose();
   }
 }
-export function share(t) {
+export function share(t, more = false) {
   if (!card) return t;
   const p = t.image, had = known.get(p);
-  if (had) adopt(t, had); else if (had !== false && kinds) tokens.set(p, [...tokens.get(p) || [], new WeakRef(t)]);
+  if (more) again.add(p);
+  if (had && (!p.width || ready(t, had))) adopt(t, had); else if (had !== false && kinds) tokens.set(p, [...tokens.get(p) || [], new WeakRef(t)]);
   return t;
 }
 function finished(t) {
@@ -44,10 +49,23 @@ function finished(t) {
   if (t.isDataTexture || t.isData3DTexture || t.isDataArrayTexture) { tally.freed += t.image.data?.byteLength || 0; t.image.data = null; } else empty(t.image);
 }
 
+function stand(t, pack, key) {
+  if (packs.get(t) !== pack) return;
+  if (!pack.stands.has(key)) {
+    const s = new Texture();
+    for (const k of [...EDGES, 'type', 'flipY', 'generateMipmaps', 'premultiplyAlpha']) s[k] = t[k];
+    Object.assign(s, { source: t.source, mipmaps: pack.levels, isCompressedTexture: true, version: 1 });
+    card.initTexture(s); pack.stands.set(key, s); made.set(key, new WeakRef(s));
+  }
+  pack.due.delete(key);
+  for (const [k, ref] of pack.due) if (!ref.deref()) pack.due.delete(k);
+  if (!pack.due.size && !pack.levels.keep) for (const l of pack.levels) { tally.sent += l.data?.byteLength || 0; l.data = null; }
+}
+
 function seen(t) {
   const own = hooks.get(t);
   own?.(t);
-  if (t.isCompressedTexture) { if (thrift.has(t)) finished(t); return; }
+  if (t.isCompressedTexture) { const pack = packs.get(t); if (pack) queueMicrotask(() => stand(t, pack, stamp(t, pack))); else if (thrift.has(t)) finished(t); return; }
   times.set(t, (times.get(t) || 0) + 1);
   const job = waiting.get(t);
   if (job) { job.sent = true; job.at = performance.now(); return; }
@@ -90,7 +108,7 @@ function pump() {
 async function send(job) {
   const { t } = job, p = t.image, had = known.get(p);
   busy = job; job.id = ++serial; job.version = t.version; job.w = p.width; job.h = p.height; job.setting = setting(t);
-  if (had && had.setting === job.setting) { finish(job, had); return; }
+  if (had && had.setting === job.setting && (!p.width || ready(t, had))) { finish(job, had); return; }
   try {
     const began = performance.now(), whole = job.sent && thrift.has(t) && !tokens.has(p);
     const picture = whole && p instanceof ImageBitmap ? p : createImageBitmap(p);
@@ -111,7 +129,7 @@ function finish(job, got) {
     if (t.version !== job.version && !job.let) line(t, job.sent);
     else {
       const last = { ...got, setting: job.setting, w: job.w, h: job.h };
-      if (got.levels) { if (!job.let && (!thrift.has(t) || tokens.has(p))) known.set(p, last); adopt(t, last); if (job.sent) card.initTexture(t); alike(p, last); if (tokens.has(p) || thrift.has(t) && !job.let) empty(p); }
+      if (got.levels) { if (again.has(p)) got.levels.keep = true; if (!job.let && (!thrift.has(t) || tokens.has(p))) known.set(p, last); adopt(t, last); if (job.sent) card.initTexture(t); alike(p, last); if (tokens.has(p) || thrift.has(t) && !job.let) empty(p); }
       else { tally.refused++; if (!job.let) known.set(p, false); tokens.delete(p); if (thrift.has(t) && job.sent && !job.let) finished(t); }
     }
     for (const f of job.after.splice(0)) f();
@@ -135,20 +153,33 @@ function adopt(t, got) {
   const picture = t.image, first = { flipY: t.flipY, generateMipmaps: t.generateMipmaps, premultiplyAlpha: t.premultiplyAlpha }, size = got.levels.reduce((n, l) => n + l.width * l.height * 4, 0);
   t.dispose();
   Object.assign(t, { isCompressedTexture: true, format: FORMAT[got.kind], flipY: false, generateMipmaps: false, premultiplyAlpha: false });
-  const key = [got.hash, got.w, got.h, sampler(t)].join('|'), twin = made.get(key)?.deref();
-  if (twin && card.properties.get(twin).__webglTexture) { t.source = twin.source; t.mipmaps = got.levels.map(l => ({ ...l })); t.version++; tally.shared++; }
+  let key = stamp(t, got), twin = onCard(made.get(key)?.deref());
+  if (!twin && !got.levels[0].data) { twin = [...got.stands.values()].find(onCard) || null; if (twin) for (const k of EDGES) t[k] = twin[k]; key = stamp(t, got); tally.lost++; }
+  const alone = thrift.has(t) && !tokens.has(picture);
+  t.mipmaps = alone ? got.levels.map(l => ({ ...l })) : got.levels;
+  if (!alone) {
+    if (!got.stands) { got.stands = new Map(); got.due = new Map(); left.register(got, got.stands); }
+    packs.set(t, got);
+  }
+  if (twin) { t.source = twin.source; t.version++; tally.shared++; card.initTexture(t); if (alone) finished(t); else stand(t, got, key); }
   else {
-    t.source = new Source({ width: got.w, height: got.h }); t.mipmaps = got.levels.map(l => ({ ...l })); t.needsUpdate = true;
+    t.source = new Source({ width: got.w, height: got.h }); t.needsUpdate = true; got.due?.set(key, new WeakRef(t));
     made.set(key, new WeakRef(t)); tally.to += got.levels.reduce((n, l) => n + Math.ceil(l.width / (got.kind === 'a5' ? 5 : 4)) * Math.ceil(l.height / (got.kind === 'a5' ? 5 : 4)) * 16, 0);
   }
   tally.pressed++; tally.from += size;
-  t.clone = () => { const c = Texture.prototype.clone.call(t); c.isCompressedTexture = true; return c; };
+  t.clone = () => {
+    const at = t.source.version, c = Texture.prototype.clone.call(t), pack = packs.get(t); c.isCompressedTexture = true;
+    if (!pack) return c;
+    packs.set(c, pack);
+    if (!pack.levels[0].data) { t.source.version = at; Object.defineProperty(c, 'needsUpdate', { configurable: true, set(v) { if (v === true) c.version++; } }); }
+    return c;
+  };
   if (thrift.has(t) || tokens.has(picture)) return;
   const old = new WeakRef(picture);
   Object.defineProperty(t, 'needsUpdate', { configurable: true, set(v) {
     const canvas = old.deref();
     if (v !== true || !canvas?.width) return;
-    delete t.needsUpdate; delete t.clone;
+    delete t.needsUpdate; delete t.clone; packs.delete(t);
     t.dispose(); known.delete(canvas);
     Object.assign(t, first, { isCompressedTexture: false, format: RGBAFormat, mipmaps: [], source: new Source(canvas) });
     times.set(t, OFTEN); tally.back++; t.needsUpdate = true;

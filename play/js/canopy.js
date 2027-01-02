@@ -64,7 +64,7 @@ export function foliageAtlas(T) {
   }
   const tex=new T.CanvasTexture(atlas);
   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
-  return share(tex);
+  return share(tex, true);
 }
 
 // Same scaffold and crown in both LODs. Random draws for bark and leaves
