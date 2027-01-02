@@ -7,6 +7,7 @@ import { createBloom, BLOOM_PARS, BLOOM_MIX } from './bloom.js';
 import {createRush,rushPars,rushMix} from './rush.js';
 import { createEye } from './eye.js';
 import { SOFT, EDGE, softSun } from './contact.js';
+import { createRays, RAYS_PARS, raysMix } from './rays.js';
 
 // The share of the depth range the near scene keeps; the rest is for the far city (js/aerial/far.js reserve()).
 export const DEPTH = .9;
@@ -369,6 +370,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
             uHaze:{value:0}, uHazeSlow:{value:1}, uHazeCol:{value:new T.Vector3(.6,.7,.85)}, uSat:{value:.935},
             uGlowAt:{value:2.35}, uGlowGain:{value:.023}, uWide:{value:0}, uWideAt:{value:1}, uSpan:{value:1}, uTaps:{value:4},
             ...(scales?{toneMappingExposure:{value:1}}:{}) };   // kept in step with the camera in render()
+  const rays=hdr&&new URLSearchParams(location.search).get('rays')!=='0'?createRays(renderer,camera,u,mobile):null;
   const wet=!mobile&&hdr&&new URLSearchParams(location.search).get('wet')!=='off'?createWet(renderer,camera,u,DEPTH):null;
   const bloom=hdr?createBloom(renderer,u,mobile):null, eye=hdr?createEye(renderer,u):null, rush=hdr&&new URLSearchParams(location.search).get('blur')!=='0'?createRush(u,mobile):null;
   const screen = new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
@@ -381,7 +383,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
     uniform sampler2D tColor, tDepth;
     uniform vec2 scale, texel, clip;
     uniform float uHaze, uHazeSlow, uSat, uGlowAt, uGlowGain, uWide, uWideAt, uSpan, uTaps;
-    uniform vec3 uHazeCol;${wet?WET_PARS:''}${bloom?BLOOM_PARS:''}
+    uniform vec3 uHazeCol;${wet?WET_PARS:''}${bloom?BLOOM_PARS:''}${rays?RAYS_PARS:''}
     varying vec2 p;
     vec2 bound(vec2 q){return clamp(q,.5*texel,scale-.5*texel);}
     float z(vec2 q) {
@@ -424,7 +426,7 @@ export function composite(renderer,scene,camera,mobile,sharp) {
       c+=max(vec3(0.),(a+b+d+e)*.25-vec3(uGlowAt))*uGlowGain;
 ${bloom?BLOOM_MIX.slice(1):''}
       c*=1.-ao*.112;
-      if(uHaze>0.&&depth<clip.y*.99)c=mix(c,uHazeCol,1.-exp(-(depth<450.?depth:450.+(depth-450.)*uHazeSlow)*uHaze));   // thinner far off in the evening and at night, or the skyline drowns
+      if(uHaze>0.&&depth<clip.y*.99)c=mix(c,uHazeCol,1.-exp(-(depth<450.?depth:450.+(depth-450.)*uHazeSlow)*uHaze));   // thinner far off in the evening and at night, or the skyline drowns${rays?raysMix(rush,mobile):''}
       vec2 v=p/scale-.5;
       // Print-like shoulder above diffuse white. Preserve sky hue at the horizon.
       c*=1.09-.27*dot(v,v);
@@ -527,7 +529,7 @@ ${bloom?BLOOM_MIX.slice(1):''}
       }
     }
     size(scales?now:1);
-    wet?.size(x,y); bloom?.size(x,y);
+    wet?.size(x,y); bloom?.size(x,y); rays?.size(x,y);
   }
   function render() {
     u.clip.value.set(camera.near,camera.far);
@@ -535,7 +537,7 @@ ${bloom?BLOOM_MIX.slice(1):''}
     if(target) renderer.setRenderTarget(target);
     through(()=>renderer.render(scene,camera));
     if(target){
-      eye?.draw(); wet?.draw(performance.now()); bloom.draw();
+      eye?.draw(); wet?.draw(performance.now()); bloom.draw(); rays?.draw();
       renderer.setRenderTarget(shown||null);
       renderer.render(screen,ortho);
       if(shown){renderer.setRenderTarget(null);renderer.render(finish,ortho);}
@@ -580,5 +582,6 @@ ${bloom?BLOOM_MIX.slice(1):''}
   }
   const api={after:null,wet,eye,rush,resize,render,compile,built,upload,hdr,uniforms:u,scales,size,crisp:eased.crisp,taps(n){u.uTaps.value=n;},get lines(){return baseY;},get tall(){return target?target.viewport.w:baseY;},
     dispose(){wet?.dispose();target?.dispose();shown?.dispose();probe?.dispose();quad.geometry.dispose();quad.material.dispose();last?.material.dispose();}};
+  api.rays=rays;
   return api;
 }
