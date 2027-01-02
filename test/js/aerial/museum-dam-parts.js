@@ -44,6 +44,7 @@ export function cast(k, [x, z], draw) {
 
 const IRON = { finish: SURF.IRON }, OPEN = { finish: SURF.IRON, top: false, bottom: false };
 export const closed = r => [...r, r[0]];
+export const seat = ([x, z], facing, w = 1.9) => { const l = Math.hypot(...facing), n = [facing[0] / l * .3, facing[1] / l * .3], u = [-n[1] / .3 * w / 2, n[0] / .3 * w / 2]; return closed([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + u[0] * a + n[0] * b, z + u[1] * a + n[1] * b])); };
 
 export function plan(O, U) {
   const V = [-U[1], U[0]], p = (u, v) => [O[0] + U[0] * u + V[0] * v, O[1] + U[1] * u + V[1] * v];

@@ -1,4 +1,4 @@
-import { SURF } from './kit.js';
+import { SURF, fence } from './kit.js';
 import { frame, quad, tone } from './cambridge-parts.js';
 import { slab, beam } from './nashua-materials.js';
 import { shrub, leafOut, conifer, globes, bench } from './park-parts.js';
@@ -96,4 +96,4 @@ function build(k) {
 }
 
 const around = [[-353, 168], [-345, 192], [-290, 199], [-205, 145], [-150, 160], [-145, 128], [-196, 86], [-228, 84], [-262, 82], [-306, 98]];
-export const nashuaGrounds = { name: 'Nashua Street grounds', home: 'zakim', bare: true, open: true, wide: true, ghost: true, outline: [around], height: 10.6, error: [.12, .6, 2.4], walls: [FENCE_WEST, FENCE_EAST, FENCE_LOT, FENCE_HOSPITAL], build };
+export const nashuaGrounds = { name: 'Nashua Street grounds', home: 'zakim', bare: true, open: true, wide: true, ghost: true, outline: [around], height: 10.6, error: [.12, .6, 2.4], walls: [FENCE_WEST, FENCE_EAST, FENCE_LOT, FENCE_HOSPITAL].map(fence), build };

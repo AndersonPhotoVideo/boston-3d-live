@@ -3,6 +3,7 @@ import { applySurface, SURF, SURF_U } from '../surfaces.js';
 import { eyeUniform } from '../dissolve.js';
 import { CHUNK, CELL } from './edges-build.js';
 import { LAYERS, SILT } from './road-wear.js';
+import { lawnCuts } from '../lawns.js';
 
 const SIDE=CHUNK/CELL, WEAR=128, OPEN=1;
 const linear=hex=>new T.Color(hex);
@@ -240,6 +241,7 @@ function scatter(shape,most,name,leafy) {
   mesh.name=name;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.visible=false;mesh.matrixAutoUpdate=false;
   function gather(list,part,x,z,radius) {
     let n=0;
+    const paved=[...lawnCuts.values()].filter(c=>c.paved);
     for(const c of list) {
       if(x+radius<c.x0||z+radius<c.z0||x-radius>c.x0+CHUNK||z-radius>c.z0+CHUNK) continue;
       const src=c[part],i0=Math.max(0,Math.floor((x-radius-c.x0)/CELL)),i1=Math.min(SIDE-1,Math.floor((x+radius-c.x0)/CELL));
@@ -248,7 +250,7 @@ function scatter(shape,most,name,leafy) {
         const k=j*SIDE+i;
         for(let s=src.start[k];s<src.start[k+1]&&n<most;s++) {
           const dx=src.place[4*s]-x,dz=src.place[4*s+2]-z,r=src.place[4*s+3]+3;
-          if(dx*dx+dz*dz>r*r) continue;
+          if(dx*dx+dz*dz>r*r||paved.some(c=>c.inside(src.place[4*s],src.place[4*s+2]))) continue;
           for(let m=0;m<4;m++) {attrs[0].array[4*n+m]=src.place[4*s+m];attrs[1].array[4*n+m]=src.form[4*s+m];}
           for(let m=0;m<3;m++) attrs[2].array[3*n+m]=src.tint[3*s+m];
           n++;

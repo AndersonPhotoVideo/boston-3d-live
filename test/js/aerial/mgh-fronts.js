@@ -80,7 +80,8 @@ export function ledges(k, ring, y0, y1, rows, win, c, from = 0) {
   for (let j = from; j < rows; j++) for (const s of [-1, 1]) k.sweep(ring, y0 + H * (j + .5 + s * win / 2) + (s > 0 ? .1 : 0), [[0, -.12], [.14, -.12], [.14, 0], [0, .03]], c, { finish: SURF.CONCRETE });
 }
 
-const building = (name, rings, height, build) => ({ name, home: 'zakim', wide: true, ghost: true, error: [.2, 1, 3], height, outline: rings.map(r => place('zakim', r)), build: single(k => build(dressed(k, SURF.LIMESTONE), r => place('zakim', r))) });
+const lot = (f, t0, t1, o0, o1) => [f.p(t0, o0), f.p(t1, o0), f.p(t1, o1), f.p(t0, o1), f.p(t0, o0)];
+const building = (name, rings, height, build, solid) => ({ name, home: 'zakim', wide: true, ghost: true, ...solid, error: [.2, 1, 3], height, outline: rings.map(r => place('zakim', r)), build: single(k => build(dressed(k, SURF.LIMESTONE), r => place('zakim', r))) });
 const across = (L, n, w) => Array.from({ length: n }, (_, i) => [L * (i + .5) / n, w]);
 const run = (from, step, n, w) => Array.from({ length: n }, (_, i) => [from + step * i, w]);
 const mix = (...lists) => lists.flat().sort((a, b) => a[0] - b[0]);
@@ -92,6 +93,7 @@ const WARREN = [[-146.2, -608.1], [-143.8, -623.2], [-105.2, -617.4], [-106.1, -
 const WEST = [[-152.5, -586.8], [-173.6, -525.9]], along = frame(...WEST).p, JOINT = along(57.9, -19.4);
 const BODY = [along(0), along(47.3), along(47.3, .15), along(50.4, .15), along(50.4, .3), along(57.9, .3), JOINT, [-147.7, -541.5], [-139.6, -569.3], [-132.3, -567.9], [-130.4, -579]];
 const TAIL = [along(57.9, -1.2), along(64.45, -1.2), [-167.2, -523.6], [-165.9, -527.1], [-154.1, -522.8], JOINT];
+const DOCKED = [along(0), along(47.05), along(47.05, .85), along(48.7, .85), along(48.7, .4), along(49.15, .4), along(49.15, -9), along(55.35, -9), along(55.35, .4), along(55.8, .4), along(55.8, .85), along(58.1, .85), along(58.1, -1.2), along(64.45, -1.2), [-167.2, -523.6], [-165.9, -527.1], [-154.1, -522.8], [-147.7, -541.5], [-139.6, -569.3], [-132.3, -567.9], [-130.4, -579], along(0)];
 const SCREEN = [along(12, -3), along(39, -3), along(39, -11.5), along(12, -11.5)];
 const red = { wall: '#9a5e47', finish: SURF.BRICK }, stone = { wall: LIME, finish: SURF.LIMESTONE }, EAVES = 30.9, TILE = '#9c7656', CONCRETE = '#7c7b74';
 
@@ -181,7 +183,7 @@ export const burnham = building('Vincent Burnham and Austen', [AUSTEN], 42, (k, 
   const m = S.p(6, -4.2), q = S.p(19, -4.4), rot = S.rot;
   plant(steel(k), m[0], m[1], 7, 4.4, 37.2, 39.8, rot, { wall: '#9b9f9f', fans: k.mobile ? 0 : 2 }); plant(steel(k), q[0], q[1], 5, 4, 37.2, 39.3, rot, { wall: '#a9aba7', fans: k.mobile ? 0 : 2 });
   if (!k.mobile) units(steel(k), r, EAVES, 4, rot, 4);
-});
+}, (() => { const f = frame(...place('zakim', WEST)); return { open: true, walls: [place('zakim', DOCKED), lot(f, 21.75, 25.65, 0, .9), lot(f, 22, 25.4, .9, 3.95)] }; })());
 
 const warm = { wall: '#9d5740', finish: SURF.BRICK }, TOP = 37.5;
 function slabBlock(k, r) {
@@ -241,9 +243,13 @@ function canopy(k, f) {
   for (const [t, s] of [[t0, -1], [t1, 1]]) quad(k, [f.at(t, 0, y0), f.at(t, o(t), y0), f.at(t, o(t), y1), f.at(t, 0, y1)], [tone(k, c, .8)], [f.u[0] * s, 0, f.u[1] * s], SURF.LIMESTONE);
   if (!k.lod) for (const t of [.35, f.L - .3]) { const p = f.p(t, 2.1); k.cyl(p[0], p[1], .075, .075, 0, y0, '#23272a', { seg: 8, finish: SURF.IRON, cap: false }); }
 }
-function link(k, r, at) {
+function crossing(at) {
   const L = at([[-146.2, -608.1], [-147.5, -602], [-149.3, -595.1], [-152.5, -586.8]]), legs = [0, 1, 2].map(i => frame(L[i], L[i + 1]));
   const on = s => { for (const f of legs) { if (s <= f.L + .02) return f.p(Math.min(s, f.L)); s -= f.L; } return L[3]; }, Q = PIERS.map(on), bays = Q.slice(1).map((q, i) => frame(Q[i], q));
+  return { legs, Q, bays };
+}
+function link(k, r, at) {
+  const { legs, Q, bays } = crossing(at);
   if (k.lod > 1) for (const f of legs) k.wall(f.a, f.b, 0, LOW, { wall: PALE, finish: SURF.LIMESTONE, glass: '#2b3a41', refl: .42, bay: 5, floor: LOW / 2, win: [.88, .72], recess: .3, bars: [3, 0], seed: -4 });
   else { bays.forEach((f, i) => bayFront(k, f, i)); canopy(k, bays[2]); k.sweep(Q, 7.15, [[0, 0], [.5, 0], [.5, .3], [-.4, .3]], '#b3afa3', { finish: SURF.LIMESTONE, closed: false }); }
   for (const e of edges(r)) if (e.n[0] > .7) k.wall(e.a, e.b, 0, LOW, { wall: PALE, finish: SURF.LIMESTONE, blank: true });
@@ -256,4 +262,7 @@ function link(k, r, at) {
   const s = frame(f.p(-4.5, 0), f.p(f.L + 1.5, 0)); rails(k, s, 0, s.L, 7.42, -1, '#b9bdbb', { gap: .9, bars: 4, h: 1.1 });
   if (!k.mobile) { for (const t of [7.2, 7.9]) { const p = f.p(t, -4.4); k.cyl(p[0], p[1], .2, .2, 7.42, 10.3, '#a7acac', { seg: 10, finish: SURF.IRON }); } units(steel(k), r, 7.42, 4, f.rot, 3); }
 }
-export const warren = building('Warren Building', [WARREN, LINK], 53, (k, at) => { slabBlock(k, at(WARREN)); link(k, at(LINK), at); });
+export const warren = building('Warren Building', [WARREN, LINK], 53, (k, at) => { slabBlock(k, at(WARREN)); link(k, at(LINK), at); }, (() => {
+  const at = r => place('zakim', r), door = crossing(at).bays[2], ledges = edges(at(WARREN)).map(face).filter(f => f.n[0] < -.5);
+  return { walls: [lot(door, .95, 4.35, -.34, 1.07), ...[.35, door.L - .3].map(t => lot(door, t - .08, t + .08, 2.02, 2.18)), ...ledges.map(f => lot(f, -.3, f.L, 0, .5))] };
+})());

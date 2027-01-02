@@ -1,6 +1,6 @@
 import { SURF, tidy, inset, beam, rect, disc, rng, inside } from './kit.js';
 import { frame as span, slab as block, quad, tone } from './cambridge-parts.js';
-import { Wash, pierced, hoop, sash, clock, lug, gutter, lintel, doors, palladian, entrance, lanterns, CORNICE, GREYLEAD } from './park-corner-church.js';
+import { Wash, pierced, hoop, sash, clock, lug, gutter, lintel, doors, palladian, entrance, lanterns, stoop, CORNICE, GREYLEAD } from './park-corner-church.js';
 import { WOOD, SANDSTONE, GRANITEWALL, LEAD, lay, loop, bond, beds, sheet, cut, courses, turned, pillar, mould, bay, slates, flashing, glazed, rim } from './park-corner-church-finish.js';
 
 // Park Street Church, Park and Tremont Streets (Peter Banner, 1809): a red-brick meeting house whose
@@ -70,7 +70,7 @@ const flat2 = p => [p[0], p[2]];
 const faceAt = (c, out, h) => { const l = Math.hypot(out[0], out[1]), o = [out[0] / l, out[1] / l], t = [o[1], -o[0]]; return frame([c[0] - t[0] * h, c[1] - t[1] * h], [c[0] + t[0] * h, c[1] + t[1] * h]); };
 
 export const parkstreet = [{
-  name: 'Park Street Church', home: 'common', wide: true, anchor: at(CU, CV), height: 66, outline: [HALL, PLOT, SWR, NER], error: [.2, 1, 3.5],
+  name: 'Park Street Church', home: 'common', wide: true, anchor: at(CU, CV), height: 66, outline: [HALL, PLOT, SWR, NER], walls: stoop(FRONT, FRONT.L / 2), error: [.2, 1, 3.5],
   build(k) {
     const lod = k.lod, mid = lod < 2, near = lod === 0, T = n => k.mobile ? Math.ceil(n / 2) : n;
     const off = lod === 0 ? .04 : .12;

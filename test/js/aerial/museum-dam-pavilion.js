@@ -2,7 +2,7 @@ import { SURF, beam } from './kit.js';
 import { frame, slab, quad, tone } from './cambridge-parts.js';
 import { steel } from './main-kendall-north.js';
 import { globes } from './park-parts.js';
-import { plan, closed, slope, eaves, write, bollard, cleat, quay, turnQuay, rail, bench, apron, post, plank, cast } from './museum-dam-parts.js';
+import { plan, closed, slope, eaves, write, bollard, cleat, quay, turnQuay, rail, bench, seat, apron, post, plank, cast } from './museum-dam-parts.js';
 
 const P = plan([533.4, 263.9], [.8163, .5777]), LONG = 31.85, DEEP = 10.18, EAVE = 3.05, RISE = 2.75, H = DEEP / 2;
 const MAPPED = [[553.5, 290.6], [527.5, 272.2], [533.4, 263.9], [559.4, 282.3]];
@@ -69,11 +69,12 @@ function point(k) {
   const turn = Math.atan2(BANK.u[1], BANK.u[0]);
   for (const t of [8.25, 24.75, 41.25, 57.75, 74.25, 90.75]) bollard(k, ...BANK.p(t, -.1), turn);
   for (const t of [2.7, 19.2, 35.7, 52.2, 68.7, 85.2]) cleat(k, ...BANK.p(t, -.05));
-  for (const t of [16, 34, 47]) bench(k, ...RIVER.p(t, -2.4), RIVER.n);
+  for (const t of SEATS) bench(k, ...RIVER.p(t, -2.4), RIVER.n);
 }
 
+const SEATS = [16, 34, 47];
 export const washburnPavilion = {
   name: 'Washburn Pavilion and the lock point', home: 'eastcambridge', wide: true, ghost: true, open: true, error: [.15, .9, 3], height: EAVE + RISE,
-  outline: [MAPPED], walls: CLUSTERS.map(([u, v]) => closed(P.ring([[u - .43, v - .43], [u + .43, v - .43], [u + .43, v + .43], [u - .43, v + .43]]))),
+  outline: [MAPPED], walls: CLUSTERS.map(([u, v]) => closed(P.ring([[u - .43, v - .43], [u + .43, v - .43], [u + .43, v + .43], [u - .43, v + .43]]))).concat(SEATS.map(t => seat(RIVER.p(t, -2.4), RIVER.n))),
   build: steel((k) => { pavilion(k); point(k); }),
 };

@@ -30,7 +30,7 @@ export function lamplight(k, from) {
   const X = (heads[0][0] + heads[1][0]) / 2, Z = (heads[0][1] + heads[1][1]) / 2, R = 15, step = k.lod ? 2.5 : 1.25, N = Math.ceil(R / step), cell = new Map(), key = (a, b) => a * 999 + b;
   for (let a = -N; a <= N; a++) for (let b = -N; b <= N; b++) {
     const x = X + a * step, z = Z + b * step, d = Math.hypot(a, b) * step; if (d > R + step * 1.5) continue;
-    const fade = Math.max(0, 1 - (d / R) ** 2) ** 1.5, e = shine(x, .2, z, 0, 1, 0, LAMPS.slice(0, heads.length)) * fade * (inside([x, z], OUTLINE) ? .5 : .14);
+    const fade = Math.max(0, 1 - (d / R) ** 2) ** 1.5, e = shine(x, .2, z, 0, 1, 0, LAMPS.slice(0, heads.length)) * fade * (inside([x, z], OUTLINE) ? .17 : .14);
     cell.set(key(a, b), P.length / 3); P.push(x, .21, z); C.push(...WARM.map(q => q * e));
   }
   for (const [id, v] of cell) { const r = cell.get(id + 999), s = cell.get(id + 1), t = cell.get(id + 1000); if (r !== undefined && s !== undefined && t !== undefined && C[v * 3] + C[r * 3] + C[s * 3] + C[t * 3] > .001) I.push(v, s, t, v, t, r); }

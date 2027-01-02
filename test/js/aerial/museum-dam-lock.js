@@ -3,7 +3,7 @@ import { frame, slab, quad, tone } from './cambridge-parts.js';
 import { pierced, hole } from './works-kit.js';
 import { steel } from './main-kendall-north.js';
 import { globes } from './park-parts.js';
-import { plan, closed, slope, eaves, course, quoin, surround, downspout, write, bollard, cleat, quay, turnQuay, rail, bench, apron } from './museum-dam-parts.js';
+import { plan, closed, slope, eaves, course, quoin, surround, downspout, write, bollard, cleat, quay, turnQuay, rail, bench, seat, apron } from './museum-dam-parts.js';
 
 const H = plan([588.7, 306], [.82713, .562]), EAVES = 4.45, RISE = 2.6, SOFFIT = EAVES - .18;
 const u0 = .9, u1 = 24.2, un = 13.3, v0 = 1.9, v1 = 12.8, v2 = 19.3;
@@ -92,6 +92,7 @@ function notices(k) {
   ['THIS BRIDGE', 'MONITORS', 'CHANNEL 13', 'ONLY'].forEach((w, i) => write(k, b, 'fira', w, b.L / 2, 1.86 - i * .26, .15, .008, '#eef1f2', { max: 1.02, track: .01 }));
 }
 
+const SEATS = [10, 24, 36.2, 77.5];
 function lock(k) {
   house(k);
   if (k.lod > 1) return;
@@ -102,7 +103,7 @@ function lock(k) {
   const turn = Math.atan2(edge.u[1], edge.u[0]);
   for (const s of [13.75, 30.25, 46.75, 74.25]) bollard(k, ...spot(s, .1), turn);
   for (const s of [8.2, 24.7, 41.2, 57.7, 63.2, 79.7]) cleat(k, ...spot(s, .05));
-  for (const s of [10, 24, 36.2, 77.5]) bench(k, ...spot(s, 3.5), edge.n);
+  for (const s of SEATS) bench(k, ...spot(s, 3.5), edge.n);
   bench(k, ...H.p(7, 17.6), H.U.map(v => -v), { y: .03 });
   notices(k);
   const lanterns = SIDES.slice(0, 3).map(s => { const f = H.face(s.a, s.b), [t, w] = s.frames[0], q = f.p(t + w / 2 + .5, .2); if (!k.lod) { slab(k, f, t + w / 2 + .46, t + w / 2 + .54, 2.02, 2.08, 0, .24, '#22302a', { finish: SURF.IRON }); k.box(...q, .2, .2, 1.72, 2.02, '#e8dfc4', { rot: H.rot, finish: SURF.PAINT }); k.cyl(...q, .17, .03, 2.02, 2.14, '#22302a', { seg: 8, finish: SURF.IRON }); } return [q[0], 1.84, q[1], '#ffd79a', 0]; });
@@ -111,5 +112,5 @@ function lock(k) {
 
 export const lockHouse = {
   name: 'Old Charles River Dam lock house', home: 'eastcambridge', wide: true, ghost: true, open: true, error: [.15, .9, 3], height: EAVES + RISE,
-  outline: [MAPPED], walls: [closed(H.ring(WALLS))], build: steel(lock),
+  outline: [MAPPED], walls: [closed(H.ring(WALLS)), ...SEATS.map(s => seat(spot(s, 3.5), edge.n)), seat(H.p(7, 17.6), H.U)], build: steel(lock),
 };

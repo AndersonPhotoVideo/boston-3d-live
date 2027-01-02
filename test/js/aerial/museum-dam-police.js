@@ -3,7 +3,7 @@ import { convert } from './maps.js';
 import { frame, slab, quad, tone } from './cambridge-parts.js';
 import { pierced, hole } from './works-kit.js';
 import { steel } from './main-kendall-north.js';
-import { plan, closed, slope, eaves, course, surround, splay, downspout, write, bollard, cleat, quay, rail, bench, block, post, lay } from './museum-dam-parts.js';
+import { plan, closed, slope, eaves, course, surround, splay, downspout, write, bollard, cleat, quay, rail, bench, seat, block, post, lay } from './museum-dam-parts.js';
 
 const P = plan([-497.4, 168.4], [.8229, .5682]), LONG = 42.77, DEEP = 13.7, EAVE = 5.05, PITCH = .4, HALF = 7.1, RIDGE = EAVE + HALF * PITCH, SOFFIT = EAVE - .18;
 const MAPPED = [[-510.6, 189.9], [-504.2, 180.5], [-505.2, 179.7], [-497.4, 168.4], [-462.2, 192.7], [-462.9, 193.8], [-460.6, 195.4], [-464.8, 201.5], [-466.6, 200.3], [-473.5, 210.3], [-474.7, 209.5], [-477, 212.7]];
@@ -155,22 +155,22 @@ function walls(k) {
 }
 
 const zk = p => convert('eastcambridge', 'zakim', ...p), JOIN = zk([618.1, 261]), OUT = zk([646.71, 220.97]), LAWN = zk([549.1, 361.3]);
-const upper = frame(OUT, JOIN), lower = frame(JOIN, LAWN), WHOLE = lower.L, SPLIT = 85;
+const upper = frame(OUT, JOIN), lower = frame(JOIN, LAWN), WHOLE = lower.L, SPLIT = 85, SEATS = [88, 99, 110.5], spot = (s, o) => s < WHOLE ? lower.p(WHOLE - s, -o) : upper.p(upper.L - (s - WHOLE), -o);
 function bank(k) {
   const end = WHOLE - SPLIT;
   quay(k, OUT, JOIN, { seed: 21, mend: .05 }); quay(k, JOIN, lower.p(end), { seed: 22, mend: .1 });
   if (k.lod > 1) return;
   const clear = upper.L - 23.5;
   rail(k, upper, clear + 1, upper.L); rail(k, lower, 0, end);
-  const spot = (s, o) => s < WHOLE ? lower.p(WHOLE - s, -o) : upper.p(upper.L - (s - WHOLE), -o), turn = Math.atan2(lower.u[1], lower.u[0]);
+  const turn = Math.atan2(lower.u[1], lower.u[0]);
   for (const s of [90.75, 107.25, 123.75, 140.25]) bollard(k, ...spot(s, .1), turn);
   for (const s of [96.2, 112.7, 129.2, 146, 154, 162]) cleat(k, ...spot(s, .05));
-  for (const s of [88, 99, 110.5]) bench(k, ...spot(s, 3.5), lower.n);
+  for (const s of SEATS) bench(k, ...spot(s, 3.5), lower.n);
 }
 
 function police(k) { walls(k); roofs(k); tower(k); sign(k); bank(k); }
 
 export const statePolice = {
   name: 'State Police barracks and lock tower', home: 'zakim', wide: true, ghost: true, error: [.15, .9, 3], height: 14.95,
-  outline: [MAPPED], build: steel(police),
+  outline: [MAPPED], walls: SEATS.map(s => seat(spot(s, 3.5), lower.n)), build: steel(police),
 };

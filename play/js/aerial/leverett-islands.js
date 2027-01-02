@@ -1,4 +1,4 @@
-import { SURF, inset, inside, rng } from './kit.js';
+import { SURF, inset, inside, rng, fence } from './kit.js';
 import { shrub, leafOut, IRON } from './park-parts.js';
 import { frame, quad, slab, tone } from './cambridge-parts.js';
 import { solid } from './leverett-parts.js';
@@ -81,5 +81,5 @@ function build(k) {
 
 export const leverettIslands = [{
   name: 'Leverett Circle planted islands', home: 'zakim', bare: true, open: true, ghost: true, height: 3, error: [.08, .4, 2.4],
-  outline: Object.values(KERBS), walls: FENCE, build,
+  outline: Object.values(KERBS), walls: FENCE.map(fence), build,
 }];

@@ -202,9 +202,9 @@ function edge(k, ring, S, top) {
 }
 
 const quoin = ([se, sw, nw, ne]) => ({ n: frame(ne, nw), w: frame(nw, sw), s: frame(sw, se), e: frame(se, ne) });
-const tower = ({ name, ring, height, build, walls }) => {
+const tower = ({ name, ring, height, build, walls, open = false }) => {
   const outline = [place('zakim', ring)];
-  return { name, home: 'zakim', wide: true, ghost: true, height, outline, error: [.2, 1, 3], build: k => build(k, outline[0]), ...(walls ? { walls: walls(outline[0]) } : {}) };
+  return { name, home: 'zakim', wide: true, ghost: true, open, height, outline, error: [.2, 1, 3], build: k => build(k, outline[0]), ...(walls ? { walls: walls(outline[0]) } : {}) };
 };
 const room = (k, ring, y, top, wall, bay, win, roof) => { k.prism(ring, y, top, { wall, finish: PAINT, glass: '#565b5d', refl: .05, bay, floor: top - y, win, recess: .1, bars: [0, 7], seed: 3 }, false); k.cap(ring, top, roof, MEMBRANE); };
 const plot = (f, t0, t1, o0, o1) => [f.p(t0, o0), f.p(t1, o0), f.p(t1, o1), f.p(t0, o1), f.p(t0, o0)];
@@ -291,10 +291,11 @@ const SIX = {
   glass: '#56636b', refl: .34, window: .5, ribbon: .56, share: .12, stone: '#b1ab9e', cap: '#7e7d78', roof: '#b7b8b3', roofFinish: MEMBRANE, coping: '#dcd9d0',
 };
 const SIX_RING = [[113.9, -789.5], [92.9, -795.4], [96.3, -807.2], [94.5, -807.7], [98.7, -822.7], [101, -822.1], [102.9, -828.9], [100.5, -829.5], [104.7, -844.4], [107.4, -843.7], [110.8, -855.5], [130.9, -849.9], [128.9, -843], [131.3, -842.4], [125.8, -823.1], [123.4, -823.8], [121.3, -816.2], [124, -815.5], [118.6, -796.5], [116.1, -797.2]];
-const SIX_CORE = r => [r[0], r[1], r[10], r[11]], SIX_BEDS = [[3, 10.4], [28.6, 34], [52.4, 60]];
+const SIX_CORE = r => [r[0], r[1], r[10], r[11]], SIX_BEDS = [[3, 10.4], [28.6, 34], [52.4, 60]], SIX_POSTS = [13.9, 17.6, 21.3, 25, 36.6, 40.6, 44.6, 48.6];
 const six = tower({
   name: 'Six Whittier Place', height: 49.4, ring: SIX_RING,
-  walls: r => { const F = quoin(SIX_CORE(r)); return SIX_BEDS.map(([a, b]) => plot(F.w, a, b, .6, 2.3)); },
+  open: true,
+  walls: r => { const core = SIX_CORE(r), F = quoin(core); return [[...core, core[0]], ...SIX_BEDS.map(([a, b]) => plot(F.w, a, b, .6, 2.3)), ...SIX_POSTS.map(t => plot(F.w, t - .25, t + .25, 1.65, 2.15))]; },
   build(k, r) {
     const S = SIX, core = SIX_CORE(r), F = quoin(core);
     const end = { win: [[4.7, 6.5], [13.9, 14.8]], bays: [{ t: [7.1, 13.7], proud: 1.3, share: .08 }] };
@@ -307,7 +308,7 @@ const six = tower({
     foot(k, F.s, [[2.2, 6.6, 'strip'], [7.4, 13.4, 'glass'], [15, 19.4, 'strip']], S);
     foot(k, F.e, [[2.4, 6.6, 'strip'], [8.2, 27.3, 'louvre'], [29, 34.4, 'strip'], [35.8, 55.2, 'strip'], [56.8, 60.6, 'louvre']], S);
     canopy(k, F.w, 18.6, 26.4, .1, 4.3, 3.2, '#2e3033', .55);
-    if (!k.lod) for (const t of [13.9, 17.6, 21.3, 25, 36.6, 40.6, 44.6, 48.6]) { const [x, z] = F.w.p(t, 1.9); k.box(x, z, .5, .5, 0, S.base - LINE, S.stone, { rot: F.w.rot, finish: CONCRETE }); }
+    if (!k.lod) for (const t of SIX_POSTS) { const [x, z] = F.w.p(t, 1.9); k.box(x, z, .5, .5, 0, S.base - LINE, S.stone, { rot: F.w.rot, finish: CONCRETE }); }
     SIX_BEDS.forEach(([a, b], i) => planter(k, F.w, a, b, .6, 2.3, 21 + i, { high: .7, stone: '#b0a490' }));
     const y = edge(k, core, S, 46.2);
     room(k, rect(-297.5, 315.5, 7, 7, TURN), y, 49.3, '#b9bbb4', 2.3, [.5, .5], '#9a9b97');

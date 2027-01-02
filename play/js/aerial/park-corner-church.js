@@ -233,5 +233,6 @@ export function entrance(k, f, s, { face, back }) {
   for (const x of [-4.84, -3.87]) cut(k, f, s + x, s + x + .06, -.6, .5, 2.63, 2.69, IRON, { ...I, rear: true, top: false, bottom: false });
   for (let i = 0; i < 3; i++) quad(k, [[-4.72, 1.6 - i * .32], [-3.93, 1.6 - i * .32], [-3.93, 1.72 - i * .32], [-4.72, 1.72 - i * .32]].map(q => P(s + q[0], 2.72, q[1])), [tone(k, '#d9cfae')], n, 0);
 }
+export const stoop = (f, s) => [[-2.75, 2.75, 0, 1.8], ...Array.from({ length: 9 }, (_, i) => [-2.83 - i * .08, 2.83 + i * .08, 1.55 + i * .25, 2.05 + i * .25]), [-5.3, -3.55, 2.3, 2.55], [3.55, 5.3, 2.3, 2.55], [-4.9, -3.75, 2.6, 2.72]].map(([a, b, c, d]) => [f.p(s + a, c), f.p(s + b, c), f.p(s + b, d), f.p(s + a, d), f.p(s + a, c)]);
 export const lanterns = (f, s) => [-1, 1].map(x => f.at(s + x * .95, 1.25, 4.22));
 export { WHITE, TRIM, STONE, GRANITE, LAMP, IRON, CORNICE, GREYLEAD };

@@ -211,13 +211,13 @@ function shaft(k, r0, r1, y0, y1, colour) {
 function mast(k) {
   const [x, z] = lampPole, C = '#a59c8d', T = { finish: SURF.CONCRETE };
   local(k, x, z, KERBSIDE, () => {
-    k.box(0, 0, .46, .46, Y - .02, Y + .05, '#cbc7bd', T); shaft(k, .19, .115, Y, 9.5, C); k.dome(0, 0, .115, 9.5, .05, C, { seg: 8, rings: 3, ...T }); for (const y of [2.05, 2.5, 3.05, 4.1, 4.5]) k.cyl(0, 0, .182, .182, y, y + .03, '#85898a', { seg: 8, ...I });
+    k.box(0, 0, .46, .46, Y - .02, Y + .05, '#cbc7bd', T); shaft(k, .19, .115, Y, 9.5, C); k.dome(0, 0, .115, 9.5, .05, C, { seg: 8, rings: 3, ...T }); for (const y of [2.05, 2.5, 3.05, 4.1, 4.5]) { const r = .201 - .075 * (y - Y) / (9.5 - Y); k.cyl(0, 0, r, r, y, y + .03, '#85898a', { seg: 16, ...I }); }
     for (const s of [-1, 1]) {
       tube(k, [[0, 9.05, 0], [0, 9.42, s * .55], [0, 9.62, s * 1.25], [0, 9.66, s * 2.05]], .075, '#8f9496', I); if (!k.lod) beam(k, [0, 9.32, 0], [0, 9.61, s * 1.1], .035, '#8f9496', I);
       const f = s > 0 ? frame([-1, 0], [1, 0]) : frame([1, 0], [-1, 0]); slab(k, f, .85, 1.15, 9.6, 9.74, 2, 2.72, '#9da2a3', { rear: true, hi: 1.08, ...I }); slab(k, f, .9, 1.1, 9.74, 9.79, 2.08, 2.5, '#9da2a3', I); slab(k, f, .88, 1.12, 9.55, 9.6, 2.16, 2.62, '#f3e6c4', E);
     }
-    const f = frame(...X); slab(k, f, .84, 1.16, 2.45, 3.05, .17, .185, '#2458a6', E); slab(k, f, .97, 1.03, 2.56, 2.86, .185, .19, '#f2f2ec', E); if (!k.lod) { quad(k, [f.at(.9, .19, 2.84), f.at(1.1, .19, 2.84), f.at(1, .19, 2.98)], [tone(k, '#f2f2ec')], [0, 0, 1], SURF.LACQUER); }
-    const g = frame(X[1], X[0]); slab(k, g, .8, 1.2, 2.3, 2.95, .17, .182, '#e4e3dc', E);
+    const f = frame(...X); slab(k, f, .84, 1.16, 2.45, 3.05, .17, .185, '#2458a6', { rear: true, ...E }); slab(k, f, .97, 1.03, 2.56, 2.86, .185, .19, '#f2f2ec', E); if (!k.lod) { quad(k, [f.at(.9, .19, 2.84), f.at(1.1, .19, 2.84), f.at(1, .19, 2.98)], [tone(k, '#f2f2ec')], [0, 0, 1], SURF.LACQUER); }
+    const g = frame(X[1], X[0]); slab(k, g, .8, 1.2, 2.3, 2.95, .17, .182, '#e4e3dc', { rear: true, ...E });
     if (k.lod) return;
     k.box(.02, .26, .3, .22, 7.1, 7.55, '#2f66ab', { bottom: true, ...E }); k.box(0, -.24, .24, .2, 6.5, 6.9, '#a7abab', { bottom: true, ...I });
     for (const [s, y] of [[1, 8.1], [-1, 8.25]]) { beam(k, [0, y, 0], [s * .72, y + .05, 0], .05, '#8f9496', I); k.cyl(s * .72, 0, .09, .1, y - .1, y + .04, '#dcdcd6', { seg: 10, ...E }); k.cyl(s * .72, 0, .02, .088, y - .2, y - .1, '#23272b', { seg: 10, ...E }); }
@@ -234,7 +234,7 @@ function signal(k) {
     for (const h of [.1, .92]) beam(k, [0, y + h, 0], f.at(1, .12, y + h), .04, C, I);
   }
   const f = frame(X[1], X[0]); slab(k, f, .8, 1.2, 2.3, 2.72, .08, .3, C, { rear: true, ...E }); if (k.lod) return;
-  slab(k, f, .84, 1.16, 2.35, 2.67, .3, .304, '#33312c', E); slab(k, f, .93, 1.07, 1.02, 1.24, .05, .12, '#d9a92c', E); slab(k, f, .9, 1.1, 1.3, 1.55, .06, .07, '#e9e8e1', E);
+  slab(k, f, .84, 1.16, 2.35, 2.67, .3, .304, '#33312c', E); slab(k, f, .93, 1.07, 1.02, 1.24, .05, .12, '#d9a92c', E); slab(k, f, .9, 1.1, 1.3, 1.55, .06, .07, '#e9e8e1', { rear: true, ...E });
 }
 function founded(k) {
   const [x, z] = signPole, d = [-.7655, -.6434], at = (t, y) => [x + d[0] * t, y, z + d[1] * t], C = '#15181a', gold = { k: plain(k).k };
@@ -262,7 +262,7 @@ function low(k) {
 }
 function stand(k) { k.box(0, 0, .6, .44, Y, .86, '#d9ab2a', P); k.box(0, 0, .66, .5, .86, .94, '#c2951f', P); local(k, 1.1, .04, .2, () => { both([-.3, 0], [.3, 0], f => quad(k, [f.at(0, .22, Y), f.at(f.L, .22, Y), f.at(f.L, .02, 1.1), f.at(0, .02, 1.1)], [tone(k, '#1e6fa8'), tone(k, '#1e6fa8'), tone(k, '#57b0d8')], [f.n[0], .2, f.n[1]], SURF.PAINT)); }); }
 
-const mow = world => { if (world) lawnCuts.set('park street corner', { world, inside: mown }); };
+const mow = world => { if (world) lawnCuts.set('park street corner', { world, inside: mown, paved: true }); };
 const build = single((k, home, world) => {
   mow(world); paving(k); edging(k); if (k.lod > 1) return;
   const set = ([x, z, r = KERBSIDE], draw) => local(k, x, z, r, () => draw(k));

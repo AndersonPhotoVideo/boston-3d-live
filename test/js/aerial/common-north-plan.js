@@ -22,7 +22,7 @@ const thick = (a, b, w) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); ret
 const pieces = (a, b, most = 24) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / most), at = i => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; return Array.from({ length: n }, (_, i) => thick(at(i), at(i + 1), .26)); };
 const along = (f, t, o) => { const u = [(f.b[0] - f.a[0]) / f.L, (f.b[1] - f.a[1]) / f.L]; return [f.a[0] + u[0] * t - u[1] * o, f.a[1] + u[1] * t + u[0] * o]; };
 
-export const TABLET = [262.2, -116.4, 1.02], MEMORIAL = [[-169.6, -122.35], [-161.2, -124.87]], RAMPS = [[[-252.6, 84.9], [-248.9, 83.3]], [[-236.9, 114.1], [-233.3, 112.7]]];
+export const TABLET = [256.8, -134, .9], MEMORIAL = [[-169.6, -122.35], [-161.2, -124.87]], RAMPS = [[[-252.6, 84.9], [-248.9, 83.3]], [[-236.9, 114.1], [-233.3, 112.7]]];
 const random = seed => () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; }, R = random(4177);
 export const commonNorth = {
   trees: TREES.map(([x, z, v, size]) => ({ x, z, v, size, up: 0, rot: R() * 6.28, tint: [.92 + R() * .16, .94 + R() * .14, .9 + R() * .14] })),
