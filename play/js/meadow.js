@@ -140,12 +140,12 @@ export function createMeadow(world,road,lawns,mobile,light) {
   }
   ring.sort((a,b)=>a.gap-b.gap);
   const last={x:Infinity,z:Infinity,fx:0,fz:0,version:-1,near:0};
-  let budget=0,until=0,busy=true,edge=FAR,clock=0;
+  let budget=0,until=0,busy=true,edge=FAR,clock=0,whole=false;
   function gather(x,z,fx,fz,cos) {
     const ci=Math.floor(x/BIN),cj=Math.floor(z/BIN);
     const inside=Math.max(0,near.value*.72-2.2)**2;
     let n=0;
-    spent=0;budget=mobile?900:1100;until=performance.now()+SLICE;busy=false;edge=FAR;
+    spent=0;budget=whole?Infinity:mobile?900:1100;until=whole?Infinity:performance.now()+SLICE;busy=false;edge=FAR;
     for(const q of ring) {
       const i=ci+q.i,j=cj+q.j,id=i*65536+j;
       let bin=bins.get(id);
@@ -199,5 +199,5 @@ export function createMeadow(world,road,lawns,mobile,light) {
     grown.value=Math.min(1,grown.value+.03)*Math.min(1,Math.max(0,(26-above)/10));
     mesh.visible=mesh.count>0;
   }
-  return {update,stale,mesh,bins,near,far};
+  return {update,stale,mesh,bins,near,far,hurry(v){whole=v;}};
 }

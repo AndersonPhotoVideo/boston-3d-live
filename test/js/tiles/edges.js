@@ -4,6 +4,7 @@ import { eyeUniform } from '../dissolve.js';
 import { CHUNK, CELL } from './edges-build.js';
 import { LAYERS, SILT } from './road-wear.js';
 import { lawnCuts } from '../lawns.js';
+import { spare } from '../squeeze.js';
 
 const SIDE=CHUNK/CELL, WEAR=128, OPEN=1;
 const linear=hex=>new T.Color(hex);
@@ -288,7 +289,7 @@ export function createEdges(group,world,road,mobile,light,furniture) {
       if(data.atlas) {
         const size=mobile?128:256,t=new T.DataArrayTexture(data.atlas,size,size,LAYERS);
         t.format=T.RGBAFormat;t.type=T.UnsignedByteType;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=mobile?2:8;t.needsUpdate=true;
-        wear.mesh.material.uniforms.uAtlas.value=t;
+        wear.mesh.material.uniforms.uAtlas.value=spare(t,mobile);
         stats.ready=true;
         return;
       }

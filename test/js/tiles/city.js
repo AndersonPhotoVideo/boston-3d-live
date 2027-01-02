@@ -178,6 +178,7 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     u.cutBox.value.set(0,0,0,0);
   }
   async function fill({x,z,yaw}) {
+    window.blackbox?.doing('jump',true);
     const eye=new T.PerspectiveCamera(58,1,.11,2250);
     eye.position.set(x,height(x,z)+2,z);
     eye.rotation.set(0,-yaw,0,'YXZ');
@@ -186,11 +187,18 @@ export async function createCity({light,mobile,post,renderer,far,bridges,player,
     road.update(eye,1);
     for(const {B,world} of blocks.districts) prepare(B.group,world.buildingGroup);
     for(const {heroes} of sights.sets) prepare(heroes.group);
+    window.blackbox?.doing('jump');
   }
   function update(camera,dt,x,z,yaw,speed) {
     illuminate(x,z,false);
+    const box=window.blackbox,laid=world.edgeVersion;
+    world.ahead(x,z,mobile?300:400);
+    if(world.edgeVersion!==laid) box?.doing('outlines');
     road.plan(x,z,yaw,speed);
     const changed=road.update(camera,dt),built=blocks.update({x,z,yaw,speed},dt),landmark=sights.update(camera);
+    if(changed) box?.doing('street tiles');
+    if(built) box?.doing('buildings');
+    if(landmark) box?.doing('landmarks');
     far.update(camera,camera.position.y,false,true,treesTo(mobile,road.plants.reach,Math.max(0,camera.position.y-height(camera.position.x,camera.position.z)-1.7))*.8);
     far.uniforms.sea.value=0;
     far.uniforms.ownFrom.value=mobile?250:805;

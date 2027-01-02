@@ -1240,7 +1240,16 @@ let game=null;
 const play=params.get('game'),wanted=play?play!=='off':!navigator.webdriver;
 async function fillDestination(pose){
   ready=false;
-  try{await city.fill(pose);}finally{ready=true;}
+  const {meadow,near}=city.grass;
+  try{
+    await city.fill(pose);
+    if(state.drive&&session){const c=session.car;c.vx=c.vy=c.yawRate=0;session.adopt(pose.x,pose.z,pose.yaw);}
+    Object.assign(state,{x:pose.x,z:pose.z,yaw:pose.yaw});
+    eye=city.height(pose.x,pose.z)+city.world.pavementY(pose.x,pose.z);
+    meadow.hurry(true);near.hurry(true);
+    update(0,true);
+    await skylight.land();
+  }finally{meadow.hurry(false);near.hurry(false);ready=true;}
 }
 async function carry(spot,yaw){
   inside.leave();

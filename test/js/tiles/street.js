@@ -11,6 +11,7 @@ import { layers, decode, geometry } from './pages.js';
 import { convert } from '../aerial/maps.js';
 import { still,fixed } from '../still.js';
 import { bite } from '../sight.js';
+import { spare } from '../squeeze.js';
 import { terrain } from '../terrain.js';
 
 export async function unpack(file) {
@@ -156,6 +157,7 @@ export async function streets(scene,light,mobile,manifest,renderer) {
   ao.format=T.RedFormat;
   ao.image={data,width:w,height:h};
   ao.needsUpdate=true;
+  spare(ao,mobile);
   const hill=terrain('common'),water=new Map();
   useGround(ground);
   const normal=styles(light,mobile,false), port=styles(light,mobile,true);

@@ -41,7 +41,7 @@ export function share(t) {
 }
 function finished(t) {
   if (t.isCompressedTexture) { for (const l of t.mipmaps) l.data = null; return; }
-  if (t.isDataTexture || t.isData3DTexture) { tally.freed += t.image.data?.byteLength || 0; t.image.data = null; } else empty(t.image);
+  if (t.isDataTexture || t.isData3DTexture || t.isDataArrayTexture) { tally.freed += t.image.data?.byteLength || 0; t.image.data = null; } else empty(t.image);
 }
 
 function seen(t) {

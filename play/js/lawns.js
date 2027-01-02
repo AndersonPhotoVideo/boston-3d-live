@@ -524,7 +524,7 @@ export function plantLawns(world,mobile,stream) {
     return Math.abs(x*view.ux+y*view.uy+z*view.uz)*slope.cy-ahead*slope.sy<2.6+.07*Math.abs(ahead);
   };
 
-  let floor=0,brink=far*1.7,lastX=Infinity,lastZ=Infinity,cutSeen=0,busy=false,beat=false,rear=0;
+  let floor=0,brink=far*1.7,lastX=Infinity,lastZ=Infinity,cutSeen=0,busy=false,beat=false,rear=0,whole=false;
   function tend(a,cx,cz,gap) {
     const i=cx+a.i,j=cz+a.j,id=i*65536+j;
     let tile=cache.get(id);
@@ -546,7 +546,7 @@ export function plantLawns(world,mobile,stream) {
   }
   function gather(cx,cz) {
     const radius=spread.value;
-    spend.cost=0;spend.room=(radius<.6?700:mobile?1100:1500)*(grown.value>0?1:3);spend.short=false;
+    spend.cost=0;spend.room=whole?Infinity:(radius<.6?700:mobile?1100:1500)*(grown.value>0?1:3);spend.short=false;
     Object.assign(view,look);
     slope.sx=Math.sin(view.wide+SLACK);slope.cx=Math.cos(view.wide+SLACK);slope.sy=Math.sin(view.tall+SLACK);slope.cy=Math.cos(view.tall+SLACK);
     let n=0,w=0,height=0,tiles=0;
@@ -620,6 +620,7 @@ export function plantLawns(world,mobile,stream) {
   },{
     grass:(x,z)=>sample(x,z)!==undefined,
     invalidate:stale,
-    ground,heroes,cache,cut
+    ground,heroes,cache,cut,
+    hurry(v){whole=v;}
   });
 }

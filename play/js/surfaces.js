@@ -1,6 +1,7 @@
 // MeshStandardMaterial extension. Surface UVs are metres, except bark whose
 // first coordinate spans a full revolution. All colour work is in linear RGB.
 import { bakeSteps, mineralTexture, microTexture } from './materials.js';
+import { spare } from './squeeze.js';
 import { finish } from './steps.js';
 import { stoneTexture, PATH_PARS, path } from './tiles/path-ground.js';
 import { roadTexture, ROAD_PARS, road } from './tiles/asphalt.js';
@@ -1242,7 +1243,7 @@ function pattern(kind) {
 }
 
 function init(THREE) {
-  if (!SURF_U.uMineral.value) SURF_U.uMineral.value = mineralTexture(THREE);
+  if (!SURF_U.uMineral.value) SURF_U.uMineral.value = spare(mineralTexture(THREE), PHONE);
   if (!SURF_U.uMicro.value) { const t = SURF_U.uMicro.value = microTexture(THREE); t.anisotropy = PHONE ? 2 : 8; SURF_U.uPore.value = t.userData.pore; }
   if (!SURF_U.uStones.value) SURF_U.uStones.value = stoneTexture(THREE, PHONE);
   if (!SURF_U.uRoad.value) SURF_U.uRoad.value = roadTexture(THREE, PHONE);

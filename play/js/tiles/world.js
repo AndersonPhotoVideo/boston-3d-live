@@ -85,12 +85,13 @@ export function network({pieces,cells,water},group,level,shore=[]) {
   const queries=finish(streetQueries(pieces,joins,buildings,{level}));
   const {edgeHash,addObstacle}=queries;
   let edgeVersion=0;
-  function load(i,j) {
+  function load(i,j,most=Infinity) {
     const k=i*65536+j,rows=extras.get(k);
     if(!rows) return;
-    extras.delete(k);
+    const some=rows.length>most?rows.splice(0,most):rows;
+    if(some===rows) extras.delete(k);
     edgeVersion++;
-    for(const row of rows) addObstacle(ring(row)).minH=row[1];
+    for(const row of some) addObstacle(ring(row)).minH=row[1];
   }
   let last,loading=false;
   edgeHash.get=function(k) {
@@ -103,10 +104,42 @@ export function network({pieces,cells,water},group,level,shore=[]) {
     }
     return Map.prototype.get.call(this,k);
   };
+  function ahead(x,z,r) {
+    if(!extras.size) return;
+    const u=Math.floor((x+r)/180),v=Math.floor((z+r)/180);
+    for(let i=Math.floor((x-r)/180);i<=u;i++) for(let j=Math.floor((z-r)/180);j<=v;j++)
+      if(extras.has(i*65536+j)) {
+        loading=true;
+        load(i,j,120);
+        loading=false;
+        return;
+      }
+  }
+  function touches(x,z,r) {
+    const close=(ax,az,bx,bz)=>{
+      const ux=bx-ax,uz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*ux+(z-az)*uz)/(ux*ux+uz*uz||1))),dx=x-ax-ux*t,dz=z-az-uz*t;
+      return dx*dx+dz*dz<r*r;
+    };
+    for(let a=Math.floor((x-r)/20);a<=Math.floor((x+r)/20);a++) for(let b=Math.floor((z-r)/20);b<=Math.floor((z+r)/20);b++)
+      for(const [o,{p0,p1}] of Map.prototype.get.call(edgeHash,a*65536+b)||[])
+        if(o.minH<=1.9&&!o.ghost&&!o.broken&&close(...p0,...p1)) return true;
+    const i=Math.floor(x/180),j=Math.floor(z/180);
+    for(let a=i-1;a<=i+1;a++) for(let b=j-1;b<=j+1;b++)
+      for(const row of extras.get(a*65536+b)||[]) {
+        if(row[1]>1.9) continue;
+        const n=row.length,shut=(row[2]/1000).toFixed(1)===(row[n-2]/1000).toFixed(1)&&(row[3]/1000).toFixed(1)===(row[n-1]/1000).toFixed(1);
+        for(let p=2;p<n;p+=2) {
+          const q=p+2<n?p+2:2;
+          if(q===2&&shut) break;
+          if(close(row[p]/1000,row[p+1]/1000,row[q]/1000,row[q+1]/1000)) return true;
+        }
+      }
+    return false;
+  }
   const bounds={x0:Math.min(...boxes.map(b=>b[1])),z0:Math.min(...boxes.map(b=>b[2])),x1:Math.max(...boxes.map(b=>b[3])),z1:Math.max(...boxes.map(b=>b[4]))};
   const guards=seawalls(shore,queries.nearestRoadPoint);
   function loadAll(){ for(const k of extras.keys()){const i=Math.round(k/65536);load(i,k-i*65536);} }
-  return {...queries,guards,get edgeVersion(){return edgeVersion;},addObstacle(r){loading=true;edgeVersion++;try{return addObstacle(r);}finally{loading=false;}},loadAll,pieces,junctions:joins,buildings,group,bounds,district,
+  return {...queries,guards,get edgeVersion(){return edgeVersion;},addObstacle(r){loading=true;edgeVersion++;try{return addObstacle(r);}finally{loading=false;}},loadAll,ahead,touches,pieces,junctions:joins,buildings,group,bounds,district,
     submerged(x,z) {
       const k=district(x,z);
       return !!k&&wet[k](...convert('common',k,x,z));

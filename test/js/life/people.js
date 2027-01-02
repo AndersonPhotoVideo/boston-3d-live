@@ -116,7 +116,7 @@ export function* peopleSteps(T, ctx) {
       if (r < .07 && e.len > 8 && HI[k] - LO[k] > 1.5) {       // standing: one with a phone or a coffee, or two talking
         const left = e.kind === WALK ? HI[k] > -LO[k] : rand() < .5, inn = left ? -1 : 1, u = left ? min(HI[k], HI[k + 1], HI[k - 1]) - .12 : max(LO[k], LO[k + 1], LO[k - 1]) + .12;
         const x = X[k] + NX[k] * u, z = Z[k] + NZ[k] * u, sk = d > 0 ? (k - e.o) * e.ds : e.len - (k - e.o) * e.ds, q = rand() < .5 ? .86 : -.86, bx = x + NZ[k] * q + NX[k] * inn * .12, bz = z - NX[k] * q + NZ[k] * inn * .12;
-        if (n > 0 && rand() < .7 && !blocked(bx, bz, .34)) {
+        if (n > 0 && rand() < .7 && !(world.touches || blocked)(bx, bz, .34)) {
           const b = person(a.fig); n--; settle(a, e, d, sk, x, z, Math.atan2(bx - x, -(bz - z)) + .25 * inn); settle(b, e, d, sk, bx, bz, Math.atan2(x - bx, -(z - bz)) - .25 * inn);
           a.talk = 1; b.talk = 2; a.mate = b; b.mate = a; b.t = a.t; b.rank = a.rank; if (a.item === PHONE) a.item = 0; if (b.item === PHONE) b.item = 0;
         } else { settle(a, e, d, sk, x, z, Math.atan2(NX[k] * inn, -NZ[k] * inn) + (rand() - .5) * .9); a.item = rand() < .6 ? PHONE : CUP; }

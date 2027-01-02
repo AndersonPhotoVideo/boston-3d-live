@@ -78,14 +78,14 @@ export function createSkylight({ scene, renderer, light, mobile, compile, built,
     const up = probe[0].clone().add(probe[1]).addScaledVector(probe[6], -1).sub(probe[8]); AROUND.value = on && !inside && !flat ? Math.max(0, up.dot(GLOSS)) * gain : 0;
   }
   const FINE = /^(Meadow (grass|weeds)|Far grass|kerbs|gutters|road wear|path edges|Stuart Street furniture.*|\w+Props)$/; let fine = [];
-  function draw(i) {
+  function draw(i, landing = false) {
     const was = renderer.getRenderTarget(), f = renderer.getActiveCubeFace(), m = renderer.getActiveMipmapLevel(), due = renderer.shadowMap.needsUpdate, disc = light.uniforms.discTint.value, kept = disc.clone(), s = SIDES[i], hid = [];
     for (const o of scene.children) if (o.visible && !o.isLight && o !== light.sky && !o.userData.district) { hid.push(o); o.visible = false; }
     if (i === 0) { fine = []; scene.traverse(o => { if (FINE.test(o.name)) fine.push(o); }); }
     for (const o of fine) if (o.visible) { hid.push(o); o.visible = false; }
     for (const g of scene.children) if (g.userData.district) for (const o of g.children) if (o.visible && o.userData.moves) { hid.push(o); o.visible = false; }
     const lit = light.uniforms.uProbeOn, held = lit.value; if (held > 0) lit.value = 1;
-    disc.set(0, 0, 0); renderer.shadowMap.needsUpdate = false;
+    disc.set(0, 0, 0); renderer.shadowMap.needsUpdate = landing && due;
     eye.position.copy(shot); eye.up.set(s[3], s[4], s[5]); eye.lookAt(shot.x + s[0], shot.y + s[1], shot.z + s[2]); eye.updateMatrixWorld(true);
     try { renderer.setRenderTarget(cube, i); renderer.render(scene, eye); ask(i); }
     finally { renderer.setRenderTarget(was, f, m); renderer.shadowMap.needsUpdate = due; lit.value = held; disc.copy(kept); for (const o of hid) o.visible = true; }
@@ -155,6 +155,14 @@ export function createSkylight({ scene, renderer, light, mobile, compile, built,
     within(v) { if (v === inside) return; inside = v; if (on) { if (v) scene.environment = null; else dress(); } },
     bare(fn) { const was = scene.environment; scene.environment = null; try { return fn(); } finally { scene.environment = was; } },
     settle(dt) { if (want) spread(dt); else AROUND.value = 0; const to = on && !inside && !flat ? 0 : LACK; if (!want || light.lack === to && !filled) return false; filled = false; light.lack = Math.abs(light.lack - to) < .01 ? to : light.lack + (to - light.lack) * (1 - Math.exp(-dt * 2)); return true; },
+    async land() {
+      if (!on || !want || inside || file) return;
+      for (const a of asked.splice(0)) { gl.deleteSync(a.fence); spare.push(a.b); }
+      sum = null; spot(shot); for (let i = 0; i < 6; i++) draw(i, !i);
+      face = -1; bake(); last = (last || new T.Vector3()).copy(shot);
+      for (let n = 0; asked.length && n < 30; n++) { const left = asked.length; hear(); if (asked.length === left) await frame(); }
+      fresh = true;
+    },
     async load(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); raise(); const t = readHdr(await r.arrayBuffer()); file?.dispose(); file = t; stale = true; map?.dispose(); map = null; if (on) { shoot(true); dress(); } },
     drop() { file?.dispose(); file = null; stale = true; map?.dispose(); map = null; if (on) { shoot(true); dress(); } },
     update(easing) {
