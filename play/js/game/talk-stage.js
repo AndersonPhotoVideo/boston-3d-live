@@ -24,7 +24,7 @@ export function createStage(G, talk) {
   const loaded = l => !l.wild || talk.voice.here(l.turns[0].clip) || void talk.voice.need(l.turns[0].clip);
   function choose(pair) {
     const open = lines.filter(l => fits(l, pair)); if (!open.length) return null; const hot = open.filter(l => l.when.deed && !save.n[l.id]), wild = open.filter(l => l.wild), tame = open.filter(l => !l.wild), from = hot.length ? hot : tame;
-    if (wild.length && !hot.length && (!tame.length || random() < .45)) return least_(wild);
+    if (wild.length && !hot.length && (!tame.length || random() < (wild.some(l => !save.n[l.id]) ? .7 : .3))) return least_(wild);
     const least = min(...from.map(l => save.n[l.id] || 0)), pool = from.filter(l => (save.n[l.id] || 0) === least), here = pool.filter(l => l.when.k || l.when.deed); return any(here.length && random() < .8 ? here : pool);
   }
   function used(l) { last.set(l.id, G.time); save.n[l.id] = (save.n[l.id] || 0) + 1; G.dirty(); }

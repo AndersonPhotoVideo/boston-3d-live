@@ -19,7 +19,7 @@ export function create(G) {
   const by = new Map(), said = new Map(), rested = new Map(), tired = new WeakMap(), fell = new WeakSet(), ducked = new WeakSet(), drivers = new WeakMap(), log = [];
   for (const l of LINES) { const line = { key: l[0], tag: l[1], turns: l[2].map((t, i) => ({ cls: t[0], text: t[1], clip: t[2] || CLIPS[l[0] + '.' + i] || null, voice: t[3] || '' })) }; (by.get(line.tag) || by.set(line.tag, []).get(line.tag)).push(line); }
   for (const l of WILD) (by.get(l.tag) || by.set(l.tag, []).get(l.tag)).push(l);
-  let now = null, next = 6, gap = 0, shots = 0, speed = 0, gaze = null, gazeT = 0, stood = 0, curb = 0, stuck = 0, wanted = 0, beat = 0, silly = false, box = null, hear = 1, sound = 0, scene = false, other = 0, ours = 0; const spot = { x: 0, y: 0, z: 0 };
+  let now = null, ahead = 1, next = 6, gap = 0, shots = 0, speed = 0, gaze = null, gazeT = 0, stood = 0, curb = 0, stuck = 0, wanted = 0, beat = 0, silly = false, box = null, hear = 1, sound = 0, scene = false, other = 0, ours = 0; const spot = { x: 0, y: 0, z: 0 };
 
   let capped = -99; const REPLY = new Set(['horn', 'dhorn', 'bump']), heard = () => voice.allowed() && voice.awake;
   function room(tag) {
@@ -122,10 +122,23 @@ export function create(G) {
     for (const p of list) { if (!p.doors || p.id === 'library' || p.id === 'viewboston') continue; for (const d of Object.values(p.doors)) { if (d.x === undefined) continue; const spot = { k: d.home || p.home, x: d.x, z: d.z, y: 2.7 }, m = G.dist(spot); if (m < least && m > 2.5) { least = m; best = spot; } } } return best;
   }
 
+  const fitted = who => WILD.filter(l => suits(who.fit, l.turns[0].voice)), within = a => { if (!awake(a) || !off(a) || a.does > 1) return false; const { d, f } = toward(a); a.near = d; return d > 1.6 && d < 21 && f > (G.me.car ? 0 : .15) && a.seen !== false; };
+  function fetchAhead(dt) {
+    if ((ahead -= dt) > 0) return; ahead = 1; if (G.me.car || !voice.allowed()) return;
+    for (const a of people().filter(within).sort((a, b) => a.near - b.near).slice(0, 6)) { const l = fitted(mouth(a)).find(l => !times(l) && !voice.here(l.turns[0].clip)); if (l) return void voice.need(l.turns[0].clip); }
+  }
+  function unheard(list) {
+    for (const a of list) {
+      if (a.near > 16) break; const who = mouth(a), open = (a.item === PHONE ? ['phone', 'wild'] : ['wild']).flatMap(tag => fresh(tag, who.cls, who.fit).filter(l => l.wild && !times(l)));
+      if (open.length) return start(any(open), [who], { why: 'a story you have not heard' });
+    }
+    return null;
+  }
+
   function stroll() {
     const car = G.me.car; if (car && abs(G.me.speed) > 11) return false;
     const grumble = () => { const c = driver(car ? 17 : 15, car ? -.3 : .1, o => off(o) && abs(o.v) < 6 && o.mode === 0); return !!c && !!bark(c, 'dpass', { why: 'driver muttering' }); }; if (random() < (car ? .6 : .14) && grumble()) return true;
-    const list = people().filter(a => { if (!awake(a) || !off(a) || a.does > 1) return false; const { d, f } = toward(a); a.near = d; return d > 1.6 && d < 21 && f > (car ? 0 : .15) && a.seen !== false; }).sort((a, b) => a.near - b.near); if (!car) { const door = random() < .45 && doorway(); if (door && bark(door, 'venue', { why: 'drifting out of a door', behind: true })) return true; }
+    const list = people().filter(within).sort((a, b) => a.near - b.near); if (!car) { if (abs(G.me.speed) < 4.5 && (Object.keys(told.n).length < 6 || random() < .6) && unheard(list)) return true; const door = random() < .45 && doorway(); if (door && bark(door, 'venue', { why: 'drifting out of a door', behind: true })) return true; }
     if (!list.length) return random() < .3 && grumble(); const roll = random();
     if (roll < .75 && pair(list.filter(a => a.mate && a.near < 12))) return true;
     if (roll < .8) { const a = list.find(o => o.item === PHONE && o.near < 11 && (o.does === 1 || (G.me.x - o.x) * sin(o.h) - (G.me.z - o.z) * cos(o.h) > 0)); if (a && bark(a, 'phone', { why: 'overheard phone call' })) return true; }
@@ -187,7 +200,7 @@ export function create(G) {
       gap = max(0, gap - dt); next -= dt;
       if (now) { const d = follow(), n = now; if (!n.who.there() || d > 42 || n.who.person && n.who.o.body && n.line.tag !== 'hit' || n.mouths.length > 1 && n.mouths.some(m => m.o.body || m.o.down || m.o.fear > 0) || n.rank < 3 && n.who.person && n.who.o.fear > 0 && n.line.tag !== 'cop') stop(.1); else if ((n.t -= dt) <= 0) turn(); }
       if (G.me.inside || !G.me.free) { if (now && !now.forced && now.who.person) stop(.1); return; }
-      watch(dt);
+      watch(dt); fetchAhead(dt);
       if (!now && next <= 0 && gap <= 0 && !stage.near && !replying()) next = stroll() ? 13 + random() * 9 : 1.4;
     },
   };
