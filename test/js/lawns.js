@@ -15,7 +15,7 @@ export function lawnSampler(world,groups) {
     for(const geo of geometries) {
       if(!geo)continue;
       const p=geo.attributes.position.array,ix=groups?geo.index.array:geo.index.array.slice();
-      const slot=layers.push({p,ix,layer})-1;
+      const slot=layers.push({p,ix,layer,firm:!!geo.userData.port})-1;
       for(let i=0;i<ix.length;i+=3){
         const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
         const x=p[a],z=p[a+2],u=p[b]-x,v=p[b+2]-z,s=p[c]-x,t=p[c+2]-z;
@@ -85,7 +85,18 @@ export function lawnSampler(world,groups) {
       }
     }
   };
-  return {height,shore};
+  const kind=(x,z)=>{
+    const cell=cells.get(key(x,z));
+    if(cell)for(let i=cell.length-2;i>=0;i-=2){
+      const j=cell[i],{p,ix,layer,firm}=layers[cell[i+1]];
+      const a=ix[j]*3,b=ix[j+1]*3,c=ix[j+2]*3;
+      const u=p[b]-p[a],v=p[b+2]-p[a+2],s=p[c]-p[a],t=p[c+2]-p[a+2];
+      const det=u*t-v*s,dx=x-p[a],dz=z-p[a+2],w=(dx*t-dz*s)/det,h=(dz*u-dx*v)/det;
+      if(w>=0&&h>=0&&w+h<=1)return layer===2&&firm?3:layer;
+    }
+    return 3;
+  };
+  return {height,shore,kind};
 }
 
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);

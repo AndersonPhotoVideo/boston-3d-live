@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import { convert } from '../aerial/maps.js';
+import { bite } from './tyre-rules.js';
 
 const { abs, hypot, max, min, sqrt } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -9,7 +10,6 @@ const RISE = .34, FALL = .2, SHARP = .5, UNEVEN = .03, NEAR = .12, DARK = .62, L
 
 export const fade = age => { const u = clamp((age - HOLD) / (LIFE - HOLD), 0, 1); return 1 - u * u * (3 - 2 * u); };
 
-const bite = (slide, speed) => clamp((slide / max(speed, 2.5) - .13) / .16, 0, 1) * clamp((slide - 2.6) / 2.2, 0, 1);
 export const grade = (tyre, speed) => bite(hypot(tyre.sv || 0, tyre.vlat || 0), abs(speed));
 export function gradeBike(wheel, car, input, tuning) {
   const v = abs(car.vx), hold = (tuning.grip || 1) * 9.80665;

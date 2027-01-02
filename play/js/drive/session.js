@@ -10,7 +10,8 @@ import { carRadio } from '../radio.js';
 import { speaker } from '../speaker.js';
 import { convert, crossing, link, within, MAPS } from '../aerial/maps.js';
 import { onTod } from '../night.js';
-import { createSmoke } from './smoke.js';
+import { createSmoke, smokeSample } from './smoke.js';
+import { smokeLook } from './smoke-look.js';
 import { createMarks } from './marks.js';
 import { follow } from './follow.js';
 import { createChase } from './chase.js';
@@ -40,6 +41,7 @@ export async function sample({ scene, renderer, light }, id) {
   const spec = id && findVehicle(id), built = spec ? await spec.build(THREE) : (await createCar(THREE, BGU, { aCG: 1.2, bCG: 1.3, trackF: 1.6, trackR: 1.6, Rf: .34, Rr: .35, lite: !!globalThis.boston?.mobile }));
   const group = built.group || built, u = built.group ? built : built.userData;
   light?.wire(group);
+  if (!id) { const look = smokeLook(!!globalThis.boston?.mobile); await look.ready; renderer.initTexture(look.map); group.add(smokeSample(!!globalThis.boston?.mobile)); }
   if (!u.ownSky && u.materials) shine(u.materials, scene.environment || carEnvironment(renderer));
   return group;
 }
@@ -190,7 +192,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
     if (tag) { tag.textContent = spec ? spec.name : ''; tag.hidden = !spec; }
   }
   use(await make(getState().seat?.spec ?? findVehicle(new URLSearchParams(location.search).get('car'))));
-  const smoke = createSmoke(scene, { lite: !!globalThis.boston?.mobile });
+  const smoke = createSmoke(scene, { lite: !!globalThis.boston?.mobile, getCity, floor: (x, z) => hook?.floor ? hook.floor(x, z, visualY) : ground(x, z) });
   const marks = createMarks(scene, { lite: !!globalThis.boston?.mobile, getCity, floor: (x, z) => hook?.floor ? hook.floor(x, z, visualY) : ground(x, z) });
 
   let active = false, camMode = 0, shot = null, visualY = 0;
@@ -447,7 +449,7 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
   // Headlights reach farther and brighter at night (the time of day lives in js/tod.js; 0 by day).
   let night = 0, lit = false;
   function beams() { for (const sp of spots) { sp.visible = lit && night > .04; sp.intensity = lit ? 46 + 120 * night : 0; sp.distance = 34 + 34 * night; } }
-  onTod('player-car', cur => { night = cur.night; smoke.setNight(cur.night); if (lit) beams(); });
+  onTod('player-car', cur => { night = cur.night; if (lit) beams(); });
   function lights(on) {
     lit = on;
     beams();
@@ -769,13 +771,10 @@ export async function attach({ scene, camera, renderer, getCity, getState, getMa
       vehicle.reset({ x: prevX, z: prevZ, heading: Number.isFinite(car.heading) ? car.heading : 0 });
     }
     syncCar(dt || 0.016);
-    if (wheels.length === 4 && !ride) {
-      const th = car.heading, sn = Math.sin(th), cs = Math.cos(th);
-      smoke.update(dt || 0.016, [wheels[2].spin, wheels[3].spin], [car.tw[2], car.tw[3]], car.vx * sn - car.vy * cs, -car.vx * cs - car.vy * sn, camera.position);
-    }
     marks.update(dt || 0.016, rig);
     updateCamera(dt || 0.016);
     hook?.view?.(dt);
+    if (wheels.length === 4 && !ride) smoke.update(dt || 0.016, rig, camera);
     updateAudio();
     paintHud(false);
   }

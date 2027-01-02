@@ -14,7 +14,7 @@ import { elevated } from './horizon.js';
 import { streetLife } from './life.js';
 import { crossings,lighting } from './levels.js';
 import { waterfront } from './shore.js';
-import { lawnCuts,lawnSampler,plantLawns } from '../lawns.js';
+import { lawnCuts,lawnSampler,pitchAt,plantLawns } from '../lawns.js';
 import { createMeadow } from '../meadow.js';
 import { network } from './world.js';
 import { createEdges } from './edges.js';
@@ -88,6 +88,12 @@ function lawns(world,road,blocks,mobile,light,edges) {
     }
   });
   road.plants.grass=grass.grass;world.lawn=(x,z)=>grass.ground(x,z);
+  world.footing=(x,z)=>{
+    if(pitchAt(x,z)===2) return 1;
+    if(grass.ground(x,z)) return 2;
+    const kind=field?field.kind(x,z):3;
+    return kind===0||kind===2?1:0;
+  };
   lawnCuts.set('path edges',{world,inside:edges.bare});
   edges.onReady=(x,z,size)=>grass.invalidate(x,z,size);
   meadow=createMeadow(world,road,grass,mobile,light);
