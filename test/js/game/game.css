@@ -553,24 +553,24 @@ html.peek :is(#g-lane,#g-combo){display:none}
 html.driving #g-act{max-width:186px}
 }
 @media(min-width:1000px) and (min-height:560px){
-#g-mini{--m:150px;top:auto;bottom:var(--sb)}
-#g-mini .street{top:auto;bottom:4px;left:calc(100% + 12px);font-size:21px;max-width:400px}
-#g-side{--m:0px;top:auto;bottom:calc(var(--sb) + 206px);display:block!important}
-#g-side #g-radio{display:none}
-#g-station{left:0;top:0;max-width:300px;font-size:21px}
-#g-tag{top:auto;bottom:calc(var(--sb) + 154px)}
-#g-tag b{font-size:20px}
-#g-mini>i{right:10px;top:8px}
-html.peek #g-mini{--m:300px}
-html.peek #g-side{display:none!important}
-html.peek #g-act{--ax:calc(var(--sl) + 372px)!important}
+:where(html:not(.touch)) #g-mini{--m:150px;top:auto;bottom:var(--sb)}
+:where(html:not(.touch)) #g-mini .street{top:auto;bottom:4px;left:calc(100% + 12px);font-size:21px;max-width:400px}
+:where(html:not(.touch)) #g-side{--m:0px;top:auto;bottom:calc(var(--sb) + 206px);display:block!important}
+:where(html:not(.touch)) #g-side #g-radio{display:none}
+:where(html:not(.touch)) #g-station{left:0;top:0;max-width:300px;font-size:21px}
+:where(html:not(.touch)) #g-tag{top:auto;bottom:calc(var(--sb) + 154px)}
+:where(html:not(.touch)) #g-tag b{font-size:20px}
+:where(html:not(.touch)) #g-mini>i{right:10px;top:8px}
+html.peek:where(:not(.touch)) #g-mini{--m:300px}
+html.peek:where(:not(.touch)) #g-side{display:none!important}
+html.peek:where(:not(.touch)) #g-act{--ax:calc(var(--sl) + 372px)!important}
 #g-lane{width:460px}
 #g-say{width:520px}
 #g-goal strong{font-size:25px}
 #g-goal span{font-size:16px}
-#g-speed{left:auto;right:var(--sr);transform:none}
-#g-speed b{font-size:54px}
-html :is(#g-act,#g-also),html.driving :is(#g-act,#g-also){--ax:calc(var(--sl) + 170px);bottom:calc(var(--sb) + 30px);font-size:22px;max-width:320px}
+:where(html:not(.touch)) #g-speed{left:auto;right:var(--sr);transform:none}
+:where(html:not(.touch)) #g-speed b{font-size:54px}
+html:where(:not(.touch)) :is(#g-act,#g-also),html.driving:where(:not(.touch)) :is(#g-act,#g-also){--ax:calc(var(--sl) + 170px);bottom:calc(var(--sb) + 30px);font-size:22px;max-width:320px}
 #g-cash{font-size:36px;line-height:36px}
 #g-pint{width:29px;height:39px}
 #g-heat{height:28px}

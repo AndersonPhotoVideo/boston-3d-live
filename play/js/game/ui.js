@@ -262,7 +262,6 @@ export function create(G) {
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && ui.screen === 'play' && !layers.length && !ui.quiet && !G.state.drive && !G.host.guns?.busy && document.hasFocus()) ui.menus.pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && ui.screen === 'play' && !layers.length && !ui.quiet) ui.menus.pause(); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#steerPad,#pedals,#stick,#look,canvas')) wake(); }, true);
-  for (const id of ['stick', 'look']) { const e = $(id), hold = on => e.classList.toggle('held', on); e.addEventListener('pointerdown', () => hold(true)); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(t, () => hold(false)); }
   function quietDrive(dt) {
     const busy = !G.me.car || clock || shown.heat || now || goal?.left > 0 || html.classList.contains('talking') || map.peeking || $('g-combo').querySelector(':scope>:not([hidden])') || $('g-meters').childElementCount || [...stayed.values()].some(s => s > 0);
     if (busy) wake(); else if ((calm += dt) > 6) html.classList.add('calm');

@@ -62,7 +62,7 @@ const params=new URLSearchParams(location.search);
 const one=NEW_CITY;
 const quality=params.get('q');
 const mobile=quality==='low'||(quality!=='high'&&
-  (matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1&&innerWidth<1024));
+  (matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1&&(innerWidth<1024||/Mac/.test(navigator.platform))));
 const helper=new URLSearchParams(location.search).get('helper')==='off'?null:createHelper(mobile);
 const closeUp=racing=>mobile&&helper?.ready()?racing?2.9:1.6:racing?mobile?1.9:1.6:1;
 // Local metres, yaw clockwise from -Z, positive pitch looks up.

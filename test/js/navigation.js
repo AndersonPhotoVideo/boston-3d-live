@@ -51,7 +51,8 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
   let rolled=0;canvas.onwheel=e=>{if(s.overview){e.preventDefault();zoom(Math.exp(e.deltaY*.001));}else if(playing()&&e.timeStamp-rolled>220){rolled=e.timeStamp;key('KeyT',1);key('KeyT',0);}};
   canvas.onpointerdown=e=>{
     close();if(locked())return;
-    canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e);
+    canvas.setPointerCapture(e.pointerId);
+    const side=nearest(e);if(side)side.grip(e);else pointers.set(e.pointerId,e);
     if(e.pointerType==='mouse'&&e.button===0)grab(e);
     tap=e.pointerType!=='mouse'&&document.body.classList.contains('clean')?{id:e.pointerId,x:e.x,y:e.y,t:e.timeStamp}:null;
   };
@@ -60,9 +61,10 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
     if(tap?.id===e.pointerId&&e.timeStamp-tap.t<350&&Math.hypot(e.x-tap.x,e.y-tap.y)<12)document.body.classList.remove('clean');
     tap=null;
   };
-  canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
+  canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);move.free(e);look.free(e);};
   canvas.onpointermove=e=>{
-    const p=pointers.get(e.pointerId);if(!p||e.pointerType==='mouse'&&playing())return;
+    if(move.pull(e)||look.pull(e))return;
+    const p=pointers.get(e.pointerId);if(!p||e.pointerType==='mouse'&&playing()||nearest(e))return;
     pointers.set(e.pointerId,e);
     if(s.overview&&pointers.size===2){
       for(const o of pointers.values())if(o!==e)zoom(Math.hypot(o.x-p.x,o.y-p.y)/Math.max(1,Math.hypot(o.x-e.x,o.y-e.y)));
@@ -74,20 +76,31 @@ export function installControls(s,canvas,reset,view,{fly,drive}){
   };
   // A thumbstick: x right and y up from -1 to 1, rim from 0 to 1 when pushed to the edge (hurry).
   function thumb(id){
-    const el=$(id), t={x:0,y:0,rim:0,stop}; let finger=null;
-    function stop(){finger=null;t.x=t.y=t.rim=0;el.firstElementChild.style.transform='';el.classList.remove('run');}
-    el.onpointermove=e=>{
-      if(finger!==e.pointerId)return;
-      const b=el.getBoundingClientRect(),x=e.clientX-b.left-b.width*.5,y=e.clientY-b.top-b.height*.5;
-      const h=Math.hypot(x,y),d=Math.max(32,h);t.x=x/d;t.y=-y/d;
-      t.rim=clamp((h/(b.width*.5)-.78)/.22,0,1);el.classList.toggle('run',t.rim>.5);
+    const el=$(id), t={x:0,y:0,rim:0,stop,grip,pull,free,box:()=>el.getBoundingClientRect()}; let finger=null,ox=0,oy=0,half=53;
+    function stop(){finger=null;t.x=t.y=t.rim=0;el.firstElementChild.style.transform='';el.classList.remove('run','held');}
+    function pull(e){
+      if(finger!==e.pointerId)return false;
+      const x=e.clientX-ox,y=e.clientY-oy,h=Math.hypot(x,y),d=Math.max(32,h);t.x=x/d;t.y=-y/d;
+      t.rim=clamp((h/half-.78)/.22,0,1);el.classList.toggle('run',t.rim>.5);
       el.firstElementChild.style.transform='translate('+t.x*30+'px,'+(-t.y*30)+'px)';
-    };
-    el.onpointerdown=e=>{close();finger=e.pointerId;el.setPointerCapture(finger);el.onpointermove(e);};
-    el.onlostpointercapture=e=>{if(finger===e.pointerId)stop();};
+      return true;
+    }
+    function grip(e){
+      const b=t.box(),x=b.left+b.width*.5,y=b.top+b.height*.5,far=Math.hypot(e.clientX-x,e.clientY-y)>b.width*.5;
+      finger=e.pointerId;half=b.width*.5;ox=far?e.clientX:x;oy=far?e.clientY:y;el.classList.add('held');pull(e);
+    }
+    function free(e){if(finger===e.pointerId)stop();}
+    el.onpointermove=pull;
+    el.onpointerdown=e=>{close();el.setPointerCapture(e.pointerId);grip(e);};
+    el.onlostpointercapture=free;
     return t;
   }
   const move=thumb('stick'), look=thumb('look');   // left thumb, right thumb
+  function nearest(e){
+    if(e.pointerType==='mouse'||s.overview||s.drive)return null;
+    const a=move.box(),b=look.box(),off=r=>r.width?Math.abs(e.clientX-r.left-r.width*.5):Infinity;
+    return a.width||b.width?off(a)<off(b)?move:look:null;
+  }
   // The right stick turns for as long as it is held: gentle near the middle for aiming, quick at the rim.
   function turnView(dt){
     const h=Math.hypot(look.x,look.y),r=h<.1?0:((h-.1)/.9)**1.5/h*(1+.8*look.rim),k=1-Math.exp(-dt*16);

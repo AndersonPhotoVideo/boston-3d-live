@@ -26,7 +26,7 @@ const knob = (name, fallback, lo, hi) => {
 };
 // Same phone test as walk.js, so the lighter path stays in step.
 const PHONE = typeof matchMedia === 'undefined' ? false : QUERY.get('q') === 'low' ||
-  (QUERY.get('q') !== 'high' && (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1 && innerWidth < 1024));
+  (QUERY.get('q') !== 'high' && (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1 && (innerWidth < 1024 || /Mac/.test(navigator.platform))));
 const RELIEF = knob('relief', 1, 0, 4);
 export const TUNING = {
   reliefBrick: knob('reliefBrick', RELIEF, 0, 4), reliefStone: knob('reliefStone', RELIEF, 0, 4),
