@@ -4,6 +4,7 @@ import { icon, known, paths } from './ui-icons.js';
 const { sin, cos, min, max, hypot, abs, floor, ceil, PI, atan2 } = Math;
 const INK = '#17120f', LAND = '#dfdccf', WATER = '#5fb0dc', PARK = '#a8cf84', KERB = '#aaa594', STREET = '#ffffff', MAIN = '#ffcd45', ALLEY = '#f0ede3', LINE = '#e8391d';
 const CELL = 200, TILE = 768, TPM = 1.2;
+const KINDS = { museum: ['museum', '#74489c', 'Museums and libraries'], sport: ['sport', '#b3261c', 'Sports'], school: ['school', '#8a5520', 'Schools'], history: ['bell', '#7b3f2a', 'History'], civic: ['civic', '#3c5878', 'City and courts'], tower: ['tower', '#2b6c8c', 'Towers'], park: ['tree', '#2f7536', 'Parks'], church: ['church', '#56606e', 'Churches'], stage: ['stage', '#9c2f6c', 'Theaters and music'], sight: ['camera', '#b9500f', 'Sights'], bridge: ['bridge', '#3d6674', 'Bridges'], boat: ['boat', '#14667a', 'Ships and piers'], train: ['train', '#1f4f9a', 'Trains and buses'], shop: ['bag', '#a8600c', 'Shopping'], hospital: ['hospital', '#c0304f', 'Hospitals'] };
 const AREAS = { backbay: 'Back Bay', civic: 'Downtown', zakim: 'West End', beacon: 'Beacon Hill', common: 'The Common', southend: 'South End', dorchester: 'Dorchester', seaport: 'Seaport', chinatown: 'Chinatown', kendall: 'Kendall', fenway: 'Fenway', eastcambridge: 'East Cambridge', charlestown: 'Charlestown', northend: 'North End', northeastern: 'Northeastern', cambridgeport: 'Cambridgeport' };
 
 export function createMap(G, ui) {
@@ -14,6 +15,7 @@ export function createMap(G, ui) {
   box.id = 'g-mini'; box.append(canvas, more, tools, street); more.textContent = '+'; street.className = 'street soft out';
   canvas.setAttribute('role', 'button'); canvas.setAttribute('aria-label', 'Bigger map');
   let data = null, view = null, tick = 0, slow = 0, reach = 95;
+  const places = [], spots = new Map();
 
   const into = (e, s, k = G.key) => { const m = MAPS[k], c = cos(m.angle), n = sin(m.angle); e = (e - m.e) / m.k; s -= m.s; return [c * e - n * s, n * e + c * s]; };
   const flat = spot => out(MAPS[spot.k], spot.x, spot.z);
@@ -49,6 +51,16 @@ export function createMap(G, ui) {
     data = { n, m, E, S, A, B, W, kind, flags, name, L, deg, arms, cells, names: raw.names, water: raw.water.map(shape), isles: raw.isles.map(shape), parks: raw.parks.map(shape), far };
     tile.e = 1e9; stale = true; if (target) plan();
   }
+  async function name() {
+    const r = await fetch(new URL('../../data/map-places.json', import.meta.url)); if (!r.ok) throw Error('places ' + r.status);
+    for (const [id, label, kind, tier, e, s, x, z, sub, ...rings] of await r.json()) {
+      const [sign, colour] = KINDS[kind], p = { id: 'lm:' + id, label, kind, tier, e, s, sub, icon: sign, colour, spot: { k: 'common', x, z }, shape: null, b: null };
+      if (rings.length) { p.shape = new Path2D(); p.b = [1e9, 1e9, -1e9, -1e9]; for (const r of rings) { for (let i = 0; i < r.length; i += 2) { p.shape[i ? 'lineTo' : 'moveTo'](r[i], r[i + 1]); p.b[0] = min(p.b[0], r[i]); p.b[1] = min(p.b[1], r[i + 1]); p.b[2] = max(p.b[2], r[i]); p.b[3] = max(p.b[3], r[i + 1]); } p.shape.closePath(); } }
+      const w = label.split(' '); p.rows = [label]; if (label.length > 13 && w.length > 1) { let cut = 1, gap = 99; for (let i = 1; i < w.length; i++) { const d = abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length); if (d < gap) { gap = d; cut = i; } } p.rows = [w.slice(0, cut).join(' '), w.slice(cut).join(' ')]; }
+      places.push(p); spots.set(p.id, p);
+    }
+    places.sort((a, b) => a.tier - b.tier); stale = true;
+  }
   function lines(c) {
     if (c.p) return c.p;
     const p = c.p = [new Path2D(), new Path2D(), new Path2D()], { A, B, E, S, kind } = data;
@@ -82,6 +94,41 @@ export function createMap(G, ui) {
   }
 
   const stamps = new Map();
+  function badge(p) {
+    let c = stamps.get(p.kind); if (c) return c;
+    c = document.createElement('canvas'); c.width = c.height = 72; stamps.set(p.kind, c);
+    const g = c.getContext('2d'); g.beginPath(); g.roundRect(5, 5, 62, 62, 17); g.fillStyle = p.colour; g.fill(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke();
+    const img = new Image(); img.onload = () => { g.drawImage(img, 14, 14, 44, 44); stale = true; };
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" color="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${paths[p.icon]}</svg>`);
+    return c;
+  }
+  const NUDGE = [[0, 0], [0, -14], [0, 14], [-14, 0], [14, 0], [0, -26], [0, 26], [-26, 0], [26, 0], [-20, -20], [20, -20], [-20, 20], [20, 20], [0, -38], [0, 38], [-38, 0], [38, 0]];
+  function layout(g, pos, w, h, rank, blocked, f = 1) {
+    const box = blocked, signs = [], clash = r => box.some(b => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1]), chosen = spots.get(picked), q0 = 12;
+    for (const p of chosen ? [chosen, ...places] : places) {
+      if (p.tier > rank && p !== chosen || p === chosen && signs.length) continue;
+      const [ox, oy] = pos(p); if (ox < -q0 || oy < -q0 || ox > w + q0 || oy > h + q0) continue;
+      const s = (p === chosen ? 38 : p.tier === 1 ? 27 : 22) * f, size = (p === chosen ? 18 : p.tier === 1 ? 16 : 14) * f, q = s / 2, room = p === chosen ? [[0, 0]] : p.tier < 3 ? NUDGE : NUDGE.slice(0, 5);
+      const way = room.find(([a, b]) => !clash([ox + a * f - q, oy + b * f - q, ox + a * f + q, oy + b * f + q])) || (p === chosen ? [0, 0] : null); if (!way) continue;
+      const x = ox + way[0] * f, y = oy + way[1] * f, mid = [x - q, y - q, x + q, y + q];
+      g.font = size + 'px "G Hub", sans-serif'; const wide = p['w' + size] ||= max(...p.rows.map(t => g.measureText(t).width)), high = p.rows.length * size * .95;
+      const at = [[x - wide / 2, y + q + 1, 0], [x + q + 3, y - high / 2, -1], [x - q - 3 - wide, y - high / 2, 1], [x - wide / 2, y - q - 1 - high, 0]].map(([a, b, side]) => [a - 2, b, a + wide + 2, b + high + 1, side]).find(r => r[0] > 0 && r[2] < w && !clash(r));
+      box.push(mid); if (at) box.push(at); signs.push({ p, x, y, s, size, at });
+    }
+    return signs;
+  }
+  function post(g, signs) {
+    g.lineJoin = 'round'; g.textBaseline = 'middle';
+    for (const { p, x, y, s } of signs) g.drawImage(badge(p), x - s / 2, y - s / 2, s, s);
+    for (const { p, size, at } of signs) if (at) {
+      g.font = size + 'px "G Hub", sans-serif'; g.textAlign = at[4] ? at[4] < 0 ? 'left' : 'right' : 'center'; const x = at[4] ? at[4] < 0 ? at[0] + 2 : at[2] - 2 : (at[0] + at[2]) / 2;
+      g.lineWidth = size * .32; g.strokeStyle = '#fff'; p.rows.forEach((t, i) => g.strokeText(t, x, at[1] + size * (.5 + i * .95))); g.fillStyle = p.colour; p.rows.forEach((t, i) => g.fillText(t, x, at[1] + size * (.5 + i * .95)));
+    }
+    g.textAlign = 'center';
+  }
+  function blocks(g, x0, y0, x1, y1, z) {
+    g.lineWidth = 1.6 / z; for (const p of places) if (p.shape && p.b[0] < x1 && p.b[2] > x0 && p.b[1] < y1 && p.b[3] > y0) { g.fillStyle = p.colour + (p.id === picked ? '99' : '4d'); g.fill(p.shape); g.strokeStyle = p.colour; g.stroke(p.shape); }
+  }
   function stamp(name, colour = '#e8391d') {
     const id = name + colour; let c = stamps.get(id); if (c) return c;
     c = document.createElement('canvas'); c.width = c.height = 72; stamps.set(id, c);
@@ -220,10 +267,12 @@ export function createMap(G, ui) {
     dash(g, z); g.restore();
     g.lineWidth = big ? 5 : 3.5; g.strokeStyle = INK; edge(); g.stroke();
     const c = cos(-me.h), n = sin(-me.h), put = (e, s) => { const x = (e - me.e) * z, y = (s - me.s) * z; return [x * c - y * n, x * n + y * c]; };
+    const tiny = big && reach > 700 ? 10 : 16;
+    if (big && places.length) { const signs = layout(g, p => { const [x, y] = put(p.e, p.s); return [dx + x, dx + y]; }, size, size, reach < 260 ? 3 : reach < 800 ? 2 : 1, [...marks.values()].map(m => { const [x, y] = put(m.e, m.s); const q = m.big ? 11 : tiny / 2; return [dx + x - q, dx + y - q, dx + x + q, dx + y + q]; }).concat([[dx - 12, dx - 12, dx + 12, dx + 12], [-99, -99, 5, size + 99], [size - 5, -99, size + 99, size + 99], [-99, -99, size + 99, 5], [-99, size - 5, size + 99, size + 99]]), .86); post(g, signs); }
     G.mods.law?.draw?.(g, spot => { const [x, y] = put(...flat(spot)); return [dx + x, dx + y]; }, dx, R, z);
     const [nx, ny] = [n, -c]; g.font = '13px "G Hub", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const m of [...marks.values()].sort((a, b) => a.big - b.big)) {
-      let [x, y] = put(m.e, m.s); const d = hypot(x, y), rim = R - 10, big = m.big ? 21 : 16;
+      let [x, y] = put(m.e, m.s); const d = hypot(x, y), rim = R - 10, big = m.big ? 21 : tiny;
       if (d > rim) { if (!m.big && !(goal && road && hypot(m.e - goal[0], m.s - goal[1]) < 5)) continue; const a = atan2(y, x); x = cos(a) * (R - 11); y = sin(a) * (R - 11); g.save(); g.translate(dx + cos(a) * (R + 1), dx + sin(a) * (R + 1)); g.rotate(a); g.beginPath(); g.moveTo(3, 0); g.lineTo(-6, -7); g.lineTo(-6, 7); g.closePath(); g.fillStyle = m.colour; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke(); g.restore(); }
       g.drawImage(stamp(m.icon, m.colour), dx + x - big / 2, dx + y - big / 2, big, big);
     }
@@ -243,12 +292,24 @@ export function createMap(G, ui) {
   function open(opts = {}) {
     if (sheet) return; unpeek(); locate();
     const el = document.createElement('div'); el.id = 'g-map'; el.className = 'sheet';
-    el.innerHTML = `<canvas></canvas><div class="maptop"><h2>Boston, more or less</h2><button type="button" class="round" data-a="close" aria-label="Close the map">${icon('close')}</button></div><div class="mapside"><button type="button" class="round" data-a="in" aria-label="Zoom in"><b>+</b></button><button type="button" class="round" data-a="out" aria-label="Zoom out"><b>&minus;</b></button><button type="button" class="round" data-a="me" aria-label="Find me">${icon('target')}</button></div><div class="mapcard"></div>`;
+    el.innerHTML = `<canvas></canvas><div class="maptop"><div><h2>Boston, more or less</h2><button type="button" class="mapfind" data-a="find">${icon('find')}Find a place</button></div><button type="button" class="round" data-a="close" aria-label="Close the map">${icon('close')}</button></div><div class="mapside"><button type="button" class="round" data-a="in" aria-label="Zoom in"><b>+</b></button><button type="button" class="round" data-a="out" aria-label="Zoom out"><b>&minus;</b></button><button type="button" class="round" data-a="me" aria-label="Find me">${icon('target')}</button></div><div class="mapcard"></div><div class="finder" hidden><form><input type="search" placeholder="Fenway, MIT, pastry..." aria-label="Find a place" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="button" class="round" data-a="shut" aria-label="Back to the map">${icon('close')}</button></form><div class="finds"></div></div>`;
+    const finder = el.querySelector('.finder'), ask = finder.querySelector('input'), finds = finder.querySelector('.finds'), plain = t => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '');
+    const show = p => { ask.blur(); finder.hidden = true; picked = p.id; const z = max(.5, min(1.1, cam.z)); cam.e = p.e; cam.s = p.s; cam.z = z; route(p.spot, !p.big); tell(); };
+    function search() {
+      const q = plain(ask.value).trim(), all = [...places, ...[...marks.values()].filter(m => m.label)], row = p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'find'; b.innerHTML = `<i style="background:${p.colour}">${icon(p.icon)}</i><span><b></b><small></small></span><em>${miles(hypot(p.e - me.e, p.s - me.s))}</em>`; b.querySelector('b').textContent = p.label; b.querySelector('small').textContent = p.sub || ''; b.onclick = () => { ui.tick(); show(p); }; return b; };
+      finds.textContent = ''; finds.scrollTop = 0;
+      if (q) { const words = q.split(/\s+/), hits = all.map(p => { const n = plain(p.label), t = n + ' ' + plain(p.sub || '') + ' ' + (KINDS[p.kind]?.[2] || '').toLowerCase(); return words.every(w => t.includes(w)) ? [p, n.startsWith(q) ? 0 : n.includes(q) ? 1 : 2] : null; }).filter(Boolean).sort((a, b) => a[1] - b[1] || (a[0].tier || 4) - (b[0].tier || 4)); if (hits.length) finds.append(...hits.map(h => row(h[0]))); else finds.innerHTML = '<p>Nothing by that name. Try a shorter word.</p>'; return; }
+      const head = t => { const h = document.createElement('h3'); h.textContent = t; return h; }, by = (a, b) => a.label.localeCompare(b.label);
+      finds.append(head('The big ones'), ...places.filter(p => p.tier === 1).sort(by).map(row));
+      for (const [k, [, , title]] of Object.entries(KINDS)) { const l = places.filter(p => p.tier > 1 && p.kind === k).sort(by); if (l.length) finds.append(head(title), ...l.map(row)); }
+      const rest = all.filter(p => !p.kind); if (rest.length) finds.append(head('Jobs and local spots'), ...rest.sort(by).map(row));
+    }
     const c = el.querySelector('canvas'), card = el.querySelector('.mapcard'), fingers = new Map(); let down = null, spread = 0;
-    sheet = { el, c, card }; cam.e = opts.spot ? flat(opts.spot)[0] : me.e; cam.s = opts.spot ? flat(opts.spot)[1] : me.s; cam.z = opts.zoom || .42; picked = null; stale = true;
+    sheet = { el, c, card, signs: [] }; cam.e = opts.spot ? flat(opts.spot)[0] : me.e; cam.s = opts.spot ? flat(opts.spot)[1] : me.s; cam.z = opts.zoom || .42; picked = null; stale = true;
     const zoom = (k, x = innerWidth / 2, y = innerHeight / 2) => { const z = max(min(innerWidth, innerHeight) / 8200, min(3, cam.z * k)), dx = (x - innerWidth / 2), dy = (y - innerHeight / 2); cam.e += dx / cam.z - dx / z; cam.s += dy / cam.z - dy / z; cam.z = z; bound(); };
     const bound = () => { cam.e = max(-3700, min(3400, cam.e)); cam.s = max(-3300, min(5600, cam.s)); stale = true; };
-    el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { ui.tick(); const a = b.dataset.a; if (a === 'close') close(); else if (a === 'me') { cam.e = me.e; cam.s = me.s; cam.z = max(cam.z, .8); stale = true; } else zoom(a === 'in' ? 1.6 : 1 / 1.6); });
+    el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { ui.tick(); const a = b.dataset.a; if (a === 'close') close(); else if (a === 'find') { finder.hidden = false; ask.value = ''; locate(); search(); if (!ui.touch) ask.focus(); } else if (a === 'shut') finder.hidden = true; else if (a === 'me') { cam.e = me.e; cam.s = me.s; cam.z = max(cam.z, .8); stale = true; } else zoom(a === 'in' ? 1.6 : 1 / 1.6); });
+    ask.oninput = search; finder.querySelector('form').onsubmit = e => { e.preventDefault(); if (ask.value.trim()) finds.querySelector('button')?.click(); };
     c.onpointerdown = e => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) down = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 }; else down = null; spread = 0; };
     c.onpointermove = e => {
       const p = fingers.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -258,11 +319,12 @@ export function createMap(G, ui) {
     };
     c.onpointerup = c.onpointercancel = e => { fingers.delete(e.pointerId); spread = 0; if (e.type === 'pointerup' && down && down.far < 12 && performance.now() - down.t < 500) tapped(e.clientX, e.clientY); down = null; };
     c.onwheel = e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0014), e.clientX, e.clientY); };
-    ui.layer(el, { name: 'map', close, back: true }); tell();
+    ui.layer(el, { name: 'map', close: () => { if (finder.hidden) close(); else finder.hidden = true; }, back: true }); tell();
   }
   function tapped(x, y) {
     const e = cam.e + (x - innerWidth / 2) / cam.z, s = cam.s + (y - innerHeight / 2) / cam.z; let hit = null, bd = 26;
     for (const m of marks.values()) { const d = hypot(m.e - e, m.s - s) * cam.z; if (d < bd) { bd = d; hit = m; } }
+    if (!hit) for (const { p, x: px, y: py, s: q, at } of sheet.signs) { const d = hypot(px - x, py - y); if (d < bd && d < q / 2 + 8 || at && x > at[0] && x < at[2] && y > at[1] && y < at[3]) { hit = p; bd = d; } }
     ui.tick();
     if (hit) { picked = hit.id; route(hit.spot, !hit.big); tell(); return; }
     const at = data && nearest(e, s, null, 120 / Math.min(1, cam.z)), spot = at && spotAt(at.e, at.s);
@@ -270,8 +332,8 @@ export function createMap(G, ui) {
     picked = null; route(spot, true); tell();
   }
   function tell() {
-    if (!sheet) return; const m = picked && marks.get(picked) || goal && target && [...marks.values()].find(o => hypot(o.e - goal[0], o.s - goal[1]) < 6), { card } = sheet;
-    if (!target) { card.innerHTML = '<p>Tap a street or a marker and we\'ll find you a way there.</p>'; return; }
+    if (!sheet) return; const m = picked && (marks.get(picked) || spots.get(picked)) || goal && target && [...marks.values()].find(o => hypot(o.e - goal[0], o.s - goal[1]) < 6), { card } = sheet;
+    if (!target) { card.innerHTML = '<p>Tap a place or a street and we\'ll find you a way there.</p>'; return; }
     const at = data && nearest(...flat(target)), name = m?.label || at && data.names[data.name[at.i]] || 'That spot right there', far = road ? miles(road.run.at(-1) - road.at) : '';
     card.innerHTML = `<div><strong></strong><span>${far}${m?.sub ? ' · ' : ''}</span></div><button type="button" class="btn small" data-c>Clear</button><button type="button" class="btn small go" data-g>Go</button>`;
     card.querySelector('strong').textContent = name; if (m?.sub) card.querySelector('span').append(m.sub);
@@ -283,20 +345,38 @@ export function createMap(G, ui) {
     const { c } = sheet, w = innerWidth, h = innerHeight, d = min(2, devicePixelRatio || 1), g = c.getContext('2d'); if (c.width !== round(w * d) || c.height !== round(h * d)) { c.width = round(w * d); c.height = round(h * d); }
     const z = cam.z, x0 = cam.e - w / 2 / z, y0 = cam.s - h / 2 / z, x1 = x0 + w / z, y1 = y0 + h / z, X = e => (e - x0) * z, Y = s => (s - y0) * z;
     g.setTransform(d * z, 0, 0, d * z, -x0 * z * d, -y0 * z * d);
-    if (!data) { g.fillStyle = LAND; g.fillRect(x0, y0, x1 - x0, y1 - y0); } else paper(g, x0, y0, x1, y1, z, 2);
+    if (!data) { g.fillStyle = LAND; g.fillRect(x0, y0, x1 - x0, y1 - y0); } else { paper(g, x0, y0, x1, y1, z, 2); if (z > .15) blocks(g, x0, y0, x1, y1, z); }
     dash(g, z * 1.0); g.setTransform(d, 0, 0, d, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const areas = [], named = (r, k) => { for (const [id, n] of Object.entries(AREAS)) { const m = MAPS[id], x = X(m.e), y = Y(m.s), f = max(15, min(26, z * 46)); g.font = f + 'px "G Sign", serif'; const q = g.measureText(n).width / 2 + 3, b = [x - q, y - f * .6, x + q, y + f * .6]; if (r.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue; areas.push([n, x, y, f]); k.push(b); } };
+    const solid = [[X(me.e) - 15, Y(me.s) - 15, X(me.e) + 15, Y(me.s) + 15]];
+    const far = z < .2 ? 17 : 28, pins = [...marks.values()].sort((a, b) => (b.id === picked) - (a.id === picked) || b.big - a.big), tags = new Map(), wide = m => m.id === picked ? 22 : m.big ? 18 : far / 2;
+    for (const m of pins) { const s = wide(m), x = X(m.e), y = Y(m.s); solid.push([x - s, y - s, x + s, y + s, m.id]); }
+    g.font = '16px "G Hub", sans-serif';
+    for (const m of pins) if (m.label && (z > .3 || m.big || m.id === picked)) {
+      const s = wide(m), x = X(m.e), y = Y(m.s), q = g.measureText(m.label).width / 2, spots = [[x, y + s + 9], [x + s + q + 4, y], [x - s - q - 4, y], [x, y - s - 9]].map(([a, b]) => [a - q, b - 8, a + q, b + 9]);
+      const at = spots.find(r => !solid.some(b => b[4] !== m.id && r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1])) || (m.big || m.id === picked ? spots[0] : null);
+      if (at) { solid.push(at); tags.set(m, [(at[0] + at[2]) / 2, at[1] + 8]); }
+    }
+    for (const o of sheet.el.querySelectorAll('.maptop h2,.maptop button,.mapside,.mapcard')) { const r = o.getBoundingClientRect(); solid.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]); }
+    if (z < .13) named(solid, solid);
+    const signs = sheet.signs = layout(g, p => [X(p.e), Y(p.s)], w, h, z < .2 ? 1 : z < .6 ? 2 : 3, solid, z < .2 ? .88 : 1);
+    if (z >= .13 && z <= .55) named(solid, solid);
     if (data && z > .55) {
       const taken = [], best = new Map(), { A, B, E, S, L, name } = data;
       for (let x = floor(x0 / CELL); x <= floor(x1 / CELL); x++) for (let y = floor(y0 / CELL); y <= floor(y1 / CELL); y++) for (const i of data.cells.get(x * 4096 + y)?.edges || []) { const n = name[i], b = best.get(n); if (data.names[n] && (!b || L[i] > L[b])) { const ex = (E[A[i]] + E[B[i]]) / 2, sy = (S[A[i]] + S[B[i]]) / 2; if (ex > x0 && ex < x1 && sy > y0 && sy < y1) best.set(n, i); } }
       g.font = '14px "G Hub", sans-serif'; g.lineWidth = 4;
       for (const [n, i] of [...best].sort((a, b) => data.kind[b[1]] - data.kind[a[1]] || L[b[1]] - L[a[1]])) {
         const text = data.names[n], px = X((E[A[i]] + E[B[i]]) / 2), py = Y((S[A[i]] + S[B[i]]) / 2), r = g.measureText(text).width / 2 + 8;
-        if (taken.some(t => hypot(t[0] - px, t[1] - py) < (t[2] + r) * .8)) continue; taken.push([px, py, r]); if (taken.length > 42) break;
-        let a = atan2(S[B[i]] - S[A[i]], E[B[i]] - E[A[i]]); if (a > PI / 2) a -= PI; if (a < -PI / 2) a += PI;
+        let a = atan2(S[B[i]] - S[A[i]], E[B[i]] - E[A[i]]); const rx = abs(cos(a)) * r + 6, ry = abs(sin(a)) * r + 6;
+        if (taken.some(t => hypot(t[0] - px, t[1] - py) < (t[2] + r) * .8) || solid.some(o => px - rx < o[2] && px + rx > o[0] && py - ry < o[3] && py + ry > o[1])) continue; taken.push([px, py, r]); if (taken.length > 42) break;
+        if (a > PI / 2) a -= PI; if (a < -PI / 2) a += PI;
         g.save(); g.translate(px, py); g.rotate(a); g.strokeStyle = '#fff'; g.strokeText(text, 0, 1); g.fillStyle = INK; g.fillText(text, 0, 1); g.restore();
       }
-    } else for (const [k, n] of Object.entries(AREAS)) { const m = MAPS[k], x = X(m.e), y = Y(m.s); if ([me, ...marks.values()].some(o => abs(X(o.e) - x) < 62 && abs(Y(o.s) - y) < 34)) continue; const f = max(15, min(26, z * 46)); g.font = f + 'px "G Sign", serif'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(n, x, y); g.fillStyle = '#0d3b2c'; g.fillText(n, x, y); }
-    for (const m of [...marks.values()].sort((a, b) => a.big - b.big)) { const s = m.id === picked ? 44 : m.big ? 36 : 28, x = X(m.e), y = Y(m.s); g.drawImage(stamp(m.icon, m.colour), x - s / 2, y - s / 2, s, s); if (m.label && (z > .3 || m.big || m.id === picked)) { g.font = '16px "G Hub", sans-serif'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(m.label, x, y + s / 2 + 9); g.fillStyle = INK; g.fillText(m.label, x, y + s / 2 + 9); } }
+    }
+    for (const [n, x, y, f] of areas) { g.font = f + 'px "G Sign", serif'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(n, x, y); g.fillStyle = '#0d3b2c'; g.fillText(n, x, y); }
+    post(g, signs);
+    for (const m of [...marks.values()].sort((a, b) => a.big - b.big)) { const s = wide(m) * 2; g.drawImage(stamp(m.icon, m.colour), X(m.e) - s / 2, Y(m.s) - s / 2, s, s); }
+    g.font = '16px "G Hub", sans-serif'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.fillStyle = INK; for (const [m, [x, y]] of tags) { g.strokeText(m.label, x, y); g.fillText(m.label, x, y); }
     if (goal && target && !picked) g.drawImage(stamp('flag', LINE), X(goal[0]) - 17, Y(goal[1]) - 17, 34, 34);
     hero(g, X(me.e), Y(me.s), me.h, 1.7);
   }
@@ -317,7 +397,7 @@ export function createMap(G, ui) {
   tools.addEventListener('click', e => { const p = e.target.closest('button')?.dataset.p; if (!p) return; ui.tick(); if (p === 'full') { unpeek(); open(); } else zoomBy(p === 'in' ? 1 / 1.6 : 1.6); });
   let beat = 0, shownPins = true;
   return {
-    miles, el: box, mark, route: spot => route(spot), open, close, unpeek, step() { if (peek) { unpeek(); open(); } else openPeek(); }, ahead: d => road && !road.direct && road.off < 30 && G.me.car ? pointAt(min(road.at + d, road.run.at(-1) - .1)).slice(0, 2) : null, get rest() { return road ? max(0, road.run.at(-1) - road.at - .1) : 0; }, get peeking() { return !!peek; }, get bearing() { return goal ? atan2(goal[0] - me.e, me.s - goal[1]) - me.h : null; }, get target() { return target; }, get left() { return road ? max(0, road.run.at(-1) - road.at) : null; }, marks, spotAt, stamp, get ready() { return !!data; }, get road() { return road; }, load, cam, redraw() { stale = true; },
+    miles, el: box, mark, route: spot => route(spot), open, close, unpeek, step() { if (peek) { unpeek(); open(); } else openPeek(); }, ahead: d => road && !road.direct && road.off < 30 && G.me.car ? pointAt(min(road.at + d, road.run.at(-1) - .1)).slice(0, 2) : null, get rest() { return road ? max(0, road.run.at(-1) - road.at - .1) : 0; }, get peeking() { return !!peek; }, get bearing() { return goal ? atan2(goal[0] - me.e, me.s - goal[1]) - me.h : null; }, get target() { return target; }, get left() { return road ? max(0, road.run.at(-1) - road.at) : null; }, marks, spotAt, stamp, get ready() { return !!data; }, get road() { return road; }, places, load: async () => { name().catch(e => console.warn('map places', e)); await load(); }, cam, redraw() { stale = true; },
     update(dt, paused) {
       if (sheet) { big(); return; }
       if ((ui.screen === 'play') !== shownPins) { shownPins = !shownPins; for (const m of marks.values()) if (m.body) m.body.visible = shownPins; if (!shownPins) arrows.clear(); }

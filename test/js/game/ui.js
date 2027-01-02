@@ -226,7 +226,8 @@ export function create(G) {
     if (!html.classList.contains('game') || e.metaKey || e.altKey || e.ctrlKey || !e.isTrusted) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); }, top = layers.at(-1);
     if (top) {
-      if (e.target.tagName === 'INPUT' && e.code.startsWith('Arrow')) { e.stopImmediatePropagation(); return; }
+      if (e.target.type === 'search' && !['Escape', 'ArrowDown', 'ArrowUp'].includes(e.code)) { e.stopImmediatePropagation(); return; }
+      if (e.target.tagName === 'INPUT' && e.target.type !== 'search' && e.code.startsWith('Arrow')) { e.stopImmediatePropagation(); return; }
       if (e.code === 'Escape' || e.code === 'Backspace' || top.name === 'map' && e.code === 'KeyM' || top.name === 'phone' && (e.code === 'Tab' || e.code === 'KeyI') || top.name === 'pause' && e.code === 'KeyP') { stop(); if (!e.repeat && top.close) { tick(); (top.back1 || top.close)(); } return; }
       const list = [...top.el.querySelectorAll('button:not([disabled]),input')].filter(b => b.offsetParent), at = list.indexOf(document.activeElement);
       const go = { ArrowDown: 1, ArrowRight: 1, KeyS: 1, KeyD: 1, ArrowUp: -1, ArrowLeft: -1, KeyW: -1, KeyA: -1 }[e.code];
