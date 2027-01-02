@@ -1,4 +1,5 @@
 import { TALK } from './corner-folk-lines.js';
+import { CORNER } from './talk-cast.js';
 import { LOOKS } from './corner-folk-wear.js';
 import { createSets } from './corner-folk-sets.js';
 import { FIT } from './corner-folk-acts.js';
@@ -27,14 +28,14 @@ export function create(G) {
   let sets = null, beat = 0, live = 0, shots = 0, stars = 0; const talk = () => G.mods.talk, cast = () => G.mods.cast;
 
   function line(f, kind) {
-    const name = f.id + kind, text = f.talk[kind]; let b = bags.get(name); if (!b) bags.set(name, b = { order: [], past: [] });
-    if (!b.order.length) { const first = kind === 'pass' && !kept.met[f.id]; b.order = first ? building(text.length) : shuffled(text.length); if (kind === 'pass') kept.met[f.id] = 1; const old = b.past.slice(-min(5, text.length >> 1)); while (old.includes(b.order[0])) b.order.push(b.order.shift()); }
+    const all = f.talk[kind], said = talk().voice?.allowed() ? all.filter(t => CORNER[f.id].has(t)) : [], text = said.length > 1 ? said : [...said, ...all.filter(t => !said.includes(t))], name = f.id + kind + said.length; let b = bags.get(name); if (!b) bags.set(name, b = { order: [], past: [] });
+    if (!b.order.length) { const first = kind === 'pass' && !kept.met[f.id]; b.order = first ? building(text.length) : shuffled(text.length); if (said.length === 1) b.order.unshift(b.order.splice(b.order.indexOf(0), 1)[0]); if (kind === 'pass') kept.met[f.id] = 1; const old = b.past.slice(-min(5, text.length >> 1)); while (old.includes(b.order[0])) b.order.push(b.order.shift()); }
     return { i: b.order[0], text: text[b.order[0]], take() { b.past.push(b.order.shift()); if (b.past.length > 20) b.past.shift(); } };
   }
   function speak(f, kind) {
     const t = talk(), a = f.actor; if (!t || !a || a.down || a.body || a.hidden || t.quiet?.()) return false; const n = t.now; if (n && n.rank > 3 && n.tag !== 'corner') return false;
-    const q = line(f, kind), key = `corner:${f.id}:${kind}:${q.i}`, who = { o: { id: f.id }, cls: '', at: p => { p.x = a.x; p.z = a.z; p.y = a.y + (a.sit > .5 ? a.height * .53 + a.seat : a.height) * (a.body ? .5 : 1) + .14; }, there: () => !a.freed };
-    if (!t.start({ key, tag: 'corner', turns: [{ cls: '', text: q.text, clip: null, voice: '' }] }, [who], { why: 'corner ' + kind, near: true, always: true })) return false;
+    const q = line(f, kind), voiced = CORNER[f.id].get(q.text), key = `corner:${f.id}:${kind}:${f.talk[kind].indexOf(q.text)}`, who = { o: { id: f.id }, cls: '', at: p => { p.x = a.x; p.z = a.z; p.y = a.y + (a.sit > .5 ? a.height * .53 + a.seat : a.height) * (a.body ? .5 : 1) + .14; }, there: () => !a.freed };
+    if (!t.start({ key, tag: 'corner', turns: [{ cls: '', text: q.text, clip: voiced?.clip || null, voice: f.id, cues: voiced?.cues }] }, [who], { why: 'corner ' + kind, near: true, always: true })) return false;
     q.take(); f.key = key; f.next = G.time + 11; f.due = ''; if (f.say) a.play(f.say); return true;
   }
   const ask = (f, kind, rest = 5) => { if (f.hush[kind] > G.time) return; f.hush[kind] = G.time + rest; f.due = kind; f.dueTo = G.time + 2.5; };
@@ -49,7 +50,7 @@ export function create(G) {
     const a = f.actor = C.spawn('folk-' + f.id, { spot: f.at, yaw: f.yaw }), play = a.play; a.play = (name, o) => name === 'hurt' && !a.body && f.base !== 'idle' && !f.away ? (a.flinch = .001, Promise.resolve(true)) : play.call(a, name, o);
     a.hidden = true; a.fade = 0; a.toe = .12; a.telling = 0; if (f.seat) { a.seat = f.seat; a.kneeUp = 2; } a.play(f.base); f.shown = 0; f.away = false; f.key = ''; f.due = ''; f.open = f.car = true;
     a.placement = (d, o) => { const M = C.people.W?.measure(a.fig); if (!M || a.body || f.away) return; if (f.toes && a.sit > .9) FIT.toes(a, d, o, M, 1, f.toes); if (f.fit) FIT[f.fit](a, d, o, M); };
-    f.set = sets.mesh(f.id); f.set.visible = false; f.pin = G.pin(f.set, f.at, { yaw: f.yaw }); live++;
+    f.set = sets.mesh(f.id); f.set.visible = false; f.pin = G.pin(f.set, f.at, { yaw: f.yaw }); live++; talk()?.voice?.need([...CORNER[f.id].values()][0].clip);
   }
   function lower(f) { f.actor?.free(); f.pin?.free(); f.actor = f.set = f.pin = null; rings(f, false); live--; }
 

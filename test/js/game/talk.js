@@ -56,7 +56,7 @@ export function create(G) {
 
   function start(line, mouths, { why = line.tag, behind = false, near = false, always = false, from = 0 } = {}) {
     const cap = near ? cfg.bubbles && (always || !!G.mods.ui?.chatty && !document.body.classList.contains('armed')) && (G.mods.ui?.secondsLeft ?? 99) > 20 : room(line.tag); if (!cap && !heard()) return null; if (now) stop(.06); said.set(line.key, G.time);
-    now = { line, mouths, why, cap, always, behind, turn: from - 1, t: 0, bubble: null, clip: null, rank: max(line.wild ? 2 : 1, RANK[line.tag] || 1), kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: line.wild ? 1 : .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
+    now = { line, mouths, why, cap, always, behind, turn: from - 1, t: 0, bubble: null, clip: null, rank: max(line.wild ? 2 : 1, RANK[line.tag] || 1), kind: behind ? 'far' : LOUD.has(line.tag) ? 'loud' : '', rate: line.wild || line.tag === 'corner' ? 1 : .965 + random() * .07, p: { x: 0, y: 0, z: 0 } };
     for (const m of mouths) if (m.o && typeof m.o === 'object') tired.set(m.o, G.time);
     turn(); return line.key;
   }
@@ -73,7 +73,7 @@ export function create(G) {
   }
   function follow() {
     const n = now, p = n.p; n.who.at(p); const dx = p.x - G.me.x, dz = p.z - G.me.z, d = hypot(dx, dz), e = G.camera.matrixWorld.elements, k = max(1, hypot(p.x - e[12], p.z - e[14]));
-    const full = n.line.wild ? 16 : 7; hear = min(1, full / (full + max(0, d - 3))) * max(0, 1 - d / 60); sound = max(-.85, min(.85, ((p.x - e[12]) * e[0] + (p.z - e[14]) * e[2]) / k));
+    const full = n.line.wild || n.line.tag === 'corner' ? 16 : 7; hear = min(1, full / (full + max(0, d - 3))) * max(0, 1 - d / 60); sound = max(-.85, min(.85, ((p.x - e[12]) * e[0] + (p.z - e[14]) * e[2]) / k));
     n.clip?.place(hear, sound); if (n.bubble) { capped = G.time; if (d > (n.always ? 30 : 20) || !n.always && ((G.mods.ui?.heat || 0) >= 2 || document.body.classList.contains('armed'))) { bubbles.hide(n.bubble); n.bubble = null; } else bubbles.move(n.bubble, p.x, p.y, p.z); } return d;
   }
   function stop(fade = .15, done = false) {
