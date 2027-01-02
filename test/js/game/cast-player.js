@@ -23,8 +23,12 @@ export function createPlayer(G, people, beasts, fight) {
   }
   function begin(name, who, from = 0) {
     halt();    move = STRIKES[name]; act = name; body.actT = from; hitN = 0; landed = !move.hits.length; target = who || null; queued = -1; build(); fight.sound('whoosh', G.me, { vol: .5 });
-    const first = move.hits[0]?.[0] ?? move.len, start = move.apex ?? from, grab = GRABS.has(name) && target?.kind === 'person', dx = target ? target.x - G.me.x : 0, dz = target ? target.z - G.me.z : 0, d = hypot(dx, dz), face = target && d > .05 ? atan2(dx, -dz) : state.yaw, [gf, gr] = move.go, far = target && move.hits.length ? max(-.5, min(1.3, d - move.gap - gf * (first - from) / move.len)) : 0, span = max(.06, first - max(from, start < first ? start : from));
-    drive = () => { const t = body.actT, f = gf / move.len + (t <= first && t >= first - span ? far / span : 0), r = gr / move.len, w = target ? null : state.wish; return [sin(face) * f + cos(face) * r + (w ? w.x * .45 : 0), -cos(face) * f + sin(face) * r + (w ? w.z * .45 : 0)]; }; drive.face = face; state.burst = drive;
+    const first = move.hits[0]?.[0] ?? move.len, start = move.apex ?? from, grab = GRABS.has(name) && target?.kind === 'person', dx = target ? target.x - G.me.x : 0, dz = target ? target.z - G.me.z : 0, d = hypot(dx, dz), face = target && d > .05 ? atan2(dx, -dz) : state.yaw, [gf, gr] = move.go, m = move, foe = target, span = max(.06, first - max(from, start < first ? start : from));
+    const own = drive = () => {
+      const t = body.actT, next = m.hits.find(h => h[0] > t)?.[0], r = gr / m.len, w = foe ? null : state.wish; let f = gf / m.len;
+      if (foe && next !== undefined && t >= first - span && (next === first || !grab && !foe.body && !foe.down && !foe.freed)) { const x = foe.x - G.me.x, z = foe.z - G.me.z, left = max(.05, next - t), far = hypot(x, z) - m.gap; f += max(-3, min(foe.near_ && far < .6 ? .3 : 6, far / left - f)); if (far > -.2) own.face = atan2(x, -z); }
+      return [sin(own.face) * f + cos(own.face) * r + (w ? w.x * .45 : 0), -cos(own.face) * f + sin(own.face) * r + (w ? w.z * .45 : 0)];
+    }; drive.face = face; state.burst = drive;
     if (target?.mind && (grab || move.apex !== undefined)) target.mind.grabbed = grab; if (grab && target.mind && move.apex === undefined) { target.mind.hold(first + .3); target.play('dizzy'); }
     fight.safe = grab || move.apex !== undefined; idle = 0;
   }
