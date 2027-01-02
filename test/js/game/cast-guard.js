@@ -9,11 +9,11 @@ export function gap(p, q, n) {
   const x = wx + ux * s - vx * t, y = wy + uy * s - vy * t, z = wz + uz * s - vz * t, l = sqrt(x * x + y * y + z * z); n[0] = l > 1e-6 ? x / l : 0; n[1] = l > 1e-6 ? y / l : 0; n[2] = l > 1e-6 ? z / l : 1; return l - p.r - q.r;
 }
 
-export function meet(A, B, ax, az, bx, bz, out) {
+export function meet(A, B, ax, az, bx, bz, out, loose = false) {
   const n = [0, 0, 0], fx = ax - bx, fz = az - bz, fl = hypot(fx, fz); out.deep = 0; out.x = out.z = 0; out.arms.length = 0; const ox = fl > .02 ? fx / fl : 1, oz = fl > .02 ? fz / fl : 0;
   for (const p of A) for (const q of B) {
     const deep = -gap(p, q, n); if (deep < .004) continue; const soft = /^(arm|fist)/.test(p.part) && q.part.startsWith('arm'); if (/^(arm|fist)/.test(p.part) || q.part.startsWith('arm')) out.arms.push([p.part, q.part, n[0], n[1], n[2], deep]); if (soft) continue;
-    let x = n[0] * .6 + ox * .4, z = n[2] * .6 + oz * .4, l = hypot(x, z); if (l < .15 || x * ox + z * oz < 0) { x = ox; z = oz; l = 1; } x /= l; z /= l; const need = min(.4, deep / max(.45, hypot(n[0], n[2]))); if (need > out.deep) { out.deep = need; out.x = x; out.z = z; }
+    const u = loose ? 1 : .6; let x = n[0] * u + ox * (1 - u), z = n[2] * u + oz * (1 - u), l = hypot(x, z); if (l < .15 || !loose && x * ox + z * oz < 0) { x = ox; z = oz; l = 1; } x /= l; z /= l; const need = min(.4, deep / max(.45, hypot(n[0], n[2]))); if (need > out.deep) { out.deep = need; out.x = x; out.z = z; }
   }
   return out;
 }
@@ -22,6 +22,10 @@ export function createGuard(G, people, env, hull) {
   const { state } = G, hero = HERO.map(capsule), pool = [], list = [], hit = { deep: 0, x: 0, z: 0, arms: [] }, p0 = { x: 0, z: 0 }, tmp = [0, 0, 0], stats = { pairs: 0, worst: 0, touching: 0 }; env.bodies = [];
   const bound = (o, c) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of c) for (const e of [p.a, p.b]) { x0 = min(x0, e[0]); x1 = max(x1, e[0]); z0 = min(z0, e[2]); z1 = max(z1, e[2]); } o.cx = (x0 + x1) / 2; o.cz = (z0 + z1) / 2; o.cr = hypot(x1 - x0, z1 - z0) / 2 + .2; };
   const me = { a: null, caps: hero, cx: 0, cz: 0, cr: 0, kind: 'me' };
+  const was = HERO.map(() => new Float64Array(6)); let seen = -9;
+  function ahead() {
+    const fresh = G.time - seen > .1; seen = G.time; if (me.caps !== hero) return; for (let i = 0; i < hero.length; i++) { const c = hero[i], w = was[i]; for (let k = 0; k < 6; k++) { const e = k < 3 ? c.a : c.b, j = k % 3, now = e[j], go = fresh ? 0 : now - w[k]; w[k] = now; e[j] = now + max(-.14, min(.14, go)); } }
+  }
   function mine() {
     const w = G.host.walker, get = w.bone; if (w.mix > .5 && get?.('Hips')) {
       const V = mine.v ||= new G.T.Vector3(), at = (o, n) => { get(n).getWorldPosition(V); o[0] = V.x; o[1] = V.y; o[2] = V.z; };
@@ -42,16 +46,16 @@ export function createGuard(G, people, env, hull) {
   const fixed = o => o.a.sitTo > .1 || o.a.sit > .3 || o.a.mount_;
   const share = o => { const a = o.a; if (a.body) return G.host.walker.hero?.S?.play || state.burst ? .95 : .4; if (fixed(o)) return 0; if (a.mind) return 1; return min(.8, (o.kind === 'crowd' ? .5 : .1) + (a.press_ || 0) * .5); };
   function part(A, B, wa, wb, dt) {
-    meet(A.caps, B.caps, A.cx, A.cz, B.cx, B.cz, hit); stats.pairs++; if (hit.deep > stats.worst) { stats.worst = hit.deep; stats.one = A.a; stats.two = B.a; } if (hit.deep || hit.arms.length) stats.touching++;
+    const loose = A.a?.body || B.a?.body; meet(A.caps, B.caps, A.cx, A.cz, B.cx, B.cz, hit, !!loose); stats.pairs++; if (hit.deep > stats.worst) { stats.worst = hit.deep; stats.one = A.a; stats.two = B.a; } if (hit.deep || hit.arms.length) stats.touching++;
     for (const [p, q, x, y, z, deep] of hit.arms) { if (q.startsWith('arm') && B.a) give(B.a, q, -x, -y, -z, deep); if (p.startsWith('arm') && A.a) give(A.a, p, x, y, z, deep); }
-    if (hit.deep < .006) return; const loose = A.a?.body || B.a?.body, k = 1 - exp(-dt * 50), d = min((hit.deep - .004) * k, dt * (loose ? loose.phase ? 2.6 : 7 : 11)), { x, z } = hit;
+    if (hit.deep < .006) return; const k = 1 - exp(-dt * 50), d = min((hit.deep - .004) * k, dt * (loose ? loose.phase ? 4 : 11 : 11)), { x, z } = hit;
     const sum = wa + wb || 1, db = d * wb / sum, got = db > 1e-5 ? shift(B, -x * db, -z * db) : 0, rest = d - got; if (rest > 1e-5 && (wa > 0 || A.kind === 'me' && rest > d * .5)) shift(A, x * rest, z * rest);
   }
   function update(dt) {
     stats.pairs = stats.worst = stats.touching = 0; list.length = 0; env.bodies.length = 0; for (const a of people.all) if (a.yields) { let l = 0; const k = exp(-dt * 7); for (const v of [a.yield_.L, a.yield_.R]) for (let i = 0; i < 3; i++) { v[i] *= k; l += Math.abs(v[i]); } if (l < .002) a.yields = false; }
     const X = G.me.x, Z = G.me.z, Y = G.me.y, on = !G.me.car && !state.fly && !state.overview && !G.mods.cast?.ride?.on && !G.mods.cast?.player.locked; for (const a of people.all) { if (list.length > 15) break; if (a.hidden || a.freed || !a.solid || a.fade < .4 || a.indoors !== !!G.me.inside || Math.abs(a.y - Y) > 3) continue; const d = (a.x - X) ** 2 + (a.z - Z) ** 2; if (d < (a.mind || a.body ? 400 : 16)) gather(a, 'cast', people.D?.data); }
     const own = list.length, c = G.life?.people; if (on && !G.me.inside && c?.all && c.data) for (const a of c.all) { if (list.length > 23) break; if (a.on === false || !(a.row >= 0) || a.does === 'down' || a.body || Math.abs(a.x - X) > 2 || Math.abs(a.z - Z) > 2 || Math.abs(a.y - Y) > 1.5) continue; gather(a, 'crowd', c.data); }
-    if (on && list.length) { mine(); for (const o of list) if (hypot(o.cx - me.cx, o.cz - me.cz) < o.cr + me.cr) { const w = share(o), a = o.a, s = state.wish, pushing = !a.mind && !a.body && s && hypot(s.x, s.z) > .5 && (a.x - X) * s.x + (a.z - Z) * s.z > 0; a.press_ = max(0, min(3, (a.press_ || 0) + (pushing && a.near_ ? dt : -dt))); hit.deep = 0; if (!(fixed(o) && a.press_ > 2)) part(me, o, 1 - w, w, dt); a.near_ = hit.deep > 0; } for (const p of me.caps) env.bodies.push(p); }
+    if (on && list.length) { mine(); ahead(); for (const o of list) if (hypot(o.cx - me.cx, o.cz - me.cz) < o.cr + me.cr) { const w = share(o), a = o.a, s = state.wish, pushing = !a.mind && !a.body && s && hypot(s.x, s.z) > .5 && (a.x - X) * s.x + (a.z - Z) * s.z > 0; a.press_ = max(0, min(3, (a.press_ || 0) + (pushing && a.near_ ? dt : -dt))); hit.deep = 0; if (!(fixed(o) && a.press_ > 2)) part(me, o, 1 - w, w, dt); a.near_ = hit.deep > 0; } for (const p of me.caps) env.bodies.push(p); }
     for (let i = 0; i < own; i++) for (let j = i + 1; j < own; j++) { const A = list[i], B = list[j]; if (!(A.a.mind || B.a.mind || A.a.body || B.a.body) || hypot(A.cx - B.cx, A.cz - B.cz) > A.cr + B.cr) continue; const u = fixed(A) ? 0 : A.a.body ? .4 : .5, v = fixed(B) ? 0 : B.a.body ? .4 : .5; if (u + v) part(A, B, u, v, dt); }
     for (let i = 0; i < own; i++) if (!list[i].a.body) for (const p of list[i].caps) env.bodies.push(p);
   }
