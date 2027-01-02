@@ -1,7 +1,7 @@
 import { Texture, Source, RGBAFormat, UnsignedByteType, NearestFilter, LinearFilter, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x5_Format, RGBA_BPTC_Format, SRGBColorSpace } from '../vendor/three.module.min.js';
 
 const FORMAT = { a4: RGBA_ASTC_4x4_Format, a5: RGBA_ASTC_5x5_Format, b7: RGBA_BPTC_Format }, LEAST = 128 * 128, REST = 1500, OFTEN = 4, PATIENCE = 400;
-const hooks = new WeakMap(), thrift = new WeakSet(), tokens = new WeakMap(), times = new WeakMap(), jobs = new Map(), waiting = new Map(), known = new WeakMap(), made = new Map();
+const hooks = new WeakMap(), thrift = new WeakSet(), single = new WeakSet(), tokens = new WeakMap(), times = new WeakMap(), jobs = new Map(), waiting = new Map(), known = new WeakMap(), made = new Map();
 const tally = { on: '', pressed: 0, shared: 0, refused: 0, back: 0, from: 0, to: 0, freed: 0, longest: 0 };
 let worker = null, card = null, kinds = null, busy = null, serial = 0, timer = 0;
 
@@ -20,10 +20,18 @@ function empty(p) {
   if (p instanceof ImageBitmap) { tally.freed += p.width * p.height * 4; p.close(); } else if (p instanceof HTMLCanvasElement) { tally.freed += p.width * p.height * 4; p.width = p.height = 0; }
 }
 export function spare(t, mobile = true) {
+  single.add(t);
   if (!mobile) return t;
   thrift.add(t);
   if (!card) t.onUpdate = () => { t.onUpdate = null; finished(t); };
   return t;
+}
+export function discard(o) {
+  for (const m of [o.material].flat()) {
+    const own = m ? Object.values(m).filter(v => v?.isTexture && single.has(v)) : [];
+    for (const t of own) { t.dispose(); if (t.image instanceof HTMLCanvasElement) empty(t.image); }
+    if (own.length) m.dispose();
+  }
 }
 export function share(t) {
   if (!card) return t;

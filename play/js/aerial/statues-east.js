@@ -1,4 +1,4 @@
-import { SURF, rect, circle, area } from './kit.js';
+import { SURF, rect, circle, area, spare } from './kit.js';
 import { onTod } from '../night.js';
 import { lawnCuts } from '../lawns.js';
 import { MAPS, convert, within as covers } from './maps.js';
@@ -271,7 +271,7 @@ function plate(k, cx, cz, face, depth, y, w, h, lines, { ground = '#9b9992', ink
 function inlay(k, cx, cz, rot, w, d, draw, y = .05, px = 256) {
   if (k.lod > 1) return;
   const cv = document.createElement('canvas'); cv.width = px; cv.height = Math.max(16, Math.round(px * d / w)); draw(cv.getContext('2d'), cv.width, cv.height);
-  const t = new k.T.CanvasTexture(cv); t.colorSpace = k.T.SRGBColorSpace; t.anisotropy = 8;
+  const t = spare(new k.T.CanvasTexture(cv), k.mobile); t.colorSpace = k.T.SRGBColorSpace; t.anisotropy = 8;
   const m = new k.T.Mesh(new k.T.PlaneGeometry(w, d), new k.T.MeshStandardMaterial({ map: t, roughness: .7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   m.rotation.set(-Math.PI / 2, 0, -rot); m.position.set(cx, y + GR, cz); m.receiveShadow = true; k.extras.push(m);
 }
@@ -294,7 +294,7 @@ function uplight(k, key, x, z, r, h, rgb = [1, .78, .5]) {
   const c = cv.getContext('2d'), gr = c.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
-  const t = new T.CanvasTexture(cv), col = new T.Color(...rgb);
+  const t = spare(new T.CanvasTexture(cv), k.mobile), col = new T.Color(...rgb);
   const mk = () => new T.MeshBasicMaterial({ map: t, color: col, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false });
   const pool = new T.Mesh(new T.PlaneGeometry(r * 2, r * 2), mk()); pool.rotation.x = -Math.PI / 2; pool.position.set(x, GR + .03, z); pool.renderOrder = 2;
   const veil = new T.Mesh(new T.CylinderGeometry(r * .32, r * .55, h, 14, 1, true), mk()); veil.position.set(x, GR + h / 2, z); veil.renderOrder = 2;
@@ -379,7 +379,7 @@ function holocaust(k, home, world) {
     const m = new T.Mesh(geo, glass); m.name = 'holocaust-glass'; m.renderOrder = 1; m.receiveShadow = false; m.castShadow = false; k.extras.push(m);
     let etched = null;
     if (lod < 2) {
-      const t = digits(T, lod === 0 && !k.mobile ? 512 : 256);
+      const t = spare(digits(T, lod === 0 && !k.mobile ? 512 : 256), k.mobile);
       etched = new T.MeshStandardMaterial({ map: t, transparent: true, opacity: .75, roughness: .5, metalness: 0, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, emissive: new T.Color(.45, .85, .72), emissiveMap: t, emissiveIntensity: 0 });
       const e = new T.Mesh(geo, etched); e.name = 'holocaust-numbers'; e.renderOrder = 2; e.receiveShadow = false; e.castShadow = false; k.extras.push(e);
     }

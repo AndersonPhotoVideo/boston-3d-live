@@ -1,11 +1,12 @@
 (() => {
   const NOW = 'masshole.box', OLD = 'masshole.box.crashes', SHOW = 'masshole.box.show', BEAT = 'masshole.box.beat', born = Date.now(), clock = () => +((Date.now() - born) / 1000).toFixed(1), mb = n => Math.round(n / 1048576);
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-  const mem = { buf: 0, tex: 0, rb: 0, top: 0, topAt: '' }, box = { at: new Date().toISOString().slice(0, 19), closed: false, hidden: false, rows: [], notes: [], errors: [] };
+  const mem = { buf: 0, tex: 0, rb: 0, top: 0, topAt: '' }, box = { at: new Date().toISOString().slice(0, 19), closed: false, hidden: false, rows: [], far: [], notes: [], errors: [] };
   const before = read(NOW, null), crashes = read(OLD, []), fell = !!before && !before.closed && !before.hidden && before.rows?.length > 2;
   if (fell) { before.beat = read(BEAT, null); crashes.unshift(before); crashes.length = Math.min(crashes.length, 3); keep(OLD, crashes); }
 
-  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap(), small = new WeakSet(), did = { link: 0, tex: 0, buf: 0, script: 0, mb: 0 };
+  const P = window.WebGL2RenderingContext?.prototype, size = new WeakMap(), bound = new WeakMap(), small = new WeakSet(), did = { link: 0, tex: 0, buf: 0, script: 0, mb: 0, build: 0, read: 0, send: 0 };
+  let sent = 0;
   if (P) {
     const cur = g => { let m = bound.get(g); if (!m) bound.set(g, m = { el: new Map() }); return m; };
     const set = (o, n, k) => { if (!o) return; mem[k] += n - (size.get(o) || 0); size.set(o, n); const t = mem.buf + mem.tex + mem.rb; if (t > mem.top) { mem.top = t; mem.topAt = clock(); } };
@@ -32,23 +33,30 @@
     wrap('compressedTexImage2D', (m, [t, l, f, w, h]) => { const x = tex(m, t), n = w * h * packed(f); set(x, l || t > 34069 ? (size.get(x) || 0) + n : n, 'tex'); });
     wrap('generateMipmap', (m, [t]) => { const x = tex(m, t); if (small.delete(x)) set(x, (size.get(x) || 0) * 1.333, 'tex'); });
     wrap('deleteTexture', (m, [x]) => set(x, 0, 'tex'));
-    wrap('linkProgram', () => { did.link++; }); for (const n of ['texImage2D', 'texSubImage2D', 'compressedTexImage2D', 'compressedTexSubImage2D']) wrap(n, () => { did.tex++; }); wrap('bufferData', () => { did.buf++; });
+    const timed = (k, names) => { for (const n of names) { const o = P[n]; if (o) P[n] = function (...a) { const t = performance.now(); try { return o.apply(this, a); } finally { did[k] += performance.now() - t; } }; } };
+    timed('build', ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation']);
+    timed('read', ['readPixels', 'getBufferSubData', 'clientWaitSync', 'getSyncParameter', 'getError', 'finish', 'flush', 'getParameter', 'checkFramebufferStatus']);
+    timed('send', ['bufferData', 'texStorage2D', 'texImage2D', 'texSubImage2D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'generateMipmap']);
+    wrap('linkProgram', () => { did.link++; }); for (const n of ['texImage2D', 'texSubImage2D', 'compressedTexImage2D', 'compressedTexSubImage2D']) wrap(n, (m, a) => { const p = a.at(-1); did.tex++; sent += p?.byteLength ?? (p?.width * p?.height * 4 || 0); }); wrap('bufferData', (m, [, d]) => { did.buf++; sent += d?.byteLength || 0; });
     wrap('bindRenderbuffer', (m, [, r]) => { m.rb = r; });
     wrap('renderbufferStorage', (m, [, f, w, h]) => set(m.rb, w * h * wide(f), 'rb'));
     wrap('renderbufferStorageMultisample', (m, [, s, f, w, h]) => set(m.rb, w * h * wide(f) * Math.max(1, s), 'rb'));
     wrap('deleteRenderbuffer', (m, [r]) => set(r, 0, 'rb'));
   }
 
-  let frames = 0, worst = 0, last = 0, wrote = 0, soon = 0, line = null, sweeps = 0, hot = 0, step = '';
+  let frames = 0, worst = 0, last = 0, wrote = 0, soon = 0, line = null, sweeps = 0, cleaned = 0, cleanedAt = -1e9, step = '', pulse = performance.now(), stall = 0, beaten = 0, frozen = null;
   const kept = []; let watch = null, serial = 0;
   try { watch = new FinalizationRegistry(id => { const i = kept.findIndex(k => k[1] === id); if (i >= 0) mark('swept ' + kept.splice(i, 1)[0][0]); }); } catch {}
   const hold = (name, o) => { if (!watch) return; kept.push([name, ++serial]); watch.register(o, serial); };
-  const stay = () => kept.map(k => k[0].slice(0, 4)).join('+');
-  try { const dust = new FinalizationRegistry(() => { sweeps++; dust.register({ dust: 1 }, 0); }); dust.register({ dust: 1 }, 0); } catch {}
-  const beat = () => { if (performance.now() < hot) keep(BEAT, [clock(), step, mb(mem.buf + mem.tex + mem.rb), sweeps, stay()]); };
+  const aged = [], dust = window.FinalizationRegistry && new FinalizationRegistry(() => { const t = performance.now(); if (t - cleanedAt < 400) return; cleanedAt = t; sweeps++; cleaned++; if (frozen && t - stuckAt < 1500) frozen[1] += '  full clean-up'; });
+  const age = () => { if (!dust) return; const o = { at: 0 }; dust.register(o, 0); aged.push(o); if (aged.length > 12) aged.shift(); };
+  const sheets = [], create = document.createElement;
+  document.createElement = function (name, o) { const e = create.call(this, name, o); if (e instanceof HTMLCanvasElement) sheets.push(new WeakRef(e)); return e; };
+  const canvases = () => { let n = 0, k = 0; for (const r of sheets) { const c = r.deref(); if (c) { sheets[k++] = r; n += c.width * c.height * 4; } } sheets.length = k; return mb(n); };
+  const beat = () => { const t = performance.now(); stall = Math.max(stall, t - pulse); pulse = t; if (t - beaten > 450 && !document.hidden) { beaten = t; keep(BEAT, [clock(), step, mb(mem.buf + mem.tex + mem.rb), cleaned, mb(sent)]); } };
   setInterval(beat, 100);
   const save = () => { wrote = performance.now(); soon = 0; keep(NOW, box); };
-  const mark = text => { if (/^(getting|letting)/.test(text)) hot = performance.now() + 9000; step = text; box.notes.push([clock(), String(text).slice(0, 150), mb(mem.buf + mem.tex + mem.rb)]); if (box.notes.length > 60) box.notes.shift(); if (performance.now() - wrote > 250) save(); else soon ||= setTimeout(save, 260); };
+  const mark = text => { if (!/^(holding|letting frames|easing|froze)/.test(text)) step = text; box.notes.push([clock(), String(text).slice(0, 190), mb(mem.buf + mem.tex + mem.rb)]); if (box.notes.length > 60) box.notes.shift(); if (performance.now() - wrote > 250) save(); else soon ||= setTimeout(save, 260); };
   const wrong = text => { text = String(text).slice(0, 240); const l = box.errors.at(-1); if (l?.[1] === text) l[2]++; else box.errors.push([clock(), text, 1]); if (box.errors.length > 14) box.errors.shift(); mark('error'); };
   addEventListener('error', e => wrong(e.message ? `${e.message} ${(e.filename || '').split('/').pop()}:${e.lineno}` : `could not load ${(e.target?.src || e.target?.href || '').split('/').pop()}`), true);
   addEventListener('unhandledrejection', e => wrong('promise ' + (e.reason?.message || e.reason)));
@@ -60,23 +68,23 @@
   const tick = t => { requestAnimationFrame(tick); if (last) worst = Math.max(worst, t - last); last = t; if (!drawn) frames++; };
   let drawn = 0; let stuck = '', stuckAt = -1e9; const drew = t => {
     const gap = drawn ? t - drawn : 0, all = mem.buf + mem.tex + mem.rb; if (gap && !document.hidden) worst = Math.max(worst, gap);
-    if (gap > 300 && !document.hidden) { stuck = `froze ${Math.round(gap)} ms  game ${Math.round(did.script)} ms  new shaders ${did.link}  pictures ${did.tex}  meshes ${did.buf}  ${mb(all - did.mb) >= 0 ? '+' : ''}${mb(all - did.mb)} MB  ${step}`; stuckAt = t; const was = step; mark(stuck); step = was; }
-    drawn = t; frames++; did.link = did.tex = did.buf = did.script = 0; did.mb = all;
+    if (gap > 300 && !document.hidden) { stuck = `froze ${Math.round(gap)} ms  page stuck ${Math.round(Math.max(stall, performance.now() - pulse))}  game ${Math.round(did.script)}  shaders ${did.link} in ${Math.round(did.build)}  reads ${Math.round(did.read)}  sends ${Math.round(did.send)}  pictures ${did.tex}  meshes ${did.buf}  ${mb(all - did.mb) >= 0 ? '+' : ''}${mb(all - did.mb)} MB  ${step}`; stuckAt = t; mark(stuck); frozen = box.notes.at(-1); if (t - cleanedAt < gap + 200) frozen[1] += '  full clean-up'; }
+    drawn = t; frames++; did.link = did.tex = did.buf = did.script = did.build = did.read = did.send = stall = 0; did.mb = all;
   }, spent = ms => { did.script = ms; };
   requestAnimationFrame(tick);
 
   const look = () => {
     const b = window.boston, G = b?.game, st = G?.mods?.story?.current, r = (G?.renderer || b?.renderer)?.info, me = G?.me;
-    return [clock(), frames, Math.round(worst), mb(mem.buf), mb(mem.tex), mb(mem.rb), r?.memory.geometries ?? 0, r?.memory.textures ?? 0, r?.programs?.length ?? 0, me ? `${me.k} ${Math.round(me.x)},${Math.round(me.z)}` : 'starting', me?.car ? Math.round(Math.abs(me.speed) * 2.237) + 'mph' : me?.inside ? 'inside' : 'foot', st ? st.id + ':' + st.stage : '', sweeps, stay(), performance.memory ? mb(performance.memory.usedJSHeapSize) : '', ...(b?.gov?.brief || [])];
+    return [clock(), frames, Math.round(worst), mb(mem.buf), mb(mem.tex), mb(mem.rb), r?.memory.geometries ?? 0, r?.memory.textures ?? 0, r?.programs?.length ?? 0, me ? `${me.k} ${Math.round(me.x)},${Math.round(me.z)}` : 'starting', me?.car ? Math.round(Math.abs(me.speed) * 2.237) + 'mph' : me?.inside ? 'inside' : 'foot', st ? st.id + ':' + st.stage : '', sweeps, b?.tod ? b.tod.hour.toFixed(1) + (b.tod.night > .04 ? ' dark' : '') : '', canvases(), ...(b?.gov?.brief || Array(7).fill('')), mb(sent)];
   };
   setInterval(() => {
-    if (document.hidden) return; const row = look(); frames = 0; worst = 0; sweeps = 0; box.rows.push(row); if (box.rows.length > 150) box.rows.shift(); if (box.rows.length % 2 === 0) save();
+    if (document.hidden) return; age(); const row = look(); frames = 0; worst = 0; sweeps = 0; sent = 0; box.rows.push(row); if (box.rows.length > 150) { const old = box.rows.shift(); if (old[0] - (box.far.at(-1)?.[0] ?? -30) >= 30) box.far.push(old); if (box.far.length > 60) box.far.shift(); } if (box.rows.length % 2 === 0) save();
     if (line) line.textContent = `${row[1]} fps  worst ${row[2]} ms  size ${row[15] ?? '?'}  ${row[16] ?? ''}  eased ${row[17] ?? 0}  work ${row[18] ?? '?'}/${row[19] ?? '?'} ms  ${row[20] ?? '?'} draws ${row[21] ?? '?'}k  graphics ${row[3] + row[4] + row[5]} MB  top ${mb(mem.top)}  ${row[9]}  errors ${box.errors.reduce((n, e) => n + e[2], 0)}  crashes ${crashes.length}${performance.now() - stuckAt < 20000 ? '\n' + stuck : ''}`;
   }, 1000);
 
   const page = (b, title) => {
-    const n = b.rows.length, rows = b.rows.filter((_, i) => i >= n - 40 || (n - i) % 5 === 0);
-    return [title, ...(b.beat ? [`LAST BEAT ${b.beat[0]} s | ${b.beat[1]} | graphics ${b.beat[2]} | clean-ups ${b.beat[3]} | in memory ${b.beat[4]}`] : []), `started ${b.at}  ran ${b.rows.at(-1)?.[0] ?? 0} s  build ${b.build || '?'}  most graphics ${b.top || '?'}`, 'LAST THINGS (s, what, graphics MB)', ...b.notes.slice(-34).map(x => x.join(' | ')), 'ERRORS', ...(b.errors.length ? b.errors.map(e => `${e[0]} | ${e[1]}${e[2] > 1 ? ' x' + e[2] : ''}`) : ['none']), 's|fps|worst ms|mesh MB|texture MB|screen MB|meshes|textures|shaders|where|how|mission|clean-ups|districts in memory|heap MB|picture size|pace|easing 0-5', ...rows.map(r => r.join('|'))].join('\n');
+    const n = b.rows.length, rows = [...b.far || [], ...b.rows.filter((_, i) => i >= n - 40 || (n - i) % 10 === 0)];
+    return [title, ...(b.beat ? [`LAST BEAT ${b.beat[0]} s | graphics ${b.beat[2]} | full clean-ups ${b.beat[3]} | sent ${b.beat[4]} MB since the last row | ${b.beat[1]}`] : []), `started ${b.at}  ran ${b.rows.at(-1)?.[0] ?? 0} s  build ${b.build || '?'}  most graphics ${b.top || '?'}`, 'LAST THINGS (s, what, graphics MB)', ...b.notes.slice(-34).map(x => x.join(' | ')), 'ERRORS', ...(b.errors.length ? b.errors.map(e => `${e[0]} | ${e[1]}${e[2] > 1 ? ' x' + e[2] : ''}`) : ['none']), 's|fps|worst ms|mesh MB|texture MB|screen MB|meshes|textures|shaders|where|how|mission|full clean-ups|game clock|canvas MB|picture size|pace|easing 0-5|script ms|frame ms|draws|k triangles|sent MB', ...rows.map(r => r.join('|'))].join('\n');
   };
   const report = () => [`MASSHOLE PHONE REPORT  ${new Date().toISOString().slice(0, 19)}`, navigator.userAgent, `screen ${screen.width}x${screen.height} @${devicePixelRatio}  window ${innerWidth}x${innerHeight}  home screen ${!!navigator.standalone}  cores ${navigator.hardwareConcurrency || '?'}  crashes kept ${crashes.length}`, ...crashes.slice(0, 2).map((c, i) => page(c, i ? '=== CRASH BEFORE THAT' : '=== LAST CRASH')), ...(crashes.length ? [] : [page(box, '=== RIGHT NOW')])].join('\n');
   const copy = async () => {

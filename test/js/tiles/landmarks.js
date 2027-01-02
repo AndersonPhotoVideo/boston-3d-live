@@ -11,14 +11,17 @@ import { condenseSteps } from '../pack.js';
 import { parkland,preparePark } from '../river-parks.js';
 import { loadSeams,ownerAt } from '../seam.js';
 import { pace } from '../steps.js';
+import { discard } from '../squeeze.js';
 
-function release(group,privateMaterials=false) {
+function release(group,renderer,privateMaterials=false) {
   const materials=new Set();
   group.removeFromParent();
+  for(const p of renderer.info.programs) if(!p.kept) {p.kept=true;p.usedTimes++;}
   group.traverse(o=>{
     o.geometry?.dispose();
     if(o.isInstancedMesh) o.dispose();
     if(privateMaterials&&o.material) materials.add(o.material);
+    discard(o);
   });
   for(const m of materials) {m.map?.dispose();m.dispose();}
 }
@@ -27,12 +30,12 @@ function drop(e) {
   if(e.job) {e.job.dead=true;e.job=null;}
 }
 
-function trim(e,all) {
+function trim(e,all,renderer) {
   if(all) {e.settle?.();drop(e);}
   if(e.settle) return;
   e.made.forEach((g,i)=>{
     if(g&&(all||i!==e.lod)) {
-      release(g);
+      release(g,renderer);
       delete e.made[i];
     }
   });
@@ -113,7 +116,7 @@ export async function landmarks(city,light,mobile,post,renderer) {
       if(d<radius+120&&!c.job&&!c.active) {
         c.job=pace(c.build(),()=>loading?10:3).then(a=>{c.active=a;c.job=null;});
       }
-      if(d>radius+240&&c.active) {release(c.active.group,true);c.active=null;}
+      if(d>radius+240&&c.active) {release(c.active.group,renderer,true);c.active=null;}
       changed||=!!c.job;
     }
     const start=performance.now();
@@ -123,9 +126,9 @@ export async function landmarks(city,light,mobile,post,renderer) {
       for(const {e,x:a,z:b} of entries) {
         const range=radius+e.half+(e.lod<0?0:mobile?45:90);
         if((a-x)**2+(b-z)**2<range*range) {
-          trim(e,false);
+          trim(e,false,renderer);
           heroes.list.push(e);
-        } else if(e.lod>=0) trim(e,true);
+        } else if(e.lod>=0) trim(e,true,renderer);
         else drop(e);
       }
       const done=heroes.work(loading?0:start+3);

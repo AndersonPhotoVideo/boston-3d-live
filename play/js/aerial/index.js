@@ -53,6 +53,7 @@ import { downtown } from './downtown.js';
 import { statuesEast } from './statues-east.js';
 import { owned } from '../night.js';
 import { condenseSteps } from '../pack.js';
+import { discard } from '../squeeze.js';
 import { sparse } from '../sight.js';
 import { finish } from '../steps.js';
 import { unload } from './ferry.js';
@@ -356,7 +357,7 @@ export function createHeroes(T, world, home, { mobile = false, streamed = false,
         job.begun = true;
         const step = job.steps.next();
         if (!step.done) continue;
-        if (job.dead) { step.value.removeFromParent(); step.value.traverse(m => { m.geometry?.dispose(); if (m.isInstancedMesh) m.dispose(); }); }
+        if (job.dead) { step.value.removeFromParent(); step.value.traverse(m => { m.geometry?.dispose(); if (m.isInstancedMesh) m.dispose(); discard(m); }); }
         else { e.job = null; e.made[lod] = step.value; show(e, lod, true); changed = true; }
       }
       queue.shift();
